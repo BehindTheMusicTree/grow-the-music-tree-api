@@ -1,13 +1,79 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   checkVerifiedProvenance,
+  decideBuild,
+  nextSource,
+  requirePublishableSource,
   publicationDecision,
   selectVersion,
   readPublication,
   validateDispatch,
   waitForPublication,
 } from "../release/next.mjs";
+
+function history(t) {
+  const directory = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), "next-history-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", ["-C", directory, ...args], { encoding: "utf8" }).trim();
+  git("init", "-q");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.com");
+  git("config", "commit.gpgsign", "false");
+  const client = "packages/grow-api-client/client.js";
+  mkdirSync(join(directory, "packages/grow-api-client"), { recursive: true });
+  const commit = (file, content) => {
+    if (content === null) rmSync(join(directory, file));
+    else writeFileSync(join(directory, file), content);
+    git("add", "--all");
+    git("commit", "-qm", file);
+    return git("rev-parse", "HEAD");
+  };
+  return { directory, git, client, commit };
+}
+
+for (const [first, second] of [["Perf", "Test"], ["Test", "Perf"]]) {
+  test(`the next green SHA publishes pending client changes once when ${first} finishes first`, (t) => {
+    const { directory, git, client, commit } = history(t);
+    const a = commit(client, "old");
+    const b = commit(client, "new");
+    const c = commit("settings.py", "changed");
+    const d = commit("settings.py", "changed again");
+    const packument = {
+      "dist-tags": { next: "0.1.0-next.2" },
+      versions: { "0.1.0-next.2": { growApiSource: a } },
+    };
+    const decide = (sha, retry = false) => decideBuild(packument, "0.0.0", sha, { directory, retry });
+    const published = [];
+    const checks = new Map();
+    const complete = (sha, workflow, result) => {
+      const results = checks.get(sha) ?? {};
+      results[workflow] = result;
+      checks.set(sha, results);
+      if (results.Test !== "success" || results.Perf !== "success") return;
+      const { action, version } = decide(sha);
+      if (action !== "publish") return;
+      published.push({ version, sha, client: git("show", `${sha}:${client}`) });
+      packument.versions[version] = { growApiSource: sha };
+      packument["dist-tags"].next = version;
+    };
+    complete(b, "Test", "success");
+    complete(b, "Perf", "cancelled");
+    complete(c, first, "success");
+    assert.deepEqual(published, []);
+    complete(c, second, "success");
+    complete(c, "Perf", "success");
+    complete(b, "Perf", "success");
+    complete(d, "Test", "success");
+    complete(d, "Perf", "success");
+    assert.deepEqual(published, [{ version: "0.1.0-next.3", sha: c, client: "new" }]);
+    assert.deepEqual(decide(c, true), { action: "verify", version: "0.1.0-next.3" });
+  });
+}
 
 const version = "0.1.0-next.10";
 const integrity = `sha512-${"A".repeat(86)}==`;
@@ -61,11 +127,14 @@ test("a same-version retry verifies matching bytes and keeps a newer next tag", 
 test("registry absence is explicit and registry errors prevent a publish decision", async () => {
   const request = async (url) => url.endsWith(version)
     ? new Response(null, { status: 404 })
-    : Response.json({ "dist-tags": { next: "0.1.0-next.9" } });
-  assert.deepEqual(await readPublication(version, request), { metadata: null, tags: { next: "0.1.0-next.9" } });
+    : Response.json({ "dist-tags": { next: "0.1.0-next.9" }, versions: { "0.1.0-next.9": metadata } });
+  assert.deepEqual(await readPublication(version, request), {
+    metadata: null, tags: { next: "0.1.0-next.9" }, next: { version: "0.1.0-next.9", entry: metadata },
+  });
   assert.deepEqual(await readPublication(version, async () => new Response(null, { status: 404 })), {
     metadata: null,
     tags: undefined,
+    next: undefined,
   });
   await assert.rejects(readPublication(version, async () => new Response(null, { status: 503 })), /HTTP 503/);
   await assert.rejects(readPublication(version, async () => Response.json({})), /missing its dist-tags/);
@@ -82,7 +151,7 @@ test("publication waits for the version, next tag, and provenance to propagate",
     const states = sequence.values();
     let [observedMetadata, tags] = states.next().value;
     const request = async (url) => {
-      if (!url.endsWith(version)) return Response.json({ "dist-tags": tags });
+      if (!url.endsWith(version)) return Response.json({ "dist-tags": tags, versions: { [tags.next]: metadata } });
       return observedMetadata ? Response.json(observedMetadata) : new Response(null, { status: 404 });
     };
     const pause = async () => { [observedMetadata, tags] = states.next().value; };
@@ -100,7 +169,7 @@ test("publication reports the last tag on timeout and fails immediately on bad i
   const next = "0.1.0-next.9";
   const requestFor = (response) => async (url) => url.endsWith(version)
     ? response
-    : Response.json({ "dist-tags": { next } });
+    : Response.json({ "dist-tags": { next }, versions: { [next]: metadata } });
   await assert.rejects(
     waitForPublication(version, integrity, { request: requestFor(Response.json(metadata)), attempts: 1 }),
     /next=0\.1\.0-next\.9/,
@@ -175,23 +244,42 @@ test("automatic versions follow the current next line and reserve published suff
       "0.1.0-next.2": { growApiSource: "first" },
     },
   };
-  assert.equal(selectVersion(metadata, "0.0.0", "second"), "0.1.0-next.3");
-  assert.equal(selectVersion(metadata, "0.0.0", "first"), "0.1.0-next.2");
-  assert.equal(selectVersion(metadata, "0.1.0", "second"), "0.2.0-next.0");
-  assert.throws(() => selectVersion(null, "0.0.0", "first"), /bootstrap prerelease/);
+  assert.equal(selectVersion(metadata, "0.0.0"), "0.1.0-next.3");
+  assert.equal(selectVersion(metadata, "0.1.0"), "0.2.0-next.0");
 });
 
-test("an older queued source does not supersede the current next source", () => {
-  const older = "a".repeat(40);
-  const newer = "b".repeat(40);
-  const metadata = {
-    "dist-tags": { next: "0.1.0-next.2" },
-    versions: { "0.1.0-next.2": { growApiSource: newer } },
-  };
-  assert.equal(selectVersion(metadata, "0.0.0", older, (ancestor, descendant) => {
-    assert.equal(ancestor, older);
-    assert.equal(descendant, newer);
-    return true;
-  }), null);
-  assert.equal(selectVersion(metadata, "0.0.0", newer), "0.1.0-next.2");
+test("package inputs include the schema, license and removed files", (t) => {
+  const { directory, client, commit } = history(t);
+  const a = commit(client, "old");
+  const version = "0.1.0-next.2";
+  const packument = { "dist-tags": { next: version }, versions: { [version]: { growApiSource: a } } };
+  const decide = (sha) => decideBuild(packument, "0.0.0", sha, { directory });
+  for (const [path, content] of [["LICENSE", "license"], ["openapi.yaml", "schema"], [client, null]]) {
+    const candidate = commit(path, content);
+    assert.equal(decide(candidate).action, "publish");
+    packument.versions[version].growApiSource = candidate;
+  }
+});
+
+test("only the attested bootstrap digest can stand in for a missing source", () => {
+  const version = "0.1.0-next.1";
+  const integrity = "sha512-mwZuNd+ULDzOXrIEHLW8VJovqRh4s3a467AGdKgXy319nQgQVESOa06B3wc5WSLLx4bhIC5jUy3KODfWsd5zbw==";
+  const next = { version, entry: { dist: { integrity } } };
+  assert.equal(nextSource(next), "deaea94de2c4518a18ee3b29294ca513e6f2dd83");
+  assert.throws(() => nextSource({ ...next, version: "0.1.0-next.2" }), /no usable source SHA/);
+  assert.throws(() => nextSource({ ...next, entry: { dist: { integrity: "wrong" } } }), /no usable source SHA/);
+  assert.throws(() => nextSource(undefined), /bootstrap prerelease/);
+});
+
+test("manual publishing rejects older and divergent SHAs and unavailable objects", (t) => {
+  const { directory, git, client, commit } = history(t);
+  const a = commit(client, "old");
+  const b = commit(client, "new");
+  git("checkout", "--detach", a);
+  const divergent = commit(client, "divergent");
+  const next = { version: "0.1.0-next.2", entry: { growApiSource: b } };
+  assert.throws(() => requirePublishableSource(a, next, directory), /older than/);
+  assert.throws(() => requirePublishableSource(divergent, next, directory), /divergent histories/);
+  assert.throws(() => requirePublishableSource("0".repeat(40), next, directory), /cat-file.*failed/);
+  assert.doesNotThrow(() => requirePublishableSource(b, next, directory));
 });

@@ -3,10 +3,6 @@ name: Grow API client prerelease
 on:
   push:
     branches: [develop]
-    paths:
-      - 'packages/grow-api-client/**'
-      - openapi.yaml
-      - LICENSE
   workflow_dispatch:
     inputs:
       version:
@@ -25,8 +21,8 @@ on:
         type: string
 
 concurrency:
-  group: api-client-next-${{ github.ref }}
-  queue: max
+  group: api-client-next-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -36,44 +32,53 @@ defaults:
     shell: bash
 
 jobs:
-  build:
+  ci:
+    name: Check develop CI
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: packages/grow-api-client
     permissions:
       actions: read
       contents: read
     outputs:
+      ready: ${{ steps.ready.outputs.ready }}
+    steps:
+      - run: test "$GITHUB_REF" = refs/heads/develop
+      - uses: actions/checkout@v5.0.1
+        if: github.event_name == 'push' || inputs.publish
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        if: github.event_name == 'push' || inputs.publish
+        with:
+          node-version: '26'
+      - name: Read Test and Perf for the event SHA
+        id: check
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node packages/grow-api-client/release/next-ci.mjs check
+      - name: Defer until develop CI succeeds
+        if: github.event_name == 'push' && steps.check.outputs.green != 'true'
+        run: echo "Publication deferred until Test and Perf both succeed"
+      - name: Refuse unvalidated manual publication
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && steps.check.outputs.green != 'true'
+        run: |
+          echo "Test and Perf must succeed at $GITHUB_SHA before publication" >&2
+          exit 1
+      - id: ready
+        if: steps.check.outputs.green == 'true' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
+        run: echo "ready=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: ci
+    if: needs.ci.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/grow-api-client
+    outputs:
       version: ${{ steps.prepare.outputs.version }}
       integrity: ${{ steps.pack.outputs.integrity }}
     steps:
-      - name: Require develop
-        working-directory: ${{ github.workspace }}
-        run: test "$GITHUB_REF" = refs/heads/develop
-      - name: Wait for the develop CI at this SHA
-        if: github.event_name == 'push' || inputs.publish
-        timeout-minutes: 60
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        working-directory: ${{ github.workspace }}
-        run: |
-          for workflow in validate.yml perf.yml; do
-            while true; do
-              result=$(gh run list --workflow "$workflow" --branch develop --event push \
-                --commit "$GITHUB_SHA" --limit 1 --json status,conclusion \
-                --jq '.[0] | select(.status == "completed") | .conclusion')
-              if [[ "$result" == success ]]; then
-                break
-              fi
-              if [[ -n "$result" ]]; then
-                echo "$workflow finished with $result at $GITHUB_SHA" >&2
-                exit 1
-              fi
-              sleep 30
-            done
-          done
       - uses: actions/checkout@v5.0.1
         with:
           ref: ${{ github.sha }}
@@ -157,6 +162,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: '26'

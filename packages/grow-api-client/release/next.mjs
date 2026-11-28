@@ -1,13 +1,23 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 const packageName = "@behindthemusictree/grow-api";
 const registry = "https://registry.npmjs.org";
 const packageUrl = `${registry}/@behindthemusictree%2fgrow-api`;
 const stablePattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const nextPattern = new RegExp(stablePattern.source.slice(0, -1) + "-next\\.(0|[1-9]\\d*)$");
+const shaPattern = /^[a-f0-9]{40}$/;
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const inputs = ["packages/grow-api-client/", "openapi.yaml", "LICENSE"];
+// The bootstrap manifest predates growApiSource. npm audit signatures verified this source and digest.
+const historicalNext = {
+  version: "0.1.0-next.1",
+  sourceSha: "deaea94de2c4518a18ee3b29294ca513e6f2dd83",
+  integrity: "sha512-mwZuNd+ULDzOXrIEHLW8VJovqRh4s3a467AGdKgXy319nQgQVESOa06B3wc5WSLLx4bhIC5jUy3KODfWsd5zbw==",
+};
 
 function parse(version, pattern) {
   const match = pattern.exec(version);
@@ -62,20 +72,11 @@ export function publicationDecision({ version, integrity, metadata, tags }) {
   return "verify";
 }
 
-export function selectVersion(metadata, stable, sourceSha, isAncestor = () => false) {
+export function selectVersion(metadata, stable) {
   const tracked = parse(stable, stablePattern);
-  const next = metadata?.["dist-tags"]?.next;
-  if (!next) throw new Error("Publish the bootstrap prerelease before enabling automatic publication");
-
+  const next = metadata["dist-tags"].next;
   const current = parse(next, nextPattern);
-  const currentRelease = metadata.versions?.[next];
-  if (!currentRelease) throw new Error(`npm metadata is missing the current next version ${next}`);
   const versions = Object.entries(metadata.versions);
-  const existing = versions.find(([version, entry]) => nextPattern.test(version) && entry.growApiSource === sourceSha);
-  if (existing) return existing[0];
-
-  const currentSource = currentRelease.growApiSource;
-  if (/^[a-f0-9]{40}$/.test(currentSource) && isAncestor(sourceSha, currentSource)) return null;
 
   const core = compare(current.slice(0, 3), tracked) > 0
     ? current.slice(0, 3)
@@ -87,6 +88,70 @@ export function selectVersion(metadata, stable, sourceSha, isAncestor = () => fa
   const version = `${core.join(".")}-next.${last + 1}`;
   parse(version, nextPattern);
   return version;
+}
+
+function currentNext(metadata) {
+  const version = metadata?.["dist-tags"]?.next;
+  if (!version) return undefined;
+  const entry = metadata.versions?.[version];
+  if (!entry) throw new Error(`npm metadata is missing the current next version ${version}`);
+  return { version, entry };
+}
+
+export function nextSource(next) {
+  if (!next) throw new Error("Publish the bootstrap prerelease before enabling automatic publication");
+  const { version, entry } = next;
+  if (shaPattern.test(entry.growApiSource)) return entry.growApiSource;
+  if (version === historicalNext.version && entry.growApiSource === undefined &&
+      entry.dist?.integrity === historicalNext.integrity) {
+    return historicalNext.sourceSha;
+  }
+  throw new Error(`npm next version ${version} has no usable source SHA`);
+}
+
+function gitStatus(directory, args, allowed) {
+  const result = spawnSync("git", args, { cwd: directory, encoding: "utf8" });
+  if (result.error) throw result.error;
+  if (!allowed.includes(result.status)) {
+    throw new Error(`git ${args.join(" ")} failed (${result.status ?? result.signal}): ${result.stderr.trim()}`);
+  }
+  return result.status;
+}
+
+function sourceOrder(sourceSha, next, directory) {
+  const current = nextSource(next);
+  for (const sha of new Set([current, sourceSha])) {
+    if (!shaPattern.test(sha)) throw new Error(`Invalid source SHA: ${sha}`);
+    gitStatus(directory, ["cat-file", "-e", `${sha}^{commit}`], [0]);
+  }
+  if (sourceSha === current) return 0;
+  if (gitStatus(directory, ["merge-base", "--is-ancestor", current, sourceSha], [0, 1]) === 0) return 1;
+  if (gitStatus(directory, ["merge-base", "--is-ancestor", sourceSha, current], [0, 1]) === 0) return -1;
+  throw new Error(`Source ${sourceSha} and npm next source ${current} have divergent histories`);
+}
+
+export function requirePublishableSource(sourceSha, next, directory = root) {
+  if (sourceOrder(sourceSha, next, directory) < 0) {
+    throw new Error(`Source ${sourceSha} is older than the published npm next source`);
+  }
+}
+
+export function decideBuild(metadata, stable, sourceSha, { directory = root, retry = false } = {}) {
+  const next = currentNext(metadata);
+  const order = sourceOrder(sourceSha, next, directory);
+  if (retry) {
+    const existing = Object.entries(metadata.versions)
+      .filter(([version, entry]) => nextPattern.test(version) && entry.growApiSource === sourceSha)
+      .sort(([left], [right]) => compare(parse(right, nextPattern), parse(left, nextPattern)));
+    if (existing.length) return { action: "verify", version: existing[0][0] };
+  }
+  if (order < 0) return { action: "skip", reason: "A newer develop commit is already on npm next" };
+  if (order === 0 || gitStatus(directory, [
+    "diff", "--no-ext-diff", "--quiet", nextSource(next), sourceSha, "--", ...inputs,
+  ], [0, 1]) === 0) {
+    return { action: "skip", reason: "Package inputs match npm next" };
+  }
+  return { action: "publish", version: selectVersion(metadata, stable) };
 }
 
 async function readRegistry(url, request = fetch) {
@@ -112,7 +177,7 @@ export async function readPublication(version, request) {
   if (packageMetadata && (!tags || typeof tags !== "object" || Array.isArray(tags))) {
     throw new Error("npm package metadata is missing its dist-tags object");
   }
-  return { metadata, tags };
+  return { metadata, tags, next: currentNext(packageMetadata) };
 }
 
 function npm(...args) {
@@ -149,7 +214,7 @@ export async function waitForPublication(
     next = state.tags?.next;
     if (checkRegistryState({ version, integrity, ...state }) >= 0 &&
         state.metadata?.dist?.attestations?.url && await verify()) {
-      return state;
+      return { metadata: state.metadata, tags: state.tags };
     }
   }
   throw new Error(`Could not verify registry integrity, next tag and provenance for ${version}; next=${next ?? "(missing)"}`);
@@ -180,14 +245,19 @@ export function checkVerifiedProvenance(audit, { version, integrity, sourceSha }
 async function publish(tarball, version, integrity) {
   const current = await readPublication(version);
   if (publicationDecision({ version, integrity, ...current }) === "publish") {
+    requirePublishableSource(process.env.GITHUB_SHA, current.next);
     npm("publish", tarball, "--access", "public", "--tag", "next", "--provenance");
   }
 
   const consumer = mkdtempSync(join(process.env.RUNNER_TEMP, "grow-api-next-install-"));
-  const { metadata, tags } = await waitForPublication(version, integrity, {
-    verify: () => verifyRegistryInstall(consumer, { version, integrity, sourceSha: process.env.GITHUB_SHA }),
-  });
-  process.stdout.write(`Verified ${packageName}@${version} (${integrity}), next=${tags.next}, provenance=${metadata.dist.attestations.url}\n`);
+  try {
+    const { metadata, tags } = await waitForPublication(version, integrity, {
+      verify: () => verifyRegistryInstall(consumer, { version, integrity, sourceSha: process.env.GITHUB_SHA }),
+    });
+    process.stdout.write(`Verified ${packageName}@${version} (${integrity}), next=${tags.next}, provenance=${metadata.dist.attestations.url}\n`);
+  } finally {
+    rmSync(consumer, { recursive: true, force: true });
+  }
 }
 
 function verifyRegistryInstall(consumer, expected) {
@@ -211,14 +281,11 @@ if (import.meta.main) {
     const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
     if (command === "version") {
       const metadata = await readRegistry(packageUrl);
-      const version = selectVersion(metadata, manifest.version, process.env.GITHUB_SHA, (ancestor, descendant) => {
-        const result = spawnSync("git", ["merge-base", "--is-ancestor", ancestor, descendant], { stdio: "inherit" });
-        if (result.error) throw result.error;
-        if (result.status !== 0 && result.status !== 1) throw new Error("Could not compare prerelease source commits");
-        return result.status === 0;
+      const decision = decideBuild(metadata, manifest.version, process.env.GITHUB_SHA, {
+        retry: Number(process.env.GITHUB_RUN_ATTEMPT) > 1,
       });
-      if (version === null) process.stderr.write("A newer develop commit has already been published to next\n");
-      else process.stdout.write(`${version}\n`);
+      if (decision.action === "skip") process.stderr.write(`${decision.reason}\n`);
+      else process.stdout.write(`${decision.version}\n`);
     } else {
       validateDispatch(process.env, manifest.version);
     }
