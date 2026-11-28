@@ -25,4 +25,4 @@ From this directory, run `pnpm install --frozen-lockfile`, `pnpm generate`, `pnp
 
 ## Release
 
-This package has a separate changelog and `api-client-v` tags. The release workflow builds and tests the tagged source, then publishes the checked tarball through npm Trusted Publishing with provenance. Configure the npm trusted publisher for the `BehindTheMusicTree/grow-the-music-tree-api` repository, workflow `release-tag.yml`, and environment `npm`. Coordinate the initial package registration with the npm organization owner before cutting the first release.
+This package has a separate changelog and `api-client-v` tags. The unpublished `0.0.0` baseline lets the release policy create a tag on the first approved version bump. The release workflow builds and tests the tagged source, then publishes the checked tarball through npm Trusted Publishing with provenance. Configure the npm trusted publisher for the `BehindTheMusicTree/grow-the-music-tree-api` repository, workflow `release-tag.yml`, and environment `npm`. Coordinate the initial package registration with the npm organization owner before cutting the first release.

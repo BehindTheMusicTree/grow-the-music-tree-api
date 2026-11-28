@@ -61,3 +61,14 @@ test("region map parsing accepts a nested future kind and retains its bounding b
   assert.equal(parsed.kind, "new_kind");
   assert.deepEqual(parsed.bbox, region.bbox);
 });
+
+test("an archived index retains its world, region, genre and hidden-region fields", () => {
+  const map = fixture("region-map");
+  const [region] = map.regions;
+  region.drillable = true;
+  region.genres = [{ itemId: "Q1", relation: "regional", rule: "origin" }];
+  map.hiddenRegions = [{ id: "Q2", name: "Hidden", parentId: region.id }];
+  assert.deepEqual(zRegionMapIndexResponse.parse(map), map);
+  delete region.inheritedOverviewItemId;
+  assert.deepEqual(zRegionMapIndexResponse.parse(map), map);
+});

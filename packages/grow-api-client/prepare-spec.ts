@@ -33,7 +33,7 @@ export function prepareSpec(document: Document): Document {
   const prepared = structuredClone(document);
   const components = prepared.components.schemas;
 
-  function responseSchema(schema: Schema): Schema {
+  function responseSchema(schema: Schema, preserveMapFields = false): Schema {
     return mapSchema(schema, (object) => {
       if (object.$ref?.startsWith(componentPrefix)) {
         const name = object.$ref.slice(componentPrefix.length);
@@ -41,9 +41,14 @@ export function prepareSpec(document: Document): Document {
         if (!(responseName in components)) {
           if (!(name in components)) throw new Error(`Missing schema ${name}`);
           components[responseName] = true;
-          components[responseName] = responseSchema(components[name]);
+          components[responseName] = responseSchema(components[name], name === "RegionMap");
         }
         object.$ref = componentPrefix + responseName;
+      }
+
+      // The current and archived index formats overlap. Either union branch must preserve the stored map.
+      if (preserveMapFields && object.properties && object.additionalProperties === false) {
+        object.additionalProperties = true;
       }
 
       if ((object.type === undefined || object.type === "string") &&

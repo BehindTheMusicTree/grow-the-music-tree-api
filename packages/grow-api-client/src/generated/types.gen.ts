@@ -3084,11 +3084,15 @@ export type LegacyRegionMap = {
     regions: Array<{
         genres: Array<{
             itemId: string;
+            [key: string]: unknown;
         }>;
+        [key: string]: unknown;
     }>;
     hiddenRegions?: Array<{
         id: string;
+        [key: string]: unknown;
     }>;
+    [key: string]: unknown;
 };
 
 export type RegionMapImportRow = {
@@ -5391,10 +5395,13 @@ export type GrowResponseRegionMap = {
         genres: Array<{
             itemId: string;
             relation: string;
+            [key: string]: unknown;
         }>;
         songCount: number;
         genreCount: number;
+        [key: string]: unknown;
     }>;
+    [key: string]: unknown;
 };
 
 export type GrowResponseRegionMapIds = Array<string>;
@@ -5414,11 +5421,15 @@ export type GrowResponseLegacyRegionMap = {
     regions: Array<{
         genres: Array<{
             itemId: string;
+            [key: string]: unknown;
         }>;
+        [key: string]: unknown;
     }>;
     hiddenRegions?: Array<{
         id: string;
+        [key: string]: unknown;
     }>;
+    [key: string]: unknown;
 };
 
 export type AlbumDetailedWritable = {

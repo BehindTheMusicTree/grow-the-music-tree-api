@@ -12658,6 +12658,7 @@ components:
                 maxLength: 2048
     LegacyRegionMap:
       type: object
+      additionalProperties: true
       description: Index archived before the current region map contract. Hidden regions
         may be inline.
       required:
@@ -12685,8 +12686,10 @@ components:
                       type: string
                   required:
                   - itemId
+                  additionalProperties: true
             required:
             - genres
+            additionalProperties: true
         hiddenRegions:
           type: array
           items:
@@ -12696,6 +12699,7 @@ components:
                 type: string
             required:
             - id
+            additionalProperties: true
     RegionMapImportRow:
       oneOf:
       - type: object

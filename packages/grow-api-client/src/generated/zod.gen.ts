@@ -3224,14 +3224,14 @@ export const zArtistUploadRow = z.object({
 /**
  * Index archived before the current region map contract. Hidden regions may be inline.
  */
-export const zLegacyRegionMap = z.object({
+export const zLegacyRegionMap = z.looseObject({
     tileset: z.string().max(64).regex(/^[0-9a-f]{64}$/),
-    regions: z.array(z.object({
-        genres: z.array(z.object({
+    regions: z.array(z.looseObject({
+        genres: z.array(z.looseObject({
             itemId: z.string()
         }))
     })),
-    hiddenRegions: z.array(z.object({
+    hiddenRegions: z.array(z.looseObject({
         id: z.string()
     })).optional()
 });
@@ -5417,11 +5417,11 @@ export const zGrowResponseRegionMapBox = z.tuple([
     z.number().gte(-90).lte(90)
 ]);
 
-export const zGrowResponseRegionMap = z.object({
+export const zGrowResponseRegionMap = z.looseObject({
     tileset: z.string().regex(/^[0-9a-f]{64}$/),
     worldChildIds: zGrowResponseRegionMapIds,
     worldZoneIds: zGrowResponseRegionMapIds,
-    regions: z.array(z.intersection(z.unknown(), z.object({
+    regions: z.array(z.intersection(z.unknown(), z.looseObject({
         id: z.string().min(1),
         name: z.string().min(1),
         kind: z.string(),
@@ -5435,7 +5435,7 @@ export const zGrowResponseRegionMap = z.object({
         centroid: z.tuple([z.number(), z.number()]).nullable(),
         overviewItemId: z.string().min(1).nullable(),
         inheritedOverviewItemId: z.string().min(1).nullable(),
-        genres: z.array(z.object({
+        genres: z.array(z.looseObject({
             itemId: z.string().min(1),
             relation: z.string()
         })),
@@ -5447,14 +5447,14 @@ export const zGrowResponseRegionMap = z.object({
 /**
  * Index archived before the current region map contract. Hidden regions may be inline.
  */
-export const zGrowResponseLegacyRegionMap = z.object({
+export const zGrowResponseLegacyRegionMap = z.looseObject({
     tileset: z.string().max(64).regex(/^[0-9a-f]{64}$/),
-    regions: z.array(z.object({
-        genres: z.array(z.object({
+    regions: z.array(z.looseObject({
+        genres: z.array(z.looseObject({
             itemId: z.string()
         }))
     })),
-    hiddenRegions: z.array(z.object({
+    hiddenRegions: z.array(z.looseObject({
         id: z.string()
     })).optional()
 });

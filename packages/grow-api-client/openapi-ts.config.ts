@@ -10,6 +10,18 @@ export default defineConfig({
   output: { path: "src/generated", importFileExtension: ".js" },
   plugins: [
     "@hey-api/typescript",
-    { name: "zod", version: 4, dates: { offset: true } },
+    {
+      name: "zod",
+      version: 4,
+      dates: { offset: true },
+      $resolvers: {
+        object(ctx) {
+          // Archived documents declare both required fields and arbitrary stored metadata.
+          if (ctx.schema.properties && ctx.schema.additionalProperties?.type === "unknown") {
+            return ctx.$(ctx.symbols.z).attr("looseObject").call(ctx.nodes.shape(ctx));
+          }
+        },
+      },
+    },
   ],
 });

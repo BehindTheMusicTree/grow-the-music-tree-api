@@ -16,8 +16,11 @@ def legacy_region_map() -> dict[str, Any]:
     genre = object_schema({"itemId": _STRING}, closed=False)
     region = object_schema({"genres": {"type": "array", "items": genre}}, closed=False)
     hidden_region = object_schema({"id": _STRING}, closed=False)
+    for schema in (genre, region, hidden_region):
+        schema["additionalProperties"] = True
     return {
         "type": "object",
+        "additionalProperties": True,
         "description": "Index archived before the current region map contract. Hidden regions may be inline.",
         "required": ["tileset", "regions"],
         "not": {"required": ["files"]},
