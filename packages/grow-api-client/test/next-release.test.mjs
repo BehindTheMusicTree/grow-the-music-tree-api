@@ -121,6 +121,7 @@ test("npm audit must verify provenance for the approved prerelease bytes and sou
   const bundles = ({
     predicateType = provenanceType,
     digest = sha512,
+    extraSubjects = [],
     sourceSha = sha,
     workflowPath = ".github/workflows/api-client-next.yml",
   } = {}) => [{
@@ -129,7 +130,7 @@ test("npm audit must verify provenance for the approved prerelease bytes and sou
       dsseEnvelope: {
         payload: Buffer.from(JSON.stringify({
           predicateType,
-          subject: [{ digest: { sha512: digest } }],
+          subject: [{ digest: { sha512: digest } }, ...extraSubjects],
           predicate: {
             buildDefinition: {
               externalParameters: { workflow: { path: workflowPath } },
@@ -153,6 +154,10 @@ test("npm audit must verify provenance for the approved prerelease bytes and sou
     { verified: [{ ...verified, name: "other" }] },
     { verified: [{ ...verified, attestationBundles: bundles({ predicateType: "https://github.com/npm/attestation/tree/main/specs/publish/v0.1" }) }] },
     { verified: [{ ...verified, attestationBundles: bundles({ digest: "1".repeat(128) }) }] },
+    { verified: [{ ...verified, attestationBundles: bundles({
+      digest: "1".repeat(128),
+      extraSubjects: [{ digest: { sha512 } }],
+    }) }] },
     { verified: [{ ...verified, attestationBundles: bundles({ sourceSha: "b".repeat(40) }) }] },
     { verified: [{ ...verified, attestationBundles: bundles({ workflowPath: ".github/workflows/release-tag.yml" }) }] },
   ]) {

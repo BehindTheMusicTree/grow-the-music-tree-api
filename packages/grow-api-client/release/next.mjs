@@ -140,7 +140,7 @@ export function checkVerifiedProvenance(audit, { version, integrity, sourceSha }
       const statement = JSON.parse(Buffer.from(payload, "base64").toString("utf8"));
       const build = statement.predicate?.buildDefinition;
       return statement.predicateType === "https://slsa.dev/provenance/v1" &&
-        statement.subject?.some(({ digest }) => digest?.sha512 === sha512) &&
+        statement.subject?.[0]?.digest?.sha512 === sha512 &&
         build?.externalParameters?.workflow?.path === ".github/workflows/api-client-next.yml" &&
         build.resolvedDependencies?.some(({ uri, digest }) => uri === sourceUri && digest?.gitCommit === sourceSha);
     }),
