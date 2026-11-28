@@ -48,6 +48,9 @@ jobs:
       version: ${{ steps.prepare.outputs.version }}
       integrity: ${{ steps.pack.outputs.integrity }}
     steps:
+      - name: Require develop
+        working-directory: ${{ github.workspace }}
+        run: test "$GITHUB_REF" = refs/heads/develop
       - name: Wait for the develop CI at this SHA
         if: github.event_name == 'push' || inputs.publish
         timeout-minutes: 60
@@ -92,10 +95,9 @@ jobs:
             VERSION=$(node release/next.mjs version)
             if [[ -z "$VERSION" ]]; then exit 0; fi
             export VERSION
-            npm pkg set "growApiSource=$GITHUB_SHA"
           fi
           node release/next.mjs prepare
-          npm pkg set "version=$VERSION"
+          npm pkg set "version=$VERSION" "growApiSource=$GITHUB_SHA"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v4
         if: steps.prepare.outputs.version != ''
