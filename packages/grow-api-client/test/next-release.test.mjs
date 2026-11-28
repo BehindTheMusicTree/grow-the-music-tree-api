@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   checkVerifiedProvenance,
   publicationDecision,
+  selectVersion,
   readPublication,
   validateDispatch,
   waitForPublication,
@@ -163,4 +164,34 @@ test("npm audit must verify provenance for the approved prerelease bytes and sou
   ]) {
     assert.throws(() => checkVerifiedProvenance(audit, expected), /did not verify SLSA provenance/);
   }
+});
+
+test("automatic versions follow the current next line and reserve published suffixes", () => {
+  const metadata = {
+    "dist-tags": { next: "0.1.0-next.1", latest: "0.1.0-next.0" },
+    versions: {
+      "0.0.0-stage": {},
+      "0.1.0-next.1": {},
+      "0.1.0-next.2": { growApiSource: "first" },
+    },
+  };
+  assert.equal(selectVersion(metadata, "0.0.0", "second"), "0.1.0-next.3");
+  assert.equal(selectVersion(metadata, "0.0.0", "first"), "0.1.0-next.2");
+  assert.equal(selectVersion(metadata, "0.1.0", "second"), "0.2.0-next.0");
+  assert.throws(() => selectVersion(null, "0.0.0", "first"), /bootstrap prerelease/);
+});
+
+test("an older queued source does not supersede the current next source", () => {
+  const older = "a".repeat(40);
+  const newer = "b".repeat(40);
+  const metadata = {
+    "dist-tags": { next: "0.1.0-next.2" },
+    versions: { "0.1.0-next.2": { growApiSource: newer } },
+  };
+  assert.equal(selectVersion(metadata, "0.0.0", older, (ancestor, descendant) => {
+    assert.equal(ancestor, older);
+    assert.equal(descendant, newer);
+    return true;
+  }), null);
+  assert.equal(selectVersion(metadata, "0.0.0", newer), "0.1.0-next.2");
 });
