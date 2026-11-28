@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { publicationDecision, readPublication, validateDispatch } from "../release/next.mjs";
+import {
+  checkVerifiedProvenance,
+  publicationDecision,
+  readPublication,
+  validateDispatch,
+  waitForPublication,
+} from "../release/next.mjs";
 
 const version = "0.1.0-next.10";
 const integrity = `sha512-${"A".repeat(86)}==`;
@@ -62,4 +68,61 @@ test("registry absence is explicit and registry errors prevent a publish decisio
   });
   await assert.rejects(readPublication(version, async () => new Response(null, { status: 503 })), /HTTP 503/);
   await assert.rejects(readPublication(version, async () => Response.json({})), /missing its dist-tags/);
+});
+
+test("publication waits for the version, next tag, and provenance to propagate", async () => {
+  const attested = { dist: { integrity, attestations: { url: "https://registry.npmjs.org/attestations" } } };
+  const older = { next: "0.1.0-next.9" };
+  const current = { next: version };
+  for (const sequence of [
+    [[attested, older], [attested, current]],
+    [[null, current], [metadata, current], [attested, current]],
+  ]) {
+    const states = sequence.values();
+    let [observedMetadata, tags] = states.next().value;
+    const request = async (url) => {
+      if (!url.endsWith(version)) return Response.json({ "dist-tags": tags });
+      return observedMetadata ? Response.json(observedMetadata) : new Response(null, { status: 404 });
+    };
+    const pause = async () => { [observedMetadata, tags] = states.next().value; };
+    assert.deepEqual(await waitForPublication(version, integrity, { request, pause }), {
+      metadata: attested,
+      tags: current,
+    });
+    assert.equal(states.next().done, true);
+  }
+});
+
+test("publication reports the last tag on timeout and fails immediately on bad integrity or HTTP errors", async () => {
+  const next = "0.1.0-next.9";
+  const requestFor = (response) => async (url) => url.endsWith(version)
+    ? response
+    : Response.json({ "dist-tags": { next } });
+  await assert.rejects(
+    waitForPublication(version, integrity, { request: requestFor(Response.json(metadata)), attempts: 1 }),
+    /next=0\.1\.0-next\.9/,
+  );
+  const pause = () => assert.fail("Invalid registry state must fail before retrying");
+  await assert.rejects(
+    waitForPublication(version, integrity, { request: requestFor(Response.json({ dist: { integrity: "other" } })), pause }),
+    /other, expected sha512/,
+  );
+  await assert.rejects(
+    waitForPublication(version, integrity, { request: requestFor(new Response(null, { status: 503 })), pause }),
+    /HTTP 503/,
+  );
+});
+
+test("npm audit must verify a provenance bundle for the exact prerelease", () => {
+  const attestationBundles = [{ predicateType: "https://slsa.dev/provenance/v1" }];
+  const verified = { name: "@behindthemusictree/grow-api", version, attestationBundles };
+  checkVerifiedProvenance({ verified: [verified] }, version);
+  for (const audit of [
+    {},
+    { verified: [{ ...verified, version: "0.1.0-next.9" }] },
+    { verified: [{ ...verified, name: "other" }] },
+    { verified: [{ ...verified, attestationBundles: [{ predicateType: "https://github.com/npm/attestation/tree/main/specs/publish/v0.1" }] }] },
+  ]) {
+    assert.throws(() => checkVerifiedProvenance(audit, version), /did not verify SLSA provenance/);
+  }
 });

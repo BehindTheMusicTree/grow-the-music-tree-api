@@ -42,22 +42,23 @@ export function validateDispatch({ GITHUB_REF, GITHUB_SHA, VERSION, PUBLISH, EXP
   }
 }
 
-export function publicationDecision({ version, integrity, metadata, tags }) {
-  const requested = parse(version, nextPattern);
-  const next = tags?.next;
-  const order = next === undefined ? -1 : compare(parse(next, nextPattern), requested);
+function checkRegistryState({ version, integrity, metadata, tags }) {
+  if (metadata !== null && metadata.dist?.integrity !== integrity) {
+    throw new Error(`Registry integrity for ${version} is ${metadata.dist?.integrity}, expected ${integrity}`);
+  }
   if (tags?.latest === version) throw new Error(`The latest tag already points to prerelease ${version}`);
+  const requested = parse(version, nextPattern);
+  return tags?.next === undefined ? -1 : compare(parse(tags.next, nextPattern), requested);
+}
 
+export function publicationDecision({ version, integrity, metadata, tags }) {
+  const order = checkRegistryState({ version, integrity, metadata, tags });
   if (metadata === null) {
-    if (order >= 0) throw new Error(`Cannot publish missing version ${version} with next at ${next}`);
+    if (order >= 0) throw new Error(`Cannot publish missing version ${version} with next at ${tags.next}`);
     return "publish";
   }
 
-  const observed = metadata.dist?.integrity;
-  if (observed !== integrity) {
-    throw new Error(`Registry integrity for ${version} is ${observed}, expected ${integrity}`);
-  }
-  if (order < 0) throw new Error(`Existing version ${version} has next at ${next ?? "(missing)"}`);
+  if (order < 0) throw new Error(`Existing version ${version} has next at ${tags?.next ?? "(missing)"}`);
   return "verify";
 }
 
@@ -88,7 +89,35 @@ export async function readPublication(version, request) {
 }
 
 function npm(...args) {
-  execFileSync("npm", [...args, `--registry=${registry}`], { stdio: "inherit" });
+  return execFileSync("npm", [...args, `--registry=${registry}`], {
+    encoding: "utf8",
+    stdio: ["ignore", args.includes("--json") ? "pipe" : "inherit", "inherit"],
+  });
+}
+
+export async function waitForPublication(
+  version,
+  integrity,
+  { request, pause = () => delay(10_000), attempts = 12 } = {},
+) {
+  let next;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (attempt > 0) await pause();
+    const state = await readPublication(version, request);
+    next = state.tags?.next;
+    if (checkRegistryState({ version, integrity, ...state }) >= 0 && state.metadata?.dist?.attestations?.url) {
+      return state;
+    }
+  }
+  throw new Error(`Could not verify registry integrity, next tag and provenance for ${version}; next=${next ?? "(missing)"}`);
+}
+
+export function checkVerifiedProvenance(audit, version) {
+  const verified = audit.verified?.some(({ name, version: auditedVersion, attestationBundles }) =>
+    name === packageName && auditedVersion === version &&
+    attestationBundles?.some(({ predicateType }) => predicateType === "https://slsa.dev/provenance/v1"),
+  );
+  if (!verified) throw new Error(`npm audit did not verify SLSA provenance for ${packageName}@${version}`);
 }
 
 async function publish(tarball, version, integrity) {
@@ -97,23 +126,17 @@ async function publish(tarball, version, integrity) {
     npm("publish", tarball, "--access", "public", "--tag", "next", "--provenance");
   }
 
-  for (let attempt = 0; attempt < 12; attempt++) {
-    const { metadata, tags } = await readPublication(version);
-    if (metadata && tags?.next && metadata.dist?.attestations?.url) {
-      publicationDecision({ version, integrity, metadata, tags });
-      const consumer = mkdtempSync(join(process.env.RUNNER_TEMP, "grow-api-next-install-"));
-      npm("install", "--prefix", consumer, "--save-exact", "--ignore-scripts", "--no-audit", "--no-fund", `${packageName}@${version}`);
-      const lockfile = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
-      const installed = lockfile.packages?.[`node_modules/${packageName}`];
-      if (installed?.version !== version || installed?.integrity !== integrity) {
-        throw new Error(`Installed version/integrity was ${installed?.version}/${installed?.integrity}, expected ${version}/${integrity}`);
-      }
-      process.stdout.write(`Verified ${packageName}@${version} (${integrity}), next=${tags.next}, provenance=${metadata.dist.attestations.url}\n`);
-      return;
-    }
-    await delay(10_000);
+  const { metadata, tags } = await waitForPublication(version, integrity);
+  const consumer = mkdtempSync(join(process.env.RUNNER_TEMP, "grow-api-next-install-"));
+  npm("install", "--prefix", consumer, "--save-exact", "--ignore-scripts", "--no-audit", "--no-fund", `${packageName}@${version}`);
+  const lockfile = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
+  const installed = lockfile.packages?.[`node_modules/${packageName}`];
+  if (installed?.version !== version || installed?.integrity !== integrity) {
+    throw new Error(`Installed version/integrity was ${installed?.version}/${installed?.integrity}, expected ${version}/${integrity}`);
   }
-  throw new Error(`Could not verify registry integrity, next tag and provenance for ${version}`);
+  const audit = JSON.parse(npm("audit", "signatures", "--prefix", consumer, "--json", "--include-attestations", "--prefer-online"));
+  checkVerifiedProvenance(audit, version);
+  process.stdout.write(`Verified ${packageName}@${version} (${integrity}), next=${tags.next}, provenance=${metadata.dist.attestations.url}\n`);
 }
 
 if (import.meta.main) {
