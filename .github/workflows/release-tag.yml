@@ -104,3 +104,87 @@ jobs:
             fi
             sleep 30
           done
+
+  tag-api-client:
+    permissions:
+      contents: write
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/release-tag.yml@18b90bc9c64b9abab0a86e7ea74f65acac93aec1 # v6.6.0
+    with:
+      app-id: ${{ vars.RELEASE_APP_ID }}
+      release-policy-path: .github/grow-api-client-release-policy.json
+    secrets:
+      release-app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+  build-api-client:
+    needs: tag-api-client
+    if: needs.tag-api-client.outputs.tag != ''
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/grow-api-client
+    steps:
+      - uses: actions/checkout@v5.0.1
+        with:
+          ref: ${{ needs.tag-api-client.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: packages/grow-api-client/package.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm generate && test -z "$(git status --porcelain --untracked-files=all -- src/generated)"
+      - run: pnpm build && pnpm test
+      - name: Pack and test the tagged version
+        env:
+          RELEASE_TAG: ${{ needs.tag-api-client.outputs.tag }}
+        run: |
+          test "$RELEASE_TAG" = "api-client-v$(node -p 'require("./package.json").version')"
+          test "$(node -p 'require("./package.json").name')" = "@behindthemusictree/grow-api"
+          bash test/pack.sh "${{ runner.temp }}/grow-api-client"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grow-api-client
+          path: ${{ runner.temp }}/grow-api-client/*.tgz
+          if-no-files-found: error
+  publish-api-client:
+    needs: [tag-api-client, build-api-client]
+    if: needs.tag-api-client.outputs.tag != ''
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          name: grow-api-client
+      - name: Publish with npm Trusted Publishing and verify the release
+        env:
+          RELEASE_TAG: ${{ needs.tag-api-client.outputs.tag }}
+        run: |
+          version="${RELEASE_TAG#api-client-v}"
+          package="@behindthemusictree/grow-api"
+          tarball="behindthemusictree-grow-api-$version.tgz"
+          expected="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
+          status=$(curl -sS -o metadata.json -w '%{http_code}' "https://registry.npmjs.org/@behindthemusictree%2fgrow-api/$version")
+          case "$status" in
+            404) npm publish "$tarball" --access public --provenance ;;
+            200) test "$(jq -r .dist.integrity metadata.json)" = "$expected" ;;
+            *) echo "Unexpected npm registry status $status" >&2; exit 1 ;;
+          esac
+
+          for _attempt in {1..12}; do
+            if test "$(npm view "$package@$version" dist.integrity)" = "$expected" &&
+               test -n "$(npm view "$package@$version" dist.attestations.url)" &&
+               npm install --prefix "$RUNNER_TEMP/install-test" "$package@$version"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Could not verify the released package and its provenance" >&2
+          exit 1

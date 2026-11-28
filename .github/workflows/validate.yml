@@ -92,6 +92,23 @@ jobs:
       - name: Committed openapi.yaml is current
         run: git diff --exit-code openapi.yaml
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: packages/grow-api-client/package.json
+      - name: Validate the generated npm package
+        working-directory: packages/grow-api-client
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm generate
+          git status --short --untracked-files=all -- src/generated
+          test -z "$(git status --porcelain --untracked-files=all -- src/generated)"
+          pnpm build
+          pnpm test
+          bash test/pack.sh "${{ runner.temp }}/grow-api-client"
+
   pytest:
     name: Pytest
     runs-on: ubuntu-24.04

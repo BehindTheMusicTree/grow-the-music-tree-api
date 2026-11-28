@@ -21,3 +21,6 @@ bruno
 .mypy_cache
 .pytest_cache
 .coverage
+
+# The generated npm client is built and published separately.
+packages/grow-api-client
