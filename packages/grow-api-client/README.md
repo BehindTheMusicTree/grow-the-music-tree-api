@@ -29,6 +29,10 @@ This package has a separate changelog and `api-client-v` tags. The unpublished `
 
 ### Staging prereleases
 
+A push to `develop` that changes `packages/grow-api-client/`, `openapi.yaml` or the packaged license queues a prerelease. The workflow waits for **Test** and **Perf** to pass on that commit, selects the next available `-next.N` version, and tests and hashes the tarball before publishing under `next`. When the tracked stable version reaches the current prerelease line, the following prerelease starts the next minor line. A retry for the same source commit reuses its version.
+
+#### Manual build or publication
+
 Dispatch **Grow API client prerelease** (`api-client-next.yml`) on `develop` with a version such as `0.1.0-next.0`. The core version must be above the tracked stable version. The default build-only run sets the version in its runner checkout, regenerates and tests the package, and uploads the tested tarball. Use the version, commit SHA, and SHA-512 integrity from the build summary for release approval. Frontend staging pins the approved prerelease by exact version.
 
 After approval, dispatch the same version with `publish` enabled and supply the approved SHA and integrity. The job waits for registry metadata and the `next` tag to propagate, then uses `npm audit signatures` to verify that the installed artifact's signed SLSA provenance identifies the approved bytes and source commit. A historical retry verifies the existing release and leaves the newer tag in place. The publisher uses the `npm-next` environment restricted to `develop`. Configure npm Trusted Publishing for `BehindTheMusicTree/grow-the-music-tree-api`, workflow `api-client-next.yml`, environment `npm-next`, with direct publish enabled before the next approved automated candidate. A new publisher binding has two days to complete its first publish.
@@ -40,4 +44,4 @@ npm publish ./behindthemusictree-grow-api-0.1.0-next.0.tgz \
   --registry=https://registry.npmjs.org --access public --tag next
 ```
 
-After bootstrap, check the registry integrity, the `next` and `latest` tags, and a clean install of the exact version. Record the CI artifact digest for this interactive release. GitHub OIDC provenance starts with the first automated publication.
+After bootstrap, check the registry integrity, the `next` and `latest` tags, and a clean install of the exact version. Record the CI artifact digest for this interactive release. npm may assign `latest` during bootstrap. Subsequent prereleases publish under `next`. GitHub OIDC provenance starts with the first CI publication.

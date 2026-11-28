@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -60,6 +60,33 @@ export function publicationDecision({ version, integrity, metadata, tags }) {
 
   if (order < 0) throw new Error(`Existing version ${version} has next at ${tags?.next ?? "(missing)"}`);
   return "verify";
+}
+
+export function selectVersion(metadata, stable, sourceSha, isAncestor = () => false) {
+  const tracked = parse(stable, stablePattern);
+  const next = metadata?.["dist-tags"]?.next;
+  if (!next) throw new Error("Publish the bootstrap prerelease before enabling automatic publication");
+
+  const current = parse(next, nextPattern);
+  const currentRelease = metadata.versions?.[next];
+  if (!currentRelease) throw new Error(`npm metadata is missing the current next version ${next}`);
+  const versions = Object.entries(metadata.versions);
+  const existing = versions.find(([version, entry]) => nextPattern.test(version) && entry.growApiSource === sourceSha);
+  if (existing) return existing[0];
+
+  const currentSource = currentRelease.growApiSource;
+  if (/^[a-f0-9]{40}$/.test(currentSource) && isAncestor(sourceSha, currentSource)) return null;
+
+  const core = compare(current.slice(0, 3), tracked) > 0
+    ? current.slice(0, 3)
+    : [tracked[0], tracked[1] + 1, 0];
+  const last = versions
+    .filter(([version]) => nextPattern.test(version))
+    .map(([version]) => parse(version, nextPattern))
+    .reduce((suffix, version) => compare(version.slice(0, 3), core) === 0 ? Math.max(suffix, version[3]) : suffix, -1);
+  const version = `${core.join(".")}-next.${last + 1}`;
+  parse(version, nextPattern);
+  return version;
 }
 
 async function readRegistry(url, request = fetch) {
@@ -180,12 +207,24 @@ function verifyRegistryInstall(consumer, expected) {
 
 if (import.meta.main) {
   const [command, tarball] = process.argv.slice(2);
-  if (command === "prepare") {
+  if (command === "prepare" || command === "version") {
     const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-    validateDispatch(process.env, manifest.version);
+    if (command === "version") {
+      const metadata = await readRegistry(packageUrl);
+      const version = selectVersion(metadata, manifest.version, process.env.GITHUB_SHA, (ancestor, descendant) => {
+        const result = spawnSync("git", ["merge-base", "--is-ancestor", ancestor, descendant], { stdio: "inherit" });
+        if (result.error) throw result.error;
+        if (result.status !== 0 && result.status !== 1) throw new Error("Could not compare prerelease source commits");
+        return result.status === 0;
+      });
+      if (version === null) process.stderr.write("A newer develop commit has already been published to next\n");
+      else process.stdout.write(`${version}\n`);
+    } else {
+      validateDispatch(process.env, manifest.version);
+    }
   } else if (command === "publish" && tarball) {
     await publish(tarball, process.env.VERSION, process.env.EXPECTED_INTEGRITY);
   } else {
-    throw new Error("Usage: next.mjs prepare | publish <tarball>");
+    throw new Error("Usage: next.mjs version | prepare | publish <tarball>");
   }
 }
