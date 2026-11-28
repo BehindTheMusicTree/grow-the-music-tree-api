@@ -95,6 +95,26 @@ test("a concurrent rerun is observed and a no-change attempt completes recovery"
   assert.match(messages.at(-1), /inputs already covered/);
 });
 
+test("recovery retries when the completed CI run is temporarily unavailable", async () => {
+  const { actions, set, green, observe, requests } = fixture();
+  green(b);
+  set("api-client-next.yml", b, [publisher()]);
+  const pushRuns = actions.pushRuns;
+  let reads = 0;
+  actions.pushRuns = async (workflow, sha) => {
+    if (workflow === "perf.yml" && ++reads === 1) throw new Error("HTTP 503");
+    if (workflow === "perf.yml" && reads === 2) return [push(sha, { status: "in_progress" })];
+    return pushRuns(workflow, sha);
+  };
+  actions.jobs = async (_id, attempt) => attempt === 1 ? deferred : published;
+  actions.rerun = async (id) => {
+    requests.push(id);
+    set("api-client-next.yml", b, [publisher({ run_attempt: 2 })]);
+  };
+  await observe(event(b));
+  assert.deepEqual(requests, [123]);
+});
+
 test("a publisher failure requires operator recovery and missing runs time out", async () => {
   const { actions, set, green, observe, requests } = fixture();
   green(b);

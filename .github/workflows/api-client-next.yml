@@ -35,6 +35,7 @@ jobs:
   ci:
     name: Check develop CI
     runs-on: ubuntu-latest
+    timeout-minutes: 4
     permissions:
       actions: read
       contents: read
@@ -72,6 +73,7 @@ jobs:
     needs: ci
     if: needs.ci.outputs.ready == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: packages/grow-api-client
@@ -153,8 +155,10 @@ jobs:
     if: (github.event_name == 'push' || inputs.publish) && github.ref == 'refs/heads/develop' && needs.build.outputs.version != ''
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 7
     environment: npm-next
     permissions:
+      actions: read
       contents: read
       id-token: write
     steps:
@@ -171,6 +175,10 @@ jobs:
         with:
           name: grow-api-client-next
           path: ${{ runner.temp }}/grow-api-client
+      - name: Confirm Test and Perf still pass at the event SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node packages/grow-api-client/release/next-ci.mjs check --require-green
       - name: Publish and verify the approved tarball
         env:
           VERSION: ${{ needs.build.outputs.version }}

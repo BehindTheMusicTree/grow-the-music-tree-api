@@ -17,22 +17,40 @@ export async function readCI(actions, repository, sha) {
   const results = await Promise.all(ciWorkflows.map(async (workflow) => {
     const runs = await actions.pushRuns(workflow, sha);
     const run = runs.find((run) => isDevelopPush(run, repository, sha));
-    return [workflow, run?.status === "completed" ? run.conclusion : run?.status ?? "missing"];
+    return [workflow, run];
   }));
   return {
-    green: results.every(([, result]) => result === "success"),
-    detail: results.map(([workflow, result]) => `${workflow}=${result}`).join(", "),
+    green: results.every(([, run]) => run?.status === "completed" && run.conclusion === "success"),
+    settled: results.every(([, run]) => run?.status === "completed"),
+    detail: results.map(([workflow, run]) =>
+      `${workflow}=${run?.status === "completed" ? run.conclusion : run?.status ?? "missing"}`).join(", "),
   };
 }
 
+async function readCIOnCompletion(actions, repository, sha, pause) {
+  // A completion event can arrive before the run list reflects it.
+  for (let attempt = 1; ; attempt++) {
+    const last = attempt === 4;
+    let ci;
+    try {
+      ci = await readCI(actions, repository, sha);
+    } catch (error) {
+      if (last) throw error;
+    }
+    if (ci && (ci.settled || last)) return ci;
+    await pause();
+  }
+}
+
 export async function observeCI(event, {
-  actions, repository, report, pause = () => delay(10_000), attempts = 55,
+  // Allow one running publisher and its replacement to finish within their job budgets.
+  actions, repository, report, pause = () => delay(10_000), attempts = 255,
 }) {
   const upstream = event.workflow_run;
   const sha = upstream?.head_sha;
   if (!isDevelopPush(upstream, repository, sha) || upstream.conclusion !== "success") return;
 
-  const ci = await readCI(actions, repository, sha);
+  const ci = await readCIOnCompletion(actions, repository, sha, pause);
   report(`Develop ${sha}: ${ci.detail}`);
   if (!ci.green) return;
   // A completion from before this workflow landed can arrive on the new default branch.
@@ -146,6 +164,9 @@ if (import.meta.main) {
   if (process.argv[2] === "check") {
     const { green, detail } = await readCI(actions, repository, GITHUB_SHA);
     report(`Develop ${GITHUB_SHA}: ${detail}`);
+    if (!green && process.argv[3] === "--require-green") {
+      throw new Error(`Test and Perf must succeed at ${GITHUB_SHA} before publication`);
+    }
     appendFileSync(process.env.GITHUB_OUTPUT, `green=${green}\n`);
   } else if (process.argv[2] === "observe") {
     await observeCI(JSON.parse(readFileSync(GITHUB_EVENT_PATH, "utf8")), { actions, repository, report });
