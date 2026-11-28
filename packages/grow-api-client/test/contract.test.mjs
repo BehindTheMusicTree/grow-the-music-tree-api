@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  knownOrFallback,
+  zHiddenRegions,
+  zSynthesizedOverviewAlerts,
+  zHistoryAction,
+  zRegionMapIndexResponse,
+  zV1CurationExportRetrieveResponse,
+  zV1GenealogyRetrieveResponse,
+  zV1GenresHistoryListResponse,
+} from "@behindthemusictree/grow-api";
+
+function fixture(name) {
+  return JSON.parse(readFileSync(new URL(`../../../tests/fixtures/openapi/${name}.json`, import.meta.url)));
+}
+
+for (const [name, schema] of [
+  ["genre-history", zV1GenresHistoryListResponse],
+  ["genealogy", zV1GenealogyRetrieveResponse],
+  ["region-map", zRegionMapIndexResponse],
+  ["hidden-regions", zHiddenRegions],
+  ["synthesized-overview-alerts", zSynthesizedOverviewAlerts],
+  ["curation-export", zV1CurationExportRetrieveResponse],
+]) {
+  test(`parses the ${name} wire fixture losslessly`, () => {
+    const data = fixture(name);
+    assert.deepEqual(schema.parse(data), data);
+  });
+}
+
+test("history parsing tolerates a future action and extra fields", () => {
+  const [known] = fixture("genre-history");
+  const { oldValue, newValue, ...entry } = known;
+  const [first, future] = zV1GenresHistoryListResponse.parse([
+    known,
+    { ...entry, action: "new_action", extraField: "added later" },
+  ]);
+  assert.equal(knownOrFallback(first.action, zHistoryAction.options, "other"), "created");
+  assert.equal(future.action, "new_action");
+  assert.equal(knownOrFallback(future.action, zHistoryAction.options, "other"), "other");
+  assert.equal("extraField" in future, false);
+  assert.equal("oldValue" in future, false);
+  assert.equal(zHistoryAction.safeParse("new_action").success, false);
+});
+
+test("history parsing still validates its required fields", () => {
+  const [entry] = fixture("genre-history");
+  for (const patch of [{ action: 42 }, { action: null }, { actorPseudo: undefined }, { uuid: "invalid" }]) {
+    assert.equal(zV1GenresHistoryListResponse.safeParse([{ ...entry, ...patch }]).success, false);
+  }
+});
+
+test("region map parsing accepts a nested future kind and retains its bounding box", () => {
+  const map = fixture("region-map");
+  const [region] = map.regions;
+  region.kind = "new_kind";
+  region.futureField = { value: 42 };
+  const [parsed] = zRegionMapIndexResponse.parse(map).regions;
+  assert.equal(parsed.kind, "new_kind");
+  assert.deepEqual(parsed.bbox, region.bbox);
+});
