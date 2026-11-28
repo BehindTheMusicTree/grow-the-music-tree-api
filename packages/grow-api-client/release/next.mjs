@@ -95,29 +95,59 @@ function npm(...args) {
   });
 }
 
+function npmAfterPropagation(...args) {
+  try {
+    return npm(...args, "--json", "--prefer-online");
+  } catch (error) {
+    let code;
+    try {
+      code = JSON.parse(error.stdout).error?.code;
+    } catch {
+      throw error;
+    }
+    if (code !== "E404" && code !== "ETARGET") throw error;
+    process.stderr.write(`npm ${args[0]} returned ${code} while waiting for registry propagation\n`);
+  }
+}
+
 export async function waitForPublication(
   version,
   integrity,
-  { request, pause = () => delay(10_000), attempts = 12 } = {},
+  { request, verify = () => true, pause = () => delay(10_000), attempts = 12 } = {},
 ) {
   let next;
   for (let attempt = 0; attempt < attempts; attempt++) {
     if (attempt > 0) await pause();
     const state = await readPublication(version, request);
     next = state.tags?.next;
-    if (checkRegistryState({ version, integrity, ...state }) >= 0 && state.metadata?.dist?.attestations?.url) {
+    if (checkRegistryState({ version, integrity, ...state }) >= 0 &&
+        state.metadata?.dist?.attestations?.url && await verify()) {
       return state;
     }
   }
   throw new Error(`Could not verify registry integrity, next tag and provenance for ${version}; next=${next ?? "(missing)"}`);
 }
 
-export function checkVerifiedProvenance(audit, version) {
+export function checkVerifiedProvenance(audit, { version, integrity, sourceSha }) {
+  const sha512 = Buffer.from(integrity.slice("sha512-".length), "base64").toString("hex");
+  const sourceUri = "git+https://github.com/BehindTheMusicTree/grow-the-music-tree-api@refs/heads/develop";
   const verified = audit.verified?.some(({ name, version: auditedVersion, attestationBundles }) =>
     name === packageName && auditedVersion === version &&
-    attestationBundles?.some(({ predicateType }) => predicateType === "https://slsa.dev/provenance/v1"),
+    attestationBundles?.some(({ bundle }) => {
+      const payload = bundle?.dsseEnvelope?.payload;
+      if (!payload) return false;
+      // The signed statement binds the provenance type and digest to the artifact.
+      const statement = JSON.parse(Buffer.from(payload, "base64").toString("utf8"));
+      const build = statement.predicate?.buildDefinition;
+      return statement.predicateType === "https://slsa.dev/provenance/v1" &&
+        statement.subject?.some(({ digest }) => digest?.sha512 === sha512) &&
+        build?.externalParameters?.workflow?.path === ".github/workflows/api-client-next.yml" &&
+        build.resolvedDependencies?.some(({ uri, digest }) => uri === sourceUri && digest?.gitCommit === sourceSha);
+    }),
   );
-  if (!verified) throw new Error(`npm audit did not verify SLSA provenance for ${packageName}@${version}`);
+  if (!verified) {
+    throw new Error(`npm audit did not verify SLSA provenance for ${packageName}@${version} (${integrity}) from ${sourceSha}`);
+  }
 }
 
 async function publish(tarball, version, integrity) {
@@ -126,17 +156,26 @@ async function publish(tarball, version, integrity) {
     npm("publish", tarball, "--access", "public", "--tag", "next", "--provenance");
   }
 
-  const { metadata, tags } = await waitForPublication(version, integrity);
   const consumer = mkdtempSync(join(process.env.RUNNER_TEMP, "grow-api-next-install-"));
-  npm("install", "--prefix", consumer, "--save-exact", "--ignore-scripts", "--no-audit", "--no-fund", `${packageName}@${version}`);
+  const { metadata, tags } = await waitForPublication(version, integrity, {
+    verify: () => verifyRegistryInstall(consumer, { version, integrity, sourceSha: process.env.GITHUB_SHA }),
+  });
+  process.stdout.write(`Verified ${packageName}@${version} (${integrity}), next=${tags.next}, provenance=${metadata.dist.attestations.url}\n`);
+}
+
+function verifyRegistryInstall(consumer, expected) {
+  const { version, integrity } = expected;
+  const install = npmAfterPropagation("install", "--prefix", consumer, "--save-exact", "--ignore-scripts", "--no-audit", "--no-fund", `${packageName}@${version}`);
+  if (install === undefined) return false;
   const lockfile = JSON.parse(readFileSync(join(consumer, "package-lock.json"), "utf8"));
   const installed = lockfile.packages?.[`node_modules/${packageName}`];
   if (installed?.version !== version || installed?.integrity !== integrity) {
     throw new Error(`Installed version/integrity was ${installed?.version}/${installed?.integrity}, expected ${version}/${integrity}`);
   }
-  const audit = JSON.parse(npm("audit", "signatures", "--prefix", consumer, "--json", "--include-attestations", "--prefer-online"));
-  checkVerifiedProvenance(audit, version);
-  process.stdout.write(`Verified ${packageName}@${version} (${integrity}), next=${tags.next}, provenance=${metadata.dist.attestations.url}\n`);
+  const audit = npmAfterPropagation("audit", "signatures", "--prefix", consumer, "--include-attestations");
+  if (audit === undefined) return false;
+  checkVerifiedProvenance(JSON.parse(audit), expected);
+  return true;
 }
 
 if (import.meta.main) {

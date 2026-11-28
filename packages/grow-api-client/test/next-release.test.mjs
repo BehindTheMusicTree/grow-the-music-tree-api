@@ -75,8 +75,8 @@ test("publication waits for the version, next tag, and provenance to propagate",
   const older = { next: "0.1.0-next.9" };
   const current = { next: version };
   for (const sequence of [
-    [[attested, older], [attested, current]],
-    [[null, current], [metadata, current], [attested, current]],
+    [[attested, older], [attested, current], [attested, current]],
+    [[null, current], [metadata, current], [attested, current], [attested, current]],
   ]) {
     const states = sequence.values();
     let [observedMetadata, tags] = states.next().value;
@@ -85,7 +85,9 @@ test("publication waits for the version, next tag, and provenance to propagate",
       return observedMetadata ? Response.json(observedMetadata) : new Response(null, { status: 404 });
     };
     const pause = async () => { [observedMetadata, tags] = states.next().value; };
-    assert.deepEqual(await waitForPublication(version, integrity, { request, pause }), {
+    let checks = 0;
+    const verify = () => ++checks === 2;
+    assert.deepEqual(await waitForPublication(version, integrity, { request, pause, verify }), {
       metadata: attested,
       tags: current,
     });
@@ -113,16 +115,47 @@ test("publication reports the last tag on timeout and fails immediately on bad i
   );
 });
 
-test("npm audit must verify a provenance bundle for the exact prerelease", () => {
-  const attestationBundles = [{ predicateType: "https://slsa.dev/provenance/v1" }];
+test("npm audit must verify provenance for the approved prerelease bytes and source", () => {
+  const provenanceType = "https://slsa.dev/provenance/v1";
+  const sha512 = "0".repeat(128);
+  const bundles = ({
+    predicateType = provenanceType,
+    digest = sha512,
+    sourceSha = sha,
+    workflowPath = ".github/workflows/api-client-next.yml",
+  } = {}) => [{
+    predicateType: provenanceType,
+    bundle: {
+      dsseEnvelope: {
+        payload: Buffer.from(JSON.stringify({
+          predicateType,
+          subject: [{ digest: { sha512: digest } }],
+          predicate: {
+            buildDefinition: {
+              externalParameters: { workflow: { path: workflowPath } },
+              resolvedDependencies: [{
+                uri: "git+https://github.com/BehindTheMusicTree/grow-the-music-tree-api@refs/heads/develop",
+                digest: { gitCommit: sourceSha },
+              }],
+            },
+          },
+        })).toString("base64"),
+      },
+    },
+  }];
+  const attestationBundles = bundles();
   const verified = { name: "@behindthemusictree/grow-api", version, attestationBundles };
-  checkVerifiedProvenance({ verified: [verified] }, version);
+  const expected = { version, integrity, sourceSha: sha };
+  checkVerifiedProvenance({ verified: [verified] }, expected);
   for (const audit of [
     {},
     { verified: [{ ...verified, version: "0.1.0-next.9" }] },
     { verified: [{ ...verified, name: "other" }] },
-    { verified: [{ ...verified, attestationBundles: [{ predicateType: "https://github.com/npm/attestation/tree/main/specs/publish/v0.1" }] }] },
+    { verified: [{ ...verified, attestationBundles: bundles({ predicateType: "https://github.com/npm/attestation/tree/main/specs/publish/v0.1" }) }] },
+    { verified: [{ ...verified, attestationBundles: bundles({ digest: "1".repeat(128) }) }] },
+    { verified: [{ ...verified, attestationBundles: bundles({ sourceSha: "b".repeat(40) }) }] },
+    { verified: [{ ...verified, attestationBundles: bundles({ workflowPath: ".github/workflows/release-tag.yml" }) }] },
   ]) {
-    assert.throws(() => checkVerifiedProvenance(audit, version), /did not verify SLSA provenance/);
+    assert.throws(() => checkVerifiedProvenance(audit, expected), /did not verify SLSA provenance/);
   }
 });
