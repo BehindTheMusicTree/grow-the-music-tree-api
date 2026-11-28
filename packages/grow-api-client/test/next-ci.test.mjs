@@ -10,7 +10,9 @@ const push = (head_sha, fields = {}) => ({
   head_repository: { full_name: repository },
   status: "completed", conclusion: "success", ...fields,
 });
-const event = (sha, fields) => ({ workflow_run: push(sha, fields) });
+const testRun = (sha, fields) => push(sha, { id: sha === b ? 101 : 201, run_attempt: 1, ...fields });
+const perfRun = (sha, fields) => push(sha, { id: sha === b ? 102 : 202, run_attempt: 1, ...fields });
+const event = (sha, fields) => ({ workflow_run: perfRun(sha, fields) });
 const publisher = (fields) => push(b, { id: 123, run_attempt: 1, html_url: "https://example.com/123", ...fields });
 const deferred = [{
   name: "Check develop CI",
@@ -27,7 +29,8 @@ function fixture() {
   const runs = new Map();
   const set = (workflow, sha, value) => runs.set(`${workflow}:${sha}`, value);
   const green = (sha) => {
-    for (const workflow of ["validate.yml", "perf.yml"]) set(workflow, sha, [push(sha)]);
+    set("validate.yml", sha, [testRun(sha)]);
+    set("perf.yml", sha, [perfRun(sha)]);
   };
   const messages = [];
   const requests = [];
@@ -46,12 +49,12 @@ function fixture() {
 
 test("only same-SHA successful develop pushes trigger recovery", async () => {
   const { set, green, observe, requests } = fixture();
-  set("validate.yml", b, [push(b)]);
-  set("perf.yml", c, [push(c)]);
-  await observe(event(b));
+  set("validate.yml", b, [testRun(b)]);
+  set("perf.yml", c, [perfRun(c)]);
+  await assert.rejects(observe(event(b)), /attempt 1 was not visible/);
   await observe(event(c));
   for (const state of [{ status: "in_progress" }, { conclusion: "failure" }, { conclusion: "cancelled" }]) {
-    set("perf.yml", b, [push(b, state)]);
+    set("perf.yml", b, [perfRun(b, state)]);
     await observe(event(b));
   }
   green(b);
@@ -66,7 +69,7 @@ test("green rerun recovers an evicted B push while C is red, even with duplicate
   const { actions, set, green, observe, requests } = fixture();
   green(b);
   green(c);
-  set("perf.yml", c, [push(c, { conclusion: "failure" })]);
+  set("perf.yml", c, [perfRun(c, { conclusion: "failure" })]);
   await observe(event(c));
   let polls = 0;
   const pause = async () => {
@@ -103,7 +106,7 @@ test("recovery retries when the completed CI run is temporarily unavailable", as
   let reads = 0;
   actions.pushRuns = async (workflow, sha) => {
     if (workflow === "perf.yml" && ++reads === 1) throw new Error("HTTP 503");
-    if (workflow === "perf.yml" && reads === 2) return [push(sha, { status: "in_progress" })];
+    if (workflow === "perf.yml" && reads === 2) return [perfRun(sha, { status: "in_progress" })];
     return pushRuns(workflow, sha);
   };
   actions.jobs = async (_id, attempt) => attempt === 1 ? deferred : published;
@@ -113,6 +116,45 @@ test("recovery retries when the completed CI run is temporarily unavailable", as
   };
   await observe(event(b));
   assert.deepEqual(requests, [123]);
+});
+
+test("recovery waits for the notified Perf attempt after a completed failure", async () => {
+  const { actions, set, green, observe, requests } = fixture();
+  green(b);
+  set("perf.yml", b, [perfRun(b, { conclusion: "failure" })]);
+  set("api-client-next.yml", b, [publisher()]);
+  actions.jobs = async (_id, attempt) => attempt === 1 ? deferred : published;
+  actions.rerun = async (id) => {
+    requests.push(id);
+    set("api-client-next.yml", b, [publisher({ run_attempt: 2 })]);
+  };
+
+  await observe(event(b, { run_attempt: 2 }), {
+    pause: async () => set("perf.yml", b, [perfRun(b, { run_attempt: 2 })]),
+  });
+  assert.deepEqual(requests, [123]);
+});
+
+test("a newer failed Perf attempt takes precedence over the success notification", async () => {
+  const { actions, set, green, observe, requests, messages } = fixture();
+  green(b);
+  set("perf.yml", b, [perfRun(b, { run_attempt: 3, conclusion: "failure" })]);
+  actions.hasObserver = async () => assert.fail("Recovery proceeded after Perf failed");
+
+  await observe(event(b, { run_attempt: 2 }), { pause: async () => assert.fail("Retried a newer settled attempt") });
+  assert.match(messages.at(-1), /perf.yml=failure/);
+  assert.deepEqual(requests, []);
+});
+
+test("recovery fails closed if the API only returns an older successful attempt", async () => {
+  const { actions, green, observe } = fixture();
+  green(b);
+  actions.hasObserver = async () => assert.fail("Recovery accepted a stale verdict");
+  let pauses = 0;
+  await assert.rejects(observe(event(b, { run_attempt: 2 }), {
+    pause: async () => { pauses++; },
+  }), /attempt 2 was not visible/);
+  assert.equal(pauses, 3);
 });
 
 test("a publisher failure requires operator recovery and missing runs time out", async () => {

@@ -20,6 +20,7 @@ export async function readCI(actions, repository, sha) {
     return [workflow, run];
   }));
   return {
+    runs: results.map(([, run]) => run),
     green: results.every(([, run]) => run?.status === "completed" && run.conclusion === "success"),
     settled: results.every(([, run]) => run?.status === "completed"),
     detail: results.map(([workflow, run]) =>
@@ -27,17 +28,22 @@ export async function readCI(actions, repository, sha) {
   };
 }
 
-async function readCIOnCompletion(actions, repository, sha, pause) {
+function includesNotifiedAttempt(ci, upstream) {
+  return ci.runs.some((run) => run?.id === upstream.id && run.run_attempt >= upstream.run_attempt);
+}
+
+async function readCIOnCompletion(actions, repository, upstream, pause) {
   // A completion event can arrive before the run list reflects it.
   for (let attempt = 1; ; attempt++) {
     const last = attempt === 4;
     let ci;
     try {
-      ci = await readCI(actions, repository, sha);
+      ci = await readCI(actions, repository, upstream.head_sha);
     } catch (error) {
       if (last) throw error;
     }
-    if (ci && (ci.settled || last)) return ci;
+    if (ci && includesNotifiedAttempt(ci, upstream) && (ci.settled || last)) return ci;
+    if (last) throw new Error(`CI run ${upstream.id} attempt ${upstream.run_attempt} was not visible: ${ci.detail}`);
     await pause();
   }
 }
@@ -50,7 +56,7 @@ export async function observeCI(event, {
   const sha = upstream?.head_sha;
   if (!isDevelopPush(upstream, repository, sha) || upstream.conclusion !== "success") return;
 
-  const ci = await readCIOnCompletion(actions, repository, sha, pause);
+  const ci = await readCIOnCompletion(actions, repository, upstream, pause);
   report(`Develop ${sha}: ${ci.detail}`);
   if (!ci.green) return;
   // A completion from before this workflow landed can arrive on the new default branch.
@@ -97,7 +103,7 @@ export async function observeCI(event, {
     }
 
     // A CI rerun can change the verdict while we are waiting for a publisher attempt.
-    const latestCI = await readCI(actions, repository, sha);
+    const latestCI = await readCIOnCompletion(actions, repository, upstream, pause);
     if (!latestCI.green) {
       report(`CI changed while waiting: ${latestCI.detail}`);
       return;
