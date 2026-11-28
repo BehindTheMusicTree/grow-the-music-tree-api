@@ -25,7 +25,7 @@ on:
         type: string
 
 concurrency:
-  group: grow-api-client-npm-next
+  group: api-client-next-${{ github.ref }}
   queue: max
 
 permissions:
