@@ -1,3 +1,5 @@
+import type { IR } from "@hey-api/openapi-ts";
+
 type Schema = boolean | SchemaObject;
 
 interface SchemaObject {
@@ -21,7 +23,7 @@ interface Response {
   content?: Record<string, { schema?: Schema }>;
 }
 
-export interface Document {
+export interface Document extends Record<string, unknown> {
   openapi: string;
   paths: Record<string, Partial<Record<string, { responses?: Record<string, Response> }>>>;
   components: { schemas: Record<string, Schema> };
@@ -78,6 +80,13 @@ export function prepareSpec(document: Document): Document {
 function mapSchema(schema: Schema, visit: (object: SchemaObject) => void = () => {}): Schema {
   if (typeof schema === "boolean") return schema;
   const mapped = { ...schema };
+  // Hey API drops null when converting a mixed string/null enum into a Zod enum.
+  if (mapped.enum?.includes(null) && mapped.enum.some((value) => typeof value === "string") &&
+      mapped.enum.every((value) => value === null || typeof value === "string")) {
+    const literals = mapped.enum.filter((value) => value !== null);
+    delete mapped.enum;
+    mapped.allOf = [...(mapped.allOf ?? []), { anyOf: [{ type: "string", enum: literals }, { type: "null" }] }];
+  }
   visit(mapped);
   if (mapped.properties) {
     mapped.properties = Object.fromEntries(
@@ -97,4 +106,17 @@ function mapSchema(schema: Schema, visit: (object: SchemaObject) => void = () =>
     delete mapped.items;
   }
   return mapped;
+}
+
+export function normalizeEmptyResponses(model: IR.Model): void {
+  // Hey API models only a bodyless 204 as void. An unknown branch swallows other success responses.
+  for (const path of Object.values(model.paths ?? {})) {
+    for (const operation of Object.values<IR.OperationObject>(path)) {
+      for (const [status, response] of Object.entries(operation.responses ?? {})) {
+        if (response && status.startsWith("2") && !response.mediaType && response.schema.type === "unknown") {
+          response.schema.type = "void";
+        }
+      }
+    }
+  }
 }

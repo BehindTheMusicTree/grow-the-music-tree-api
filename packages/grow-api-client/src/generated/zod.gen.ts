@@ -2552,7 +2552,7 @@ export const zArtistImportRow = z.object({
         'choir',
         'character',
         'other'
-    ]),
+    ]).nullable(),
     country: z.string().regex(/^[A-Z]{2}$/).nullable(),
     begin_year: zArtistImportRowYear,
     end_year: zArtistImportRowYear,
@@ -3114,11 +3114,11 @@ export const zReferenceGraph = z.object({
 export const zGenreTreeImportNode = z.object({
     id: z.string().min(1).regex(/^(Q\d+|LOCAL:[a-z0-9-]+)$/).nullish(),
     name: z.string().min(1).max(256),
-    side: z.enum(['core', 'pop']).optional(),
+    side: z.enum(['core', 'pop']).nullish(),
     isUnacceptedRoot: z.boolean().optional().default(false),
     isUmbrella: z.boolean().optional().default(false),
-    overviewType: z.enum(['current', 'historical']).optional(),
-    scene: z.enum(['commercial', 'underground']).optional(),
+    overviewType: z.enum(['current', 'historical']).nullish(),
+    scene: z.enum(['commercial', 'underground']).nullish(),
     children: z.array(z.lazy((): any => zGenreTreeImportNode)).nullish(),
     primaryParents: z.array(z.string().min(1)).optional(),
     secondaryParents: z.array(z.string().min(1)).optional(),
@@ -3177,7 +3177,7 @@ export const zArtistUploadRow = z.object({
         'choir',
         'character',
         'other'
-    ]).optional(),
+    ]).nullish(),
     country: z.string().regex(/^[A-Z]{2}$/).nullish(),
     begin_year: zArtistImportRowYear.optional(),
     end_year: zArtistImportRowYear.optional(),
@@ -8546,7 +8546,7 @@ export const zV1PipelineImportsLatestRetrieveResponse = zGrowResponseImportRunLa
 export const zV1PipelineImportsUnresolvedGenreTagsCreateBody = zUnresolvedGenreTagsReport;
 
 export const zV1PipelineImportsUnresolvedGenreTagsCreateResponse = z.union([
-    z.unknown(),
+    z.void(),
     zGrowResponseImportRun
 ]);
 

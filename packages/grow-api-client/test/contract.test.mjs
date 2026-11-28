@@ -3,10 +3,13 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   knownOrFallback,
+  zGenreTreeImportNode,
+  zArtistImportRow,
   zHiddenRegions,
   zSynthesizedOverviewAlerts,
   zHistoryAction,
   zRegionMapIndexResponse,
+  zV1PipelineImportsUnresolvedGenreTagsCreateResponse,
   zV1CurationExportRetrieveResponse,
   zV1GenealogyRetrieveResponse,
   zV1GenresHistoryListResponse,
@@ -71,4 +74,20 @@ test("an archived index retains its world, region, genre and hidden-region field
   assert.deepEqual(zRegionMapIndexResponse.parse(map), map);
   delete region.inheritedOverviewItemId;
   assert.deepEqual(zRegionMapIndexResponse.parse(map), map);
+});
+
+test("nullable request enums accept null and reject unlisted strings", () => {
+  const node = { name: "Jazz", side: null, overviewType: null, scene: null };
+  assert.equal(zGenreTreeImportNode.safeParse(node).success, true);
+  assert.equal(zGenreTreeImportNode.safeParse({ ...node, side: "future" }).success, false);
+  assert.equal(zArtistImportRow.shape.type.safeParse(null).success, true);
+  assert.equal(zArtistImportRow.shape.type.safeParse("future").success, false);
+});
+
+test("the alias report returns either an empty body or an import run", () => {
+  const schema = zV1PipelineImportsUnresolvedGenreTagsCreateResponse;
+  assert.equal(schema.parse(undefined), undefined);
+  const run = { kind: "unresolved_genre_tags", importedOn: "2026-11-28T00:00:00Z", count: 1, skippedCount: null };
+  assert.deepEqual(schema.parse(run), run);
+  for (const value of [42, null, {}]) assert.equal(schema.safeParse(value).success, false);
 });

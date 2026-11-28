@@ -2490,7 +2490,7 @@ export type ArtistImportRow = {
     } | null;
     musicbrainz_artist_id: ArtistImportRowMbid;
     name: string;
-    type: 'person' | 'group' | 'orchestra' | 'choir' | 'character' | 'other';
+    type: 'person' | 'group' | 'orchestra' | 'choir' | 'character' | 'other' | null;
     country: string | null;
     begin_year: ArtistImportRowYear;
     end_year: ArtistImportRowYear;
@@ -3004,11 +3004,11 @@ export type GenreTreeImport = {
 export type GenreTreeImportNode = {
     id?: string | null;
     name: string;
-    side?: 'core' | 'pop';
+    side?: 'core' | 'pop' | null;
     isUnacceptedRoot?: boolean;
     isUmbrella?: boolean;
-    overviewType?: 'current' | 'historical';
-    scene?: 'commercial' | 'underground';
+    overviewType?: 'current' | 'historical' | null;
+    scene?: 'commercial' | 'underground' | null;
     children?: Array<GenreTreeImportNode> | null;
     primaryParents?: Array<string>;
     secondaryParents?: Array<string>;
@@ -3042,7 +3042,7 @@ export type ArtistUploadRow = {
     } | null;
     musicbrainz_artist_id: ArtistImportRowMbid;
     name: string;
-    type?: 'person' | 'group' | 'orchestra' | 'choir' | 'character' | 'other';
+    type?: 'person' | 'group' | 'orchestra' | 'choir' | 'character' | 'other' | null;
     country?: string | null;
     begin_year?: ArtistImportRowYear;
     end_year?: ArtistImportRowYear;
@@ -9410,7 +9410,7 @@ export type V1PipelineImportsUnresolvedGenreTagsCreateResponses = {
     /**
      * The alias report was already applied: nothing recorded, empty body.
      */
-    200: unknown;
+    200: void;
     201: GrowResponseImportRun;
 };
 

@@ -7,12 +7,18 @@ tarball=$(npm pack --pack-destination "$destination" --silent)
 npm install --prefix "$destination/consumer" --no-audit --no-fund "$destination/$tarball"
 cat > "$destination/consumer/contract.mts" <<'TS'
 import {
+  type GenreTreeImportNode,
+  type V1PipelineImportsUnresolvedGenreTagsCreateResponse,
   type V1GenealogyRetrieveResponse,
   type V1GenresHistoryListResponse,
   zV1GenealogyRetrieveResponse,
   zV1GenresHistoryListResponse,
 } from "@behindthemusictree/grow-api";
 
+const side: GenreTreeImportNode["side"] = null;
+const skipped: V1PipelineImportsUnresolvedGenreTagsCreateResponse = undefined;
+// @ts-expect-error Nonempty alias report responses must be import runs.
+const invalidReport: V1PipelineImportsUnresolvedGenreTagsCreateResponse = 42;
 const history: V1GenresHistoryListResponse = zV1GenresHistoryListResponse.parse([]);
 const genealogy: V1GenealogyRetrieveResponse = { columns: [], regions: [], bands: [], successions: [], traditions: [], traditionLinks: [] };
 const regionLabel: string | undefined = genealogy.regions[0]?.label;
