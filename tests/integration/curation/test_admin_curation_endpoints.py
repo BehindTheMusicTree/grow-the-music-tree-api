@@ -14,6 +14,7 @@ from grow.youtube import YoutubeLookupError
 from tests.integration.permission.test_google_id_token_auth import VERIFY, VIEWER_CLAIMS
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.essential_songs import add_essential_song
+from tests.utils.openapi import assert_response_matches_schema
 
 FETCH = "grow.model.song.SongCurationManager.fetch_video_metadata"
 MB_ID = "11111111-1111-4111-8111-111111111111"
@@ -405,10 +406,24 @@ class TestCase(AppTestCase):
         self.api_client.put(url, {"essentialSongs": [str(a.uuid), str(b.uuid)]}, format="json")
         response = self.api_client.put(url, {"essentialSongs": [str(b.uuid), str(a.uuid)]}, format="json")
 
-        assert [s["uuid"] for s in response.json()["essentialSongs"]] == [str(b.uuid), str(a.uuid)]
+        assert response.status_code == status.HTTP_200_OK
+        payload = assert_response_matches_schema(response, "/v1/genres/{uuid}/", method="put")
+        assert payload["uuid"] == str(genre.uuid)
+        assert [s["uuid"] for s in payload["essentialSongs"]] == [str(b.uuid), str(a.uuid)]
         history = HistoryEntry.objects.count()
         self.api_client.put(url, {"essentialSongs": [str(b.uuid), str(a.uuid)]}, format="json")
         assert HistoryEntry.objects.count() == history
+
+    def test_patch_summary_returns_detailed_genre(self):
+        genre = self._rock()
+        url = reverse("genre-detail", kwargs={"pk": genre.uuid})
+
+        response = self.api_client.patch(url, {"summary": "Updated summary"}, format="json")
+
+        assert response.status_code == status.HTTP_200_OK
+        payload = assert_response_matches_schema(response, "/v1/genres/{uuid}/", method="patch")
+        assert payload["uuid"] == str(genre.uuid)
+        assert payload["summary"] == "Updated summary"
 
     def test_put_summary_and_essential_songs_then_rules(self):
         genre = self._rock()

@@ -360,7 +360,7 @@ export const zCriteriaDetailed = z.object({
     name: z.string(),
     wikidataId: z.string().readonly().nullable(),
     summary: z.string().nullish(),
-    parent: zCriteriaMinimum,
+    parent: zCriteriaMinimum.nullable(),
     ascendants: z.array(zCriteriaLineageRelWithoutDescendant),
     root: zCriteriaRoot,
     children: z.array(zCriteriaMinimum),
@@ -677,7 +677,7 @@ export const zGenreAliasOf = z.object({
 export const zGenreCataloguePlaylist = z.object({
     uuid: z.uuid().readonly(),
     name: z.string(),
-    genreOnlyTracksCount: z.record(z.string(), z.int()),
+    genreOnlyTracksCount: z.int(),
     genreAndSubgenresTracksCount: z.record(z.string(), z.int())
 });
 
@@ -701,7 +701,7 @@ export const zGenreDetailed = z.object({
     name: z.string(),
     wikidataId: z.string().readonly().nullable(),
     summary: z.string().nullish(),
-    parent: zCriteriaMinimum,
+    parent: zCriteriaMinimum.nullable(),
     ascendants: z.array(zCriteriaLineageRelWithoutDescendant),
     root: zCriteriaRoot,
     children: z.array(zCriteriaMinimum),
@@ -778,7 +778,7 @@ export const zGenreSearchResult = z.object({
 });
 
 export const zGenreTreeCatalogue = z.object({
-    genreOnlyTracksCount: z.record(z.string(), z.int()),
+    genreOnlyTracksCount: z.int(),
     genreAndSubgenresTracksCount: z.record(z.string(), z.int())
 });
 
@@ -4339,7 +4339,7 @@ export const zGrowResponsePaginatedTrackPlaylistRelInPageList = z.object({
 });
 
 export const zGrowResponseGenreTreeCatalogue = z.object({
-    genreOnlyTracksCount: z.record(z.string(), z.int()),
+    genreOnlyTracksCount: z.int(),
     genreAndSubgenresTracksCount: z.record(z.string(), z.int())
 });
 
@@ -4474,7 +4474,7 @@ export const zGrowResponseCriteriaRoot = z.object({
 export const zGrowResponseGenreCataloguePlaylist = z.object({
     uuid: z.uuid().readonly(),
     name: z.string(),
-    genreOnlyTracksCount: z.record(z.string(), z.int()),
+    genreOnlyTracksCount: z.int(),
     genreAndSubgenresTracksCount: z.record(z.string(), z.int())
 });
 
@@ -4498,7 +4498,7 @@ export const zGrowResponseGenreDetailed = z.object({
     name: z.string(),
     wikidataId: z.string().readonly().nullable(),
     summary: z.string().nullish(),
-    parent: zGrowResponseCriteriaMinimum,
+    parent: zGrowResponseCriteriaMinimum.nullable(),
     ascendants: z.array(zGrowResponseCriteriaLineageRelWithoutDescendant),
     root: zGrowResponseCriteriaRoot,
     children: z.array(zGrowResponseCriteriaMinimum),
@@ -4509,28 +4509,6 @@ export const zGrowResponseGenreDetailed = z.object({
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullish(),
     catalogue: z.record(z.string(), z.unknown()).readonly()
-});
-
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export const zGrowResponseGenrePut = z.object({
-    essentialSongs: z.array(z.uuid()).optional(),
-    name: z.string().max(256).optional(),
-    parent: z.uuid().nullish(),
-    summary: z.string().nullish(),
-    side: zGrowResponseSideEnum.optional()
 });
 
 export const zGrowResponseGenreAliasConflict = z.object({
@@ -5304,7 +5282,7 @@ export const zGrowResponseCriteriaDetailed = z.object({
     name: z.string(),
     wikidataId: z.string().readonly().nullable(),
     summary: z.string().nullish(),
-    parent: zGrowResponseCriteriaMinimum,
+    parent: zGrowResponseCriteriaMinimum.nullable(),
     ascendants: z.array(zGrowResponseCriteriaLineageRelWithoutDescendant),
     root: zGrowResponseCriteriaRoot,
     children: z.array(zGrowResponseCriteriaMinimum),
@@ -5586,6 +5564,7 @@ export const zCriteriaLineageRelWithoutDescendantWritable = z.object({
 export const zCriteriaDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullish(),
+    parent: z.null(),
     ascendants: z.array(zCriteriaLineageRelWithoutDescendantWritable),
     children: z.array(z.unknown()),
     tracksCount: z.int(),
@@ -5805,7 +5784,7 @@ export const zFullImportRunCreateRequestModeEnumWritable = z.enum(['full']);
  */
 export const zGenreCataloguePlaylistWritable = z.object({
     name: z.string(),
-    genreOnlyTracksCount: z.record(z.string(), z.int()),
+    genreOnlyTracksCount: z.int(),
     genreAndSubgenresTracksCount: z.record(z.string(), z.int())
 });
 
@@ -5827,6 +5806,7 @@ export const zGenreCataloguePlaylistWritable = z.object({
 export const zGenreDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullish(),
+    parent: z.null(),
     ascendants: z.array(zCriteriaLineageRelWithoutDescendantWritable),
     children: z.array(z.unknown()),
     updatedOn: z.iso.datetime({ offset: true }).nullish()
@@ -7346,6 +7326,7 @@ export const zGrowResponseCriteriaLineageRelWithoutDescendantWritable = z.object
 export const zGrowResponseGenreDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullish(),
+    parent: z.null(),
     ascendants: z.array(zGrowResponseCriteriaLineageRelWithoutDescendantWritable),
     children: z.array(z.unknown()),
     updatedOn: z.iso.datetime({ offset: true }).nullish()
@@ -7368,7 +7349,7 @@ export const zGrowResponseGenreDetailedWritable = z.object({
  */
 export const zGrowResponseGenreCataloguePlaylistWritable = z.object({
     name: z.string(),
-    genreOnlyTracksCount: z.record(z.string(), z.int()),
+    genreOnlyTracksCount: z.int(),
     genreAndSubgenresTracksCount: z.record(z.string(), z.int())
 });
 
@@ -7738,6 +7719,7 @@ export const zGrowResponsePaginatedCriteriaSimpleListWritable = z.object({
 export const zGrowResponseCriteriaDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullish(),
+    parent: z.null(),
     ascendants: z.array(zGrowResponseCriteriaLineageRelWithoutDescendantWritable),
     children: z.array(z.unknown()),
     tracksCount: z.int(),
@@ -8127,7 +8109,7 @@ export const zV1GenresPartialUpdatePath = z.object({
     uuid: z.uuid()
 });
 
-export const zV1GenresPartialUpdateResponse = zGrowResponseGenrePut;
+export const zV1GenresPartialUpdateResponse = zGrowResponseGenreDetailed;
 
 export const zV1GenresUpdateBody = zGenrePut;
 
@@ -8135,7 +8117,7 @@ export const zV1GenresUpdatePath = z.object({
     uuid: z.uuid()
 });
 
-export const zV1GenresUpdateResponse = zGrowResponseGenrePut;
+export const zV1GenresUpdateResponse = zGrowResponseGenreDetailed;
 
 export const zV1GenresAliasOfCreateBody = zGenreAliasOf;
 
@@ -8276,29 +8258,7 @@ export const zV1GenresTreesImportStatusRetrievePath = z.object({
 
 export const zV1GenresTreesImportStatusRetrieveResponse = zGrowResponseGenreTreesImportRunStatus;
 
-export const zV1GenresUnacceptedRootsListQuery = z.object({
-    created_on: z.iso.datetime({ offset: true }).optional(),
-    created_on_gt: z.iso.datetime({ offset: true }).optional(),
-    created_on_gte: z.iso.datetime({ offset: true }).optional(),
-    created_on_lt: z.iso.datetime({ offset: true }).optional(),
-    created_on_lte: z.iso.datetime({ offset: true }).optional(),
-    has_name_conflict: z.boolean().optional(),
-    is_umbrella: z.boolean().optional(),
-    is_unaccepted_root: z.boolean().optional(),
-    name: z.string().optional(),
-    page: z.int().optional(),
-    page_size: z.int().optional(),
-    parent: z.string().optional(),
-    scene: z.enum(['commercial', 'underground']).optional(),
-    updated_on: z.iso.datetime({ offset: true }).optional(),
-    updated_on_gt: z.iso.datetime({ offset: true }).optional(),
-    updated_on_gte: z.iso.datetime({ offset: true }).optional(),
-    updated_on_lt: z.iso.datetime({ offset: true }).optional(),
-    updated_on_lte: z.iso.datetime({ offset: true }).optional(),
-    wikidata_id: z.string().optional()
-});
-
-export const zV1GenresUnacceptedRootsListResponse = zGrowResponsePaginatedGenreSimpleList;
+export const zV1GenresUnacceptedRootsListResponse = z.array(zGrowResponseGenreSimple);
 
 export const zV1GenresUnacceptedRootsAcceptCreateBody = zGenreUnacceptedRootAccept;
 

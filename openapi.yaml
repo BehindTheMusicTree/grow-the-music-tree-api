@@ -1616,7 +1616,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenrePut'
+                $ref: '#/components/schemas/GenreDetailed'
           description: ''
     patch:
       operationId: v1_genres_partial_update
@@ -1649,7 +1649,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenrePut'
+                $ref: '#/components/schemas/GenreDetailed'
           description: ''
     delete:
       operationId: v1_genres_destroy
@@ -2281,105 +2281,6 @@ paths:
   /v1/genres/unaccepted-roots/:
     get:
       operationId: v1_genres_unaccepted_roots_list
-      parameters:
-      - in: query
-        name: created_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: has_name_conflict
-        schema:
-          type: boolean
-      - in: query
-        name: is_umbrella
-        schema:
-          type: boolean
-      - in: query
-        name: is_unaccepted_root
-        schema:
-          type: boolean
-      - in: query
-        name: name
-        schema:
-          type: string
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - in: query
-        name: parent
-        schema:
-          type: string
-      - in: query
-        name: scene
-        schema:
-          type:
-          - string
-          - 'null'
-          enum:
-          - commercial
-          - underground
-        description: |-
-          * `commercial` - Commercial
-          * `underground` - Underground
-      - in: query
-        name: updated_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: wikidata_id
-        schema:
-          type: string
       tags:
       - v1
       security:
@@ -2390,7 +2291,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginatedGenreSimpleList'
+                type: array
+                items:
+                  $ref: '#/components/schemas/GenreSimple'
           description: ''
   /v1/genres/unaccepted-roots/accept/:
     post:
@@ -5624,7 +5527,9 @@ components:
           - string
           - 'null'
         parent:
-          $ref: '#/components/schemas/CriteriaMinimum'
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
         ascendants:
           type: array
           items:
@@ -6813,9 +6718,7 @@ components:
         name:
           type: string
         genreOnlyTracksCount:
-          type: object
-          additionalProperties:
-            type: integer
+          type: integer
         genreAndSubgenresTracksCount:
           type: object
           additionalProperties:
@@ -6858,7 +6761,9 @@ components:
           - string
           - 'null'
         parent:
-          $ref: '#/components/schemas/CriteriaMinimum'
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
         ascendants:
           type: array
           items:
@@ -7341,9 +7246,7 @@ components:
       type: object
       properties:
         genreOnlyTracksCount:
-          type: object
-          additionalProperties:
-            type: integer
+          type: integer
         genreAndSubgenresTracksCount:
           type: object
           additionalProperties:

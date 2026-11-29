@@ -44,7 +44,7 @@ class CriteriaDetailedSerializer(
     serializers.ModelSerializer,
 ):
     tracks_count = serializers.IntegerField()
-    parent = CriteriaMinimumSerializer()
+    parent = CriteriaMinimumSerializer(allow_null=True)
     ascendants = CriteriaLineageRelWithoutDescendantSerializer(source=ModelFields.ASCENDANTS_RELS, many=True)
     root = CriteriaRootSerializer()  # type: ignore
     children = CriteriaMinimumSerializer(many=True)
