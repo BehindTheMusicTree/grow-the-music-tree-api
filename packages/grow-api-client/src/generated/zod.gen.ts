@@ -1533,28 +1533,6 @@ export const zGenrePut = z.object({
     side: zSideEnum.optional()
 });
 
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export const zPatchedGenrePut = z.object({
-    essentialSongs: z.array(z.uuid()).optional(),
-    name: z.string().max(256).optional(),
-    parent: z.uuid().nullish(),
-    summary: z.string().nullish(),
-    side: zSideEnum.optional()
-});
-
 export const zSongAssignGenre = z.object({
     songs: z.array(z.uuid()),
     genre: z.uuid().nullable()
@@ -5564,7 +5542,6 @@ export const zCriteriaLineageRelWithoutDescendantWritable = z.object({
 export const zCriteriaDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullish(),
-    parent: z.null(),
     ascendants: z.array(zCriteriaLineageRelWithoutDescendantWritable),
     children: z.array(z.unknown()),
     tracksCount: z.int(),
@@ -5806,7 +5783,6 @@ export const zGenreCataloguePlaylistWritable = z.object({
 export const zGenreDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullish(),
-    parent: z.null(),
     ascendants: z.array(zCriteriaLineageRelWithoutDescendantWritable),
     children: z.array(z.unknown()),
     updatedOn: z.iso.datetime({ offset: true }).nullish()
@@ -7326,7 +7302,6 @@ export const zGrowResponseCriteriaLineageRelWithoutDescendantWritable = z.object
 export const zGrowResponseGenreDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullish(),
-    parent: z.null(),
     ascendants: z.array(zGrowResponseCriteriaLineageRelWithoutDescendantWritable),
     children: z.array(z.unknown()),
     updatedOn: z.iso.datetime({ offset: true }).nullish()
@@ -7719,7 +7694,6 @@ export const zGrowResponsePaginatedCriteriaSimpleListWritable = z.object({
 export const zGrowResponseCriteriaDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullish(),
-    parent: z.null(),
     ascendants: z.array(zGrowResponseCriteriaLineageRelWithoutDescendantWritable),
     children: z.array(z.unknown()),
     tracksCount: z.int(),
@@ -8102,14 +8076,6 @@ export const zV1GenresRetrievePath = z.object({
 });
 
 export const zV1GenresRetrieveResponse = zGrowResponseGenreDetailed;
-
-export const zV1GenresPartialUpdateBody = zPatchedGenrePut;
-
-export const zV1GenresPartialUpdatePath = z.object({
-    uuid: z.uuid()
-});
-
-export const zV1GenresPartialUpdateResponse = zGrowResponseGenreDetailed;
 
 export const zV1GenresUpdateBody = zGenrePut;
 

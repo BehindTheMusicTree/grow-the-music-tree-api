@@ -86,6 +86,7 @@ def test_schema_is_generated_once_per_process(client):
 
 def test_genre_operations_have_typed_responses(schema):
     paths = schema["paths"]
+    assert "patch" not in paths["/v1/genres/{uuid}/"]
     assert "202" in paths["/v1/genres/graph/import-runs/"]["post"]["responses"]
     assert "409" in paths["/v1/genres/graph/import-runs/"]["post"]["responses"]
     for path in ("/v1/genres/graph/", "/v1/genres/tree/", "/v1/genres/{uuid}/alias-of/"):

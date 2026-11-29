@@ -341,7 +341,7 @@ export type CriteriaDetailed = {
     name: string;
     readonly wikidataId: string | null;
     summary?: string | null;
-    parent: CriteriaMinimum | null;
+    readonly parent: CriteriaMinimum | null;
     ascendants: Array<CriteriaLineageRelWithoutDescendant>;
     root: CriteriaRoot;
     children: Array<CriteriaMinimum>;
@@ -954,7 +954,7 @@ export type GenreDetailed = {
     name: string;
     readonly wikidataId: string | null;
     summary?: string | null;
-    parent: CriteriaMinimum | null;
+    readonly parent: CriteriaMinimum | null;
     ascendants: Array<CriteriaLineageRelWithoutDescendant>;
     root: CriteriaRoot;
     children: Array<CriteriaMinimum>;
@@ -1613,28 +1613,6 @@ export type PatchedCurationRowRequest = {
     row?: {
         [key: string]: unknown;
     };
-};
-
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export type PatchedGenrePut = {
-    essentialSongs?: Array<string>;
-    name?: string;
-    parent?: string | null;
-    summary?: string | null;
-    side?: SideEnum;
 };
 
 export type PatchedGoldFingerprints = {
@@ -4351,7 +4329,7 @@ export type GrowResponseGenreDetailed = {
     name: string;
     readonly wikidataId: string | null;
     summary?: string | null;
-    parent: GrowResponseCriteriaMinimum | null;
+    readonly parent: GrowResponseCriteriaMinimum | null;
     ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendant>;
     root: GrowResponseCriteriaRoot;
     children: Array<GrowResponseCriteriaMinimum>;
@@ -5245,7 +5223,7 @@ export type GrowResponseCriteriaDetailed = {
     name: string;
     readonly wikidataId: string | null;
     summary?: string | null;
-    parent: GrowResponseCriteriaMinimum | null;
+    readonly parent: GrowResponseCriteriaMinimum | null;
     ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendant>;
     root: GrowResponseCriteriaRoot;
     children: Array<GrowResponseCriteriaMinimum>;
@@ -5552,7 +5530,6 @@ export type ColumnEnumWritable = 'context_item_id' | 'expression_item_id' | 'gen
 export type CriteriaDetailedWritable = {
     name: string;
     summary?: string | null;
-    parent: null;
     ascendants: Array<CriteriaLineageRelWithoutDescendantWritable>;
     children: Array<unknown>;
     tracksCount: number;
@@ -5792,7 +5769,6 @@ export type GenreCataloguePlaylistWritable = {
 export type GenreDetailedWritable = {
     name: string;
     summary?: string | null;
-    parent: null;
     ascendants: Array<CriteriaLineageRelWithoutDescendantWritable>;
     children: Array<unknown>;
     updatedOn?: string | null;
@@ -7028,7 +7004,6 @@ export type GrowResponseSceneEnumWritable = string;
 export type GrowResponseGenreDetailedWritable = {
     name: string;
     summary?: string | null;
-    parent: null;
     ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendantWritable>;
     children: Array<unknown>;
     updatedOn?: string | null;
@@ -7427,7 +7402,6 @@ export type GrowResponsePaginatedCriteriaSimpleListWritable = {
 export type GrowResponseCriteriaDetailedWritable = {
     name: string;
     summary?: string | null;
-    parent: null;
     ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendantWritable>;
     children: Array<unknown>;
     tracksCount: number;
@@ -8381,24 +8355,6 @@ export type V1GenresRetrieveResponses = {
 };
 
 export type V1GenresRetrieveResponse = V1GenresRetrieveResponses[keyof V1GenresRetrieveResponses];
-
-export type V1GenresPartialUpdateData = {
-    body?: PatchedGenrePut;
-    path: {
-        /**
-         * A UUID string identifying this genre.
-         */
-        uuid: string;
-    };
-    query?: never;
-    url: '/v1/genres/{uuid}/';
-};
-
-export type V1GenresPartialUpdateResponses = {
-    200: GrowResponseGenreDetailed;
-};
-
-export type V1GenresPartialUpdateResponse = V1GenresPartialUpdateResponses[keyof V1GenresPartialUpdateResponses];
 
 export type V1GenresUpdateData = {
     body?: GenrePut;

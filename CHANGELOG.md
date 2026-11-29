@@ -22,8 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
-- OpenAPI describes the unpaginated unaccepted genre roots response and the detailed genre returned by a genre update.
-
+- OpenAPI describes the unpaginated unaccepted genre roots response, the detailed genre returned by PUT, and the integer genre-only track counts. Use PUT for genre updates. PATCH now returns 405.
 - Publish pending client changes after Test and Perf succeed on a later develop push if CI was interrupted on the original push.
 
 - The genre tree import creates the Genreless and Tagless playlists when missing, and the song import fails with an explicit error instead of silently leaving genreless songs out of every playlist when the Genreless playlist is absent.

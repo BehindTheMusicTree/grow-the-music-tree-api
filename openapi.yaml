@@ -1618,39 +1618,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/GenreDetailed'
           description: ''
-    patch:
-      operationId: v1_genres_partial_update
-      parameters:
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this genre.
-        required: true
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedGenrePut'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PatchedGenrePut'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PatchedGenrePut'
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreDetailed'
-          description: ''
     delete:
       operationId: v1_genres_destroy
       description: |-
@@ -5530,6 +5497,7 @@ components:
           oneOf:
           - $ref: '#/components/schemas/CriteriaMinimum'
           - type: 'null'
+          readOnly: true
         ascendants:
           type: array
           items:
@@ -6764,6 +6732,7 @@ components:
           oneOf:
           - $ref: '#/components/schemas/CriteriaMinimum'
           - type: 'null'
+          readOnly: true
         ascendants:
           type: array
           items:
@@ -8367,41 +8336,6 @@ components:
           additionalProperties: {}
           description: The list's columns, snake_case. A PATCH merges it into the
             stored row.
-    PatchedGenrePut:
-      type: object
-      description: |-
-        Base serializer class for input validation (POST, PUT, etc.).
-
-        This serializer extends Django REST Framework's Serializer to provide input validation features:
-        - Consistent error handling using AppValidationException
-        - Multipart form data normalization and validation
-        - Duplicate field detection
-        - Unknown field detection
-        - List field handling with [] suffix for multipart requests
-
-        Note: This serializer is specialized for INPUT validation. Output serializers
-        (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
-        from serializers.ModelSerializer.
-      properties:
-        essentialSongs:
-          type: array
-          items:
-            type: string
-            format: uuid
-        name:
-          type: string
-          maxLength: 256
-        parent:
-          type:
-          - string
-          - 'null'
-          format: uuid
-        summary:
-          type:
-          - string
-          - 'null'
-        side:
-          $ref: '#/components/schemas/SideEnum'
     PatchedGoldFingerprints:
       type: object
       properties:

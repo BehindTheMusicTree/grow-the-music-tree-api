@@ -104,7 +104,6 @@ _TASK_ID_BODY = {status.HTTP_202_ACCEPTED: TaskIdSerializer}
 @extend_schema_view(
     destroy=extend_schema(responses={status.HTTP_204_NO_CONTENT: None}),
     update=extend_schema(request=GenrePutSerializer, responses=GenreDetailedSerializer),
-    partial_update=extend_schema(request=GenrePutSerializer, responses=GenreDetailedSerializer),
     tree=extend_schema(
         parameters=[OpenApiParameter("tree_name", str, enum=list(CriteriaTreeName.values), required=True)],
         responses=GenreTreeNodeSerializer,
@@ -153,6 +152,7 @@ _TASK_ID_BODY = {status.HTTP_202_ACCEPTED: TaskIdSerializer}
     alias_of_preview=extend_schema(parameters=[GenreAliasOfSerializer], responses=GenreAliasCountsSerializer),
 )
 class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
+    http_method_names = [method for method in CriteriaViewSet.http_method_names if method != "patch"]
     throttle_scope = "genre-search"
 
     list = graph_snapshot(CriteriaViewSet.list)

@@ -414,16 +414,15 @@ class TestCase(AppTestCase):
         self.api_client.put(url, {"essentialSongs": [str(b.uuid), str(a.uuid)]}, format="json")
         assert HistoryEntry.objects.count() == history
 
-    def test_patch_summary_returns_detailed_genre(self):
+    def test_patch_genre_is_not_allowed(self):
         genre = self._rock()
         url = reverse("genre-detail", kwargs={"pk": genre.uuid})
 
         response = self.api_client.patch(url, {"summary": "Updated summary"}, format="json")
 
-        assert response.status_code == status.HTTP_200_OK
-        payload = assert_response_matches_schema(response, "/v1/genres/{uuid}/", method="patch")
-        assert payload["uuid"] == str(genre.uuid)
-        assert payload["summary"] == "Updated summary"
+        assert response.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
+        assert "PUT" in response.headers["Allow"]
+        assert "PATCH" not in response.headers["Allow"]
 
     def test_put_summary_and_essential_songs_then_rules(self):
         genre = self._rock()
