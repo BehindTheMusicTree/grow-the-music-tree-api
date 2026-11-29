@@ -37,7 +37,7 @@ class GenreAliasCountsSerializer(serializers.Serializer):
 
 class GenreCataloguePlaylistSerializer(CriteriaPlaylistMinimumSerializer):
     name = serializers.CharField()
-    genre_only_tracks_count = serializers.DictField(child=serializers.IntegerField())
+    genre_only_tracks_count = serializers.IntegerField()
     genre_and_subgenres_tracks_count = serializers.DictField(child=serializers.IntegerField())
 
     class Meta(CriteriaPlaylistMinimumSerializer.Meta):  # type: ignore[name-defined]
@@ -49,7 +49,7 @@ class GenreCataloguePlaylistSerializer(CriteriaPlaylistMinimumSerializer):
 
 
 class GenreTreeCatalogueSerializer(serializers.Serializer):
-    genre_only_tracks_count = serializers.DictField(child=serializers.IntegerField())
+    genre_only_tracks_count = serializers.IntegerField()
     genre_and_subgenres_tracks_count = serializers.DictField(child=serializers.IntegerField())
 
 

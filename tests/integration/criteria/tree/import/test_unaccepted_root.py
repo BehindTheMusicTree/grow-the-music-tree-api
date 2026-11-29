@@ -10,6 +10,7 @@ from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from tests.integration.criteria.GenreTestCase import GenreTestCase
 from tests.integration.permission.test_google_id_token_auth import VERIFY, VIEWER_CLAIMS
+from tests.utils.openapi import assert_response_matches_schema
 
 PALA = {Fields.ID: "Q15724583", Fields.NAME_PUBLIC: "Pala", Fields.IS_UNACCEPTED_ROOT: True, Fields.CHILDREN: []}
 MAINSTREAM_POP = {Fields.ID: "Q373342", Fields.NAME_PUBLIC: "Mainstream Pop", Fields.CHILDREN: []}
@@ -30,7 +31,7 @@ class TestUnacceptedRoot(GenreTestCase):
     def _unaccepted_roots(self):
         response = self.api_client.get(path=reverse("genre-list") + "unaccepted-roots/")
         assert response.status_code == status.HTTP_200_OK
-        return response.json()
+        return assert_response_matches_schema(response, "/v1/genres/unaccepted-roots/")
 
     def _accept(self, uuids):
         return self.api_client.post(

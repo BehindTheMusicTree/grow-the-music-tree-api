@@ -103,6 +103,7 @@ _TASK_ID_BODY = {status.HTTP_202_ACCEPTED: TaskIdSerializer}
 
 @extend_schema_view(
     destroy=extend_schema(responses={status.HTTP_204_NO_CONTENT: None}),
+    update=extend_schema(request=GenrePutSerializer, responses=GenreDetailedSerializer),
     tree=extend_schema(
         parameters=[OpenApiParameter("tree_name", str, enum=list(CriteriaTreeName.values), required=True)],
         responses=GenreTreeNodeSerializer,
@@ -134,7 +135,7 @@ _TASK_ID_BODY = {status.HTTP_202_ACCEPTED: TaskIdSerializer}
     validate_name_conflicts=extend_schema(
         request=GenreNameConflictValidateSerializer, responses={status.HTTP_204_NO_CONTENT: None}
     ),
-    unaccepted_roots=extend_schema(responses=GenreSimpleSerializer(many=True)),
+    unaccepted_roots=extend_schema(responses=GenreSimpleSerializer(many=True), filters=False),
     accept_unaccepted_roots=extend_schema(
         request=GenreUnacceptedRootAcceptSerializer, responses={status.HTTP_204_NO_CONTENT: None}
     ),
@@ -151,6 +152,7 @@ _TASK_ID_BODY = {status.HTTP_202_ACCEPTED: TaskIdSerializer}
     alias_of_preview=extend_schema(parameters=[GenreAliasOfSerializer], responses=GenreAliasCountsSerializer),
 )
 class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
+    http_method_names = [method for method in CriteriaViewSet.http_method_names if method != "patch"]
     throttle_scope = "genre-search"
 
     list = graph_snapshot(CriteriaViewSet.list)
@@ -296,7 +298,7 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @action(detail=False, methods=["get"], url_path="unaccepted-roots")
+    @action(detail=False, methods=["get"], url_path="unaccepted-roots", pagination_class=None)
     def unaccepted_roots(self, request: Request) -> Response:
         genres = Genre.objects.get_unaccepted_roots(get_request_owner(request))
         return Response(data=GenreSimpleSerializer(genres, many=True).data)

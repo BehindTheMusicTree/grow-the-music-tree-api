@@ -341,7 +341,7 @@ export type CriteriaDetailed = {
     name: string;
     readonly wikidataId: string | null;
     summary?: string | null;
-    parent: CriteriaMinimum;
+    readonly parent: CriteriaMinimum | null;
     ascendants: Array<CriteriaLineageRelWithoutDescendant>;
     root: CriteriaRoot;
     children: Array<CriteriaMinimum>;
@@ -928,9 +928,7 @@ export type GenreAliasTargets = {
 export type GenreCataloguePlaylist = {
     readonly uuid: string;
     name: string;
-    genreOnlyTracksCount: {
-        [key: string]: number;
-    };
+    genreOnlyTracksCount: number;
     genreAndSubgenresTracksCount: {
         [key: string]: number;
     };
@@ -956,7 +954,7 @@ export type GenreDetailed = {
     name: string;
     readonly wikidataId: string | null;
     summary?: string | null;
-    parent: CriteriaMinimum;
+    readonly parent: CriteriaMinimum | null;
     ascendants: Array<CriteriaLineageRelWithoutDescendant>;
     root: CriteriaRoot;
     children: Array<CriteriaMinimum>;
@@ -1160,9 +1158,7 @@ export type GenreSimple = {
 };
 
 export type GenreTreeCatalogue = {
-    genreOnlyTracksCount: {
-        [key: string]: number;
-    };
+    genreOnlyTracksCount: number;
     genreAndSubgenresTracksCount: {
         [key: string]: number;
     };
@@ -1617,28 +1613,6 @@ export type PatchedCurationRowRequest = {
     row?: {
         [key: string]: unknown;
     };
-};
-
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export type PatchedGenrePut = {
-    essentialSongs?: Array<string>;
-    name?: string;
-    parent?: string | null;
-    summary?: string | null;
-    side?: SideEnum;
 };
 
 export type PatchedGoldFingerprints = {
@@ -4269,9 +4243,7 @@ export type GrowResponseGenrePlaylistTreeRow = {
 };
 
 export type GrowResponseGenreTreeCatalogue = {
-    genreOnlyTracksCount: {
-        [key: string]: number;
-    };
+    genreOnlyTracksCount: number;
     genreAndSubgenresTracksCount: {
         [key: string]: number;
     };
@@ -4357,7 +4329,7 @@ export type GrowResponseGenreDetailed = {
     name: string;
     readonly wikidataId: string | null;
     summary?: string | null;
-    parent: GrowResponseCriteriaMinimum;
+    readonly parent: GrowResponseCriteriaMinimum | null;
     ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendant>;
     root: GrowResponseCriteriaRoot;
     children: Array<GrowResponseCriteriaMinimum>;
@@ -4417,34 +4389,10 @@ export type GrowResponseCriteriaRoot = {
 export type GrowResponseGenreCataloguePlaylist = {
     readonly uuid: string;
     name: string;
-    genreOnlyTracksCount: {
-        [key: string]: number;
-    };
+    genreOnlyTracksCount: number;
     genreAndSubgenresTracksCount: {
         [key: string]: number;
     };
-};
-
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export type GrowResponseGenrePut = {
-    essentialSongs?: Array<string>;
-    name?: string;
-    parent?: string | null;
-    summary?: string | null;
-    side?: GrowResponseSideEnum;
 };
 
 export type GrowResponseGenreAliasConflict = {
@@ -5275,7 +5223,7 @@ export type GrowResponseCriteriaDetailed = {
     name: string;
     readonly wikidataId: string | null;
     summary?: string | null;
-    parent: GrowResponseCriteriaMinimum;
+    readonly parent: GrowResponseCriteriaMinimum | null;
     ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendant>;
     root: GrowResponseCriteriaRoot;
     children: Array<GrowResponseCriteriaMinimum>;
@@ -5797,9 +5745,7 @@ export type FullImportRunCreateRequestModeEnumWritable = 'full';
  */
 export type GenreCataloguePlaylistWritable = {
     name: string;
-    genreOnlyTracksCount: {
-        [key: string]: number;
-    };
+    genreOnlyTracksCount: number;
     genreAndSubgenresTracksCount: {
         [key: string]: number;
     };
@@ -7084,9 +7030,7 @@ export type GrowResponseCriteriaLineageRelWithoutDescendantWritable = {
  */
 export type GrowResponseGenreCataloguePlaylistWritable = {
     name: string;
-    genreOnlyTracksCount: {
-        [key: string]: number;
-    };
+    genreOnlyTracksCount: number;
     genreAndSubgenresTracksCount: {
         [key: string]: number;
     };
@@ -8412,24 +8356,6 @@ export type V1GenresRetrieveResponses = {
 
 export type V1GenresRetrieveResponse = V1GenresRetrieveResponses[keyof V1GenresRetrieveResponses];
 
-export type V1GenresPartialUpdateData = {
-    body?: PatchedGenrePut;
-    path: {
-        /**
-         * A UUID string identifying this genre.
-         */
-        uuid: string;
-    };
-    query?: never;
-    url: '/v1/genres/{uuid}/';
-};
-
-export type V1GenresPartialUpdateResponses = {
-    200: GrowResponseGenrePut;
-};
-
-export type V1GenresPartialUpdateResponse = V1GenresPartialUpdateResponses[keyof V1GenresPartialUpdateResponses];
-
 export type V1GenresUpdateData = {
     body?: GenrePut;
     path: {
@@ -8443,7 +8369,7 @@ export type V1GenresUpdateData = {
 };
 
 export type V1GenresUpdateResponses = {
-    200: GrowResponseGenrePut;
+    200: GrowResponseGenreDetailed;
 };
 
 export type V1GenresUpdateResponse = V1GenresUpdateResponses[keyof V1GenresUpdateResponses];
@@ -8837,42 +8763,12 @@ export type V1GenresTreesImportStatusRetrieveResponse = V1GenresTreesImportStatu
 export type V1GenresUnacceptedRootsListData = {
     body?: never;
     path?: never;
-    query?: {
-        created_on?: string;
-        created_on_gt?: string;
-        created_on_gte?: string;
-        created_on_lt?: string;
-        created_on_lte?: string;
-        has_name_conflict?: boolean;
-        is_umbrella?: boolean;
-        is_unaccepted_root?: boolean;
-        name?: string;
-        /**
-         * A page number within the paginated result set.
-         */
-        page?: number;
-        /**
-         * Number of results to return per page.
-         */
-        page_size?: number;
-        parent?: string;
-        /**
-         * * `commercial` - Commercial
-         * * `underground` - Underground
-         */
-        scene?: 'commercial' | 'underground';
-        updated_on?: string;
-        updated_on_gt?: string;
-        updated_on_gte?: string;
-        updated_on_lt?: string;
-        updated_on_lte?: string;
-        wikidata_id?: string;
-    };
+    query?: never;
     url: '/v1/genres/unaccepted-roots/';
 };
 
 export type V1GenresUnacceptedRootsListResponses = {
-    200: GrowResponsePaginatedGenreSimpleList;
+    200: Array<GrowResponseGenreSimple>;
 };
 
 export type V1GenresUnacceptedRootsListResponse = V1GenresUnacceptedRootsListResponses[keyof V1GenresUnacceptedRootsListResponses];
