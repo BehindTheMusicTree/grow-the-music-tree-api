@@ -22,9 +22,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Publish pending client changes after Test and Perf succeed on a later develop push if CI was interrupted on the original push.
+
 - The genre tree import creates the Genreless and Tagless playlists when missing, and the song import fails with an explicit error instead of silently leaving genreless songs out of every playlist when the Genreless playlist is absent.
 
 ### Changed
+
+- Perf skips the benchmark on develop pushes that change only allowlisted paths when Perf passed on the previous commit.
 
 - OpenAPI 3.1 describes the genealogy, curation export, region map, tree and graph documents and the lines in staged NDJSON imports. The API schema check now fails on generation warnings.
 

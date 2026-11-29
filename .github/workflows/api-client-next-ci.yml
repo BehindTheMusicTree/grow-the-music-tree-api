@@ -1,0 +1,37 @@
+name: Recover Grow API client prerelease after CI
+
+on:
+  workflow_run:
+    workflows: [Test, Perf]
+    branches: [develop]
+    types: [completed]
+
+concurrency:
+  group: api-client-next-ci-develop
+  queue: max
+
+permissions: {}
+
+jobs:
+  recover:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+      - name: Recover the publisher for the validated SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node packages/grow-api-client/release/next-ci.mjs observe
