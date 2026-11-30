@@ -21,7 +21,7 @@ Adding response fields or enum values is compatible. To rename a field, ship bot
 
 ## Develop
 
-From this directory, run `pnpm install --frozen-lockfile`, `pnpm generate`, `pnpm build`, and `pnpm test` on Node 26. Commit the generated files with each OpenAPI change. The test fixtures come from the API’s wire contract tests. Zod readers validate the generated representation. The source OpenAPI document defines the full schema, including conditional JSON Schema constraints.
+From this directory, run `pnpm install --frozen-lockfile`, `pnpm generate`, `pnpm build`, and `pnpm test` on Node 26. Commit the generated files with each OpenAPI change. `pnpm generate` then splits the Zod schemas into one module per schema under `src/generated/zod/`, so bundlers can drop the unused ones. The test fixtures come from the API’s wire contract tests. Zod readers validate the generated representation. The source OpenAPI document defines the full schema, including conditional JSON Schema constraints.
 
 ## Release
 
