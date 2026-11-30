@@ -29,3 +29,26 @@ TS
 # Use the package's compiler against the installed package and its declarations.
 pnpm exec tsc --ignoreConfig --strict --module NodeNext --noEmit "$destination/consumer/contract.mts"
 node "$destination/consumer/contract.mts"
+# Importing one schema must not pull the others into a consumer bundle. esbuild comes from the
+# package's devDependencies and resolves the installed tarball from the consumer directory.
+node --input-type=module - "$(cd "$destination/consumer" && pwd)" <<'JS'
+import { build } from "esbuild";
+
+async function bundleSize(contents) {
+  const { outputFiles } = await build({
+    stdin: { contents, resolveDir: process.argv[2] },
+    bundle: true,
+    format: "esm",
+    minify: true,
+    external: ["zod"],
+    write: false,
+  });
+  return outputFiles[0].contents.byteLength;
+}
+
+const single = await bundleSize('export { zV1GenresHistoryListResponse } from "@behindthemusictree/grow-api";');
+const whole = await bundleSize('import * as api from "@behindthemusictree/grow-api"; globalThis.api = api;');
+console.log(`Bundle sizes in bytes: one schema ${single}, whole package ${whole}`);
+if (single >= 2_000) throw new Error(`One schema bundles ${single} bytes; unused schemas are not dropped`);
+if (whole <= 100_000) throw new Error(`The whole package bundles only ${whole} bytes; the size check is not measuring it`);
+JS
