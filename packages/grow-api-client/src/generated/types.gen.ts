@@ -2985,10 +2985,10 @@ export type GenreTreeNode2 = {
 export type GenreTreeParentRefs = Array<string>;
 
 /**
- * Semantic genre graph, contract 5
+ * Semantic genre graph, contract 6
  */
 export type GenreGraph = {
-    contractVersion: 5;
+    contractVersion: 6;
     curationExportedOn: string;
     nodes: Array<GenreGraphNode>;
     relations: Array<GenreGraphRelation>;
@@ -3006,7 +3006,7 @@ export type GenreGraphProvenance = {
 export type GenreGraphNode = unknown & {
     id: GenreGraphIdentity;
     name: string;
-    kind: 'genre' | 'overview';
+    isOverview: boolean;
     overviewType?: 'current' | 'historical';
     overviewProvenance?: GenreGraphProvenance;
     isUmbrella?: boolean;
@@ -4593,10 +4593,10 @@ export type GrowResponseReferenceGraph = {
 };
 
 /**
- * Semantic genre graph, contract 5
+ * Semantic genre graph, contract 6
  */
 export type GrowResponseGenreGraph = {
-    contractVersion: 5;
+    contractVersion: 6;
     curationExportedOn: string;
     nodes: Array<GrowResponseGenreGraphNode>;
     relations: Array<GrowResponseGenreGraphRelation>;
@@ -4606,7 +4606,7 @@ export type GrowResponseGenreGraph = {
 export type GrowResponseGenreGraphNode = unknown & {
     id: GrowResponseGenreGraphIdentity;
     name: string;
-    kind: string;
+    isOverview: boolean;
     overviewType?: string;
     overviewProvenance?: GrowResponseGenreGraphProvenance;
     isUmbrella?: boolean;

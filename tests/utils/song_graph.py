@@ -53,10 +53,10 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         node = {
             "id": identity(genre),
             "name": genre.name,
-            "kind": "genre",
+            "isOverview": False,
             **node_overrides.get(genre, {}),
         }
-        if node["kind"] == "overview":
+        if node["isOverview"]:
             node.update(
                 overviewType="current",
                 overviewProvenance=provenance(f"overview-{genre.pk}"),
@@ -67,10 +67,10 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
     roots = [
         genre
         for genre, node in zip(assignments, nodes, strict=True)
-        if genre not in non_roots and node["kind"] == "genre"
+        if genre not in non_roots and not node["isOverview"]
     ]
     payload = {
-        "contractVersion": 5,
+        "contractVersion": 6,
         "curationExportedOn": "2026-11-14T00:00:00Z",
         "nodes": nodes,
         "relations": [

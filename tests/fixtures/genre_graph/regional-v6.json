@@ -1,76 +1,76 @@
 {
-  "contractVersion": 5,
+  "contractVersion": 6,
   "curationExportedOn": "2026-11-14T00:00:00Z",
   "nodes": [
     {
       "id": "LOCAL:reggae",
       "name": "Reggae",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:roots",
       "name": "Roots reggae",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:dub",
       "name": "Dub",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:french-reggae",
       "name": "French reggae",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:french-reggae-child",
       "name": "French reggae regional descendant",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:reggae-fusion",
       "name": "Reggae fusion",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:breton-rock",
       "name": "Breton rock",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:french-reggae-fusion",
       "name": "French reggae fusion",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:jamaican-dub",
       "name": "Dub",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:french-dub",
       "name": "Dub",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:british-dub",
       "name": "Dub",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:jamaican-roots",
       "name": "Roots reggae",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:french-roots",
       "name": "Roots reggae",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:jamaica",
       "name": "Music of Jamaica",
-      "kind": "overview",
+      "isOverview": true,
       "overviewType": "current",
       "overviewProvenance": {
         "decisionId": "overview-jamaica",
@@ -82,7 +82,7 @@
     {
       "id": "LOCAL:france",
       "name": "Music of France",
-      "kind": "overview",
+      "isOverview": true,
       "overviewType": "current",
       "overviewProvenance": {
         "decisionId": "overview-france",
@@ -94,7 +94,7 @@
     {
       "id": "LOCAL:britain",
       "name": "Music of Britain",
-      "kind": "overview",
+      "isOverview": true,
       "overviewType": "current",
       "overviewProvenance": {
         "decisionId": "overview-britain",
@@ -106,7 +106,7 @@
     {
       "id": "LOCAL:brittany",
       "name": "Music of Brittany",
-      "kind": "overview",
+      "isOverview": true,
       "overviewType": "current",
       "overviewProvenance": {
         "decisionId": "overview-brittany",
@@ -118,7 +118,7 @@
     {
       "id": "LOCAL:ancient-rome",
       "name": "Music of Ancient Rome",
-      "kind": "overview",
+      "isOverview": true,
       "overviewType": "historical",
       "overviewProvenance": {
         "decisionId": "overview-ancient-rome",
@@ -130,7 +130,7 @@
     {
       "id": "LOCAL:kingdom-france",
       "name": "Music of the Kingdom of France",
-      "kind": "overview",
+      "isOverview": true,
       "overviewType": "historical",
       "overviewProvenance": {
         "decisionId": "overview-kingdom-france",
@@ -142,7 +142,7 @@
     {
       "id": "LOCAL:world",
       "name": "Regional groupings",
-      "kind": "overview",
+      "isOverview": true,
       "overviewType": "current",
       "overviewProvenance": {
         "decisionId": "overview-world",
@@ -154,7 +154,7 @@
     {
       "id": "LOCAL:usa",
       "name": "Music of the United States",
-      "kind": "overview",
+      "isOverview": true,
       "overviewType": "current",
       "overviewProvenance": {
         "decisionId": "overview-usa",
@@ -166,22 +166,22 @@
     {
       "id": "LOCAL:country",
       "name": "Country",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:bluegrass",
       "name": "Bluegrass",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:french-country",
       "name": "French country",
-      "kind": "genre"
+      "isOverview": false
     },
     {
       "id": "LOCAL:french-bluegrass",
       "name": "French bluegrass",
-      "kind": "genre"
+      "isOverview": false
     }
   ],
   "relations": [

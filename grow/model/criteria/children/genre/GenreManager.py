@@ -174,15 +174,15 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         # Read straight from the payload: building a `GenreGraph` validates and copies the whole ~1,700-node graph,
         # which made a reparent several times slower.
         payload = reference_dataset().payload
-        kinds = {node["id"]: node["kind"] for node in payload["nodes"]}
-        if kinds.get(item_id) != "genre":
+        is_overview = {node["id"]: node["isOverview"] for node in payload["nodes"]}
+        if is_overview.get(item_id) is not False:
             return frozenset()
         return frozenset(
             relation["parentId"]
             for relation in payload["relations"]
             if relation["type"] == "classification"
             and relation["childId"] == item_id
-            and kinds.get(relation["parentId"]) == "genre"
+            and is_overview.get(relation["parentId"]) is False
         )
 
     @staticmethod

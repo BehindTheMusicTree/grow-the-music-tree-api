@@ -8,7 +8,7 @@ import { zGrowResponseGenreGraphProvenance } from './zGrowResponseGenreGraphProv
 export const zGrowResponseGenreGraphNode = z.intersection(z.unknown(), z.object({
     id: zGrowResponseGenreGraphIdentity,
     name: z.string().min(1),
-    kind: z.string(),
+    isOverview: z.boolean(),
     overviewType: z.string().optional(),
     overviewProvenance: zGrowResponseGenreGraphProvenance.optional(),
     isUmbrella: z.boolean().optional(),
