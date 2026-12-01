@@ -1,4 +1,5 @@
 from django.db.models import Prefetch
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from grow.model.criteria.children.genre.GenreEssentialSong import GenreEssentialSong
@@ -30,6 +31,7 @@ class CriteriaEssentialSongsSerializerMixin:
     essential_songs = serializers.SerializerMethodField()
     _declared_fields = {"essential_songs": essential_songs}
 
+    @extend_schema_field(TrackWithoutAlbumPlaylistGenreSerializer(many=True))
     def get_essential_songs(self, obj) -> list[dict]:
         genre = getattr(obj, "genre", None)
         if not genre:

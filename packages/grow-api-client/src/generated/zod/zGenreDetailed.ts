@@ -6,6 +6,8 @@ import { zCriteriaLineageRelWithoutDescendant } from './zCriteriaLineageRelWitho
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaRoot } from './zCriteriaRoot.js';
 import { zGenreCataloguePlaylist } from './zGenreCataloguePlaylist.js';
+import { zGenreTreeCatalogue } from './zGenreTreeCatalogue.js';
+import { zTrackWithoutAlbumPlaylistGenre } from './zTrackWithoutAlbumPlaylistGenre.js';
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -34,8 +36,8 @@ export const zGenreDetailed = z.object({
     criteriaPlaylist: zGenreCataloguePlaylist.readonly(),
     tracksCount: z.int().readonly(),
     side: z.string().readonly().nullable(),
-    essentialSongs: z.array(z.record(z.string(), z.unknown())).readonly(),
+    essentialSongs: z.array(zTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullish(),
-    catalogue: z.record(z.string(), z.unknown()).readonly()
+    catalogue: zGenreTreeCatalogue.readonly()
 });

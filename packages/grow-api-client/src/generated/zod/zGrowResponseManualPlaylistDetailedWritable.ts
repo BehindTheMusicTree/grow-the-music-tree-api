@@ -8,6 +8,6 @@ export const zGrowResponseManualPlaylistDetailedWritable = z.object({
     name: z.string(),
     tracks: z.array(zGrowResponseTrackWithoutAlbumPlaylistGenreWritable),
     tracksCount: z.int(),
-    playCount: z.coerce.bigint().gte(BigInt(0)).lte(BigInt(9223372036854776000)).optional(),
+    playCount: z.int().gte(0).lte(2147483647).optional(),
     updatedOn: z.iso.datetime({ offset: true }).nullish()
 });

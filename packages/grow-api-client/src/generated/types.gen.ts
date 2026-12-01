@@ -348,9 +348,7 @@ export type CriteriaDetailed = {
     criteriaPlaylist: CriteriaPlaylistMinimum;
     tracksCount: number;
     readonly side: string | null;
-    readonly essentialSongs: Array<{
-        [key: string]: unknown;
-    }>;
+    readonly essentialSongs: Array<TrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn?: string | null;
 };
@@ -400,9 +398,7 @@ export type CriteriaOverview = {
     readonly image: {
         [key: string]: unknown;
     } | null;
-    readonly essentialSongs: Array<{
-        [key: string]: unknown;
-    }>;
+    readonly essentialSongs: Array<TrackWithoutAlbumPlaylistGenre>;
 };
 
 /**
@@ -961,14 +957,10 @@ export type GenreDetailed = {
     readonly criteriaPlaylist: GenreCataloguePlaylist;
     readonly tracksCount: number;
     readonly side: string | null;
-    readonly essentialSongs: Array<{
-        [key: string]: unknown;
-    }>;
+    readonly essentialSongs: Array<TrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn?: string | null;
-    readonly catalogue: {
-        [key: string]: unknown;
-    };
+    readonly catalogue: GenreTreeCatalogue;
 };
 
 /**
@@ -4337,14 +4329,10 @@ export type GrowResponseGenreDetailed = {
     readonly criteriaPlaylist: GrowResponseGenreCataloguePlaylist;
     readonly tracksCount: number;
     readonly side: string | null;
-    readonly essentialSongs: Array<{
-        [key: string]: unknown;
-    }>;
+    readonly essentialSongs: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn?: string | null;
-    readonly catalogue: {
-        [key: string]: unknown;
-    };
+    readonly catalogue: GrowResponseGenreTreeCatalogue;
 };
 
 export type GrowResponseCriteriaLineageRelWithoutDescendant = {
@@ -4394,6 +4382,29 @@ export type GrowResponseGenreCataloguePlaylist = {
     genreAndSubgenresTracksCount: {
         [key: string]: number;
     };
+};
+
+/**
+ * Base serializer class for input validation (POST, PUT, etc.).
+ *
+ * This serializer extends Django REST Framework's Serializer to provide input validation features:
+ * - Consistent error handling using AppValidationException
+ * - Multipart form data normalization and validation
+ * - Duplicate field detection
+ * - Unknown field detection
+ * - List field handling with [] suffix for multipart requests
+ *
+ * Note: This serializer is specialized for INPUT validation. Output serializers
+ * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
+ * from serializers.ModelSerializer.
+ */
+export type GrowResponseTrackWithoutAlbumPlaylistGenre = {
+    readonly uuid: string;
+    title: string;
+    artists: Array<GrowResponseArtistMinimum>;
+    rating?: number | null;
+    language?: string | null;
+    playCount?: number;
 };
 
 export type GrowResponseGenreAliasConflict = {
@@ -4479,9 +4490,7 @@ export type GrowResponseCriteriaOverview = {
     readonly image: {
         [key: string]: unknown;
     } | null;
-    readonly essentialSongs: Array<{
-        [key: string]: unknown;
-    }>;
+    readonly essentialSongs: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
 };
 
 export type GrowResponseReferenceGraph = {
@@ -4815,29 +4824,6 @@ export type GrowResponseManualPlaylistDetailed = {
     playCount?: number;
     readonly createdOn: string;
     updatedOn?: string | null;
-};
-
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export type GrowResponseTrackWithoutAlbumPlaylistGenre = {
-    readonly uuid: string;
-    title: string;
-    artists: Array<GrowResponseArtistMinimum>;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
 };
 
 /**
@@ -5231,9 +5217,7 @@ export type GrowResponseCriteriaDetailed = {
     criteriaPlaylist: GrowResponseCriteriaPlaylistMinimum;
     tracksCount: number;
     readonly side: string | null;
-    readonly essentialSongs: Array<{
-        [key: string]: unknown;
-    }>;
+    readonly essentialSongs: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn?: string | null;
 };
@@ -7038,6 +7022,28 @@ export type GrowResponseGenreCataloguePlaylistWritable = {
     };
 };
 
+/**
+ * Base serializer class for input validation (POST, PUT, etc.).
+ *
+ * This serializer extends Django REST Framework's Serializer to provide input validation features:
+ * - Consistent error handling using AppValidationException
+ * - Multipart form data normalization and validation
+ * - Duplicate field detection
+ * - Unknown field detection
+ * - List field handling with [] suffix for multipart requests
+ *
+ * Note: This serializer is specialized for INPUT validation. Output serializers
+ * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
+ * from serializers.ModelSerializer.
+ */
+export type GrowResponseTrackWithoutAlbumPlaylistGenreWritable = {
+    title: string;
+    artists: Array<unknown>;
+    rating?: number | null;
+    language?: string | null;
+    playCount?: number;
+};
+
 export type GrowResponseHistoryEntryDetailedWritable = {
     action: GrowResponseHistoryActionWritable;
     oldValue?: string | null;
@@ -7214,28 +7220,6 @@ export type GrowResponseManualPlaylistDetailedWritable = {
     tracksCount: number;
     playCount?: number;
     updatedOn?: string | null;
-};
-
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export type GrowResponseTrackWithoutAlbumPlaylistGenreWritable = {
-    title: string;
-    artists: Array<unknown>;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
 };
 
 /**

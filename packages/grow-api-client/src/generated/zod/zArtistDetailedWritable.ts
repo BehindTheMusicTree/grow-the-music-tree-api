@@ -33,8 +33,8 @@ export const zArtistDetailedWritable = z.object({
         zNullEnumWritable
     ]).optional(),
     country: z.string().max(2).nullish(),
-    beginYear: z.coerce.bigint().gte(BigInt(-9223372036854776000)).lte(BigInt(9223372036854776000)).nullish(),
-    endYear: z.coerce.bigint().gte(BigInt(-9223372036854776000)).lte(BigInt(9223372036854776000)).nullish(),
+    beginYear: z.int().gte(-32768).lte(32767).nullish(),
+    endYear: z.int().gte(-32768).lte(32767).nullish(),
     ended: z.boolean().optional(),
     links: z.array(zLink),
     members: z.array(zMemberWritable),
