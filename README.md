@@ -341,7 +341,7 @@ the current `expectedRevision`.
 import run (it avoids the `query_timeout` 503 of the synchronous `PUT` at prod scale). Poll
 `GET /v1/genres/graph/import/<taskId>/status/`. `PUT /v1/genres/graph/` is deprecated and will be removed.
 
-Both operations require `contractVersion: 4`. A classification (restricted or a regional expression) can coexist
+Both operations require `contractVersion: 6`. A classification (restricted or a regional expression) can coexist
 with derivation on the same directed pair. An explicit influence on a pair already classified or derived is rejected
 with 400 before publication. Derivation and influence alone grant no semantic descendant access.
 
