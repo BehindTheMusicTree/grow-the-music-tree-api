@@ -446,6 +446,34 @@ class TestCase(AppTestCase):
         assert export["region_overrides"] == []
         assert list(CURATION_LISTS["region_overrides"].columns) == ["entity_id", "region_id", "reason"]
 
+    def test_lineage_override_then_action_enumerated(self):
+        row = {"member_entity_id": "Q713750", "head_entity_id": "Q183", "reason": "testing"}
+        ok = self._create({**row, "action": "add"}, "entity_lineage_overrides")
+        bad = self._create({**row, "member_entity_id": "Q713751", "action": "replace"}, "entity_lineage_overrides")
+
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_lineage_override_then_entity_ids_validated(self):
+        bad = self._create(
+            {"member_entity_id": "Q713750", "head_entity_id": "Germany", "action": "add", "reason": "testing"},
+            "entity_lineage_overrides",
+        )
+
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+        assert "Glottocode" in str(bad.json())
+
+    def test_export_then_empty_entity_lineage_overrides_list_present(self):
+        export = self.api_client.get(path=reverse("curation-export")).json()
+
+        assert export["entity_lineage_overrides"] == []
+        assert list(CURATION_LISTS["entity_lineage_overrides"].columns) == [
+            "member_entity_id",
+            "head_entity_id",
+            "action",
+            "reason",
+        ]
+
     def test_tradition_lists_then_accept_qids_only(self):
         addition = self._create({"wikidata_id": "Q1234", "reason": "testing"}, "tradition_additions")
         exclusion = self._create({"wikidata_id": "Q1235", "reason": "testing"}, "tradition_exclusions")

@@ -6297,6 +6297,7 @@ components:
       - entity_additions
       - entity_exclusions
       - entity_membership_overrides
+      - entity_lineage_overrides
       - federated_state_overrides
       - place_relation_overrides
       - entity_time_span_overrides
@@ -6346,6 +6347,7 @@ components:
         * `entity_additions` - entity_additions
         * `entity_exclusions` - entity_exclusions
         * `entity_membership_overrides` - entity_membership_overrides
+        * `entity_lineage_overrides` - entity_lineage_overrides
         * `federated_state_overrides` - federated_state_overrides
         * `place_relation_overrides` - place_relation_overrides
         * `entity_time_span_overrides` - entity_time_span_overrides
@@ -11123,6 +11125,31 @@ components:
             - action
             - reason
             additionalProperties: false
+        entity_lineage_overrides:
+          type: array
+          items:
+            type: object
+            properties:
+              member_entity_id:
+                type: string
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$
+              head_entity_id:
+                type: string
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$
+              action:
+                type: string
+                enum:
+                - add
+                - remove
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - member_entity_id
+            - head_entity_id
+            - action
+            - reason
+            additionalProperties: false
         federated_state_overrides:
           type: array
           items:
@@ -11419,6 +11446,7 @@ components:
       - entity_additions
       - entity_exclusions
       - entity_membership_overrides
+      - entity_lineage_overrides
       - federated_state_overrides
       - place_relation_overrides
       - entity_time_span_overrides
