@@ -2429,8 +2429,9 @@ export type ReviewItem = {
  * * `not_in_tree` - Not In Tree
  * * `invalid_rule` - Invalid Rule
  * * `unreached_genre` - Unreached Genre
+ * * `redirect_self_edge` - Redirect Self Edge
  */
-export type ReviewItemReasonEnum = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre';
+export type ReviewItemReasonEnum = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre' | 'redirect_self_edge';
 
 export type WikidataItem = {
     id: string;
@@ -6469,8 +6470,9 @@ export type MemberWritable = {
  * * `not_in_tree` - Not In Tree
  * * `invalid_rule` - Invalid Rule
  * * `unreached_genre` - Unreached Genre
+ * * `redirect_self_edge` - Redirect Self Edge
  */
-export type ReviewItemReasonEnumWritable = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre';
+export type ReviewItemReasonEnumWritable = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre' | 'redirect_self_edge';
 
 export type ArtistImportRowMbidWritable = string;
 

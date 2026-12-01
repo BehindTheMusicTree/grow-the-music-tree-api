@@ -10132,6 +10132,7 @@ components:
       - not_in_tree
       - invalid_rule
       - unreached_genre
+      - redirect_self_edge
       type: string
       description: |-
         * `redirect_conflict` - Redirect Conflict
@@ -10139,6 +10140,7 @@ components:
         * `not_in_tree` - Not In Tree
         * `invalid_rule` - Invalid Rule
         * `unreached_genre` - Unreached Genre
+        * `redirect_self_edge` - Redirect Self Edge
     _WikidataItem:
       type: object
       properties:

@@ -106,6 +106,19 @@ class TestWikidataResolutions(AppTestCase):
         [item] = self._review()
         assert (item["ruleId"], item["reason"], item["target"]) == (rule.decision_id, "redirect_conflict", NEW)
 
+    def test_remap_onto_the_rules_other_end_then_self_edge_review_item(self):
+        for column, other_column in (("item_id", "target_item_id"), ("target_item_id", "item_id")):
+            with self.subTest(column=column):
+                ends = {column: OLD, other_column: NEW}
+                rule = GenreEdgeRule.objects.create(user=None, relation="classification", action="assert", **ends)
+
+                response = self._report([{"rule_id": rule.decision_id, "column": column, "from": OLD, "to": NEW}])
+
+                assert response.json() == {"remappedCount": 0, "reviewCount": 1}
+                [item] = self._review()
+                assert (item["ruleId"], item["reason"], item["target"]) == (rule.decision_id, "redirect_self_edge", NEW)
+                rule.delete()
+
     def test_rule_id_with_list_or_wrong_column_then_400(self):
         rule_id = "00000000-0000-0000-0000-000000000001"
 
