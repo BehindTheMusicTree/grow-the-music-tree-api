@@ -115,6 +115,8 @@ def _check_years(index: dict[str, Any]) -> None:
     """Dates and lineages: what the schema cannot say. A head (country with `members`) owns its lineage, a former state
     (country without) is only ever a member, and zones are the only regions a `zoneIds` may name."""
     by_id = {region["id"]: region for region in index["regions"]}
+    if len(by_id) != len(index["regions"]):
+        raise ValueError("regions list the same id twice")
     for region in by_id.values():
         _check_span(f"region {region['id']}", region.get("startYear"), region.get("endYear"))
         members = region.get("members")

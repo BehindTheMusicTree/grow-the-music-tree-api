@@ -67,6 +67,11 @@ def test_former_state_cannot_sit_in_world_zone_ids():
         _check(OTTOMAN, worldZoneIds=["Q12560"])
 
 
+def test_duplicate_region_ids_are_refused():
+    with pytest.raises(ValueError, match="same id twice"):
+        _check(OTTOMAN | {"endYear": None}, _region("Q12560", kind="zone"))
+
+
 def test_world_zone_ids_refuse_non_zones():
     with pytest.raises(ValueError, match="world zoneIds name regions that are not zones"):
         _check(_region(), worldZoneIds=["Q142"])
