@@ -1,8 +1,10 @@
 from django.urls import reverse
 from rest_framework import status
+from the_music_tree_genre_kit.genre_graph.storage import replace_graph
 
 from grow.curation.rows import InvalidRow, RowConflict, check_edit, find_graph_removal_error
 from grow.curation.rule_set import find_rule_set_violations
+from grow.genre_graph.service import DATASET_KEY
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
@@ -294,3 +296,58 @@ class TestLocalGenreGuards(AppTestCase):
         entry = CurationEntry.objects.get(list_name="global_parent_additions", key="LOCAL:x")
 
         assert find_graph_removal_error(CurationEntry.objects.filter(user=None), entry) is None
+
+
+OVERVIEW_A, OVERVIEW_B, GRAPH_GENRE = "Q999992001", "Q999992002", "Q999992003"
+
+
+def _store_contract_6_graph() -> None:
+    """Two overviews and one genre; an overview's node row has state "regional", only `isOverview` tells."""
+
+    def provenance(decision: str) -> dict[str, str]:
+        return {"decisionId": decision, "source": "fixture:rule-set", "rationale": "Synthetic test decision."}
+
+    def overview(node_id: str) -> dict:
+        return {
+            "id": node_id,
+            "name": node_id,
+            "isOverview": True,
+            "overviewType": "current",
+            "overviewProvenance": provenance(f"overview-{node_id}"),
+            "isUmbrella": True,
+        }
+
+    payload = {
+        "contractVersion": 6,
+        "curationExportedOn": "2026-11-14T00:00:00Z",
+        "nodes": [
+            overview(OVERVIEW_A),
+            overview(OVERVIEW_B),
+            {"id": GRAPH_GENRE, "name": "Genre", "isOverview": False},
+        ],
+        "relations": [],
+        "globalRoots": [{"nodeId": GRAPH_GENRE, "provenance": provenance("root-genre")}],
+    }
+    replace_graph(key=DATASET_KEY, payload=payload, expected_revision=None)
+
+
+class TestOverviewKindFromGraph(AppTestCase):
+    def test_graph_overview_classified_under_graph_overview_then_allowed(self):
+        _store_contract_6_graph()
+        _edge("classification", OVERVIEW_A, OVERVIEW_B)
+
+        assert _kinds() == []
+        assert self.api_client.get(path=reverse("curation-export")).status_code == status.HTTP_200_OK
+
+    def test_listed_overview_classified_under_graph_overview_then_allowed(self):
+        _store_contract_6_graph()
+        _graph("regional_overview_types", "Q999992009", "d1", overview_type="current")
+        _edge("classification", "Q999992009", OVERVIEW_B)
+
+        assert _kinds() == []
+
+    def test_graph_overview_classified_under_graph_genre_then_violation(self):
+        _store_contract_6_graph()
+        _edge("classification", OVERVIEW_A, GRAPH_GENRE)
+
+        assert _kinds() == ["local_kind"]
