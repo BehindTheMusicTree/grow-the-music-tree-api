@@ -36,6 +36,7 @@ from grow.curation.edges import RULE_ITEM_COLUMNS, edge_csv_row, edge_rules, fin
 from grow.curation.essential_songs import LIST_NAME as ESSENTIAL_SONGS_LIST
 from grow.curation.essential_songs import apply_essential_songs
 from grow.curation.genre_aliases import alias_revision, prepare_alias_write, search_alias_targets
+from grow.curation.history import FORMER_LIST_NAMES, HISTORY_ITEM_ID_COLUMNS
 from grow.curation.labels import item_ids, resolve_item_labels, snapshot_item_ids
 from grow.curation.local_genres import find_local_genre_removal_error, stored_entry_keys
 from grow.curation.resolutions import apply_wikidata_resolutions
@@ -449,7 +450,14 @@ class CurationHistoryView(CurationView):
 
     @extend_schema(
         parameters=[
-            _query("list", description="A curation list, `genre_edges` or a retired list."),
+            _query(
+                "list",
+                description=(
+                    "A curation list, `genre_edges` or a retired list. A renamed list's current name also returns "
+                    "the edits recorded under its former names; a retired list's name returns only its own. "
+                    "Snapshots keep the `list_name` of their time."
+                ),
+            ),
             _query("entry", OpenApiTypes.UUID),
             _ITEM_ID_QUERY,
             *PAGE_PARAMETERS,
@@ -464,12 +472,14 @@ class CurationHistoryView(CurationView):
             list_name = params["list"]
             if list_name not in (*CURATION_LIST_NAMES, *RETIRED_HISTORY_LISTS):
                 raise ValidationError({"list": "Unknown curation list"})
-            queryset = queryset.filter(
-                Q(content_type=ContentType.objects.get_for_model(GenreEdgeRule))
-                if list_name == EDGE_LIST_NAME
+            if list_name == EDGE_LIST_NAME:
+                query = Q(content_type=ContentType.objects.get_for_model(GenreEdgeRule))
+            else:
+                query = Q()
                 # A retired list's edits stay under the content type with the `list_name` of their time.
-                else _snapshot_has("list_name", list_name)
-            )
+                for name in (list_name, *FORMER_LIST_NAMES.get(list_name, ())):
+                    query |= _snapshot_has("list_name", name)
+            queryset = queryset.filter(query)
         if "entry" in params:
             try:
                 queryset = queryset.filter(content_uuid=uuid.UUID(params["entry"]))
@@ -478,7 +488,7 @@ class CurationHistoryView(CurationView):
         if "item_id" in params:
             item_id = _item_id(request)
             query = Q()
-            for column in ITEM_ID_COLUMNS:
+            for column in HISTORY_ITEM_ID_COLUMNS:
                 query |= _snapshot_has(column, item_id)
             queryset = queryset.filter(query)
         paginator = AppPagination()

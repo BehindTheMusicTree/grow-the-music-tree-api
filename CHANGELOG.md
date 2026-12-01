@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Curation history filtered by a renamed list now includes the edits recorded under its former names, and older edge edits are found and labelled by their parent, child or origin item.
 - OpenAPI describes the unpaginated unaccepted genre roots response, the detailed genre returned by PUT, and the integer genre-only track counts. Use PUT for genre updates. PATCH now returns 405.
 - Publish pending client changes after Test and Perf succeed on a later develop push if CI was interrupted on the original push.
 
