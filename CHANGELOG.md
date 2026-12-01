@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Breaking:** the `region_map` import requires the `grow-contracts` 0.3.0 contract: regions are a union discriminated by `kind`, countries carry `startYear`/`endYear` and, for a head, its lineage `members` (a country without `members` is a former state), and `admin_unit`/`city` accept optional dates. The merge also checks dates, lineages and that `zoneIds` name only zones. Snapshots already stored keep being served through `LegacyRegionMap`; an index produced under 0.2.0 is now refused, so the production release waits for the pipelines bump (the-music-tree-pipelines#562, grow-the-music-tree-api#664). Covered by contract, unit and Postgres import tests. The npm client's `RegionMap` Zod schema changes accordingly.
 - Perf skips the benchmark on develop pushes that change only allowlisted paths when Perf passed on the previous commit.
 
 - OpenAPI 3.1 describes the genealogy, curation export, region map, tree and graph documents and the lines in staged NDJSON imports. The API schema check now fails on generation warnings.

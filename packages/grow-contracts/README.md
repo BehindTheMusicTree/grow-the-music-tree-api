@@ -17,6 +17,11 @@ from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS, EDGE_CO
 | `curation_resolutions` | Curation resolutions the pipeline reports |
 | `curation_export` | `GET /v1/curation/export/` response |
 
+`region_map` regions are dated. A `country` carries `startYear` and `endYear` (null when open) and, for a head, `members`:
+its lineage of states in chronological order, the last one being the head itself. A `country` without `members` is a
+former state: it has an `endYear`, no children and no zone, and may be a member of several heads. `admin_unit` and `city`
+may carry `startYear`/`endYear`; a `zone` has no dates.
+
 `curation_export.schema.json` is generated from `curation_lists.py`. After changing a list, regenerate it from the
 repository root:
 

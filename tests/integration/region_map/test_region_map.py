@@ -32,8 +32,15 @@ def _sha256(document: dict) -> str:
     return hashlib.sha256(canonical_bytes(document)).hexdigest()
 
 
+def _member(member_id: str, start: int | None = 1900, end: int | None = None) -> dict:
+    return {"id": member_id, "name": member_id, "startYear": start, "endYear": end}
+
+
 def _region(region_id: str = "Q142", genres: list[dict] | None = None, **overrides) -> dict:
-    return {
+    """A country is a head with its own one-member lineage unless `overrides` change it; pass `members=None` to drop it."""
+    kind = overrides.get("kind", "country")
+    dates = {"startYear": 1900, "endYear": None, "members": [_member(region_id)]} if kind == "country" else {}
+    region = {
         "id": region_id,
         "name": region_id,
         "kind": "country",
@@ -47,8 +54,10 @@ def _region(region_id: str = "Q142", genres: list[dict] | None = None, **overrid
         "genres": [{"itemId": GENRE, "relation": "global"}] if genres is None else genres,
         "songCount": 1,
         "genreCount": 1,
+        **dates,
         **overrides,
     }
+    return {key: value for key, value in region.items() if key != "members" or value is not None}
 
 
 def _index(regions: list[dict] | None = None, **overrides) -> dict:
@@ -467,6 +476,25 @@ class TestRegionMapImportRun(AppTestCase):
         assert not RegionMapSnapshot.objects.exists()
         assert self._sync(_parts(_index([_region(overviewItemId=GENRE)])))["imported"] == 1
 
+    def test_dated_lineages_sharing_a_former_state_are_imported(self):
+        ottoman = _member("Q12560", 1299, 1922)
+        regions = [
+            _region("Q12560", startYear=1299, endYear=1922, members=None),
+            _region("Q43", startYear=1299, members=[ottoman, _member("Q43", 1923)]),
+            _region("Q41", startYear=1299, members=[ottoman, _member("Q41", 1830)]),
+        ]
+
+        assert self._sync(_parts(_index(regions)))["imported"] == len(regions)
+        assert json.loads(APIClient().get(INDEX).content)["regions"] == regions
+
+    def test_inconsistent_lineage_is_refused(self):
+        former = _region("Q12560", startYear=1299, endYear=1922, members=None)
+        head = _region("Q43", startYear=1299, members=[_member("Q12560", 1299, 1922), _member("Q43", 1923)])
+
+        self._refused(_parts(_index([former, {**head, "startYear": 1923}])))
+        self._refused(_parts(_index([{**former, "endYear": None}, head])))
+        assert not RegionMapSnapshot.objects.exists()
+
     def test_alerts_replace_the_synthetic_overview_review_items(self):
         self._sync(_parts(alerts=[ALERT]))
 
@@ -494,7 +522,7 @@ class TestRegionMapImportRun(AppTestCase):
         assert "synthesizedOverviewAlerts" not in json.loads(APIClient().get(INDEX).content)
 
     def test_region_without_boundary_retains_identity_and_genres(self):
-        region = _region("JO", bbox=None, centroid=None)
+        region = _region("JO", kind="zone", bbox=None, centroid=None)
 
         assert self._sync(_parts(_index([region], worldZoneIds=["JO"])))["imported"] == 1
         assert json.loads(APIClient().get(INDEX).content)["regions"] == [region]
