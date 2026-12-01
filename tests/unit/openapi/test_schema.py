@@ -490,3 +490,45 @@ def test_adaptation_refuses_unsupported_draft_7_keywords(keyword):
 def test_adaptation_refuses_unresolved_references(ref):
     with pytest.raises(ValueError, match="unsupported reference"):
         adapt_document("Example", {"$schema": "http://json-schema.org/draft-07/schema#", "$ref": ref})
+
+
+@pytest.mark.parametrize("with_mapping", [False, True])
+def test_adaptation_keeps_discriminator_and_rewrites_its_mapping(with_mapping):
+    discriminator = {"propertyName": "kind"}
+    if with_mapping:
+        discriminator["mapping"] = {"a": "#/definitions/A", "b": "#/definitions/B"}
+    source = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "oneOf": [{"$ref": "#/definitions/A"}, {"$ref": "#/definitions/B"}],
+        "discriminator": discriminator,
+        "definitions": {"A": {"type": "object"}, "B": {"type": "object"}},
+    }
+    root = adapt_document("Example", source)["Example"]
+    assert [item["$ref"] for item in root["oneOf"]] == [
+        component_ref("Example_A")["$ref"],
+        component_ref("Example_B")["$ref"],
+    ]
+    expected = {"propertyName": "kind"}
+    if with_mapping:
+        expected["mapping"] = {"a": component_ref("Example_A")["$ref"], "b": component_ref("Example_B")["$ref"]}
+    assert root["discriminator"] == expected
+    assert source["discriminator"] == discriminator
+
+
+def test_adaptation_refuses_unresolved_discriminator_mapping():
+    with pytest.raises(ValueError, match="unsupported reference"):
+        adapt_document(
+            "Example",
+            {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "discriminator": {"propertyName": "kind", "mapping": {"a": "#/definitions/missing"}},
+            },
+        )
+
+
+@pytest.mark.parametrize("discriminator", ["kind", {"propertyName": "kind", "mapping": ["a"]}])
+def test_adaptation_refuses_malformed_discriminator(discriminator):
+    with pytest.raises(ValueError, match="unsupported discriminator"):
+        adapt_document(
+            "Example", {"$schema": "http://json-schema.org/draft-07/schema#", "discriminator": discriminator}
+        )

@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- Draft-07 Gold contracts may declare an OpenAPI `discriminator` on a `oneOf`; its `mapping` references are rewritten to the generated components, so clients get discriminated unions. Covered by tests in `tests/unit/openapi/test_schema.py`.
 - Generate an npm package with TypeScript types and Zod validators for the grow API.
 - Automatically build, verify and publish Grow API client prereleases to npm's `next` channel when client or OpenAPI changes pass CI on develop. Manual dispatch can still build or publish an approved tarball.
 - Admins can request an artists-only Gold recovery from pipeline history after the songs merge has applied. The API verifies the source and tracks the artist merge independently of snapshot finalization, so a request can resume after a timeout.
