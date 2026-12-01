@@ -4,8 +4,7 @@
 # run back to back and are paired there, so drift shared by both cancels and a slowdown shows against the base instead
 # of against a fixed threshold. Keep the strict alternation and the <side>-<round>.json names: the pairing relies on them.
 #
-# Usage: PERF_PG_URL=postgres://user:pass@host:port scripts/perf_ab.sh <base-dir|none> <head-dir> <out-dir>
-# With `none` as base (pushes), only the head's SLOs are judged, still on the median pooled over two runs.
+# Usage: PERF_PG_URL=postgres://user:pass@host:port scripts/perf_ab.sh <base-dir> <head-dir> <out-dir>
 # A breach the base shares is reported by compare.py without failing, so only a real regression escalates to 4 more rounds.
 # Optional: PERF_ACCEPT_REGRESSIONS=1 (label perf-regression-accepted), PERF_SUMMARY=<markdown file to append to>.
 set -euo pipefail
@@ -15,10 +14,7 @@ if [[ $# -ne 3 ]]; then
   exit 2
 fi
 : "${PERF_PG_URL:?PERF_PG_URL must name the Postgres server, without a database}"
-base_dir=none
-if [[ $1 != none ]]; then
-  base_dir=$(cd "$1" && pwd)
-fi
+base_dir=$(cd "$1" && pwd)
 head_dir=$(cd "$2" && pwd)
 mkdir -p "$3"
 out_dir=$(cd "$3" && pwd)
@@ -61,18 +57,9 @@ judge() {
   (cd "$head_dir" && uv run --frozen python -m perf.compare "$@" ${accept[@]+"${accept[@]}"})
 }
 
-if [[ $base_dir == none ]] || ! grep -q PERF_RESULTS "$base_dir/perf/conftest.py"; then
-  if [[ $base_dir != none ]]; then
-    echo "Base predates machine-readable perf results: no A/B comparison, head SLOs only."
-    if [[ -n "${PERF_SUMMARY:-}" ]]; then
-      echo "> ⚠️ The base branch predates the A/B perf gate: head judged on its SLOs only." >>"$PERF_SUMMARY"
-    fi
-  fi
-  seed head "$head_dir"
-  run head "$head_dir" 1
-  run head "$head_dir" 2
-  judge --head "$out_dir"/head-*.json ${summary[@]+"${summary[@]}"}
-  exit $?
+if ! grep -q PERF_RESULTS "$base_dir/perf/conftest.py"; then
+  echo "Base $base_dir predates machine-readable perf results" >&2
+  exit 2
 fi
 
 seed base "$base_dir"

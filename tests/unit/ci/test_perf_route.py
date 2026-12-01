@@ -1,5 +1,4 @@
 import importlib.util
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -76,66 +75,18 @@ def repository(tmp_path, monkeypatch):
     return git, commit
 
 
-def test_workflow_mode_compares_the_complete_push(repository, monkeypatch):
+def test_workflow_mode_routes_pull_requests_only(repository):
     git, commit = repository
-    before = commit("service.py", "base")
-    first = commit("service.py", "runtime change")
-    after = commit("README.md", "docs")
-    monkeypatch.setattr(perf_route, "previous_perf_succeeded", lambda repository, sha: True)
+    commit("service.py", "base")
+    commit("README.md", "docs")
+    assert perf_route.workflow_mode("pull_request") == "skip"
 
-    def mode(base, event="push", ref="refs/heads/develop", head=after, end=after):
-        return perf_route.workflow_mode(event, ref, head, base, end, "owner/repo")
-
-    assert mode(first) == "skip"
-    assert mode(before) == "full"
-    assert mode("0" * 40) == "full"
-    assert mode("c" * 40) == "full"
-    assert mode(after) == "full"
-    assert mode(first, end=before) == "full"
-    assert mode(first, ref="refs/heads/main") == "full"
-    assert mode(first, event="workflow_dispatch") == "full"
-    assert mode(before, event="pull_request") == "skip"
+    commit("service.py", "runtime change")
+    assert perf_route.workflow_mode("pull_request") == "full"
 
     git("mv", "service.py", "service.md")
-    renamed = commit()
-    assert mode(after, head=renamed, end=renamed) == "full"
-    git("checkout", "--detach", first)
-    divergent = commit("README.md", "different docs")
-    assert mode(after, head=divergent, end=divergent) == "full"
+    commit()
+    assert perf_route.workflow_mode("pull_request") == "full"
 
-
-@pytest.mark.parametrize(
-    "status, conclusion, count, expected",
-    [
-        ("completed", "success", 1, "skip"),
-        ("completed", "failure", 1, "full"),
-        ("completed", "cancelled", 1, "full"),
-        ("in_progress", None, 1, "full"),
-        ("completed", "success", 2, "full"),
-        ("completed", "success", 0, "full"),
-    ],
-)
-def test_develop_skip_requires_a_unique_successful_previous_push(
-    repository, monkeypatch, status, conclusion, count, expected
-):
-    _, commit = repository
-    before = commit("README.md", "before")
-    after = commit("README.md", "after")
-    checkout_command = subprocess.check_output
-
-    def check_output(args, **kwargs):
-        if args[0] == "gh":
-            assert f"head_sha={before}" in args[2]
-            run = {
-                "head_sha": before,
-                "head_branch": "develop",
-                "head_repository": {"full_name": "owner/repo"},
-                "event": "push",
-                "status": status,
-                "conclusion": conclusion,
-            }
-            return json.dumps({"total_count": count, "workflow_runs": [run] * count}).encode()
-        return checkout_command(args, **kwargs)
-
-    monkeypatch.setattr(subprocess, "check_output", check_output)
-    assert perf_route.workflow_mode("push", "refs/heads/develop", after, before, after, "owner/repo") == expected
+    assert perf_route.workflow_mode("push") == "full"
+    assert perf_route.workflow_mode("workflow_dispatch") == "full"

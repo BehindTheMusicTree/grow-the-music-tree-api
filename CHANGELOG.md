@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- `Perf` runs on pull requests only: the develop push run, which replayed the tree its pull request had already measured, is gone, and `scripts/perf_ab.sh` now requires a base. Covered by tests in `tests/unit/ci/test_perf_route.py` and `tests/unit/perf/test_perf_ab.py`.
+
 ### Added
 
 - Draft-07 Gold contracts may declare an OpenAPI `discriminator` on a `oneOf`; its `mapping` references are rewritten to the generated components, so clients get discriminated unions. Covered by tests in `tests/unit/openapi/test_schema.py`.

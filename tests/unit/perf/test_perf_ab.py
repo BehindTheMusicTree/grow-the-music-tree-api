@@ -7,9 +7,8 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "perf_ab.sh"
 
 
-@pytest.mark.parametrize("with_base", [False, True])
 @pytest.mark.parametrize("vacuum_fails", [False, True])
-def test_every_measured_round_requires_a_successful_vacuum(tmp_path, with_base, vacuum_fails):
+def test_every_measured_round_requires_a_successful_vacuum(tmp_path, vacuum_fails):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     events = tmp_path / "events"
@@ -48,7 +47,7 @@ sys.exit(int(os.environ['VACUUM_FAILS']))
     (base / "perf" / "conftest.py").write_text("PERF_RESULTS")
     out = tmp_path / "out"
     result = subprocess.run(
-        ["bash", str(SCRIPT), str(base) if with_base else "none", str(tmp_path), str(out)],
+        ["bash", str(SCRIPT), str(base), str(tmp_path), str(out)],
         env={
             **os.environ,
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -66,10 +65,30 @@ sys.exit(int(os.environ['VACUUM_FAILS']))
     recorded = events.read_text().splitlines()
     assert result.returncode == int(vacuum_fails), result.stderr
     if vacuum_fails:
-        assert recorded == ["seed"] * (2 if with_base else 1) + ["vacuum"]
+        assert recorded == ["seed", "seed", "vacuum"]
     else:
-        assert recorded.count("measure") == (8 if with_base else 2)
+        assert recorded.count("measure") == 8
         for index, event in enumerate(recorded):
             if event == "measure":
                 assert recorded[index - 1] == "vacuum"
         assert recorded.count("vacuum") == recorded.count("measure")
+
+
+def test_base_is_required(tmp_path):
+    env = {**os.environ, "PERF_PG_URL": "postgres://unused"}
+
+    def run(base):
+        return subprocess.run(
+            ["bash", str(SCRIPT), str(base), str(tmp_path), str(tmp_path / "out")],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    assert run(tmp_path / "none").returncode != 0
+    (tmp_path / "base" / "perf").mkdir(parents=True)
+    (tmp_path / "base" / "perf" / "conftest.py").write_text("")
+    result = run(tmp_path / "base")
+    assert result.returncode == 2
+    assert "predates" in result.stderr
