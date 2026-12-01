@@ -643,6 +643,7 @@ class _ReviewItemSerializer(_CurationItemSerializer):
                 *CurationReviewItem.GRAPH_REASONS,
             )
         ]
+        + [(REDIRECT_SELF_EDGE_REASON, "Redirect Self Edge")]
     )
     target = _item_id_field(required=False, allow_null=True)
     evidence = _EvidenceSerializer(required=False, allow_null=True)
