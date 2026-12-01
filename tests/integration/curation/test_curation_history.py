@@ -5,8 +5,10 @@ from django.apps import apps
 from django.conf import settings
 from django.urls import reverse
 from rest_framework import status
+from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS
 
 from grow.authentication.Principal import Principal
+from grow.curation.history import FORMER_LIST_NAMES
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.WikidataItem import WikidataItem
 from grow.model.history.HistoryEntry import HistoryEntry
@@ -70,16 +72,31 @@ class TestCurationHistory(AppTestCase):
         assert {h["entry"] for h in self._history(list="global_roots")} == {old, new}
         assert [h["entry"] for h in self._history(list="canonical_roots")] == [old]
 
-    def test_former_parent_column_then_filtered_by_item_and_labelled(self):
+    def test_former_names_then_none_is_a_current_list_and_each_key_is(self):
+        assert set(FORMER_LIST_NAMES) <= set(CURATION_LISTS)
+        former_names = [name for names in FORMER_LIST_NAMES.values() for name in names]
+        assert not set(former_names) & set(CURATION_LISTS)
+        assert len(former_names) == len(set(former_names))
+
+    def test_filter_by_current_list_then_every_former_name_matched(self):
+        entry = self._create(ITEM)
+        for list_name, former_names in FORMER_LIST_NAMES.items():
+            for former_name in former_names:
+                snapshot = json.dumps({"list_name": former_name, **ITEM})
+                HistoryEntry.objects.filter(content_uuid=entry).update(old_value=snapshot, new_value=None)
+
+                assert [h["entry"] for h in self._history(list=list_name)] == [entry], former_name
+
+    def test_former_item_columns_then_filtered_by_item_and_labelled(self):
         entry = self._create(ITEM)
         WikidataItem.objects.create(item_id="Q5", label="Parent")
-        snapshot = {"item_id": ITEM["item_id"], "parent_item_id": "Q5"}
-        HistoryEntry.objects.filter(content_uuid=entry).update(new_value=json.dumps(snapshot))
+        for column in ("parent_item_id", "parent_id", "child_item_id", "origin_item_id"):
+            HistoryEntry.objects.filter(content_uuid=entry).update(new_value=json.dumps({column: "Q5"}))
 
-        response = self.api_client.get(path=reverse("curation-history"), data={"item_id": "Q5"})
+            response = self.api_client.get(path=reverse("curation-history"), data={"item_id": "Q5"})
 
-        assert [h["entry"] for h in response.json()["results"]] == [entry]
-        assert response.json()["labels"]["Q5"] == "Parent"
+            assert [h["entry"] for h in response.json()["results"]] == [entry], column
+            assert response.json()["labels"]["Q5"] == "Parent", column
 
     def test_curator_key_edit_then_history_actor_is_curation_bot_pseudo(self):
         self.api_client.credentials(HTTP_X_API_KEY=settings.CURATION_API_KEY)

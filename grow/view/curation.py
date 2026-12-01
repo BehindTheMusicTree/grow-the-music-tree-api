@@ -454,8 +454,8 @@ class CurationHistoryView(CurationView):
                 "list",
                 description=(
                     "A curation list, `genre_edges` or a retired list. A renamed list's current name also returns "
-                    "the edits recorded under its former names; a former name returns only those. Snapshots keep "
-                    "the `list_name` of their time."
+                    "the edits recorded under its former names; a retired list's name returns only its own. "
+                    "Snapshots keep the `list_name` of their time."
                 ),
             ),
             _query("entry", OpenApiTypes.UUID),
