@@ -94,7 +94,11 @@ test("the alias report returns either an empty body or an import run", () => {
 
 test("no generated schema parses an integer as a bigint", () => {
   // JSON integers parse to numbers: a bigint schema rejects or coerces every value of its field.
-  const dir = new URL("../src/generated/zod/", import.meta.url);
-  const offenders = readdirSync(dir).filter((file) => readFileSync(new URL(file, dir), "utf8").includes("bigint"));
-  assert.deepEqual(offenders, []);
+  const zodDir = new URL("../src/generated/zod/", import.meta.url);
+  const files = [
+    new URL("../src/generated/zod.gen.ts", import.meta.url),
+    ...readdirSync(zodDir).map((file) => new URL(file, zodDir)),
+  ];
+  const offenders = files.filter((file) => /\bz(\.coerce)?\.bigint\(|\bBigInt\(/.test(readFileSync(file, "utf8")));
+  assert.deepEqual(offenders.map((file) => file.pathname), []);
 });
