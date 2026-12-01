@@ -45,6 +45,7 @@ from grow.genre_graph.service import (
 from grow.genre_music.catalogue_verification import derived_song_genres, verify_catalogue_counts
 from grow.genre_music.membership import verify_membership_counts
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.criteria.children.genre.GenreManager import GenreManager
 from grow.model.curation.CurationExport import CurationExport
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
@@ -1303,3 +1304,10 @@ def test_error_after_final_projection_rolls_back_and_restores_setting(payload, m
         assert verify_catalogue_counts()["catalogue"].valid
         expected, actual = verify_membership_counts()
         assert expected == actual
+
+
+def test_graph_parents_lists_non_overview_classification_parents(payload):
+    assert GenreManager._graph_parents("LOCAL:roots") == frozenset()
+    import_graph(payload)
+    assert GenreManager._graph_parents("LOCAL:roots") == frozenset({"LOCAL:reggae"})
+    assert GenreManager._graph_parents("LOCAL:unknown") == frozenset()
