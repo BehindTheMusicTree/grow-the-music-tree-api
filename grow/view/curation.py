@@ -85,6 +85,7 @@ from grow.view.permission.IsPipelineOrAdmin import IsPipelineOrAdmin
 EDGE_LIST_NAME = "genre_edges"
 """The name history and review items give the edge rules."""
 CURATION_LIST_NAMES = [*CURATION_LISTS, EDGE_LIST_NAME]
+REDIRECT_SELF_EDGE_REASON = "redirect_self_edge"
 
 
 def _entries():
@@ -755,6 +756,15 @@ def _review_key(item: CurationReviewItem) -> str | None:
     return item.rule.decision_id if item.rule else item.key
 
 
+def _review_reason(item: CurationReviewItem) -> str:
+    """A redirect onto the rule's other end is told apart from a clash with another rule: only grow holds both ends."""
+    if item.reason == CurationReviewItem.Reason.REDIRECT_CONFLICT and item.rule:
+        other_end = item.rule.target_item_id if item.column == "item_id" else item.rule.item_id
+        if item.target_item_id == other_end:
+            return REDIRECT_SELF_EDGE_REASON
+    return item.reason
+
+
 class CurationReviewView(CurationView):
     """The curation item ids the pipeline's last report couldn't resolve, for an admin to fix."""
 
@@ -772,7 +782,7 @@ class CurationReviewView(CurationView):
                     "key": _review_key(i),
                     "column": i.column,
                     "item_id": i.item_id,
-                    "reason": i.reason,
+                    "reason": _review_reason(i),
                     "target": i.target_item_id,
                     "evidence": i.evidence,
                     "reported_on": i.reported_on,
