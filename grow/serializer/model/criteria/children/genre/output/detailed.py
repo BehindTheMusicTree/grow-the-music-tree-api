@@ -6,7 +6,7 @@ from rest_framework import serializers
 from grow.genre_music.summary import genre_playlist_summaries
 from grow.serializer.model.criteria.output.detailed import CriteriaDetailedSerializer
 from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer
-from grow.serializer.schema.genre import GenreCataloguePlaylistSerializer
+from grow.serializer.schema.genre import GenreCataloguePlaylistSerializer, GenreTreeCatalogueSerializer
 
 
 class GenreDetailedSerializer(CriteriaDetailedSerializer):
@@ -19,7 +19,7 @@ class GenreDetailedSerializer(CriteriaDetailedSerializer):
         playlist_id = self.instance.criteria_playlist.pk
         return genre_playlist_summaries({playlist_id})[playlist_id]
 
-    @extend_schema_field(serializers.DictField())
+    @extend_schema_field(GenreTreeCatalogueSerializer)
     def get_catalogue(self, instance):
         return self.summary["catalogue"]
 

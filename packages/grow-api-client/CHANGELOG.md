@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Type integer response fields as numbers within their database column range (`playCount`, `position`, `degree`, `recordingCount`, `firstReleaseYear`, artist `beginYear`/`endYear`) instead of `bigint`, which rejected the numbers JSON parsing yields. A test fails if a generated schema uses `bigint` again.
+- Type `essentialSongs` and `catalogue` of the detailed genre instead of untyped records.
+- Add `redirect_self_edge` to the `GET curation/review/` reasons, and document the curation history `list` filter as matching a list's former names.
+
 - Split Zod schemas into one module per schema and mark the package side-effect free, so consumers bundle only the schemas they import.
 
 - Publish pending client changes from the next validated develop commit, even when CI was cancelled on the push that introduced them.

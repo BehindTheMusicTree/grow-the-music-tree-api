@@ -4980,16 +4980,14 @@ components:
           type:
           - integer
           - 'null'
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 32767
+          minimum: -32768
         endYear:
           type:
           - integer
           - 'null'
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 32767
+          minimum: -32768
         ended:
           type: boolean
         image:
@@ -5147,16 +5145,14 @@ components:
           type:
           - integer
           - 'null'
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 32767
+          minimum: -32768
         endYear:
           type:
           - integer
           - 'null'
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 32767
+          minimum: -32768
         matchedAlias:
           type:
           - string
@@ -5164,9 +5160,8 @@ components:
           readOnly: true
         recordingCount:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
       required:
       - matchedAlias
       - name
@@ -5523,8 +5518,7 @@ components:
         essentialSongs:
           type: array
           items:
-            type: object
-            additionalProperties: {}
+            $ref: '#/components/schemas/TrackWithoutAlbumPlaylistGenre'
           readOnly: true
         createdOn:
           type: string
@@ -5555,9 +5549,8 @@ components:
           $ref: '#/components/schemas/CriteriaMinimum'
         degree:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
       required:
       - ascendant
       - degree
@@ -5634,8 +5627,7 @@ components:
         essentialSongs:
           type: array
           items:
-            type: object
-            additionalProperties: {}
+            $ref: '#/components/schemas/TrackWithoutAlbumPlaylistGenre'
           readOnly: true
       required:
       - description
@@ -6761,8 +6753,7 @@ components:
         essentialSongs:
           type: array
           items:
-            type: object
-            additionalProperties: {}
+            $ref: '#/components/schemas/TrackWithoutAlbumPlaylistGenre'
           readOnly: true
         createdOn:
           type: string
@@ -6774,8 +6765,8 @@ components:
           - 'null'
           format: date-time
         catalogue:
-          type: object
-          additionalProperties: {}
+          allOf:
+          - $ref: '#/components/schemas/GenreTreeCatalogue'
           readOnly: true
       required:
       - ascendants
@@ -6892,9 +6883,8 @@ components:
           maxLength: 3
         playCount:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         youtubeVideo:
           $ref: '#/components/schemas/SongYoutubeVideo'
         youtubeVideoId:
@@ -7893,9 +7883,8 @@ components:
           type: integer
         playCount:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         createdOn:
           type: string
           format: date-time
@@ -8891,9 +8880,8 @@ components:
           type: integer
         playCount:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         createdOn:
           type: string
           format: date-time
@@ -9213,9 +9201,8 @@ components:
             $ref: '#/components/schemas/PlaylistMinimum'
         playCount:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         youtubeVideo:
           $ref: '#/components/schemas/SongYoutubeVideo'
         youtubeVideoId:
@@ -9300,9 +9287,8 @@ components:
             $ref: '#/components/schemas/PlaylistMinimum'
         playCount:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         youtubeVideo:
           $ref: '#/components/schemas/SongYoutubeVideo'
         youtubeVideoId:
@@ -9333,9 +9319,8 @@ components:
           type:
           - integer
           - 'null'
-          maximum: 9223372036854775807
+          maximum: 32767
           minimum: 0
-          format: int64
         essentialGenres:
           type: array
           items:
@@ -9440,9 +9425,8 @@ components:
           type:
           - integer
           - 'null'
-          maximum: 9223372036854775807
+          maximum: 32767
           minimum: 0
-          format: int64
       required:
       - artists
       - genre
@@ -9505,9 +9489,8 @@ components:
           maxLength: 3
         playCount:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         youtubeVideo:
           $ref: '#/components/schemas/SongYoutubeVideo'
         youtubeVideoId:
@@ -9651,9 +9634,8 @@ components:
           type:
           - integer
           - 'null'
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
       required:
       - track
     TrackSimpleWithoutAlbumWithPositionInAlbum:
@@ -9693,9 +9675,8 @@ components:
           maxLength: 3
         playCount:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
       required:
       - artists
       - genre
@@ -9741,9 +9722,8 @@ components:
           maxLength: 3
         playCount:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
       required:
       - artists
       - title
@@ -9981,16 +9961,14 @@ components:
           type:
           - integer
           - 'null'
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 32767
+          minimum: -32768
         endYear:
           type:
           - integer
           - 'null'
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 32767
+          minimum: -32768
         ended:
           type: boolean
         roles: {}
@@ -10050,16 +10028,14 @@ components:
           type:
           - integer
           - 'null'
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 32767
+          minimum: -32768
         endYear:
           type:
           - integer
           - 'null'
-          maximum: 9223372036854775807
-          minimum: -9223372036854775808
-          format: int64
+          maximum: 32767
+          minimum: -32768
         ended:
           type: boolean
         roles: {}

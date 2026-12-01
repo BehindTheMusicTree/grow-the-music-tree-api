@@ -32,7 +32,7 @@ export const zGrowResponseSongDetailedWritable = z.object({
     rating: z.int().gte(0).lte(10).nullish(),
     language: z.string().max(3).nullish(),
     playlists: z.array(z.unknown()),
-    playCount: z.coerce.bigint().gte(BigInt(0)).lte(BigInt(9223372036854776000)).optional(),
+    playCount: z.int().gte(0).lte(2147483647).optional(),
     youtubeVideo: zGrowResponseSongYoutubeVideoWritable,
     youtubeVideoId: z.string().max(11).nullish(),
     musicbrainzRecordingId: z.uuid().nullish(),

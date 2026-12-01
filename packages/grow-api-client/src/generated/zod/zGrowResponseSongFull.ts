@@ -25,7 +25,7 @@ export const zGrowResponseSongFull = z.object({
     rating: z.int().gte(0).lte(10).nullish(),
     language: z.string().max(3).nullish(),
     playlists: z.array(zGrowResponsePlaylistMinimum),
-    playCount: z.coerce.bigint().gte(BigInt(0)).lte(BigInt(9223372036854776000)).optional(),
+    playCount: z.int().gte(0).lte(2147483647).optional(),
     youtubeVideo: zGrowResponseSongYoutubeVideo,
     youtubeVideoId: z.string().max(11).nullish(),
     musicbrainzRecordingId: z.uuid().nullish(),
@@ -36,6 +36,6 @@ export const zGrowResponseSongFull = z.object({
     ]).optional(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullish(),
-    firstReleaseYear: z.coerce.bigint().gte(BigInt(0)).lte(BigInt(9223372036854776000)).nullish(),
+    firstReleaseYear: z.int().gte(0).lte(32767).nullish(),
     essentialGenres: z.array(zGrowResponseCriteriaMinimum)
 });

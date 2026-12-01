@@ -21,5 +21,5 @@ import { zSongWithoutPlaylists } from './zSongWithoutPlaylists.js';
  */
 export const zTrackPlaylistRelInPage = z.object({
     track: zSongWithoutPlaylists,
-    position: z.coerce.bigint().gte(BigInt(0)).lte(BigInt(9223372036854776000)).nullish()
+    position: z.int().gte(0).lte(2147483647).nullish()
 });

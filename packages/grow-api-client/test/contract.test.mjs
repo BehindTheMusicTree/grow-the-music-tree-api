@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   knownOrFallback,
@@ -90,4 +90,15 @@ test("the alias report returns either an empty body or an import run", () => {
   const run = { kind: "unresolved_genre_tags", importedOn: "2026-11-28T00:00:00Z", count: 1, skippedCount: null };
   assert.deepEqual(schema.parse(run), run);
   for (const value of [42, null, {}]) assert.equal(schema.safeParse(value).success, false);
+});
+
+test("no generated schema parses an integer as a bigint", () => {
+  // JSON integers parse to numbers: a bigint schema rejects or coerces every value of its field.
+  const zodDir = new URL("../src/generated/zod/", import.meta.url);
+  const files = [
+    new URL("../src/generated/zod.gen.ts", import.meta.url),
+    ...readdirSync(zodDir).map((file) => new URL(file, zodDir)),
+  ];
+  const offenders = files.filter((file) => /\bz(\.coerce)?\.bigint\(|\bBigInt\(/.test(readFileSync(file, "utf8")));
+  assert.deepEqual(offenders.map((file) => file.pathname), []);
 });

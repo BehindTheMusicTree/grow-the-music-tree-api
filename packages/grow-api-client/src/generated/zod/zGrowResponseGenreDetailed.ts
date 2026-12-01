@@ -6,6 +6,8 @@ import { zGrowResponseCriteriaLineageRelWithoutDescendant } from './zGrowRespons
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 import { zGrowResponseCriteriaRoot } from './zGrowResponseCriteriaRoot.js';
 import { zGrowResponseGenreCataloguePlaylist } from './zGrowResponseGenreCataloguePlaylist.js';
+import { zGrowResponseGenreTreeCatalogue } from './zGrowResponseGenreTreeCatalogue.js';
+import { zGrowResponseTrackWithoutAlbumPlaylistGenre } from './zGrowResponseTrackWithoutAlbumPlaylistGenre.js';
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -34,8 +36,8 @@ export const zGrowResponseGenreDetailed = z.object({
     criteriaPlaylist: zGrowResponseGenreCataloguePlaylist.readonly(),
     tracksCount: z.int().readonly(),
     side: z.string().readonly().nullable(),
-    essentialSongs: z.array(z.record(z.string(), z.unknown())).readonly(),
+    essentialSongs: z.array(zGrowResponseTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullish(),
-    catalogue: z.record(z.string(), z.unknown()).readonly()
+    catalogue: zGrowResponseGenreTreeCatalogue.readonly()
 });

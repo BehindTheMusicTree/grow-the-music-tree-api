@@ -47,7 +47,7 @@ API_ROOT_BASE = f"{API_VERSION}/"
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.sqlite3",
+        "ENGINE": "tests.sqlite_backend",
         "NAME": ":memory:",
     }
 }

@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - `GET curation/review/` reports `redirect_self_edge` instead of `redirect_conflict` when a merged item redirects one end of an edge rule onto the other.
 - Curation history filtered by a renamed list now includes the edits recorded under its former names, and older edge edits are found and labelled by their parent, child or origin item.
+- OpenAPI bounds integer response fields to their Postgres column range instead of int64: the schema is generated on SQLite, whose 64-bit ranges made the client type them as `bigint`. The test settings use a SQLite backend reporting Postgres ranges. The detailed genre's `essentialSongs` and `catalogue` are now typed.
 - OpenAPI describes the unpaginated unaccepted genre roots response, the detailed genre returned by PUT, and the integer genre-only track counts. Use PUT for genre updates. PATCH now returns 405.
 - Publish pending client changes after Test and Perf succeed on a later develop push if CI was interrupted on the original push.
 

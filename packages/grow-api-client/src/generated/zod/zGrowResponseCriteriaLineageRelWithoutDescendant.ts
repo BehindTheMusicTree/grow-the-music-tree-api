@@ -6,5 +6,5 @@ import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js'
 
 export const zGrowResponseCriteriaLineageRelWithoutDescendant = z.object({
     ascendant: zGrowResponseCriteriaMinimum,
-    degree: z.coerce.bigint().gte(BigInt(0)).lte(BigInt(9223372036854776000))
+    degree: z.int().gte(0).lte(2147483647)
 });

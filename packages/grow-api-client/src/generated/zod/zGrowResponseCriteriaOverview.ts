@@ -2,6 +2,8 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseTrackWithoutAlbumPlaylistGenre } from './zGrowResponseTrackWithoutAlbumPlaylistGenre.js';
+
 /**
  * Resolves `side` and `wikidata_id` for a serializer whose `Meta.model` is the shared base `Criteria`
  * table rather than the concrete `Genre` MTI subtype -- both only exist as columns
@@ -21,5 +23,5 @@ export const zGrowResponseCriteriaOverview = z.object({
     summarySourceUrl: z.string().readonly().nullable(),
     side: z.string().readonly().nullable(),
     image: z.record(z.string(), z.unknown()).readonly().nullable(),
-    essentialSongs: z.array(z.record(z.string(), z.unknown())).readonly()
+    essentialSongs: z.array(zGrowResponseTrackWithoutAlbumPlaylistGenre).readonly()
 });

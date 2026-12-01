@@ -16,8 +16,8 @@ export const zArtistSearchResult = z.object({
         zNullEnum
     ]).optional(),
     country: z.string().max(2).nullish(),
-    beginYear: z.coerce.bigint().gte(BigInt(-9223372036854776000)).lte(BigInt(9223372036854776000)).nullish(),
-    endYear: z.coerce.bigint().gte(BigInt(-9223372036854776000)).lte(BigInt(9223372036854776000)).nullish(),
+    beginYear: z.int().gte(-32768).lte(32767).nullish(),
+    endYear: z.int().gte(-32768).lte(32767).nullish(),
     matchedAlias: z.string().readonly().nullable(),
-    recordingCount: z.coerce.bigint().gte(BigInt(0)).lte(BigInt(9223372036854776000))
+    recordingCount: z.int().gte(0).lte(2147483647)
 });

@@ -3,5 +3,5 @@
 import * as z from 'zod';
 
 export const zGrowResponseCriteriaLineageRelWithoutDescendantWritable = z.object({
-    degree: z.coerce.bigint().gte(BigInt(0)).lte(BigInt(9223372036854776000))
+    degree: z.int().gte(0).lte(2147483647)
 });

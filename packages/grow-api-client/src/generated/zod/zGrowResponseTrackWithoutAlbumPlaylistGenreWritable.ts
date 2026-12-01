@@ -21,5 +21,5 @@ export const zGrowResponseTrackWithoutAlbumPlaylistGenreWritable = z.object({
     artists: z.array(z.unknown()),
     rating: z.int().gte(0).lte(10).nullish(),
     language: z.string().max(3).nullish(),
-    playCount: z.coerce.bigint().gte(BigInt(0)).lte(BigInt(9223372036854776000)).optional()
+    playCount: z.int().gte(0).lte(2147483647).optional()
 });

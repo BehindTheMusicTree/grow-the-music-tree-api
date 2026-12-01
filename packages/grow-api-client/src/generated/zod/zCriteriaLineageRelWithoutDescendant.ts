@@ -6,5 +6,5 @@ import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 
 export const zCriteriaLineageRelWithoutDescendant = z.object({
     ascendant: zCriteriaMinimum,
-    degree: z.coerce.bigint().gte(BigInt(0)).lte(BigInt(9223372036854776000))
+    degree: z.int().gte(0).lte(2147483647)
 });
