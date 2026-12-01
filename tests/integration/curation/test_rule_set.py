@@ -1,10 +1,13 @@
+import pytest
 from django.urls import reverse
 from rest_framework import status
+from the_music_tree_genre_graph import GraphValidationError
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import replace_graph
 
 from grow.curation.rows import InvalidRow, RowConflict, check_edit, find_graph_removal_error
 from grow.curation.rule_set import find_rule_set_violations
-from grow.genre_graph.service import DATASET_KEY
+from grow.genre_graph.service import DATASET_KEY, reference_overview_flags
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
@@ -351,3 +354,16 @@ class TestOverviewKindFromGraph(AppTestCase):
         _edge("classification", OVERVIEW_A, GRAPH_GENRE)
 
         assert _kinds() == ["local_kind"]
+
+    def test_no_stored_graph_then_no_graph_kinds(self):
+        assert reference_overview_flags() == {}
+        _edge("classification", OVERVIEW_A, OVERVIEW_B)
+
+        assert _kinds() == []
+
+    def test_stored_graph_not_in_contract_6_then_raises(self):
+        _store_contract_6_graph()
+        GenreGraphDataset.objects.filter(pk=DATASET_KEY).update(payload={"contractVersion": 5})
+
+        with pytest.raises(GraphValidationError):
+            reference_overview_flags()
