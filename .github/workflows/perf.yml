@@ -2,13 +2,12 @@ name: Perf
 
 # Separate from validate.yml so (un)labeling a PR reruns only this job. Keep the job name `Perf` and never add a
 # workflow-level paths filter: `Perf` is a required check on develop, and a workflow that never triggers leaves it
-# pending forever. Routing is job-level instead (#543, github-config#85): `route` classifies changes on PRs and develop pushes
+# pending forever. Routing is job-level instead (#543, github-config#85): `route` classifies changes on PRs
 # (scripts/perf_route.py) and `Perf run` is skipped when only non-runtime files changed. The required `Perf` check is
 # a scoped gate over `route` and `perf-run` (github-config#97): it passes when `route` succeeded and the run was
 # skipped (not applicable) or succeeded (applicable); a failed `route` or a skipped run when applicable fails it.
+# There is no push run: the strict ruleset makes the merged commit the tree the PR measured.
 on:
-  push:
-    branches: [main, develop]
   pull_request:
     branches: [main, develop]
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -29,19 +28,16 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
     outputs:
       mode: ${{ steps.route.outputs.mode }}
       applicable: ${{ steps.applicable.outputs.applicable }}
     steps:
       - uses: actions/checkout@v5.0.1
         with:
-          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && '0' || '2' }}
+          fetch-depth: 2
           persist-credentials: false
       - name: Classify changed files
         id: route
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: python3 scripts/perf_route.py --workflow >>"$GITHUB_OUTPUT"
       - name: Applicable unless every changed file is non-runtime
         id: applicable
@@ -83,7 +79,6 @@ jobs:
         run: echo "BASE_REF=$(git -C head rev-parse HEAD^1)" >>"$GITHUB_ENV"
 
       - name: Checkout base
-        if: env.BASE_REF != ''
         uses: actions/checkout@v5.0.1
         with:
           ref: ${{ env.BASE_REF }}
@@ -97,10 +92,10 @@ jobs:
       - name: Sync dependencies
         run: |
           (cd head && uv sync --all-extras)
-          if [[ -n "$BASE_REF" ]]; then (cd base && uv sync --all-extras); fi
+          (cd base && uv sync --all-extras)
 
-      - name: Latency on prod Gold data (base/head A/B on PRs)
-        run: head/scripts/perf_ab.sh "$([[ -n "$BASE_REF" ]] && echo base || echo none)" head "$RUNNER_TEMP/perf"
+      - name: Latency on prod Gold data (base/head A/B)
+        run: head/scripts/perf_ab.sh base head "$RUNNER_TEMP/perf"
 
       - name: Job summary
         if: always()

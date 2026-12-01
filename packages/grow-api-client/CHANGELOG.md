@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Publish prereleases from each develop push without waiting for develop CI, which re-ran the tree its pull request had already validated.
 - Type integer response fields as numbers within their database column range (`playCount`, `position`, `degree`, `recordingCount`, `firstReleaseYear`, artist `beginYear`/`endYear`) instead of `bigint`, which rejected the numbers JSON parsing yields. A test fails if a generated schema uses `bigint` again.
 - Type `essentialSongs` and `catalogue` of the detailed genre instead of untyped records.
 - Add `redirect_self_edge` to the `GET curation/review/` reasons, and document the curation history `list` filter as matching a list's former names.

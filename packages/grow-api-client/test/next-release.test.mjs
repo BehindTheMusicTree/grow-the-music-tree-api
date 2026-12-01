@@ -36,44 +36,32 @@ function history(t) {
   return { directory, git, client, commit };
 }
 
-for (const [first, second] of [["Perf", "Test"], ["Test", "Perf"]]) {
-  test(`the next green SHA publishes pending client changes once when ${first} finishes first`, (t) => {
-    const { directory, git, client, commit } = history(t);
-    const a = commit(client, "old");
-    const b = commit(client, "new");
-    const c = commit("settings.py", "changed");
-    const d = commit("settings.py", "changed again");
-    const packument = {
-      "dist-tags": { next: "0.1.0-next.2" },
-      versions: { "0.1.0-next.2": { growApiSource: a } },
-    };
-    const decide = (sha, retry = false) => decideBuild(packument, "0.0.0", sha, { directory, retry });
-    const published = [];
-    const checks = new Map();
-    const complete = (sha, workflow, result) => {
-      const results = checks.get(sha) ?? {};
-      results[workflow] = result;
-      checks.set(sha, results);
-      if (results.Test !== "success" || results.Perf !== "success") return;
-      const { action, version } = decide(sha);
-      if (action !== "publish") return;
-      published.push({ version, sha, client: git("show", `${sha}:${client}`) });
-      packument.versions[version] = { growApiSource: sha };
-      packument["dist-tags"].next = version;
-    };
-    complete(b, "Test", "success");
-    complete(b, "Perf", "cancelled");
-    complete(c, first, "success");
-    assert.deepEqual(published, []);
-    complete(c, second, "success");
-    complete(c, "Perf", "success");
-    complete(b, "Perf", "success");
-    complete(d, "Test", "success");
-    complete(d, "Perf", "success");
-    assert.deepEqual(published, [{ version: "0.1.0-next.3", sha: c, client: "new" }]);
-    assert.deepEqual(decide(c, true), { action: "verify", version: "0.1.0-next.3" });
-  });
-}
+test("a pushed SHA whose run is missing publishes the pending client changes once", (t) => {
+  const { directory, git, client, commit } = history(t);
+  const a = commit(client, "old");
+  const b = commit(client, "new");
+  const c = commit("settings.py", "changed");
+  const d = commit("settings.py", "changed again");
+  const packument = {
+    "dist-tags": { next: "0.1.0-next.2" },
+    versions: { "0.1.0-next.2": { growApiSource: a } },
+  };
+  const decide = (sha, retry = false) => decideBuild(packument, "0.0.0", sha, { directory, retry });
+  const published = [];
+  const run = (sha) => {
+    const { action, version } = decide(sha);
+    if (action !== "publish") return;
+    published.push({ version, sha, client: git("show", `${sha}:${client}`) });
+    packument.versions[version] = { growApiSource: sha };
+    packument["dist-tags"].next = version;
+  };
+  run(c);
+  assert.deepEqual(decide(d), { action: "skip", reason: decide(d).reason });
+  run(d);
+  run(b);
+  assert.deepEqual(published, [{ version: "0.1.0-next.3", sha: c, client: "new" }]);
+  assert.deepEqual(decide(c, true), { action: "verify", version: "0.1.0-next.3" });
+});
 
 const version = "0.1.0-next.10";
 const integrity = `sha512-${"A".repeat(86)}==`;

@@ -32,46 +32,8 @@ defaults:
     shell: bash
 
 jobs:
-  ci:
-    name: Check develop CI
-    runs-on: ubuntu-latest
-    timeout-minutes: 4
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      ready: ${{ steps.ready.outputs.ready }}
-    steps:
-      - run: test "$GITHUB_REF" = refs/heads/develop
-      - uses: actions/checkout@v5.0.1
-        if: github.event_name == 'push' || inputs.publish
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        if: github.event_name == 'push' || inputs.publish
-        with:
-          node-version: '26'
-      - name: Read Test and Perf for the event SHA
-        id: check
-        if: github.event_name == 'push' || inputs.publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node packages/grow-api-client/release/next-ci.mjs check
-      - name: Defer until develop CI succeeds
-        if: github.event_name == 'push' && steps.check.outputs.green != 'true'
-        run: echo "Publication deferred until Test and Perf both succeed"
-      - name: Refuse unvalidated manual publication
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && steps.check.outputs.green != 'true'
-        run: |
-          echo "Test and Perf must succeed at $GITHUB_SHA before publication" >&2
-          exit 1
-      - id: ready
-        if: steps.check.outputs.green == 'true' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
-        run: echo "ready=true" >> "$GITHUB_OUTPUT"
-
   build:
-    needs: ci
-    if: needs.ci.outputs.ready == 'true'
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -175,10 +137,6 @@ jobs:
         with:
           name: grow-api-client-next
           path: ${{ runner.temp }}/grow-api-client
-      - name: Confirm Test and Perf still pass at the event SHA
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node packages/grow-api-client/release/next-ci.mjs check --require-green
       - name: Publish and verify the approved tarball
         env:
           VERSION: ${{ needs.build.outputs.version }}
