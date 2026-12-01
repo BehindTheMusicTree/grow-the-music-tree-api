@@ -2,32 +2,20 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseRegionMapBox } from './zGrowResponseRegionMapBox.js';
+import { zGrowResponseRegionMapAdminUnit } from './zGrowResponseRegionMapAdminUnit.js';
+import { zGrowResponseRegionMapCity } from './zGrowResponseRegionMapCity.js';
+import { zGrowResponseRegionMapCountry } from './zGrowResponseRegionMapCountry.js';
 import { zGrowResponseRegionMapIds } from './zGrowResponseRegionMapIds.js';
+import { zGrowResponseRegionMapZone } from './zGrowResponseRegionMapZone.js';
 
 export const zGrowResponseRegionMap = z.looseObject({
     tileset: z.string().regex(/^[0-9a-f]{64}$/),
     worldChildIds: zGrowResponseRegionMapIds,
     worldZoneIds: zGrowResponseRegionMapIds,
-    regions: z.array(z.intersection(z.unknown(), z.looseObject({
-        id: z.string().min(1),
-        name: z.string().min(1),
-        kind: z.string(),
-        isoCode: z.string().regex(/^[A-Z]{2}$/).optional(),
-        parentId: z.string().nullable(),
-        childIds: zGrowResponseRegionMapIds,
-        zoneIds: zGrowResponseRegionMapIds,
-        cityIds: zGrowResponseRegionMapIds.optional(),
-        bbox: zGrowResponseRegionMapBox.nullable(),
-        mainBbox: zGrowResponseRegionMapBox.optional(),
-        centroid: z.tuple([z.number(), z.number()]).nullable(),
-        overviewItemId: z.string().min(1).nullable(),
-        inheritedOverviewItemId: z.string().min(1).nullable(),
-        genres: z.array(z.looseObject({
-            itemId: z.string().min(1),
-            relation: z.string()
-        })),
-        songCount: z.int().gte(0),
-        genreCount: z.int().gte(0)
-    }))).min(1)
+    regions: z.array(z.union([
+        zGrowResponseRegionMapCountry,
+        zGrowResponseRegionMapAdminUnit,
+        zGrowResponseRegionMapCity,
+        zGrowResponseRegionMapZone
+    ])).min(1)
 });

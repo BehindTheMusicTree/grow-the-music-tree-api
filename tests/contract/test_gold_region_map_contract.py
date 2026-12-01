@@ -9,7 +9,7 @@ import pytest
 from jsonschema import Draft7Validator
 from the_music_tree_grow_contracts import load_schema
 
-from tests.integration.region_map.test_region_map import ALERT, GENRE, HIDDEN, TRADITION, _index, _region
+from tests.integration.region_map.test_region_map import ALERT, GENRE, HIDDEN, TRADITION, _index, _member, _region
 from tests.utils.json_schema import keys_used, property_names
 
 FULL_REGION = _region(
@@ -19,6 +19,8 @@ FULL_REGION = _region(
     zoneIds=["Q91"],
     cityIds=["Q90"],
     mainBbox=[0, 0, 1, 1],
+    startYear=1800,
+    members=[_member("Q93", 1800, 1900), _member("Q142", 1900)],
     genres=[{"itemId": GENRE, "relation": "global"}, {"itemId": TRADITION, "relation": "tradition"}],
 )
 SAMPLES = {
@@ -27,8 +29,10 @@ SAMPLES = {
             FULL_REGION,
             _region("Q90", kind="city", parentId="Q142"),
             _region("Q91", kind="zone", parentId="Q142"),
+            _region("Q92", kind="admin_unit", parentId="Q142", startYear=1950, endYear=2000),
+            _region("Q93", startYear=1800, endYear=1900, members=None),
         ],
-        worldChildIds=["Q142"],
+        worldChildIds=["Q142", "Q93"],
         worldZoneIds=["Q91"],
     ),
     "hidden_regions": {"regions": [HIDDEN]},
@@ -48,3 +52,39 @@ def test_sample_is_schema_valid(name):
     Draft7Validator.check_schema(load_schema(name))
 
     assert Draft7Validator(load_schema(name)).is_valid(SAMPLES[name])
+
+
+def _valid(regions: list[dict]) -> bool:
+    return Draft7Validator(load_schema("region_map")).is_valid({**SAMPLES["region_map"], "regions": regions})
+
+
+@pytest.mark.parametrize(
+    "region",
+    [
+        _region(startYear="1900"),
+        _region(startYear=None, endYear=None, members=[_member("Q142", None, None)]),
+        {key: value for key, value in _region().items() if key != "startYear"},
+        _region(members=[]),
+        _region(members=[{**_member("Q142"), "extra": 1}]),
+        _region(members=[{key: value for key, value in _member("Q142").items() if key != "name"}]),
+        _region(kind="province"),
+        _region("Q91", kind="zone", startYear=1900),
+        _region("Q90", kind="city", startYear="1900"),
+        _region(unknown=1),
+    ],
+    ids=[
+        "string-year",
+        "null-years-are-schema-valid",
+        "country-without-startYear",
+        "empty-members",
+        "member-unknown-key",
+        "member-missing-name",
+        "unknown-kind",
+        "zone-with-date",
+        "city-string-year",
+        "unknown-key",
+    ],
+)
+def test_schema_rejects_malformed_regions(region):
+    accepted = region["id"] == "Q142" and region.get("startYear", 0) is None
+    assert _valid([region]) is accepted

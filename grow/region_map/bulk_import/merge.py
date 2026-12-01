@@ -78,6 +78,7 @@ def _check_index(index: dict[str, Any], hidden: list[dict[str, Any]]) -> None:
                 f"region {region['id']} overviewItemId {overview!r} must be one of its non-tradition genres"
             )
     _check_level_ids(index)
+    _check_years(index)
     _check_hidden_regions(index, hidden)
     if unknown := item_ids - set(Genre.objects.filter(wikidata_id__in=item_ids).values_list("wikidata_id", flat=True)):
         raise ValueError(f"region genres missing from grow: {_listed(unknown)}")
@@ -108,6 +109,65 @@ def _check_level_ids(index: dict[str, Any]) -> None:
     ]:
         if missing := set(ids) - region_ids:
             raise ValueError(f"{owner} {key} name unknown regions: {_listed(missing)}")
+
+
+def _check_years(index: dict[str, Any]) -> None:
+    """Dates and lineages: what the schema cannot say. A head (country with `members`) owns its lineage, a former state
+    (country without) is only ever a member, and zones are the only regions a `zoneIds` may name."""
+    by_id = {region["id"]: region for region in index["regions"]}
+    if len(by_id) != len(index["regions"]):
+        raise ValueError("regions list the same id twice")
+    for region in by_id.values():
+        _check_span(f"region {region['id']}", region.get("startYear"), region.get("endYear"))
+        members = region.get("members")
+        if region["kind"] == "country" and members is not None:
+            _check_head(region, members, by_id)
+        elif region["kind"] == "country":
+            _check_former_state(region, index)
+    for owner, ids in [
+        *((f"region {r['id']}", r["zoneIds"]) for r in by_id.values()),
+        ("world", index["worldZoneIds"]),
+    ]:
+        if not_zones := {i for i in ids if by_id[i]["kind"] != "zone"}:
+            raise ValueError(f"{owner} zoneIds name regions that are not zones: {_listed(not_zones)}")
+
+
+def _check_span(label: str, start: int | None, end: int | None) -> None:
+    if end is not None and start is None:
+        raise ValueError(f"{label} has an endYear without a startYear")
+    if start is not None and end is not None and start > end:
+        raise ValueError(f"{label} startYear {start} is after endYear {end}")
+
+
+def _check_head(region: dict[str, Any], members: list[dict[str, Any]], by_id: dict[str, dict[str, Any]]) -> None:
+    label = f"region {region['id']} lineage"
+    ids = [member["id"] for member in members]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"{label} lists a member twice")
+    if ids[-1] != region["id"]:
+        raise ValueError(f"{label} must end with the region itself, got {ids[-1]!r}")
+    for member in members:
+        _check_span(f"{label} member {member['id']}", member["startYear"], member["endYear"])
+    for member_id in ids[:-1]:
+        member = by_id.get(member_id)
+        if member is not None and (member["kind"] != "country" or "members" in member):
+            raise ValueError(f"{label} member {member_id} must be a former state: a country without members")
+    starts = [member["startYear"] for member in members if member["startYear"] is not None]
+    if region["startYear"] != (min(starts) if starts else None):
+        raise ValueError(f"{label} startYear {region['startYear']} is not the earliest member start")
+    if region["endYear"] != members[-1]["endYear"]:
+        raise ValueError(f"{label} endYear {region['endYear']} is not the last member's endYear")
+
+
+def _check_former_state(region: dict[str, Any], index: dict[str, Any]) -> None:
+    label = f"former state {region['id']}"
+    if region["endYear"] is None:
+        raise ValueError(f"{label} has no endYear")
+    if region["childIds"]:
+        raise ValueError(f"{label} must have no childIds")
+    zone_owners = [r["id"] for r in index["regions"] if region["id"] in r["zoneIds"]]
+    if zone_owners or region["id"] in index["worldZoneIds"]:
+        raise ValueError(f"{label} must not be listed in any zoneIds")
 
 
 def _check_hidden_regions(index: dict[str, Any], hidden: list[dict[str, Any]]) -> None:
