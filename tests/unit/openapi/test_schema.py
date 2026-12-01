@@ -524,3 +524,11 @@ def test_adaptation_refuses_unresolved_discriminator_mapping():
                 "discriminator": {"propertyName": "kind", "mapping": {"a": "#/definitions/missing"}},
             },
         )
+
+
+@pytest.mark.parametrize("discriminator", ["kind", {"propertyName": "kind", "mapping": ["a"]}])
+def test_adaptation_refuses_malformed_discriminator(discriminator):
+    with pytest.raises(ValueError, match="unsupported discriminator"):
+        adapt_document(
+            "Example", {"$schema": "http://json-schema.org/draft-07/schema#", "discriminator": discriminator}
+        )

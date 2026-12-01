@@ -122,9 +122,12 @@ def adapt_document(name: str, source: dict[str, Any]) -> dict[str, Any]:
             if ref not in refs or (draft7 and len(schema) != 1):
                 raise ValueError(f"{name}: unsupported reference {ref}")
             schema["$ref"] = component_ref(refs[ref])["$ref"]
-        mapping = schema.get("discriminator", {}).get("mapping", {})
+        discriminator = schema.get("discriminator", {})
+        mapping = discriminator.get("mapping", {}) if isinstance(discriminator, dict) else None
+        if not isinstance(mapping, dict):
+            raise ValueError(f"{name}: unsupported discriminator")
         for value, ref in mapping.items():
-            if ref not in refs:
+            if not isinstance(ref, str) or ref not in refs:
                 raise ValueError(f"{name}: unsupported reference {ref}")
             mapping[value] = component_ref(refs[ref])["$ref"]
         if draft7 and isinstance(schema.get("items"), list):
