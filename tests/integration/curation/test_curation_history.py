@@ -8,6 +8,7 @@ from rest_framework import status
 
 from grow.authentication.Principal import Principal
 from grow.model.curation.CurationEntry import CurationEntry
+from grow.model.curation.WikidataItem import WikidataItem
 from grow.model.history.HistoryEntry import HistoryEntry
 from tests.utils.AppTestCase import AppTestCase
 
@@ -59,6 +60,26 @@ class TestCurationHistory(AppTestCase):
         [change] = self._history(list="expression_styles", item_id="Q5")
         assert change["entry"] == entry
         assert json.loads(change["newValue"]) == snapshot
+
+    def test_filter_by_renamed_list_then_former_name_edits_included(self):
+        old = self._create(ITEM)
+        new = self._create(OTHER)
+        for uuid, list_name, row in ((old, "canonical_roots", ITEM), (new, "global_roots", OTHER)):
+            HistoryEntry.objects.filter(content_uuid=uuid).update(new_value=json.dumps({"list_name": list_name, **row}))
+
+        assert {h["entry"] for h in self._history(list="global_roots")} == {old, new}
+        assert [h["entry"] for h in self._history(list="canonical_roots")] == [old]
+
+    def test_former_parent_column_then_filtered_by_item_and_labelled(self):
+        entry = self._create(ITEM)
+        WikidataItem.objects.create(item_id="Q5", label="Parent")
+        snapshot = {"item_id": ITEM["item_id"], "parent_item_id": "Q5"}
+        HistoryEntry.objects.filter(content_uuid=entry).update(new_value=json.dumps(snapshot))
+
+        response = self.api_client.get(path=reverse("curation-history"), data={"item_id": "Q5"})
+
+        assert [h["entry"] for h in response.json()["results"]] == [entry]
+        assert response.json()["labels"]["Q5"] == "Parent"
 
     def test_curator_key_edit_then_history_actor_is_curation_bot_pseudo(self):
         self.api_client.credentials(HTTP_X_API_KEY=settings.CURATION_API_KEY)
