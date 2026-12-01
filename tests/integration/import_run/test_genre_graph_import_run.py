@@ -52,7 +52,7 @@ def reference_configuration(db):
 
 @pytest.fixture
 def payload():
-    path = Path(__file__).parents[2] / "fixtures/genre_graph/regional-v5.json"
+    path = Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json"
     payload = json.loads(path.read_text())
     record_graph_export(payload)
     return payload

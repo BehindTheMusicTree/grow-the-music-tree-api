@@ -60,7 +60,7 @@ class TestCase(AppTestCase):
         fine = self.model_fixture_factory.create_song("Fine", detroit)
         install_song_graph(
             {techno: [coarse], detroit: [fine]},
-            node_overrides={techno: {"kind": "overview"}},
+            node_overrides={techno: {"isOverview": True}},
             regional={detroit: techno},
         )
 

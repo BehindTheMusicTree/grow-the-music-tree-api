@@ -99,13 +99,13 @@ def build_graph(trees: list[dict]) -> dict:
         if not accepted and tree_of[child] != "global"
     ]
     return {
-        "contractVersion": 5,
+        "contractVersion": 6,
         "curationExportedOn": trees[0]["curationExportedOn"],
         "nodes": [
             {
                 "id": node["id"],
                 "name": node["name"],
-                "kind": "genre",
+                "isOverview": False,
                 **({"displayParentId": display[node["id"]]} if node["id"] in display else {}),
             }
             for tree, node, _ in flat
@@ -114,7 +114,7 @@ def build_graph(trees: list[dict]) -> dict:
             {
                 "id": OVERVIEW_ID,
                 "name": "Perf regions",
-                "kind": "overview",
+                "isOverview": True,
                 "overviewType": "current",
                 "overviewProvenance": _provenance("overview-perf-regions", "Synthetic overview for the perf seed."),
                 "isUmbrella": True,

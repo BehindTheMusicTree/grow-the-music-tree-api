@@ -12274,7 +12274,7 @@ components:
       minItems: 1
       uniqueItems: true
     GenreGraph:
-      title: Semantic genre graph, contract 5
+      title: Semantic genre graph, contract 6
       type: object
       required:
       - contractVersion
@@ -12287,7 +12287,7 @@ components:
         contractVersion:
           type: integer
           enum:
-          - 5
+          - 6
         curationExportedOn:
           type: string
           format: date-time
@@ -12329,7 +12329,7 @@ components:
       required:
       - id
       - name
-      - kind
+      - isOverview
       additionalProperties: false
       properties:
         id:
@@ -12337,10 +12337,8 @@ components:
         name:
           type: string
           minLength: 1
-        kind:
-          enum:
-          - genre
-          - overview
+        isOverview:
+          type: boolean
         overviewType:
           enum:
           - current
@@ -12404,8 +12402,8 @@ components:
       allOf:
       - if:
           properties:
-            kind:
-              const: overview
+            isOverview:
+              const: true
         then:
           required:
           - overviewType

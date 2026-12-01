@@ -7,10 +7,10 @@ import { zGrowResponseGenreGraphNode } from './zGrowResponseGenreGraphNode.js';
 import { zGrowResponseGenreGraphRelation } from './zGrowResponseGenreGraphRelation.js';
 
 /**
- * Semantic genre graph, contract 5
+ * Semantic genre graph, contract 6
  */
 export const zGrowResponseGenreGraph = z.object({
-    contractVersion: z.literal(5),
+    contractVersion: z.literal(6),
     curationExportedOn: z.iso.datetime({ offset: true }),
     nodes: z.array(zGrowResponseGenreGraphNode),
     relations: z.array(zGrowResponseGenreGraphRelation),

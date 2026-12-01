@@ -8,7 +8,7 @@ import { zGenreGraphProvenance } from './zGenreGraphProvenance.js';
 export const zGenreGraphNode = z.intersection(z.unknown(), z.object({
     id: zGenreGraphIdentity,
     name: z.string().min(1),
-    kind: z.enum(['genre', 'overview']),
+    isOverview: z.boolean(),
     overviewType: z.enum(['current', 'historical']).optional(),
     overviewProvenance: zGenreGraphProvenance.optional(),
     isUmbrella: z.boolean().optional(),
