@@ -2,41 +2,20 @@
 
 import * as z from 'zod';
 
-import { zRegionMapBox } from './zRegionMapBox.js';
+import { zRegionMapAdminUnit } from './zRegionMapAdminUnit.js';
+import { zRegionMapCity } from './zRegionMapCity.js';
+import { zRegionMapCountry } from './zRegionMapCountry.js';
 import { zRegionMapIds } from './zRegionMapIds.js';
+import { zRegionMapZone } from './zRegionMapZone.js';
 
 export const zRegionMap = z.object({
     tileset: z.string().regex(/^[0-9a-f]{64}$/),
     worldChildIds: zRegionMapIds,
     worldZoneIds: zRegionMapIds,
-    regions: z.array(z.intersection(z.unknown(), z.object({
-        id: z.string().min(1),
-        name: z.string().min(1),
-        kind: z.enum([
-            'country',
-            'admin_unit',
-            'zone',
-            'city'
-        ]),
-        isoCode: z.string().regex(/^[A-Z]{2}$/).optional(),
-        parentId: z.string().nullable(),
-        childIds: zRegionMapIds,
-        zoneIds: zRegionMapIds,
-        cityIds: zRegionMapIds.optional(),
-        bbox: zRegionMapBox.nullable(),
-        mainBbox: zRegionMapBox.optional(),
-        centroid: z.tuple([z.number(), z.number()]).nullable(),
-        overviewItemId: z.string().min(1).nullable(),
-        inheritedOverviewItemId: z.string().min(1).nullable(),
-        genres: z.array(z.object({
-            itemId: z.string().min(1),
-            relation: z.enum([
-                'global',
-                'regional',
-                'tradition'
-            ])
-        })),
-        songCount: z.int().gte(0),
-        genreCount: z.int().gte(0)
-    }))).min(1)
+    regions: z.array(z.union([
+        zRegionMapCountry,
+        zRegionMapAdminUnit,
+        zRegionMapCity,
+        zRegionMapZone
+    ])).min(1)
 });

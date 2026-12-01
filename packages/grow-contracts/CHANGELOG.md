@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Breaking: `region_map` regions are a union discriminated by `kind` (`country`, `admin_unit`, `city`, `zone`). A `country` requires `startYear` and `endYear` (integer or null) and may carry `members`, its lineage (`id`, `name`, `startYear`, `endYear`, all required, at least one). `admin_unit` and `city` accept optional `startYear` (integer) and `endYear`; `zone` has no dates.
+- A `country` with `members` is a head (the present-day country, last member is itself); a `country` without `members` is a former state (non-null `endYear`, no children), which several heads may list.
+
 ## 0.2.0
 
 - Breaking: `curation_export` no longer carries `genre_alias_version` (the export is always the id-based genre alias contract) nor the deprecated `overview_status_overrides`; `target_item_id` is a required, non-empty `genre_alias` column; `LEGACY_GENRE_ALIAS_COLUMNS` is removed and `is_optional_column` takes the column only.
