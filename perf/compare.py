@@ -15,8 +15,8 @@ pooled median on the majority plan), while fewer rounds cannot tell, so the gap 
 Limit: a shift of most scenarios in the same round of one side reads as drift; only `slower` (paired ratios) can still
 catch it, and only when about half the rounds are affected. A scenario missing from some rounds is judged raw.
 An absolute SLO breach that the base shares (base p50 over the same ceiling) is not the PR's doing: it is reported as
-`over SLO (base too)` and does not fail a PR, since the A/B verdict judges the PR and the SLO judges develop (runs
-without a base still fail on it). A breach only the head has, or a removed ceiling, still fails.
+`over SLO (base too)` and does not fail a PR, since the A/B verdict judges the PR and the SLO is judged on manual
+`workflow_dispatch` runs (runs without a base still fail on it). A breach only the head has, or a removed ceiling, still fails.
 Exit 0 when clean, 1 on an SLO breach, a regression or an unstable side.
 """
 
