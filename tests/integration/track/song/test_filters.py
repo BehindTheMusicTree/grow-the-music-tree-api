@@ -339,7 +339,7 @@ class TestCase(AppTestCase):
         self._install_graph(
             {regional: [regional_song], region: []},
             relations=[(regional, self.rock, "classification"), (regional, region, "classification")],
-            node_overrides={region: {"kind": "overview"}},
+            node_overrides={region: {"isOverview": True}},
         )
         genre = str(self.rock.uuid)
         direct = str(self.matching_track.uuid)

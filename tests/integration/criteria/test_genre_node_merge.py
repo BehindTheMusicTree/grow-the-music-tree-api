@@ -118,14 +118,14 @@ class TestCase(AppTestCase):
         install_song_graph(
             {self.root: [], self.target: [], self.source: [], self.child: []},
             classifications=[(self.target, self.root), (self.child, self.root)],
-            node_overrides={self.source: {"kind": "overview"}},
+            node_overrides={self.source: {"isOverview": True}},
         )
         revision = GenreGraphDataset.objects.get(pk=DATASET_KEY).revision
 
         response = self._alias()
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "different kinds" in response.json()["detail"]
+        assert "overview and a non-overview" in response.json()["detail"]
         assert GenreGraphDataset.objects.get(pk=DATASET_KEY).revision == revision
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is True
         self.song.refresh_from_db()
@@ -136,7 +136,7 @@ class TestCase(AppTestCase):
         install_song_graph(
             {self.root: [], self.target: [], self.source: [self.song], self.child: [], overview: []},
             classifications=[(self.source, self.root), (self.child, self.source)],
-            node_overrides={overview: {"kind": "overview"}},
+            node_overrides={overview: {"isOverview": True}},
             regional={self.target: overview},
         )
         revision = GenreGraphDataset.objects.get(pk=DATASET_KEY).revision

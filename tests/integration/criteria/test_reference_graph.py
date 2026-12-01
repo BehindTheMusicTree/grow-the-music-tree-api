@@ -77,7 +77,7 @@ def assignment_revision(song_id):
 
 @pytest.fixture
 def payload():
-    return json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v5.json").read_text())
+    return json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
 
 
 def import_graph(payload, mapping=None, revision=None):
@@ -327,7 +327,7 @@ def test_e01_graph_endpoint_round_trip_permissions_and_conflict(payload):
     assert loaded.status_code == 200
     result = assert_response_matches_schema(loaded, url)
     assert result["revision"] == assert_response_matches_schema(response, url, "put")["revision"]
-    assert result["graph"]["contractVersion"] == 5
+    assert result["graph"]["contractVersion"] == 6
     assert {node["id"] for node in result["graph"]["nodes"]} == set(body["mapping"])
     assert all(result["mapping"].values())
     assert graph_client("pipeline").put(url, body, format="json").status_code == 409
@@ -811,7 +811,7 @@ def test_retirement_requires_complete_valid_decisions_atomically(payload, decisi
 def test_restore_older_graph_requires_decision_for_added_concept(payload):
     original = import_graph(payload)
     changed = deepcopy(payload)
-    changed["nodes"].append({"id": "LOCAL:added", "name": "Dub", "kind": "genre"})
+    changed["nodes"].append({"id": "LOCAL:added", "name": "Dub", "isOverview": False})
     changed["globalRoots"].append(_global_root("LOCAL:added"))
     _with_own_export(changed)
     mapping = {**GenreGraphImport.objects.get(pk=original.revision).mapping, "LOCAL:added": None}
@@ -917,7 +917,7 @@ def test_retirement_failure_rolls_back_attributions_history_and_bindings(payload
 def test_reference_graph_identity_binding_at_global_tree_scale(payload):
     large = deepcopy(payload)
     large["nodes"].extend(
-        {"id": f"LOCAL:scale-{index}", "name": f"Scale {index}", "kind": "genre"}
+        {"id": f"LOCAL:scale-{index}", "name": f"Scale {index}", "isOverview": False}
         for index in range(1710 - len(large["nodes"]))
     )
     large["globalRoots"].extend(_global_root(f"LOCAL:scale-{index}") for index in range(1710 - len(payload["nodes"])))
