@@ -7,7 +7,7 @@ from grow.serializer.model.track.output.TrackOutputFieldKey import TrackOutputFi
 
 
 class TrackSimpleWithoutPlaylistAndArtistSerializer(serializers.ModelSerializer):
-    album = AlbumMinimumSerializer()
+    album = AlbumMinimumSerializer(allow_null=True)
     genre = CriteriaMinimumSerializer(source="song.membership_genre", allow_null=True)
 
     class Meta:

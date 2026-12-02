@@ -13,7 +13,7 @@ from .youtube_video import SongYoutubeVideoSerializer
 
 class SongWithoutPlaylistsSerializer(EagerLoadingMixin, AppInputSerializer, serializers.ModelSerializer):
     artists = ArtistMinimumSerializer(many=True)
-    album = AlbumMinimumSerializer()
+    album = AlbumMinimumSerializer(allow_null=True)
     genre = CriteriaMinimumSerializer(source="membership_genre", allow_null=True)
     youtube_video = SongYoutubeVideoSerializer(source="*")
 

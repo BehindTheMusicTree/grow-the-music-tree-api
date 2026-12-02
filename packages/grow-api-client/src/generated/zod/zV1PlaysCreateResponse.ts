@@ -2,6 +2,6 @@
 
 import * as z from 'zod';
 
-import { zGrowResponsePlayPost } from './zGrowResponsePlayPost.js';
+import { zGrowResponsePlayDetailed } from './zGrowResponsePlayDetailed.js';
 
-export const zV1PlaysCreateResponse = zGrowResponsePlayPost;
+export const zV1PlaysCreateResponse = zGrowResponsePlayDetailed;

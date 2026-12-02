@@ -24,8 +24,8 @@ export const zGrowResponseCriteriaPlaylistDetailed = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
     tracksCount: z.int(),
-    criteria: zGrowResponseCriteriaMinimum,
-    parent: zGrowResponseCriteriaPlaylistMinimum,
+    criteria: zGrowResponseCriteriaMinimum.nullable(),
+    parent: zGrowResponseCriteriaPlaylistMinimum.nullable(),
     root: zGrowResponseCriteriaPlaylistMinimum,
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullish()

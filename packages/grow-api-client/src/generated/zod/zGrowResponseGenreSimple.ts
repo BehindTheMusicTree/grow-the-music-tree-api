@@ -4,9 +4,9 @@ import * as z from 'zod';
 
 import { zGrowResponseBlankEnum } from './zGrowResponseBlankEnum.js';
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
+import { zGrowResponseCriteriaScene } from './zGrowResponseCriteriaScene.js';
+import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
-import { zGrowResponseSceneEnum } from './zGrowResponseSceneEnum.js';
-import { zGrowResponseSideEnum } from './zGrowResponseSideEnum.js';
 import { zGrowResponseTreeNameEnum } from './zGrowResponseTreeNameEnum.js';
 
 /**
@@ -30,7 +30,7 @@ export const zGrowResponseGenreSimple = z.object({
     parent: zGrowResponseCriteriaMinimum.nullable(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     side: z.union([
-        zGrowResponseSideEnum,
+        zGrowResponseCriteriaSide,
         zGrowResponseBlankEnum,
         zGrowResponseNullEnum
     ]).optional(),
@@ -43,7 +43,7 @@ export const zGrowResponseGenreSimple = z.object({
     isUnacceptedRoot: z.boolean().optional(),
     isUmbrella: z.boolean().optional(),
     scene: z.union([
-        zGrowResponseSceneEnum,
+        zGrowResponseCriteriaScene,
         zGrowResponseBlankEnum,
         zGrowResponseNullEnum
     ]).optional()

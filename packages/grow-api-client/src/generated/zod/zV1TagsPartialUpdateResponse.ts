@@ -2,6 +2,6 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseCriteriaPut } from './zGrowResponseCriteriaPut.js';
+import { zGrowResponseCriteriaDetailed } from './zGrowResponseCriteriaDetailed.js';
 
-export const zV1TagsPartialUpdateResponse = zGrowResponseCriteriaPut;
+export const zV1TagsPartialUpdateResponse = zGrowResponseCriteriaDetailed;

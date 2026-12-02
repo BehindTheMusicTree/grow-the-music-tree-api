@@ -2,11 +2,10 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseAlbumWritable } from './zGrowResponseAlbumWritable.js';
+import { zGrowResponseArtistAlbumWritable } from './zGrowResponseArtistAlbumWritable.js';
+import { zGrowResponseArtistLink } from './zGrowResponseArtistLink.js';
+import { zGrowResponseArtistMembershipWritable } from './zGrowResponseArtistMembershipWritable.js';
 import { zGrowResponseBlankEnumWritable } from './zGrowResponseBlankEnumWritable.js';
-import { zGrowResponseGroupWritable } from './zGrowResponseGroupWritable.js';
-import { zGrowResponseLink } from './zGrowResponseLink.js';
-import { zGrowResponseMemberWritable } from './zGrowResponseMemberWritable.js';
 import { zGrowResponseNullEnumWritable } from './zGrowResponseNullEnumWritable.js';
 import { zGrowResponseTypeEnumWritable } from './zGrowResponseTypeEnumWritable.js';
 
@@ -36,10 +35,10 @@ export const zGrowResponseArtistDetailedWritable = z.object({
     beginYear: z.int().gte(-32768).lte(32767).nullish(),
     endYear: z.int().gte(-32768).lte(32767).nullish(),
     ended: z.boolean().optional(),
-    links: z.array(zGrowResponseLink),
-    members: z.array(zGrowResponseMemberWritable),
-    memberOf: z.array(zGrowResponseGroupWritable),
-    albums: z.array(zGrowResponseAlbumWritable),
+    links: z.array(zGrowResponseArtistLink),
+    members: z.array(zGrowResponseArtistMembershipWritable),
+    memberOf: z.array(zGrowResponseArtistMembershipWritable),
+    albums: z.array(zGrowResponseArtistAlbumWritable),
     tracksCount: z.int(),
     playableTracksCount: z.int(),
     updatedOn: z.iso.datetime({ offset: true }).nullish()

@@ -2,6 +2,6 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseCriteriaTreeImport } from './zGrowResponseCriteriaTreeImport.js';
+import { zGrowResponseCriteriaTreeImportPage } from './zGrowResponseCriteriaTreeImportPage.js';
 
-export const zV1TagsTreeImportCreateResponse = zGrowResponseCriteriaTreeImport;
+export const zV1TagsTreeImportCreateResponse = zGrowResponseCriteriaTreeImportPage;

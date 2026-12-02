@@ -2,10 +2,15 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
+import { zGrowResponseSongYoutubeAvailabilityReasonEnum } from './zGrowResponseSongYoutubeAvailabilityReasonEnum.js';
 import { zGrowResponseSongYoutubeAvailabilityStatusEnum } from './zGrowResponseSongYoutubeAvailabilityStatusEnum.js';
 
 export const zGrowResponseSongYoutubeAvailability = z.object({
     status: zGrowResponseSongYoutubeAvailabilityStatusEnum,
-    reason: z.string().nullable(),
+    reason: z.union([
+        zGrowResponseSongYoutubeAvailabilityReasonEnum,
+        zGrowResponseNullEnum
+    ]),
     country: z.string().nullable()
 });

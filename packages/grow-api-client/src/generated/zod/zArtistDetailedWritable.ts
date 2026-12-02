@@ -2,11 +2,10 @@
 
 import * as z from 'zod';
 
-import { zAlbumWritable } from './zAlbumWritable.js';
+import { zArtistAlbumWritable } from './zArtistAlbumWritable.js';
+import { zArtistLink } from './zArtistLink.js';
+import { zArtistMembershipWritable } from './zArtistMembershipWritable.js';
 import { zBlankEnumWritable } from './zBlankEnumWritable.js';
-import { zGroupWritable } from './zGroupWritable.js';
-import { zLink } from './zLink.js';
-import { zMemberWritable } from './zMemberWritable.js';
 import { zNullEnumWritable } from './zNullEnumWritable.js';
 import { zTypeEnumWritable } from './zTypeEnumWritable.js';
 
@@ -36,10 +35,10 @@ export const zArtistDetailedWritable = z.object({
     beginYear: z.int().gte(-32768).lte(32767).nullish(),
     endYear: z.int().gte(-32768).lte(32767).nullish(),
     ended: z.boolean().optional(),
-    links: z.array(zLink),
-    members: z.array(zMemberWritable),
-    memberOf: z.array(zGroupWritable),
-    albums: z.array(zAlbumWritable),
+    links: z.array(zArtistLink),
+    members: z.array(zArtistMembershipWritable),
+    memberOf: z.array(zArtistMembershipWritable),
+    albums: z.array(zArtistAlbumWritable),
     tracksCount: z.int(),
     playableTracksCount: z.int(),
     updatedOn: z.iso.datetime({ offset: true }).nullish()

@@ -6,7 +6,7 @@ import { zAlbumMinimumWritable } from './zAlbumMinimumWritable.js';
 import { zBlankEnumWritable } from './zBlankEnumWritable.js';
 import { zNullEnumWritable } from './zNullEnumWritable.js';
 import { zSongYoutubeVideoWritable } from './zSongYoutubeVideoWritable.js';
-import { zYoutubeUnplayableReasonEnumWritable } from './zYoutubeUnplayableReasonEnumWritable.js';
+import { zYoutubeUnplayableReasonWritable } from './zYoutubeUnplayableReasonWritable.js';
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -26,18 +26,18 @@ import { zYoutubeUnplayableReasonEnumWritable } from './zYoutubeUnplayableReason
 export const zSongDetailedWritable = z.object({
     title: z.string().max(2048),
     artists: z.array(z.unknown()),
-    album: zAlbumMinimumWritable,
+    album: zAlbumMinimumWritable.nullable(),
     trackNumber: z.int().gte(1).lte(1000).nullish(),
     genre: z.null(),
     rating: z.int().gte(0).lte(10).nullish(),
     language: z.string().max(3).nullish(),
     playlists: z.array(z.unknown()),
     playCount: z.int().gte(0).lte(2147483647).optional(),
-    youtubeVideo: zSongYoutubeVideoWritable,
+    youtubeVideo: zSongYoutubeVideoWritable.nullable(),
     youtubeVideoId: z.string().max(11).nullish(),
     musicbrainzRecordingId: z.uuid().nullish(),
     youtubeUnplayableReason: z.union([
-        zYoutubeUnplayableReasonEnumWritable,
+        zYoutubeUnplayableReasonWritable,
         zBlankEnumWritable,
         zNullEnumWritable
     ]).optional(),

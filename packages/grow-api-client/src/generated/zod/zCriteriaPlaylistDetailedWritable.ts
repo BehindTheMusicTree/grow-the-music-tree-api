@@ -19,5 +19,7 @@ import * as z from 'zod';
  */
 export const zCriteriaPlaylistDetailedWritable = z.object({
     tracksCount: z.int(),
+    criteria: z.null(),
+    parent: z.null(),
     updatedOn: z.iso.datetime({ offset: true }).nullish()
 });

@@ -2,7 +2,9 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseGenreCountsByScope } from './zGrowResponseGenreCountsByScope.js';
+
 export const zGrowResponseGenreScopedCounts = z.object({
     genreOnlyTracksCount: z.int(),
-    genreAndSubgenresTracksCount: z.record(z.string(), z.int())
+    genreAndSubgenresTracksCount: zGrowResponseGenreCountsByScope
 });

@@ -43,6 +43,8 @@ from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.playlist.GenreMembershipCount import GenreMembershipCount
 from grow.query_expressions import InSubquery
+from grow.serializer.model.playlist.children.criteria.genre.output.detailed import GenrePlaylistDetailedSerializer
+from grow.serializer.model.playlist.children.criteria.genre.output.simple import GenrePlaylistSimpleSerializer
 from grow.serializer.model.playlist.children.criteria.output.simple import CriteriaPlaylistSimpleSerializer
 from grow.serializer.model.track_playlist_rel.output.in_page import TrackPlaylistRelInPageSerializer
 from grow.serializer.schema.genre import GenrePlaylistTreeRowSerializer
@@ -214,7 +216,12 @@ def _tree_rows(queryset, artist_id: UUID | None = None) -> list[dict]:
 )
 class GenrePlaylistViewSet(CriteriaPlaylistViewSet):
     def __init__(self, **kwargs):
-        super().__init__(model_class=GenrePlaylist, **kwargs)
+        super().__init__(
+            model_class=GenrePlaylist,
+            simple_serializer_class=GenrePlaylistSimpleSerializer,
+            detailed_serializer_class=GenrePlaylistDetailedSerializer,
+            **kwargs,
+        )
 
     @action(detail=True, methods=["get"], url_path="tracks", pagination_class=PlaylistTracksPagination)
     def tracks(self, request, *args, **kwargs):

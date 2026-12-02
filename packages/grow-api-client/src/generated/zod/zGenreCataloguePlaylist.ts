@@ -2,6 +2,8 @@
 
 import * as z from 'zod';
 
+import { zGenreCountsByScope } from './zGenreCountsByScope.js';
+
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
@@ -21,5 +23,5 @@ export const zGenreCataloguePlaylist = z.object({
     uuid: z.uuid().readonly(),
     name: z.string(),
     genreOnlyTracksCount: z.int(),
-    genreAndSubgenresTracksCount: z.record(z.string(), z.int())
+    genreAndSubgenresTracksCount: zGenreCountsByScope
 });

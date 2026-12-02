@@ -3,9 +3,9 @@
 import * as z from 'zod';
 
 import { zBlankEnumWritable } from './zBlankEnumWritable.js';
+import { zCriteriaSceneWritable } from './zCriteriaSceneWritable.js';
+import { zCriteriaSideWritable } from './zCriteriaSideWritable.js';
 import { zNullEnumWritable } from './zNullEnumWritable.js';
-import { zSceneEnumWritable } from './zSceneEnumWritable.js';
-import { zSideEnumWritable } from './zSideEnumWritable.js';
 import { zTreeNameEnumWritable } from './zTreeNameEnumWritable.js';
 
 /**
@@ -26,7 +26,7 @@ import { zTreeNameEnumWritable } from './zTreeNameEnumWritable.js';
 export const zGenreSimpleWritable = z.object({
     parent: z.null(),
     side: z.union([
-        zSideEnumWritable,
+        zCriteriaSideWritable,
         zBlankEnumWritable,
         zNullEnumWritable
     ]).optional(),
@@ -37,7 +37,7 @@ export const zGenreSimpleWritable = z.object({
     isUnacceptedRoot: z.boolean().optional(),
     isUmbrella: z.boolean().optional(),
     scene: z.union([
-        zSceneEnumWritable,
+        zCriteriaSceneWritable,
         zBlankEnumWritable,
         zNullEnumWritable
     ]).optional()

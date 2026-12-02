@@ -2,10 +2,10 @@
 
 import * as z from 'zod';
 
+import { zCriteriaScene } from './zCriteriaScene.js';
+import { zCriteriaSide } from './zCriteriaSide.js';
 import { zNullEnum } from './zNullEnum.js';
 import { zOverviewTypeEnum } from './zOverviewTypeEnum.js';
-import { zSceneEnum } from './zSceneEnum.js';
-import { zSideEnum } from './zSideEnum.js';
 
 /**
  * Base serializer class for input validation (POST, PUT, etc.).
@@ -25,7 +25,7 @@ export const zCriteriaTreeNode = z.object({
     name: z.string().max(256),
     children: z.array(z.record(z.string(), z.unknown())).nullish(),
     side: z.union([
-        zSideEnum,
+        zCriteriaSide,
         zNullEnum
     ]).optional(),
     summary: z.string().nullish(),
@@ -44,7 +44,7 @@ export const zCriteriaTreeNode = z.object({
         zNullEnum
     ]).optional(),
     scene: z.union([
-        zSceneEnum,
+        zCriteriaScene,
         zNullEnum
     ]).optional()
 });

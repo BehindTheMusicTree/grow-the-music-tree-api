@@ -20,7 +20,8 @@ import { zGrowResponseCriteriaSimpleWritable } from './zGrowResponseCriteriaSimp
  * overridden `get_object` put on the instance are not seen by an opted-in serializer.
  */
 export const zGrowResponseCriteriaPlaylistSimpleWritable = z.object({
-    criteria: zGrowResponseCriteriaSimpleWritable,
+    criteria: zGrowResponseCriteriaSimpleWritable.nullable(),
+    parent: z.null(),
     tracksCount: z.int(),
     viewsCount: z.int(),
     updatedOn: z.iso.datetime({ offset: true }).nullish()

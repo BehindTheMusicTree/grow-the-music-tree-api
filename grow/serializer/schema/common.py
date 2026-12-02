@@ -59,3 +59,13 @@ PAGE_PARAMETERS = [
     OpenApiParameter("page", int, required=False, description="1-based page number."),
     OpenApiParameter("page_size", int, required=False, description="Rows per page, capped by the server."),
 ]
+
+
+class CommonsImageRepresentationSerializer(serializers.Serializer):
+    """Mirrors `commons_image_representation`; a row with an image always carries url, page URL and license."""
+
+    url = serializers.CharField()
+    page_url = serializers.CharField()
+    author = serializers.CharField(allow_null=True)
+    license = serializers.CharField()
+    license_url = serializers.CharField(allow_null=True)

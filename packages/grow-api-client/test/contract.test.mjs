@@ -13,6 +13,8 @@ import {
   zV1CurationExportRetrieveResponse,
   zV1GenealogyRetrieveResponse,
   zV1GenresHistoryListResponse,
+  zV1GenrePlaylistsTreeListResponse,
+  zV1LibrarySongsRetrieveResponse,
 } from "@behindthemusictree/grow-api";
 
 function fixture(name) {
@@ -21,6 +23,8 @@ function fixture(name) {
 
 for (const [name, schema] of [
   ["genre-history", zV1GenresHistoryListResponse],
+  ["genre-playlist-tree", zV1GenrePlaylistsTreeListResponse],
+  ["song-without-album-or-video", zV1LibrarySongsRetrieveResponse],
   ["genealogy", zV1GenealogyRetrieveResponse],
   ["region-map", zRegionMapIndexResponse],
   ["hidden-regions", zHiddenRegions],

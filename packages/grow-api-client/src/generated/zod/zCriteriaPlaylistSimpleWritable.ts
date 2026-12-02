@@ -20,7 +20,8 @@ import { zCriteriaSimpleWritable } from './zCriteriaSimpleWritable.js';
  * overridden `get_object` put on the instance are not seen by an opted-in serializer.
  */
 export const zCriteriaPlaylistSimpleWritable = z.object({
-    criteria: zCriteriaSimpleWritable,
+    criteria: zCriteriaSimpleWritable.nullable(),
+    parent: z.null(),
     tracksCount: z.int(),
     viewsCount: z.int(),
     updatedOn: z.iso.datetime({ offset: true }).nullish()

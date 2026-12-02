@@ -3,7 +3,9 @@
 import * as z from 'zod';
 
 import { zCriteriaPlaylistMinimum } from './zCriteriaPlaylistMinimum.js';
+import { zCriteriaScene } from './zCriteriaScene.js';
 import { zCriteriaSimple } from './zCriteriaSimple.js';
+import { zNullEnum } from './zNullEnum.js';
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -23,14 +25,17 @@ import { zCriteriaSimple } from './zCriteriaSimple.js';
 export const zCriteriaPlaylistSimple = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    criteria: zCriteriaSimple,
-    parent: zCriteriaPlaylistMinimum,
+    criteria: zCriteriaSimple.nullable(),
+    parent: zCriteriaPlaylistMinimum.nullable(),
     root: zCriteriaPlaylistMinimum,
     tracksCount: z.int(),
     viewsCount: z.int(),
     isUnacceptedRoot: z.boolean().readonly(),
     isUmbrella: z.boolean().readonly(),
-    scene: z.string().readonly().nullable(),
+    scene: z.union([
+        zCriteriaScene,
+        zNullEnum
+    ]),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullish()
 });

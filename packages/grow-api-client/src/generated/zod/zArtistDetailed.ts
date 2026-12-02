@@ -2,11 +2,12 @@
 
 import * as z from 'zod';
 
-import { zAlbum } from './zAlbum.js';
+import { zArtistAlbum } from './zArtistAlbum.js';
+import { zArtistLink } from './zArtistLink.js';
+import { zArtistMembership } from './zArtistMembership.js';
+import { zArtistOrigin } from './zArtistOrigin.js';
 import { zBlankEnum } from './zBlankEnum.js';
-import { zGroup } from './zGroup.js';
-import { zLink } from './zLink.js';
-import { zMember } from './zMember.js';
+import { zCommonsImageRepresentation } from './zCommonsImageRepresentation.js';
 import { zNullEnum } from './zNullEnum.js';
 import { zTypeEnum } from './zTypeEnum.js';
 
@@ -38,12 +39,12 @@ export const zArtistDetailed = z.object({
     beginYear: z.int().gte(-32768).lte(32767).nullish(),
     endYear: z.int().gte(-32768).lte(32767).nullish(),
     ended: z.boolean().optional(),
-    image: z.record(z.string(), z.unknown()).readonly().nullable(),
-    origin: z.record(z.string(), z.unknown()).readonly().nullable(),
-    links: z.array(zLink),
-    members: z.array(zMember),
-    memberOf: z.array(zGroup),
-    albums: z.array(zAlbum),
+    image: zCommonsImageRepresentation.nullable(),
+    origin: zArtistOrigin.nullable(),
+    links: z.array(zArtistLink),
+    members: z.array(zArtistMembership),
+    memberOf: z.array(zArtistMembership),
+    albums: z.array(zArtistAlbum),
     tracksCount: z.int(),
     playableTracksCount: z.int(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),

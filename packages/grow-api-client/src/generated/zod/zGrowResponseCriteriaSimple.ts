@@ -3,6 +3,8 @@
 import * as z from 'zod';
 
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
+import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
+import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponseTreeNameEnum } from './zGrowResponseTreeNameEnum.js';
 
 /**
@@ -23,9 +25,12 @@ import { zGrowResponseTreeNameEnum } from './zGrowResponseTreeNameEnum.js';
 export const zGrowResponseCriteriaSimple = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    parent: zGrowResponseCriteriaMinimum,
+    parent: zGrowResponseCriteriaMinimum.nullable(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    side: z.string().readonly().nullable(),
+    side: z.union([
+        zGrowResponseCriteriaSide,
+        zGrowResponseNullEnum
+    ]),
     wikidataId: z.string().readonly().nullable(),
     summary: z.string().nullish(),
     treeName: zGrowResponseTreeNameEnum.optional(),

@@ -11,6 +11,6 @@ export const zGrowResponseSongSearchResult = z.object({
     title: z.string().max(2048),
     artists: z.array(zGrowResponseArtistMinimum),
     genre: zGrowResponseCriteriaMinimum.nullable(),
-    youtubeVideo: zGrowResponseSongYoutubeVideo,
+    youtubeVideo: zGrowResponseSongYoutubeVideo.nullable(),
     firstReleaseYear: z.int().gte(0).lte(32767).nullish()
 });

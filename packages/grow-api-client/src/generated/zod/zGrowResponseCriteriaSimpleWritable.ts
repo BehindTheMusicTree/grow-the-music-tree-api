@@ -20,6 +20,7 @@ import { zGrowResponseTreeNameEnumWritable } from './zGrowResponseTreeNameEnumWr
  * overridden `get_object` put on the instance are not seen by an opted-in serializer.
  */
 export const zGrowResponseCriteriaSimpleWritable = z.object({
+    parent: z.null(),
     summary: z.string().nullish(),
     treeName: zGrowResponseTreeNameEnumWritable.optional()
 });

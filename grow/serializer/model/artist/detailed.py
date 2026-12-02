@@ -1,4 +1,5 @@
 from django.db.models import Prefetch
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 from the_music_tree_api_kit.commons_image.helpers import commons_image_representation
 from the_music_tree_api_kit.serializer.EagerLoadingMixin import EagerLoadingMixin
@@ -13,13 +14,38 @@ from grow.model.artist_membership.Fields import Fields as MembershipFields
 from grow.region_map.drawn_regions import drawn_region_ids
 from grow.serializer.model.artist.minimum import ArtistMinimumSerializer
 from grow.serializer.model.artist.simple import playable_tracks_count, tracks_count
+from grow.serializer.schema.common import CommonsImageRepresentationSerializer
 
 from .Fields import Fields
 
 ARTIST = "artist"
 
 
-class _MembershipSerializer(serializers.ModelSerializer):
+class ArtistOriginSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    kind = serializers.CharField(allow_null=True)
+    source = serializers.ChoiceField(choices=Artist.OriginSource.choices)
+    wikidata_id = serializers.CharField(allow_null=True)
+    longitude = serializers.FloatField(allow_null=True)
+    latitude = serializers.FloatField(allow_null=True)
+    region_id = serializers.CharField(allow_null=True)
+
+
+class ArtistMembershipSerializer(serializers.ModelSerializer):
+    """A membership seen from one side: `artist` is the other party (`member` or `group`)."""
+
+    artist = ArtistMinimumSerializer(source=MembershipFields.MEMBER)  # rebound to `counterpart` in get_fields
+    roles = serializers.ListField(child=serializers.CharField())
+
+    def __init__(self, *args, counterpart: str, **kwargs):
+        self._counterpart = counterpart
+        super().__init__(*args, **kwargs)
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields[ARTIST] = ArtistMinimumSerializer(source=self._counterpart)
+        return fields
+
     class Meta:
         model = ArtistMembership
         fields = [
@@ -31,21 +57,17 @@ class _MembershipSerializer(serializers.ModelSerializer):
         ]
 
 
-class _MemberSerializer(_MembershipSerializer):
-    artist = ArtistMinimumSerializer(source=MembershipFields.MEMBER)
-
-
-class _GroupSerializer(_MembershipSerializer):
-    artist = ArtistMinimumSerializer(source=MembershipFields.GROUP)
-
-
+@extend_schema_serializer(component_name="ArtistLink")
 class _LinkSerializer(serializers.ModelSerializer):
     class Meta:
         model = ArtistLink
         fields = [LinkFields.KIND, LinkFields.URL]
 
 
+@extend_schema_serializer(component_name="ArtistAlbum")
 class _AlbumSerializer(serializers.ModelSerializer):
+    secondary_types = serializers.ListField(child=serializers.CharField())
+
     class Meta:
         model = Album
         fields = [
@@ -59,17 +81,19 @@ class _AlbumSerializer(serializers.ModelSerializer):
 
 class ArtistDetailedSerializer(EagerLoadingMixin, serializers.ModelSerializer):
     links = _LinkSerializer(many=True)
-    members = _MemberSerializer(many=True)
-    member_of = _GroupSerializer(many=True)
+    members = ArtistMembershipSerializer(many=True, counterpart=MembershipFields.MEMBER)
+    member_of = ArtistMembershipSerializer(many=True, counterpart=MembershipFields.GROUP)
     albums = _AlbumSerializer(many=True)
     tracks_count = serializers.IntegerField(source=Fields.TRACKS_COUNT_ANNOTATED)
     playable_tracks_count = serializers.IntegerField()
     image = serializers.SerializerMethodField()
     origin = serializers.SerializerMethodField()
 
+    @extend_schema_field(CommonsImageRepresentationSerializer(allow_null=True))
     def get_image(self, artist: Artist) -> dict | None:
         return commons_image_representation(artist)
 
+    @extend_schema_field(ArtistOriginSerializer(allow_null=True))
     def get_origin(self, artist: Artist) -> dict | None:
         if artist.origin_name is None:
             return None
