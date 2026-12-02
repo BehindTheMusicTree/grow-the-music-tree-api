@@ -11,5 +11,5 @@ export const zGenrePlaylistSimpleWritable = z.object({
     criteria: zCriteriaSimpleWritable.nullable(),
     parent: z.null(),
     viewsCount: z.int(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

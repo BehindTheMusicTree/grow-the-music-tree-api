@@ -27,6 +27,65 @@ def wire_validator(document, fragment):
     )
 
 
+# Embedded Gold contracts (embed_wire_contracts): their optionality belongs to the pipeline contract.
+EMBEDDED_CONTRACT_PREFIXES = ("GenreGraph_", "RegionMap_", "LegacyRegionMap")
+
+# Response properties that are really omitted from some responses, by component: dict-built responses whose keys
+# depend on the data. Every other readable property is always emitted, hence required.
+CONDITIONAL_RESPONSE_FIELDS: dict[str, frozenset[str]] = {
+    "CatalogueImportRunStatus": frozenset({"error", "progress", "result"}),
+    "CatalogueMergeResult": frozenset({"stepTimings"}),
+    "GenreCountsByScope": frozenset({"global", "regional"}),
+    "GenreGraphImportRunStatus": frozenset({"error", "progress", "result"}),
+    "GenrePlaylistTreeRow": frozenset({"viewsCount"}),
+    "GenreTreeNode": frozenset({"id", "primaryParents", "secondaryParents"}),
+    "GenreTreesImportRunStatus": frozenset({"error", "progress", "result"}),
+    "HealthCheckEntry": frozenset({"message", "vendor"}),
+    "ImportSqlActivity": frozenset({"blockerCount", "queryAgeSeconds", "sessionPresent", "state", "waitEventType"}),
+    "PipelineRun": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
+    "PipelineRunHistory": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
+    "PipelineRunLatest": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
+    "RegionMapImportRunStatus": frozenset({"error", "progress", "result"}),
+}
+
+
+def is_embedded_contract(name: str) -> bool:
+    return name.startswith(EMBEDDED_CONTRACT_PREFIXES)
+
+
+def optional_response_properties(document: dict) -> dict[str, frozenset[str]]:
+    """Properties missing from `required`, by schema reachable from a response (components, else the operation)."""
+    components = document["components"]["schemas"]
+    seen: set[str] = set()
+    gaps: dict[str, set[str]] = {}
+
+    def walk(node, where):
+        if isinstance(node, dict):
+            ref = node.get("$ref", "")
+            if ref.startswith("#/components/schemas/"):
+                name = ref.rsplit("/", 1)[1]
+                if name not in seen:
+                    seen.add(name)
+                    walk(components[name], name)
+                return
+            if "properties" in node:
+                missing = set(node["properties"]) - set(node.get("required", []))
+                if missing:
+                    gaps.setdefault(where, set()).update(missing)
+            for value in node.values():
+                walk(value, where)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value, where)
+
+    for path, operations in document["paths"].items():
+        for method, operation in operations.items():
+            if isinstance(operation, dict):
+                for code, response in operation.get("responses", {}).items():
+                    walk(response, f"{method.upper()} {path} {code}")
+    return {name: frozenset(props) for name, props in gaps.items() if not is_embedded_contract(name)}
+
+
 @cache
 def strict_schema():
     # Every object schema that lists properties rejects undeclared keys. All allOf in the document wrap a single
@@ -44,6 +103,10 @@ def strict_schema():
                 forbid_extra(value)
 
     forbid_extra(document)
+    for name, component in document["components"]["schemas"].items():
+        if "properties" in component and not is_embedded_contract(name):
+            optional = CONDITIONAL_RESPONSE_FIELDS.get(name, frozenset())
+            component["required"] = [prop for prop in component["properties"] if prop not in optional]
     return document
 
 

@@ -21,9 +21,9 @@ import { zGrowResponseCriteriaLineageRelWithoutDescendantWritable } from './zGro
  */
 export const zGrowResponseCriteriaDetailedWritable = z.object({
     name: z.string(),
-    summary: z.string().nullish(),
+    summary: z.string().nullable(),
     ascendants: z.array(zGrowResponseCriteriaLineageRelWithoutDescendantWritable),
     children: z.array(z.unknown()),
     tracksCount: z.int(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

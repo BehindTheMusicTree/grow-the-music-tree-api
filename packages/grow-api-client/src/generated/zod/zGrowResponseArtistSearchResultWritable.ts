@@ -8,14 +8,14 @@ import { zGrowResponseTypeEnumWritable } from './zGrowResponseTypeEnumWritable.j
 
 export const zGrowResponseArtistSearchResultWritable = z.object({
     name: z.string(),
-    disambiguation: z.string().nullish(),
+    disambiguation: z.string().nullable(),
     type: z.union([
         zGrowResponseTypeEnumWritable,
         zGrowResponseBlankEnumWritable,
         zGrowResponseNullEnumWritable
-    ]).optional(),
-    country: z.string().max(2).nullish(),
-    beginYear: z.int().gte(-32768).lte(32767).nullish(),
-    endYear: z.int().gte(-32768).lte(32767).nullish(),
+    ]),
+    country: z.string().max(2).nullable(),
+    beginYear: z.int().gte(-32768).lte(32767).nullable(),
+    endYear: z.int().gte(-32768).lte(32767).nullable(),
     recordingCount: z.int().gte(0).lte(2147483647)
 });

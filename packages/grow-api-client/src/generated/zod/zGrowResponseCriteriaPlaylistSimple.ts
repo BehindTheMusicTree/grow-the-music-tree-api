@@ -37,5 +37,5 @@ export const zGrowResponseCriteriaPlaylistSimple = z.object({
         zGrowResponseNullEnum
     ]),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

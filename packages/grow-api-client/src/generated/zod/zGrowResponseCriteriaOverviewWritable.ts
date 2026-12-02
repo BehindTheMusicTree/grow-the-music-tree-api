@@ -15,5 +15,5 @@ import * as z from 'zod';
  */
 export const zGrowResponseCriteriaOverviewWritable = z.object({
     name: z.string(),
-    summary: z.string().nullish()
+    summary: z.string().nullable()
 });

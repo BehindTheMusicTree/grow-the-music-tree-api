@@ -6,6 +6,6 @@ import { zHistoryActionWritable } from './zHistoryActionWritable.js';
 
 export const zHistoryEntryDetailedWritable = z.object({
     action: zHistoryActionWritable,
-    oldValue: z.string().nullish(),
-    newValue: z.string().nullish()
+    oldValue: z.string().nullable(),
+    newValue: z.string().nullable()
 });

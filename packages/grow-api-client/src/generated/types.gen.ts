@@ -7,12 +7,12 @@ export type ClientOptions = {
 export type AlbumDetailed = {
     readonly uuid: string;
     readonly name: string;
-    year?: string | null;
+    year: string | null;
     albumArtists: Array<ArtistMinimum>;
     tracksSorted: Array<TrackSimpleWithoutAlbumWithPositionInAlbum>;
     tracksCount: number;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -38,7 +38,7 @@ export type AlbumMinimum = {
 export type AlbumSimple = {
     readonly uuid: string;
     readonly name: string;
-    year?: string | null;
+    year: string | null;
     albumArtists: Array<ArtistMinimum>;
     tracksCount: number;
     readonly createdOn: string;
@@ -87,8 +87,8 @@ export type AliasTarget = {
 export type ArtistAlbum = {
     readonly uuid: string;
     readonly name: string;
-    year?: string | null;
-    primaryType?: string | null;
+    year: string | null;
+    primaryType: string | null;
     secondaryTypes: Array<string>;
 };
 
@@ -110,12 +110,12 @@ export type ArtistAlbum = {
 export type ArtistDetailed = {
     readonly uuid: string;
     readonly name: string;
-    musicbrainzArtistId?: string | null;
-    type?: TypeEnum | BlankEnum | NullEnum;
-    country?: string | null;
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
+    musicbrainzArtistId: string | null;
+    type: TypeEnum | BlankEnum | NullEnum;
+    country: string | null;
+    beginYear: number | null;
+    endYear: number | null;
+    ended: boolean;
     readonly image: CommonsImageRepresentation | null;
     readonly origin: ArtistOrigin | null;
     links: Array<ArtistLink>;
@@ -125,7 +125,7 @@ export type ArtistDetailed = {
     tracksCount: number;
     playableTracksCount: number;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type ArtistGenreCount = {
@@ -182,9 +182,9 @@ export type ArtistLinkKindEnum = 'official' | 'wikipedia' | 'wikidata' | 'spotif
  */
 export type ArtistMembership = {
     artist: ArtistMinimum;
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
+    beginYear: number | null;
+    endYear: number | null;
+    ended: boolean;
     roles: Array<string>;
 };
 
@@ -227,11 +227,11 @@ export type ArtistOriginSourceEnum = 'begin_area' | 'area';
 export type ArtistSearchResult = {
     readonly uuid: string;
     name: string;
-    disambiguation?: string | null;
-    type?: TypeEnum | BlankEnum | NullEnum;
-    country?: string | null;
-    beginYear?: number | null;
-    endYear?: number | null;
+    disambiguation: string | null;
+    type: TypeEnum | BlankEnum | NullEnum;
+    country: string | null;
+    beginYear: number | null;
+    endYear: number | null;
     readonly matchedAlias: string | null;
     recordingCount: number;
 };
@@ -398,7 +398,7 @@ export type CriteriaDetailed = {
     readonly uuid: string;
     name: string;
     readonly wikidataId: string | null;
-    summary?: string | null;
+    summary: string | null;
     readonly parent: CriteriaMinimum | null;
     ascendants: Array<CriteriaLineageRelWithoutDescendant>;
     root: CriteriaRoot;
@@ -408,7 +408,7 @@ export type CriteriaDetailed = {
     readonly side: CriteriaSide | NullEnum;
     readonly essentialSongs: Array<TrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type CriteriaLineageRelWithoutDescendant = {
@@ -449,7 +449,7 @@ export type CriteriaMinimum = {
 export type CriteriaOverview = {
     readonly uuid: string;
     name: string;
-    summary?: string | null;
+    summary: string | null;
     readonly description: string | null;
     readonly summarySourceUrl: string | null;
     readonly side: CriteriaSide | NullEnum;
@@ -480,7 +480,7 @@ export type CriteriaPlaylistDetailed = {
     parent: CriteriaPlaylistMinimum | null;
     root: CriteriaPlaylistMinimum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -530,7 +530,7 @@ export type CriteriaPlaylistSimple = {
     readonly isUmbrella: boolean;
     readonly scene: CriteriaScene | NullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type CriteriaPost = {
@@ -611,8 +611,8 @@ export type CriteriaSimple = {
     readonly createdOn: string;
     readonly side: CriteriaSide | NullEnum;
     readonly wikidataId: string | null;
-    summary?: string | null;
-    treeName?: TreeNameEnum;
+    summary: string | null;
+    treeName: TreeNameEnum;
     readonly primaryParents: Array<CriteriaMinimum>;
     readonly secondaryParents: Array<CriteriaMinimum>;
 };
@@ -736,8 +736,8 @@ export type CurationHistoryEntry = {
     readonly uuid: string;
     action: HistoryAction;
     readonly actorPseudo: string | null;
-    oldValue?: string | null;
-    newValue?: string | null;
+    oldValue: string | null;
+    newValue: string | null;
     readonly createdOn: string;
     entry: string;
 };
@@ -1035,7 +1035,7 @@ export type GenreDetailed = {
     readonly uuid: string;
     name: string;
     readonly wikidataId: string | null;
-    summary?: string | null;
+    summary: string | null;
     readonly parent: CriteriaMinimum | null;
     ascendants: Array<CriteriaLineageRelWithoutDescendant>;
     root: CriteriaRoot;
@@ -1045,7 +1045,7 @@ export type GenreDetailed = {
     readonly side: CriteriaSide | NullEnum;
     readonly essentialSongs: Array<TrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     readonly catalogue: GenreTreeCatalogue;
 };
 
@@ -1098,17 +1098,17 @@ export type GenreLinkSuggestion = {
     title: string;
     artists: Array<ArtistMinimum>;
     album: AlbumMinimum | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: CriteriaMinimum | null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
     youtubeVideo: SongYoutubeVideo | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReason | BlankEnum | NullEnum;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     /**
      * Artists the song shares with the genre's songs.
      */
@@ -1140,7 +1140,7 @@ export type GenrePlaylistDetailed = {
     parent: CriteriaPlaylistMinimum | null;
     root: CriteriaPlaylistMinimum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     readonly genreOnlyTracksCount: number;
     readonly genreAndSubgenresTracksCount: GenreCountsByScope;
     readonly catalogue: GenreTreeCatalogue;
@@ -1161,10 +1161,25 @@ export type GenrePlaylistSimple = {
     readonly isUmbrella: boolean;
     readonly scene: CriteriaScene | NullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     readonly genreOnlyTracksCount: number;
     readonly genreAndSubgenresTracksCount: GenreCountsByScope;
     readonly catalogue: GenreTreeCatalogue;
+};
+
+/**
+ * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ */
+export type GenrePlaylistTreeCriteria = {
+    readonly uuid: string;
+    readonly name: string;
+    parent: CriteriaMinimum | null;
+    readonly createdOn: string;
+    readonly side: CriteriaSide | NullEnum;
+    readonly wikidataId: string | null;
+    treeName: TreeNameEnum;
+    readonly primaryParents: Array<CriteriaMinimum>;
+    readonly secondaryParents: Array<CriteriaMinimum>;
 };
 
 /**
@@ -1173,7 +1188,7 @@ export type GenrePlaylistSimple = {
 export type GenrePlaylistTreeRow = {
     readonly uuid: string;
     readonly name: string;
-    criteria: CriteriaSimple | null;
+    criteria: GenrePlaylistTreeCriteria | null;
     parent: CriteriaPlaylistMinimum | null;
     root: CriteriaPlaylistMinimum;
     readonly tracksCount: number;
@@ -1182,7 +1197,7 @@ export type GenrePlaylistTreeRow = {
     readonly isUmbrella: boolean;
     readonly scene: CriteriaScene | NullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     readonly genreOnlyTracksCount: number;
     readonly genreAndSubgenresTracksCount: GenreCountsByScope;
     readonly catalogue: GenreTreeCatalogue;
@@ -1261,16 +1276,16 @@ export type GenreSimple = {
     readonly name: string;
     parent: CriteriaMinimum | null;
     readonly createdOn: string;
-    side?: CriteriaSide | BlankEnum | NullEnum;
-    wikidataId?: string | null;
-    summary?: string | null;
-    treeName?: TreeNameEnum;
+    side: CriteriaSide | BlankEnum | NullEnum;
+    wikidataId: string | null;
+    summary: string | null;
+    treeName: TreeNameEnum;
     readonly primaryParents: Array<CriteriaMinimum>;
     readonly secondaryParents: Array<CriteriaMinimum>;
-    hasNameConflict?: boolean;
-    isUnacceptedRoot?: boolean;
-    isUmbrella?: boolean;
-    scene?: CriteriaScene | BlankEnum | NullEnum;
+    hasNameConflict: boolean;
+    isUnacceptedRoot: boolean;
+    isUmbrella: boolean;
+    scene: CriteriaScene | BlankEnum | NullEnum;
 };
 
 export type GenreTreeCatalogue = {
@@ -1437,8 +1452,8 @@ export type HistoryEntryDetailed = {
     readonly uuid: string;
     action: HistoryAction;
     readonly actorPseudo: string | null;
-    oldValue?: string | null;
-    newValue?: string | null;
+    oldValue: string | null;
+    newValue: string | null;
     readonly createdOn: string;
 };
 
@@ -1563,9 +1578,9 @@ export type ManualPlaylistDetailed = {
     name: string;
     tracks: Array<TrackWithoutAlbumPlaylistGenre>;
     tracksCount: number;
-    playCount?: number;
+    playCount: number;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type ManualPlaylistPost = {
@@ -2002,9 +2017,9 @@ export type PlaylistDetailed = {
     readonly name: string;
     type: string;
     tracksCount: number;
-    playCount?: number;
+    playCount: number;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -2151,18 +2166,18 @@ export type SongDetailed = {
     title: string;
     artists: Array<ArtistMinimum>;
     album: AlbumMinimum | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: CriteriaMinimum | null;
-    rating?: number | null;
-    language?: string | null;
+    rating: number | null;
+    language: string | null;
     playlists: Array<PlaylistMinimum>;
-    playCount?: number;
+    playCount: number;
     youtubeVideo: SongYoutubeVideo | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReason | BlankEnum | NullEnum;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -2174,19 +2189,19 @@ export type SongFull = {
     title: string;
     artists: Array<ArtistMinimum>;
     album: AlbumMinimum | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: CriteriaMinimum | null;
-    rating?: number | null;
-    language?: string | null;
+    rating: number | null;
+    language: string | null;
     playlists: Array<PlaylistMinimum>;
-    playCount?: number;
+    playCount: number;
     youtubeVideo: SongYoutubeVideo | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReason | BlankEnum | NullEnum;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
-    firstReleaseYear?: number | null;
+    updatedOn: string | null;
+    firstReleaseYear: number | null;
     essentialGenres: Array<CriteriaMinimum>;
 };
 
@@ -2236,7 +2251,7 @@ export type SongSearchResult = {
     artists: Array<ArtistMinimum>;
     genre: CriteriaMinimum | null;
     youtubeVideo: SongYoutubeVideo | null;
-    firstReleaseYear?: number | null;
+    firstReleaseYear: number | null;
 };
 
 /**
@@ -2260,17 +2275,17 @@ export type SongWithoutPlaylists = {
     title: string;
     artists: Array<ArtistMinimum>;
     album: AlbumMinimum | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: CriteriaMinimum | null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
     youtubeVideo: SongYoutubeVideo | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReason | BlankEnum | NullEnum;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type SongYoutubeAvailability = {
@@ -2339,18 +2354,18 @@ export type TaskId = {
  */
 export type TrackPlaylistRelInPage = {
     track: SongWithoutPlaylists;
-    position?: number | null;
+    position: number | null;
 };
 
 export type TrackSimpleWithoutAlbumWithPositionInAlbum = {
     readonly uuid: string;
     title: string;
     artists: Array<ArtistMinimum>;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: CriteriaMinimum | null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
 };
 
 /**
@@ -2371,9 +2386,9 @@ export type TrackWithoutAlbumPlaylistGenre = {
     readonly uuid: string;
     title: string;
     artists: Array<ArtistMinimum>;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
 };
 
 /**
@@ -3315,7 +3330,7 @@ export type GrowResponsePaginatedAlbumSimpleList = {
 export type GrowResponseAlbumSimple = {
     readonly uuid: string;
     readonly name: string;
-    year?: string | null;
+    year: string | null;
     albumArtists: Array<GrowResponseArtistMinimum>;
     tracksCount: number;
     readonly createdOn: string;
@@ -3344,23 +3359,23 @@ export type GrowResponseArtistMinimum = {
 export type GrowResponseAlbumDetailed = {
     readonly uuid: string;
     readonly name: string;
-    year?: string | null;
+    year: string | null;
     albumArtists: Array<GrowResponseArtistMinimum>;
     tracksSorted: Array<GrowResponseTrackSimpleWithoutAlbumWithPositionInAlbum>;
     tracksCount: number;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type GrowResponseTrackSimpleWithoutAlbumWithPositionInAlbum = {
     readonly uuid: string;
     title: string;
     artists: Array<GrowResponseArtistMinimum>;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: GrowResponseCriteriaMinimum | null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
 };
 
 /**
@@ -3453,12 +3468,12 @@ export type GrowResponseAlbumMinimum = {
 export type GrowResponseArtistDetailed = {
     readonly uuid: string;
     readonly name: string;
-    musicbrainzArtistId?: string | null;
-    type?: GrowResponseTypeEnum | GrowResponseBlankEnum | GrowResponseNullEnum;
-    country?: string | null;
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
+    musicbrainzArtistId: string | null;
+    type: GrowResponseTypeEnum | GrowResponseBlankEnum | GrowResponseNullEnum;
+    country: string | null;
+    beginYear: number | null;
+    endYear: number | null;
+    ended: boolean;
     readonly image: GrowResponseCommonsImageRepresentation | null;
     readonly origin: GrowResponseArtistOrigin | null;
     links: Array<GrowResponseArtistLink>;
@@ -3468,7 +3483,7 @@ export type GrowResponseArtistDetailed = {
     tracksCount: number;
     playableTracksCount: number;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -3535,17 +3550,17 @@ export type GrowResponseArtistLinkKindEnum = string;
  */
 export type GrowResponseArtistMembership = {
     artist: GrowResponseArtistMinimum;
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
+    beginYear: number | null;
+    endYear: number | null;
+    ended: boolean;
     roles: Array<string>;
 };
 
 export type GrowResponseArtistAlbum = {
     readonly uuid: string;
     readonly name: string;
-    year?: string | null;
-    primaryType?: string | null;
+    year: string | null;
+    primaryType: string | null;
     secondaryTypes: Array<string>;
 };
 
@@ -3681,11 +3696,11 @@ export type GrowResponseCatalogueMergeResult = {
 export type GrowResponseArtistSearchResult = {
     readonly uuid: string;
     name: string;
-    disambiguation?: string | null;
-    type?: GrowResponseTypeEnum | GrowResponseBlankEnum | GrowResponseNullEnum;
-    country?: string | null;
-    beginYear?: number | null;
-    endYear?: number | null;
+    disambiguation: string | null;
+    type: GrowResponseTypeEnum | GrowResponseBlankEnum | GrowResponseNullEnum;
+    country: string | null;
+    beginYear: number | null;
+    endYear: number | null;
     readonly matchedAlias: string | null;
     recordingCount: number;
 };
@@ -4052,8 +4067,8 @@ export type GrowResponseCurationHistoryEntry = {
     readonly uuid: string;
     action: GrowResponseHistoryAction;
     readonly actorPseudo: string | null;
-    oldValue?: string | null;
-    newValue?: string | null;
+    oldValue: string | null;
+    newValue: string | null;
     readonly createdOn: string;
     entry: string;
 };
@@ -4247,7 +4262,7 @@ export type GrowResponseGenrePlaylistSimple = {
     readonly isUmbrella: boolean;
     readonly scene: GrowResponseCriteriaScene | GrowResponseNullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     readonly genreOnlyTracksCount: number;
     readonly genreAndSubgenresTracksCount: GrowResponseGenreCountsByScope;
     readonly catalogue: GrowResponseGenreTreeCatalogue;
@@ -4275,8 +4290,8 @@ export type GrowResponseCriteriaSimple = {
     readonly createdOn: string;
     readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
     readonly wikidataId: string | null;
-    summary?: string | null;
-    treeName?: GrowResponseTreeNameEnum;
+    summary: string | null;
+    treeName: GrowResponseTreeNameEnum;
     readonly primaryParents: Array<GrowResponseCriteriaMinimum>;
     readonly secondaryParents: Array<GrowResponseCriteriaMinimum>;
 };
@@ -4335,7 +4350,7 @@ export type GrowResponseGenrePlaylistDetailed = {
     parent: GrowResponseCriteriaPlaylistMinimum | null;
     root: GrowResponseCriteriaPlaylistMinimum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     readonly genreOnlyTracksCount: number;
     readonly genreAndSubgenresTracksCount: GrowResponseGenreCountsByScope;
     readonly catalogue: GrowResponseGenreTreeCatalogue;
@@ -4368,7 +4383,7 @@ export type GrowResponsePaginatedTrackPlaylistRelInPageList = {
  */
 export type GrowResponseTrackPlaylistRelInPage = {
     track: GrowResponseSongWithoutPlaylists;
-    position?: number | null;
+    position: number | null;
 };
 
 /**
@@ -4392,17 +4407,17 @@ export type GrowResponseSongWithoutPlaylists = {
     title: string;
     artists: Array<GrowResponseArtistMinimum>;
     album: GrowResponseAlbumMinimum | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: GrowResponseCriteriaMinimum | null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideo | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type GrowResponseSongYoutubeVideo = {
@@ -4450,7 +4465,7 @@ export type GrowResponseSongYoutubeAvailabilityReasonEnum = string;
 export type GrowResponseGenrePlaylistTreeRow = {
     readonly uuid: string;
     readonly name: string;
-    criteria: GrowResponseCriteriaSimple | null;
+    criteria: GrowResponseGenrePlaylistTreeCriteria | null;
     parent: GrowResponseCriteriaPlaylistMinimum | null;
     root: GrowResponseCriteriaPlaylistMinimum;
     readonly tracksCount: number;
@@ -4459,11 +4474,26 @@ export type GrowResponseGenrePlaylistTreeRow = {
     readonly isUmbrella: boolean;
     readonly scene: GrowResponseCriteriaScene | GrowResponseNullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     readonly genreOnlyTracksCount: number;
     readonly genreAndSubgenresTracksCount: GrowResponseGenreCountsByScope;
     readonly catalogue: GrowResponseGenreTreeCatalogue;
     songsCount: number;
+};
+
+/**
+ * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ */
+export type GrowResponseGenrePlaylistTreeCriteria = {
+    readonly uuid: string;
+    readonly name: string;
+    parent: GrowResponseCriteriaMinimum | null;
+    readonly createdOn: string;
+    readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
+    readonly wikidataId: string | null;
+    treeName: GrowResponseTreeNameEnum;
+    readonly primaryParents: Array<GrowResponseCriteriaMinimum>;
+    readonly secondaryParents: Array<GrowResponseCriteriaMinimum>;
 };
 
 export type GrowResponsePaginatedGenreSimpleList = {
@@ -4496,16 +4526,16 @@ export type GrowResponseGenreSimple = {
     readonly name: string;
     parent: GrowResponseCriteriaMinimum | null;
     readonly createdOn: string;
-    side?: GrowResponseCriteriaSide | GrowResponseBlankEnum | GrowResponseNullEnum;
-    wikidataId?: string | null;
-    summary?: string | null;
-    treeName?: GrowResponseTreeNameEnum;
+    side: GrowResponseCriteriaSide | GrowResponseBlankEnum | GrowResponseNullEnum;
+    wikidataId: string | null;
+    summary: string | null;
+    treeName: GrowResponseTreeNameEnum;
     readonly primaryParents: Array<GrowResponseCriteriaMinimum>;
     readonly secondaryParents: Array<GrowResponseCriteriaMinimum>;
-    hasNameConflict?: boolean;
-    isUnacceptedRoot?: boolean;
-    isUmbrella?: boolean;
-    scene?: GrowResponseCriteriaScene | GrowResponseBlankEnum | GrowResponseNullEnum;
+    hasNameConflict: boolean;
+    isUnacceptedRoot: boolean;
+    isUmbrella: boolean;
+    scene: GrowResponseCriteriaScene | GrowResponseBlankEnum | GrowResponseNullEnum;
 };
 
 /**
@@ -4527,7 +4557,7 @@ export type GrowResponseGenreDetailed = {
     readonly uuid: string;
     name: string;
     readonly wikidataId: string | null;
-    summary?: string | null;
+    summary: string | null;
     readonly parent: GrowResponseCriteriaMinimum | null;
     ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendant>;
     root: GrowResponseCriteriaRoot;
@@ -4537,7 +4567,7 @@ export type GrowResponseGenreDetailed = {
     readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
     readonly essentialSongs: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     readonly catalogue: GrowResponseGenreTreeCatalogue;
 };
 
@@ -4606,9 +4636,9 @@ export type GrowResponseTrackWithoutAlbumPlaylistGenre = {
     readonly uuid: string;
     title: string;
     artists: Array<GrowResponseArtistMinimum>;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
 };
 
 export type GrowResponseGenreAliasConflict = {
@@ -4630,8 +4660,8 @@ export type GrowResponseHistoryEntryDetailed = {
     readonly uuid: string;
     action: GrowResponseHistoryAction;
     readonly actorPseudo: string | null;
-    oldValue?: string | null;
-    newValue?: string | null;
+    oldValue: string | null;
+    newValue: string | null;
     readonly createdOn: string;
 };
 
@@ -4656,17 +4686,17 @@ export type GrowResponseGenreLinkSuggestion = {
     title: string;
     artists: Array<GrowResponseArtistMinimum>;
     album: GrowResponseAlbumMinimum | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: GrowResponseCriteriaMinimum | null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideo | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     /**
      * Artists the song shares with the genre's songs.
      */
@@ -4687,7 +4717,7 @@ export type GrowResponseGenreLinkSuggestion = {
 export type GrowResponseCriteriaOverview = {
     readonly uuid: string;
     name: string;
-    summary?: string | null;
+    summary: string | null;
     readonly description: string | null;
     readonly summarySourceUrl: string | null;
     readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
@@ -4904,18 +4934,18 @@ export type GrowResponseSongDetailed = {
     title: string;
     artists: Array<GrowResponseArtistMinimum>;
     album: GrowResponseAlbumMinimum | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: GrowResponseCriteriaMinimum | null;
-    rating?: number | null;
-    language?: string | null;
+    rating: number | null;
+    language: string | null;
     playlists: Array<GrowResponsePlaylistMinimum>;
-    playCount?: number;
+    playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideo | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -4947,19 +4977,19 @@ export type GrowResponseSongFull = {
     title: string;
     artists: Array<GrowResponseArtistMinimum>;
     album: GrowResponseAlbumMinimum | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: GrowResponseCriteriaMinimum | null;
-    rating?: number | null;
-    language?: string | null;
+    rating: number | null;
+    language: string | null;
     playlists: Array<GrowResponsePlaylistMinimum>;
-    playCount?: number;
+    playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideo | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
-    firstReleaseYear?: number | null;
+    updatedOn: string | null;
+    firstReleaseYear: number | null;
     essentialGenres: Array<GrowResponseCriteriaMinimum>;
 };
 
@@ -5007,7 +5037,7 @@ export type GrowResponseSongSearchResult = {
     artists: Array<GrowResponseArtistMinimum>;
     genre: GrowResponseCriteriaMinimum | null;
     youtubeVideo: GrowResponseSongYoutubeVideo | null;
-    firstReleaseYear?: number | null;
+    firstReleaseYear: number | null;
 };
 
 export type GrowResponsePaginatedManualPlaylistSimpleList = {
@@ -5032,9 +5062,9 @@ export type GrowResponseManualPlaylistDetailed = {
     name: string;
     tracks: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
     tracksCount: number;
-    playCount?: number;
+    playCount: number;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type GrowResponseImportRunPage = {
@@ -5307,9 +5337,9 @@ export type GrowResponsePlaylistDetailed = {
     readonly name: string;
     type: string;
     tracksCount: number;
-    playCount?: number;
+    playCount: number;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type GrowResponsePaginatedPlayDetailedList = {
@@ -5401,7 +5431,7 @@ export type GrowResponseCriteriaPlaylistSimple = {
     readonly isUmbrella: boolean;
     readonly scene: GrowResponseCriteriaScene | GrowResponseNullEnum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -5427,7 +5457,7 @@ export type GrowResponseCriteriaPlaylistDetailed = {
     parent: GrowResponseCriteriaPlaylistMinimum | null;
     root: GrowResponseCriteriaPlaylistMinimum;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type GrowResponsePaginatedCriteriaSimpleList = {
@@ -5459,7 +5489,7 @@ export type GrowResponseCriteriaDetailed = {
     readonly uuid: string;
     name: string;
     readonly wikidataId: string | null;
-    summary?: string | null;
+    summary: string | null;
     readonly parent: GrowResponseCriteriaMinimum | null;
     ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendant>;
     root: GrowResponseCriteriaRoot;
@@ -5469,7 +5499,7 @@ export type GrowResponseCriteriaDetailed = {
     readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
     readonly essentialSongs: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type GrowResponseCriteriaTreeImportPage = {
@@ -5626,11 +5656,11 @@ export type GrowResponseLegacyRegionMap = {
 };
 
 export type AlbumDetailedWritable = {
-    year?: string | null;
+    year: string | null;
     albumArtists: Array<unknown>;
     tracksSorted: Array<TrackSimpleWithoutAlbumWithPositionInAlbumWritable>;
     tracksCount: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -5652,7 +5682,7 @@ export type AlbumMinimumWritable = {
 };
 
 export type AlbumSimpleWritable = {
-    year?: string | null;
+    year: string | null;
     albumArtists: Array<unknown>;
     tracksCount: number;
 };
@@ -5665,8 +5695,8 @@ export type AlbumSimpleWritable = {
 export type AliasIssueReasonEnumWritable = 'alias_target_missing' | 'alias_target_ineligible' | 'alias_source_auto_resolved';
 
 export type ArtistAlbumWritable = {
-    year?: string | null;
-    primaryType?: string | null;
+    year: string | null;
+    primaryType: string | null;
     secondaryTypes: Array<string>;
 };
 
@@ -5686,19 +5716,19 @@ export type ArtistAlbumWritable = {
  * overridden `get_object` put on the instance are not seen by an opted-in serializer.
  */
 export type ArtistDetailedWritable = {
-    musicbrainzArtistId?: string | null;
-    type?: TypeEnumWritable | BlankEnumWritable | NullEnumWritable;
-    country?: string | null;
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
+    musicbrainzArtistId: string | null;
+    type: TypeEnumWritable | BlankEnumWritable | NullEnumWritable;
+    country: string | null;
+    beginYear: number | null;
+    endYear: number | null;
+    ended: boolean;
     links: Array<ArtistLink>;
     members: Array<ArtistMembershipWritable>;
     memberOf: Array<ArtistMembershipWritable>;
     albums: Array<ArtistAlbumWritable>;
     tracksCount: number;
     playableTracksCount: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -5718,9 +5748,9 @@ export type ArtistLinkKindEnumWritable = 'official' | 'wikipedia' | 'wikidata' |
  * A membership seen from one side: `artist` is the other party (`member` or `group`).
  */
 export type ArtistMembershipWritable = {
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
+    beginYear: number | null;
+    endYear: number | null;
+    ended: boolean;
     roles: Array<string>;
 };
 
@@ -5732,11 +5762,11 @@ export type ArtistOriginSourceEnumWritable = 'begin_area' | 'area';
 
 export type ArtistSearchResultWritable = {
     name: string;
-    disambiguation?: string | null;
-    type?: TypeEnumWritable | BlankEnumWritable | NullEnumWritable;
-    country?: string | null;
-    beginYear?: number | null;
-    endYear?: number | null;
+    disambiguation: string | null;
+    type: TypeEnumWritable | BlankEnumWritable | NullEnumWritable;
+    country: string | null;
+    beginYear: number | null;
+    endYear: number | null;
     recordingCount: number;
 };
 
@@ -5809,11 +5839,11 @@ export type ColumnEnumWritable = 'context_item_id' | 'expression_item_id' | 'gen
  */
 export type CriteriaDetailedWritable = {
     name: string;
-    summary?: string | null;
+    summary: string | null;
     ascendants: Array<CriteriaLineageRelWithoutDescendantWritable>;
     children: Array<unknown>;
     tracksCount: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type CriteriaLineageRelWithoutDescendantWritable = {
@@ -5833,7 +5863,7 @@ export type CriteriaLineageRelWithoutDescendantWritable = {
  */
 export type CriteriaOverviewWritable = {
     name: string;
-    summary?: string | null;
+    summary: string | null;
 };
 
 /**
@@ -5855,7 +5885,7 @@ export type CriteriaPlaylistDetailedWritable = {
     tracksCount: number;
     criteria: null;
     parent: null;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -5878,7 +5908,7 @@ export type CriteriaPlaylistSimpleWritable = {
     parent: null;
     tracksCount: number;
     viewsCount: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -5910,8 +5940,8 @@ export type CriteriaSideWritable = 'core' | 'pop';
  */
 export type CriteriaSimpleWritable = {
     parent: null;
-    summary?: string | null;
-    treeName?: TreeNameEnumWritable;
+    summary: string | null;
+    treeName: TreeNameEnumWritable;
 };
 
 export type CriteriaTreeImportPageWritable = {
@@ -5936,8 +5966,8 @@ export type CurationColumnSpecKindEnumWritable = 'item_id' | 'tradition_id' | 'e
 
 export type CurationHistoryEntryWritable = {
     action: HistoryActionWritable;
-    oldValue?: string | null;
-    newValue?: string | null;
+    oldValue: string | null;
+    newValue: string | null;
     entry: string;
 };
 
@@ -6073,10 +6103,10 @@ export type GenreCataloguePlaylistWritable = {
  */
 export type GenreDetailedWritable = {
     name: string;
-    summary?: string | null;
+    summary: string | null;
     ascendants: Array<CriteriaLineageRelWithoutDescendantWritable>;
     children: Array<unknown>;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -6104,16 +6134,16 @@ export type GenreLinkSuggestionWritable = {
     title: string;
     artists: Array<unknown>;
     album: AlbumMinimumWritable | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
     youtubeVideo: SongYoutubeVideoWritable | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
-    updatedOn?: string | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
+    updatedOn: string | null;
     /**
      * Artists the song shares with the genre's songs.
      */
@@ -6131,7 +6161,7 @@ export type GenreNameConflictGroupWritable = {
 export type GenrePlaylistDetailedWritable = {
     criteria: null;
     parent: null;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -6141,17 +6171,25 @@ export type GenrePlaylistSimpleWritable = {
     criteria: CriteriaSimpleWritable | null;
     parent: null;
     viewsCount: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
+};
+
+/**
+ * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ */
+export type GenrePlaylistTreeCriteriaWritable = {
+    parent: null;
+    treeName: TreeNameEnumWritable;
 };
 
 /**
  * `genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`.
  */
 export type GenrePlaylistTreeRowWritable = {
-    criteria: CriteriaSimpleWritable | null;
+    criteria: GenrePlaylistTreeCriteriaWritable | null;
     parent: null;
     viewsCount?: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     songsCount: number;
 };
 
@@ -6172,14 +6210,14 @@ export type GenrePlaylistTreeRowWritable = {
  */
 export type GenreSimpleWritable = {
     parent: null;
-    side?: CriteriaSideWritable | BlankEnumWritable | NullEnumWritable;
-    wikidataId?: string | null;
-    summary?: string | null;
-    treeName?: TreeNameEnumWritable;
-    hasNameConflict?: boolean;
-    isUnacceptedRoot?: boolean;
-    isUmbrella?: boolean;
-    scene?: CriteriaSceneWritable | BlankEnumWritable | NullEnumWritable;
+    side: CriteriaSideWritable | BlankEnumWritable | NullEnumWritable;
+    wikidataId: string | null;
+    summary: string | null;
+    treeName: TreeNameEnumWritable;
+    hasNameConflict: boolean;
+    isUnacceptedRoot: boolean;
+    isUmbrella: boolean;
+    scene: CriteriaSceneWritable | BlankEnumWritable | NullEnumWritable;
 };
 
 export type GenreTreeImportPageWritable = {
@@ -6221,8 +6259,8 @@ export type HistoryActionWritable = 'created' | 'parent_changed' | 'renamed' | '
 
 export type HistoryEntryDetailedWritable = {
     action: HistoryActionWritable;
-    oldValue?: string | null;
-    newValue?: string | null;
+    oldValue: string | null;
+    newValue: string | null;
 };
 
 /**
@@ -6264,8 +6302,8 @@ export type ManualPlaylistDetailedWritable = {
     name: string;
     tracks: Array<TrackWithoutAlbumPlaylistGenreWritable>;
     tracksCount: number;
-    playCount?: number;
-    updatedOn?: string | null;
+    playCount: number;
+    updatedOn: string | null;
 };
 
 export type ManualPlaylistSimpleWritable = {
@@ -6484,8 +6522,8 @@ export type PlayDetailedWritable = {
 export type PlaylistDetailedWritable = {
     type: string;
     tracksCount: number;
-    playCount?: number;
-    updatedOn?: string | null;
+    playCount: number;
+    updatedOn: string | null;
 };
 
 /**
@@ -6542,17 +6580,17 @@ export type SongDetailedWritable = {
     title: string;
     artists: Array<unknown>;
     album: AlbumMinimumWritable | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: null;
-    rating?: number | null;
-    language?: string | null;
+    rating: number | null;
+    language: string | null;
     playlists: Array<unknown>;
-    playCount?: number;
+    playCount: number;
     youtubeVideo: SongYoutubeVideoWritable | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
-    updatedOn?: string | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
+    updatedOn: string | null;
 };
 
 /**
@@ -6562,18 +6600,18 @@ export type SongFullWritable = {
     title: string;
     artists: Array<unknown>;
     album: AlbumMinimumWritable | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: null;
-    rating?: number | null;
-    language?: string | null;
+    rating: number | null;
+    language: string | null;
     playlists: Array<unknown>;
-    playCount?: number;
+    playCount: number;
     youtubeVideo: SongYoutubeVideoWritable | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
-    updatedOn?: string | null;
-    firstReleaseYear?: number | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
+    updatedOn: string | null;
+    firstReleaseYear: number | null;
     essentialGenres: Array<unknown>;
 };
 
@@ -6582,7 +6620,7 @@ export type SongSearchResultWritable = {
     artists: Array<unknown>;
     genre: null;
     youtubeVideo: SongYoutubeVideoWritable | null;
-    firstReleaseYear?: number | null;
+    firstReleaseYear: number | null;
 };
 
 /**
@@ -6604,16 +6642,16 @@ export type SongWithoutPlaylistsWritable = {
     title: string;
     artists: Array<unknown>;
     album: AlbumMinimumWritable | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
     youtubeVideo: SongYoutubeVideoWritable | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
-    updatedOn?: string | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
+    updatedOn: string | null;
 };
 
 /**
@@ -6664,17 +6702,17 @@ export type StateEnumWritable = 'running' | 'succeeded' | 'failed' | 'cancelled'
  */
 export type TrackPlaylistRelInPageWritable = {
     track: SongWithoutPlaylistsWritable;
-    position?: number | null;
+    position: number | null;
 };
 
 export type TrackSimpleWithoutAlbumWithPositionInAlbumWritable = {
     title: string;
     artists: Array<unknown>;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
 };
 
 /**
@@ -6694,9 +6732,9 @@ export type TrackSimpleWithoutAlbumWithPositionInAlbumWritable = {
 export type TrackWithoutAlbumPlaylistGenreWritable = {
     title: string;
     artists: Array<unknown>;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
 };
 
 /**
@@ -6812,27 +6850,27 @@ export type GrowResponsePaginatedAlbumSimpleListWritable = {
 };
 
 export type GrowResponseAlbumSimpleWritable = {
-    year?: string | null;
+    year: string | null;
     albumArtists: Array<unknown>;
     tracksCount: number;
 };
 
 export type GrowResponseAlbumDetailedWritable = {
-    year?: string | null;
+    year: string | null;
     albumArtists: Array<unknown>;
     tracksSorted: Array<GrowResponseTrackSimpleWithoutAlbumWithPositionInAlbumWritable>;
     tracksCount: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type GrowResponseTrackSimpleWithoutAlbumWithPositionInAlbumWritable = {
     title: string;
     artists: Array<unknown>;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
 };
 
 export type GrowResponsePaginatedArtistSimpleListWritable = {
@@ -6899,19 +6937,19 @@ export type GrowResponseAlbumMinimumWritable = {
  * overridden `get_object` put on the instance are not seen by an opted-in serializer.
  */
 export type GrowResponseArtistDetailedWritable = {
-    musicbrainzArtistId?: string | null;
-    type?: GrowResponseTypeEnumWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
-    country?: string | null;
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
+    musicbrainzArtistId: string | null;
+    type: GrowResponseTypeEnumWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    country: string | null;
+    beginYear: number | null;
+    endYear: number | null;
+    ended: boolean;
     links: Array<GrowResponseArtistLink>;
     members: Array<GrowResponseArtistMembershipWritable>;
     memberOf: Array<GrowResponseArtistMembershipWritable>;
     albums: Array<GrowResponseArtistAlbumWritable>;
     tracksCount: number;
     playableTracksCount: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -6951,15 +6989,15 @@ export type GrowResponseArtistLinkKindEnumWritable = string;
  * A membership seen from one side: `artist` is the other party (`member` or `group`).
  */
 export type GrowResponseArtistMembershipWritable = {
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
+    beginYear: number | null;
+    endYear: number | null;
+    ended: boolean;
     roles: Array<string>;
 };
 
 export type GrowResponseArtistAlbumWritable = {
-    year?: string | null;
-    primaryType?: string | null;
+    year: string | null;
+    primaryType: string | null;
     secondaryTypes: Array<string>;
 };
 
@@ -6995,11 +7033,11 @@ export type GrowResponseAvailabilityEnumWritable = string;
 
 export type GrowResponseArtistSearchResultWritable = {
     name: string;
-    disambiguation?: string | null;
-    type?: GrowResponseTypeEnumWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
-    country?: string | null;
-    beginYear?: number | null;
-    endYear?: number | null;
+    disambiguation: string | null;
+    type: GrowResponseTypeEnumWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    country: string | null;
+    beginYear: number | null;
+    endYear: number | null;
     recordingCount: number;
 };
 
@@ -7036,8 +7074,8 @@ export type GrowResponseCurationHistoryPageWritable = {
 
 export type GrowResponseCurationHistoryEntryWritable = {
     action: GrowResponseHistoryActionWritable;
-    oldValue?: string | null;
-    newValue?: string | null;
+    oldValue: string | null;
+    newValue: string | null;
     entry: string;
 };
 
@@ -7082,7 +7120,7 @@ export type GrowResponseGenrePlaylistSimpleWritable = {
     criteria: GrowResponseCriteriaSimpleWritable | null;
     parent: null;
     viewsCount: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -7102,8 +7140,8 @@ export type GrowResponseGenrePlaylistSimpleWritable = {
  */
 export type GrowResponseCriteriaSimpleWritable = {
     parent: null;
-    summary?: string | null;
-    treeName?: GrowResponseTreeNameEnumWritable;
+    summary: string | null;
+    treeName: GrowResponseTreeNameEnumWritable;
 };
 
 /**
@@ -7130,7 +7168,7 @@ export type GrowResponseCriteriaSceneWritable = string;
 export type GrowResponseGenrePlaylistDetailedWritable = {
     criteria: null;
     parent: null;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type GrowResponsePaginatedTrackPlaylistRelInPageListWritable = {
@@ -7160,7 +7198,7 @@ export type GrowResponsePaginatedTrackPlaylistRelInPageListWritable = {
  */
 export type GrowResponseTrackPlaylistRelInPageWritable = {
     track: GrowResponseSongWithoutPlaylistsWritable;
-    position?: number | null;
+    position: number | null;
 };
 
 /**
@@ -7182,16 +7220,16 @@ export type GrowResponseSongWithoutPlaylistsWritable = {
     title: string;
     artists: Array<unknown>;
     album: GrowResponseAlbumMinimumWritable | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
-    updatedOn?: string | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    updatedOn: string | null;
 };
 
 export type GrowResponseSongYoutubeVideoWritable = {
@@ -7230,11 +7268,19 @@ export type GrowResponseSongYoutubeAvailabilityReasonEnumWritable = string;
  * `genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`.
  */
 export type GrowResponseGenrePlaylistTreeRowWritable = {
-    criteria: GrowResponseCriteriaSimpleWritable | null;
+    criteria: GrowResponseGenrePlaylistTreeCriteriaWritable | null;
     parent: null;
     viewsCount?: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
     songsCount: number;
+};
+
+/**
+ * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ */
+export type GrowResponseGenrePlaylistTreeCriteriaWritable = {
+    parent: null;
+    treeName: GrowResponseTreeNameEnumWritable;
 };
 
 export type GrowResponsePaginatedGenreSimpleListWritable = {
@@ -7264,14 +7310,14 @@ export type GrowResponsePaginatedGenreSimpleListWritable = {
  */
 export type GrowResponseGenreSimpleWritable = {
     parent: null;
-    side?: GrowResponseCriteriaSideWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
-    wikidataId?: string | null;
-    summary?: string | null;
-    treeName?: GrowResponseTreeNameEnumWritable;
-    hasNameConflict?: boolean;
-    isUnacceptedRoot?: boolean;
-    isUmbrella?: boolean;
-    scene?: GrowResponseCriteriaSceneWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    side: GrowResponseCriteriaSideWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    wikidataId: string | null;
+    summary: string | null;
+    treeName: GrowResponseTreeNameEnumWritable;
+    hasNameConflict: boolean;
+    isUnacceptedRoot: boolean;
+    isUmbrella: boolean;
+    scene: GrowResponseCriteriaSceneWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
 };
 
 /**
@@ -7291,10 +7337,10 @@ export type GrowResponseGenreSimpleWritable = {
  */
 export type GrowResponseGenreDetailedWritable = {
     name: string;
-    summary?: string | null;
+    summary: string | null;
     ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendantWritable>;
     children: Array<unknown>;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type GrowResponseCriteriaLineageRelWithoutDescendantWritable = {
@@ -7339,15 +7385,15 @@ export type GrowResponseGenreCataloguePlaylistWritable = {
 export type GrowResponseTrackWithoutAlbumPlaylistGenreWritable = {
     title: string;
     artists: Array<unknown>;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
 };
 
 export type GrowResponseHistoryEntryDetailedWritable = {
     action: GrowResponseHistoryActionWritable;
-    oldValue?: string | null;
-    newValue?: string | null;
+    oldValue: string | null;
+    newValue: string | null;
 };
 
 /**
@@ -7369,16 +7415,16 @@ export type GrowResponseGenreLinkSuggestionWritable = {
     title: string;
     artists: Array<unknown>;
     album: GrowResponseAlbumMinimumWritable | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: null;
-    rating?: number | null;
-    language?: string | null;
-    playCount?: number;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
-    updatedOn?: string | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    updatedOn: string | null;
     /**
      * Artists the song shares with the genre's songs.
      */
@@ -7398,7 +7444,7 @@ export type GrowResponseGenreLinkSuggestionWritable = {
  */
 export type GrowResponseCriteriaOverviewWritable = {
     name: string;
-    summary?: string | null;
+    summary: string | null;
 };
 
 export type GrowResponseGenreGraphIdentityWritable = string;
@@ -7456,17 +7502,17 @@ export type GrowResponseSongDetailedWritable = {
     title: string;
     artists: Array<unknown>;
     album: GrowResponseAlbumMinimumWritable | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: null;
-    rating?: number | null;
-    language?: string | null;
+    rating: number | null;
+    language: string | null;
     playlists: Array<unknown>;
-    playCount?: number;
+    playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
-    updatedOn?: string | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    updatedOn: string | null;
 };
 
 /**
@@ -7476,18 +7522,18 @@ export type GrowResponseSongFullWritable = {
     title: string;
     artists: Array<unknown>;
     album: GrowResponseAlbumMinimumWritable | null;
-    trackNumber?: number | null;
+    trackNumber: number | null;
     genre: null;
-    rating?: number | null;
-    language?: string | null;
+    rating: number | null;
+    language: string | null;
     playlists: Array<unknown>;
-    playCount?: number;
+    playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
-    youtubeVideoId?: string | null;
-    musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
-    updatedOn?: string | null;
-    firstReleaseYear?: number | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    updatedOn: string | null;
+    firstReleaseYear: number | null;
     essentialGenres: Array<unknown>;
 };
 
@@ -7496,7 +7542,7 @@ export type GrowResponseSongSearchResultWritable = {
     artists: Array<unknown>;
     genre: null;
     youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
-    firstReleaseYear?: number | null;
+    firstReleaseYear: number | null;
 };
 
 export type GrowResponsePaginatedManualPlaylistSimpleListWritable = {
@@ -7518,8 +7564,8 @@ export type GrowResponseManualPlaylistDetailedWritable = {
     name: string;
     tracks: Array<GrowResponseTrackWithoutAlbumPlaylistGenreWritable>;
     tracksCount: number;
-    playCount?: number;
-    updatedOn?: string | null;
+    playCount: number;
+    updatedOn: string | null;
 };
 
 /**
@@ -7627,8 +7673,8 @@ export type GrowResponsePlaylistSimpleWritable = {
 export type GrowResponsePlaylistDetailedWritable = {
     type: string;
     tracksCount: number;
-    playCount?: number;
-    updatedOn?: string | null;
+    playCount: number;
+    updatedOn: string | null;
 };
 
 export type GrowResponsePaginatedPlayDetailedListWritable = {
@@ -7690,7 +7736,7 @@ export type GrowResponseCriteriaPlaylistSimpleWritable = {
     parent: null;
     tracksCount: number;
     viewsCount: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 /**
@@ -7712,7 +7758,7 @@ export type GrowResponseCriteriaPlaylistDetailedWritable = {
     tracksCount: number;
     criteria: null;
     parent: null;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type GrowResponsePaginatedCriteriaSimpleListWritable = {
@@ -7742,11 +7788,11 @@ export type GrowResponsePaginatedCriteriaSimpleListWritable = {
  */
 export type GrowResponseCriteriaDetailedWritable = {
     name: string;
-    summary?: string | null;
+    summary: string | null;
     ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendantWritable>;
     children: Array<unknown>;
     tracksCount: number;
-    updatedOn?: string | null;
+    updatedOn: string | null;
 };
 
 export type GrowResponseCriteriaTreeImportPageWritable = {

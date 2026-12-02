@@ -29,16 +29,16 @@ export const zGenreSimpleWritable = z.object({
         zCriteriaSideWritable,
         zBlankEnumWritable,
         zNullEnumWritable
-    ]).optional(),
-    wikidataId: z.string().max(32).nullish(),
-    summary: z.string().nullish(),
-    treeName: zTreeNameEnumWritable.optional(),
-    hasNameConflict: z.boolean().optional(),
-    isUnacceptedRoot: z.boolean().optional(),
-    isUmbrella: z.boolean().optional(),
+    ]),
+    wikidataId: z.string().max(32).nullable(),
+    summary: z.string().nullable(),
+    treeName: zTreeNameEnumWritable,
+    hasNameConflict: z.boolean(),
+    isUnacceptedRoot: z.boolean(),
+    isUmbrella: z.boolean(),
     scene: z.union([
         zCriteriaSceneWritable,
         zBlankEnumWritable,
         zNullEnumWritable
-    ]).optional()
+    ])
 });

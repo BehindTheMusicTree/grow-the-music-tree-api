@@ -9,15 +9,15 @@ import { zGrowResponseTypeEnum } from './zGrowResponseTypeEnum.js';
 export const zGrowResponseArtistSearchResult = z.object({
     uuid: z.uuid().readonly(),
     name: z.string(),
-    disambiguation: z.string().nullish(),
+    disambiguation: z.string().nullable(),
     type: z.union([
         zGrowResponseTypeEnum,
         zGrowResponseBlankEnum,
         zGrowResponseNullEnum
-    ]).optional(),
-    country: z.string().max(2).nullish(),
-    beginYear: z.int().gte(-32768).lte(32767).nullish(),
-    endYear: z.int().gte(-32768).lte(32767).nullish(),
+    ]),
+    country: z.string().max(2).nullable(),
+    beginYear: z.int().gte(-32768).lte(32767).nullable(),
+    endYear: z.int().gte(-32768).lte(32767).nullable(),
     matchedAlias: z.string().readonly().nullable(),
     recordingCount: z.int().gte(0).lte(2147483647)
 });

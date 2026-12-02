@@ -4,8 +4,8 @@ import * as z from 'zod';
 
 import { zCriteriaPlaylistMinimum } from './zCriteriaPlaylistMinimum.js';
 import { zCriteriaScene } from './zCriteriaScene.js';
-import { zCriteriaSimple } from './zCriteriaSimple.js';
 import { zGenreCountsByScope } from './zGenreCountsByScope.js';
+import { zGenrePlaylistTreeCriteria } from './zGenrePlaylistTreeCriteria.js';
 import { zGenreTreeCatalogue } from './zGenreTreeCatalogue.js';
 import { zNullEnum } from './zNullEnum.js';
 
@@ -15,7 +15,7 @@ import { zNullEnum } from './zNullEnum.js';
 export const zGenrePlaylistTreeRow = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    criteria: zCriteriaSimple.nullable(),
+    criteria: zGenrePlaylistTreeCriteria.nullable(),
     parent: zCriteriaPlaylistMinimum.nullable(),
     root: zCriteriaPlaylistMinimum,
     tracksCount: z.int().readonly(),
@@ -27,7 +27,7 @@ export const zGenrePlaylistTreeRow = z.object({
         zNullEnum
     ]),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish(),
+    updatedOn: z.iso.datetime({ offset: true }).nullable(),
     genreOnlyTracksCount: z.int().readonly(),
     genreAndSubgenresTracksCount: zGenreCountsByScope.readonly(),
     catalogue: zGenreTreeCatalogue.readonly(),

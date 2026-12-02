@@ -15,7 +15,13 @@ from grow.model.history.HistoryAction import HistoryAction
 from grow.model.import_run.ImportRun import ImportRun
 from grow.openapi.documents import GROW_DOCUMENTS, adapt_document, component_ref
 from grow.openapi.views import CachedSchemaView
-from tests.utils.openapi import committed_schema, wire_fixture, wire_validator
+from tests.utils.openapi import (
+    CONDITIONAL_RESPONSE_FIELDS,
+    committed_schema,
+    optional_response_properties,
+    wire_fixture,
+    wire_validator,
+)
 
 
 @pytest.fixture(scope="module")
@@ -61,6 +67,11 @@ def test_unpaginated_actions_are_documented_as_arrays(schema, path):
 @pytest.mark.parametrize("path", ["/v1/genres/tree/", "/v1/tags/tree/"])
 def test_tree_actions_document_an_array_of_roots(schema, path):
     assert _ok_body(schema, path) == {"type": "array", "items": {"$ref": "#/components/schemas/GenreTreeNode"}}
+
+
+def test_response_properties_are_required_unless_documented(schema):
+    """DRF emits every readable field: an optional response property must be a documented conditional key."""
+    assert optional_response_properties(schema) == CONDITIONAL_RESPONSE_FIELDS
 
 
 def test_unimplemented_model_actions_are_not_documented(schema):

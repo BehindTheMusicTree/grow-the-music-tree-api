@@ -29,16 +29,16 @@ import { zGrowResponseTypeEnum } from './zGrowResponseTypeEnum.js';
 export const zGrowResponseArtistDetailed = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    musicbrainzArtistId: z.uuid().nullish(),
+    musicbrainzArtistId: z.uuid().nullable(),
     type: z.union([
         zGrowResponseTypeEnum,
         zGrowResponseBlankEnum,
         zGrowResponseNullEnum
-    ]).optional(),
-    country: z.string().max(2).nullish(),
-    beginYear: z.int().gte(-32768).lte(32767).nullish(),
-    endYear: z.int().gte(-32768).lte(32767).nullish(),
-    ended: z.boolean().optional(),
+    ]),
+    country: z.string().max(2).nullable(),
+    beginYear: z.int().gte(-32768).lte(32767).nullable(),
+    endYear: z.int().gte(-32768).lte(32767).nullable(),
+    ended: z.boolean(),
     image: zGrowResponseCommonsImageRepresentation.nullable(),
     origin: zGrowResponseArtistOrigin.nullable(),
     links: z.array(zGrowResponseArtistLink),
@@ -48,5 +48,5 @@ export const zGrowResponseArtistDetailed = z.object({
     tracksCount: z.int(),
     playableTracksCount: z.int(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

@@ -8,5 +8,5 @@ import * as z from 'zod';
 export const zGrowResponseGenrePlaylistDetailedWritable = z.object({
     criteria: z.null(),
     parent: z.null(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

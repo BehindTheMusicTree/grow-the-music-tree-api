@@ -9,8 +9,8 @@ import { zArtistMinimum } from './zArtistMinimum.js';
  */
 export const zArtistMembership = z.object({
     artist: zArtistMinimum,
-    beginYear: z.int().gte(-32768).lte(32767).nullish(),
-    endYear: z.int().gte(-32768).lte(32767).nullish(),
-    ended: z.boolean().optional(),
+    beginYear: z.int().gte(-32768).lte(32767).nullable(),
+    endYear: z.int().gte(-32768).lte(32767).nullable(),
+    ended: z.boolean(),
     roles: z.array(z.string())
 });

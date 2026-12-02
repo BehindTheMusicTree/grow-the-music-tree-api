@@ -3,7 +3,7 @@
 import * as z from 'zod';
 
 export const zAlbumSimpleWritable = z.object({
-    year: z.string().max(4).nullish(),
+    year: z.string().max(4).nullable(),
     albumArtists: z.array(z.unknown()),
     tracksCount: z.int()
 });

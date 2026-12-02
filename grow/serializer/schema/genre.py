@@ -3,6 +3,7 @@ from rest_framework import serializers
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 
 from grow.openapi.documents import component_ref
+from grow.serializer.model.criteria.output.simple import CriteriaSimpleSerializer
 from grow.serializer.model.playlist.children.criteria.genre.output.simple import GenrePlaylistSimpleSerializer
 from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer
 from grow.serializer.model.song.output.without_playlists import SongWithoutPlaylistsSerializer
@@ -60,9 +61,17 @@ class GenreCataloguePlaylistSerializer(CriteriaPlaylistMinimumSerializer):
         ]
 
 
+class GenrePlaylistTreeCriteriaSerializer(CriteriaSimpleSerializer):
+    """The tree rows are built from `.values()` and leave out the genre summary, a long text."""
+
+    class Meta(CriteriaSimpleSerializer.Meta):
+        fields = [field for field in CriteriaSimpleSerializer.Meta.fields if field != "summary"]
+
+
 class GenrePlaylistTreeRowSerializer(GenrePlaylistSimpleSerializer):
     """`genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`."""
 
+    criteria = GenrePlaylistTreeCriteriaSerializer(allow_null=True)
     songs_count = serializers.IntegerField()
     views_count = serializers.IntegerField(required=False)
 

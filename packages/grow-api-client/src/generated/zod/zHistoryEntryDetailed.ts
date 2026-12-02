@@ -8,7 +8,7 @@ export const zHistoryEntryDetailed = z.object({
     uuid: z.uuid().readonly(),
     action: zHistoryAction,
     actorPseudo: z.string().readonly().nullable(),
-    oldValue: z.string().nullish(),
-    newValue: z.string().nullish(),
+    oldValue: z.string().nullable(),
+    newValue: z.string().nullable(),
     createdOn: z.iso.datetime({ offset: true }).readonly()
 });

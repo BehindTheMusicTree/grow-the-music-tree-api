@@ -7,7 +7,7 @@ import { zGrowResponseArtistMinimum } from './zGrowResponseArtistMinimum.js';
 export const zGrowResponseAlbumSimple = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    year: z.string().max(4).nullish(),
+    year: z.string().max(4).nullable(),
     albumArtists: z.array(zGrowResponseArtistMinimum),
     tracksCount: z.int(),
     createdOn: z.iso.datetime({ offset: true }).readonly()

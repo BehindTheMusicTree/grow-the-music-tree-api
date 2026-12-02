@@ -21,7 +21,7 @@ import { zTrackWithoutAlbumPlaylistGenre } from './zTrackWithoutAlbumPlaylistGen
 export const zCriteriaOverview = z.object({
     uuid: z.uuid().readonly(),
     name: z.string(),
-    summary: z.string().nullish(),
+    summary: z.string().nullable(),
     description: z.string().readonly().nullable(),
     summarySourceUrl: z.string().readonly().nullable(),
     side: z.union([

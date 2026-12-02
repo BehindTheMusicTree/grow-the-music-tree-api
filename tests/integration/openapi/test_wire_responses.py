@@ -70,6 +70,13 @@ class TestStrictWireResponses(AppTestCase):
         with self.assertRaises(ValidationError):
             assert_response_matches_schema(response, "/v1/artists/x/", strict=True)
 
+    def test_strict_mode_rejects_a_missing_required_key(self):
+        response = self.api_client.get(f"/v1/artists/{self.artist.uuid}/")
+        original = response.json()
+        response.json = lambda: {key: value for key, value in original.items() if key != "name"}
+        with self.assertRaises(ValidationError):
+            assert_response_matches_schema(response, "/v1/artists/x/", strict=True)
+
     def write(self, method, url, data, expected):
         response = getattr(self.api_client, method)(url, data, format="json")
         assert response.status_code == expected, (url, response.content[:300])

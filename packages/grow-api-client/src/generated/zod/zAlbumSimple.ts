@@ -7,7 +7,7 @@ import { zArtistMinimum } from './zArtistMinimum.js';
 export const zAlbumSimple = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    year: z.string().max(4).nullish(),
+    year: z.string().max(4).nullable(),
     albumArtists: z.array(zArtistMinimum),
     tracksCount: z.int(),
     createdOn: z.iso.datetime({ offset: true }).readonly()

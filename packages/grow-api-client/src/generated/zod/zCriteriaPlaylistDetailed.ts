@@ -28,5 +28,5 @@ export const zCriteriaPlaylistDetailed = z.object({
     parent: zCriteriaPlaylistMinimum.nullable(),
     root: zCriteriaPlaylistMinimum,
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

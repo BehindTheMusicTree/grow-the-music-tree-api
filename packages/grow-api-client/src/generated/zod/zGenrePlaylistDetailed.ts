@@ -18,7 +18,7 @@ export const zGenrePlaylistDetailed = z.object({
     parent: zCriteriaPlaylistMinimum.nullable(),
     root: zCriteriaPlaylistMinimum,
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish(),
+    updatedOn: z.iso.datetime({ offset: true }).nullable(),
     genreOnlyTracksCount: z.int().readonly(),
     genreAndSubgenresTracksCount: zGenreCountsByScope.readonly(),
     catalogue: zGenreTreeCatalogue.readonly()

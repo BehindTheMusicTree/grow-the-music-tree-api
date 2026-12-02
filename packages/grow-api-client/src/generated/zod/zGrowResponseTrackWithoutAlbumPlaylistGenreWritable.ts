@@ -19,7 +19,7 @@ import * as z from 'zod';
 export const zGrowResponseTrackWithoutAlbumPlaylistGenreWritable = z.object({
     title: z.string().max(2048),
     artists: z.array(z.unknown()),
-    rating: z.int().gte(0).lte(10).nullish(),
-    language: z.string().max(3).nullish(),
-    playCount: z.int().gte(0).lte(2147483647).optional()
+    rating: z.int().gte(0).lte(10).nullable(),
+    language: z.string().max(3).nullable(),
+    playCount: z.int().gte(0).lte(2147483647)
 });

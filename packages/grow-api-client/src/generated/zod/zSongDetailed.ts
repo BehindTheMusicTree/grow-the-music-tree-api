@@ -32,20 +32,20 @@ export const zSongDetailed = z.object({
     title: z.string().max(2048),
     artists: z.array(zArtistMinimum),
     album: zAlbumMinimum.nullable(),
-    trackNumber: z.int().gte(1).lte(1000).nullish(),
+    trackNumber: z.int().gte(1).lte(1000).nullable(),
     genre: zCriteriaMinimum.nullable(),
-    rating: z.int().gte(0).lte(10).nullish(),
-    language: z.string().max(3).nullish(),
+    rating: z.int().gte(0).lte(10).nullable(),
+    language: z.string().max(3).nullable(),
     playlists: z.array(zPlaylistMinimum),
-    playCount: z.int().gte(0).lte(2147483647).optional(),
+    playCount: z.int().gte(0).lte(2147483647),
     youtubeVideo: zSongYoutubeVideo.nullable(),
-    youtubeVideoId: z.string().max(11).nullish(),
-    musicbrainzRecordingId: z.uuid().nullish(),
+    youtubeVideoId: z.string().max(11).nullable(),
+    musicbrainzRecordingId: z.uuid().nullable(),
     youtubeUnplayableReason: z.union([
         zYoutubeUnplayableReason,
         zBlankEnum,
         zNullEnum
-    ]).optional(),
+    ]),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

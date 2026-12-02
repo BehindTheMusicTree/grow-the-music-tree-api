@@ -30,7 +30,7 @@ export const zGrowResponseGenreDetailed = z.object({
     uuid: z.uuid().readonly(),
     name: z.string(),
     wikidataId: z.string().readonly().nullable(),
-    summary: z.string().nullish(),
+    summary: z.string().nullable(),
     parent: zGrowResponseCriteriaMinimum.nullable(),
     ascendants: z.array(zGrowResponseCriteriaLineageRelWithoutDescendant),
     root: zGrowResponseCriteriaRoot,
@@ -43,6 +43,6 @@ export const zGrowResponseGenreDetailed = z.object({
     ]),
     essentialSongs: z.array(zGrowResponseTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish(),
+    updatedOn: z.iso.datetime({ offset: true }).nullable(),
     catalogue: zGrowResponseGenreTreeCatalogue.readonly()
 });

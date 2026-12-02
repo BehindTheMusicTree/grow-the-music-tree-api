@@ -29,7 +29,7 @@ export const zCriteriaDetailed = z.object({
     uuid: z.uuid().readonly(),
     name: z.string(),
     wikidataId: z.string().readonly().nullable(),
-    summary: z.string().nullish(),
+    summary: z.string().nullable(),
     parent: zCriteriaMinimum.nullable(),
     ascendants: z.array(zCriteriaLineageRelWithoutDescendant),
     root: zCriteriaRoot,
@@ -42,5 +42,5 @@ export const zCriteriaDetailed = z.object({
     ]),
     essentialSongs: z.array(zTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

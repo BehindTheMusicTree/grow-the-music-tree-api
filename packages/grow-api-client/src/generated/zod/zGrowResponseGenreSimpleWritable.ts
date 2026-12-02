@@ -29,16 +29,16 @@ export const zGrowResponseGenreSimpleWritable = z.object({
         zGrowResponseCriteriaSideWritable,
         zGrowResponseBlankEnumWritable,
         zGrowResponseNullEnumWritable
-    ]).optional(),
-    wikidataId: z.string().max(32).nullish(),
-    summary: z.string().nullish(),
-    treeName: zGrowResponseTreeNameEnumWritable.optional(),
-    hasNameConflict: z.boolean().optional(),
-    isUnacceptedRoot: z.boolean().optional(),
-    isUmbrella: z.boolean().optional(),
+    ]),
+    wikidataId: z.string().max(32).nullable(),
+    summary: z.string().nullable(),
+    treeName: zGrowResponseTreeNameEnumWritable,
+    hasNameConflict: z.boolean(),
+    isUnacceptedRoot: z.boolean(),
+    isUmbrella: z.boolean(),
     scene: z.union([
         zGrowResponseCriteriaSceneWritable,
         zGrowResponseBlankEnumWritable,
         zGrowResponseNullEnumWritable
-    ]).optional()
+    ])
 });
