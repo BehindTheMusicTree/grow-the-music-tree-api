@@ -64,8 +64,8 @@ class GenreCataloguePlaylistSerializer(CriteriaPlaylistMinimumSerializer):
 class GenrePlaylistTreeCriteriaSerializer(CriteriaSimpleSerializer):
     """The tree rows are built from `.values()` and leave out the genre summary, a long text."""
 
-    class Meta(CriteriaSimpleSerializer.Meta):
-        fields = [field for field in CriteriaSimpleSerializer.Meta.fields if field != "summary"]
+    class Meta(CriteriaSimpleSerializer.Meta):  # type: ignore[name-defined]
+        fields = [field for field in CriteriaSimpleSerializer.Meta.fields if field != "summary"]  # type: ignore[name-defined]
 
 
 class GenrePlaylistTreeRowSerializer(GenrePlaylistSimpleSerializer):
