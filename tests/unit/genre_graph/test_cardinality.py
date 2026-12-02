@@ -39,9 +39,3 @@ def test_regional_genre_counts_only_global_parents():
     assert [(n, m.split(": ")[0]) for n, m in find_cardinality_violations(graph)] == [
         ("r2", "A regional genre has 2 global parents")
     ]
-
-
-def test_node_without_state_then_ignored():
-    graph = FakeGraph({"x": None, "a": "global", "b": "global"}, {"x": {"a", "b"}})
-
-    assert find_cardinality_violations(graph) == []

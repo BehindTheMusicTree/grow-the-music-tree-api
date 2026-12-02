@@ -89,6 +89,14 @@ def reference_dataset() -> GenreGraphDataset:
     return dataset
 
 
+def reference_overview_flags() -> dict[str, bool]:
+    """Node id -> isOverview in the stored reference graph, empty before its first import. Read from the payload:
+    since contract 6 an overview's node row has state "regional", like a regional genre's."""
+    if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
+        return {}
+    return {node["id"]: node["isOverview"] for node in reference_dataset().payload["nodes"]}
+
+
 def _legacy_genres(identities) -> dict[str, UUID]:
     """A graph identity left unmapped adopts the legacy genre whose wikidata_id is that identity (the Gold id).
 

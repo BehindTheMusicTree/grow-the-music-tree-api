@@ -39,6 +39,7 @@ import * as z from 'zod';
  * * `entity_additions` - entity_additions
  * * `entity_exclusions` - entity_exclusions
  * * `entity_membership_overrides` - entity_membership_overrides
+ * * `entity_lineage_overrides` - entity_lineage_overrides
  * * `federated_state_overrides` - federated_state_overrides
  * * `place_relation_overrides` - place_relation_overrides
  * * `entity_time_span_overrides` - entity_time_span_overrides
@@ -88,6 +89,7 @@ export const zCurationListNameEnumWritable = z.enum([
     'entity_additions',
     'entity_exclusions',
     'entity_membership_overrides',
+    'entity_lineage_overrides',
     'federated_state_overrides',
     'place_relation_overrides',
     'entity_time_span_overrides',
