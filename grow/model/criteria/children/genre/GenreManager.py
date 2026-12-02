@@ -75,9 +75,9 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         )
         slug = slug.strip("-") or "genre"
         taken = set(
-            CurationEntry.objects.filter(
-                user=None, list_name__in=(*ADDITION_LISTS, "local_identities", GLOBAL_ROOTS_LIST)
-            ).values_list("key", flat=True)
+            CurationEntry.objects.filter(user=None, list_name__in=(*ADDITION_LISTS, GLOBAL_ROOTS_LIST)).values_list(
+                "key", flat=True
+            )
         )
         candidate, n = f"LOCAL:{slug}", 1
         while candidate in taken or self.filter(wikidata_id=candidate).exists():
@@ -98,13 +98,15 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         )
         item_id = self._mint_local_id(genre.name)
         upsert_admin_rule(
-            "global_parent_additions",
+            "genre_additions",
             {
                 "item_id": item_id,
+                "is_overview": False,
                 "label": genre.name,
                 "reason": f"grow admin: app-created genre adopted as a node by {actor.profile.pseudo}",
             },
             actor,
+            provenance=admin_provenance(actor, "genre-addition"),
         )
         genre.wikidata_id = item_id
         genre.save(update_fields=["wikidata_id"])
@@ -319,11 +321,10 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
     @staticmethod
     def _relabel_addition(instance: Genre, actor: Any) -> None:
-        entry = CurationEntry.objects.filter(
-            user=None, list_name="global_parent_additions", key=instance.wikidata_id
-        ).first()
-        if entry is not None:
-            upsert_admin_rule("global_parent_additions", {**entry.row, "label": instance.name}, actor)
+        entry = CurationEntry.objects.filter(user=None, list_name="genre_additions", key=instance.wikidata_id).first()
+        # An overview keeps its "music of ..." label: the Silver step rejects any other.
+        if entry is not None and not entry.values.get("is_overview"):
+            upsert_admin_rule("genre_additions", {**entry.row, "label": instance.name}, actor)
 
     def _release_local_items(self, instances: list[Genre], actor: Any) -> None:
         """Deleting a curated `LOCAL:` node splices it out of the edge rules like the kit does for the rows: its

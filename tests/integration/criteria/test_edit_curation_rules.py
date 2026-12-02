@@ -174,7 +174,7 @@ class TestCase(GenreTestCase):
         return Genre.objects.get(name=name)
 
     def _additions(self) -> dict[str, str]:
-        entries = CurationEntry.objects.filter(user=None, list_name="global_parent_additions", key__startswith="LOCAL:")
+        entries = CurationEntry.objects.filter(user=None, list_name="genre_additions", key__startswith="LOCAL:")
         return {e.key: e.row["label"] for e in entries if e.key not in self.seeded_locals}
 
     def _local_edges(self) -> list[tuple]:
@@ -473,7 +473,7 @@ class TestAdminCreatedGenreAdoption(GenreTestCase):
         created = Genre.objects.get(uuid=response.json()["uuid"])
         assert created.wikidata_id == "LOCAL:lol-music"
         assert created.is_manually_edited is True
-        additions = CurationEntry.objects.get(user=None, list_name="global_parent_additions", key="LOCAL:lol-music")
+        additions = CurationEntry.objects.get(user=None, list_name="genre_additions", key="LOCAL:lol-music")
         assert additions.row["label"] == "Lol Music"
         edge = GenreEdgeRule.objects.get(user=None, relation="classification", item_id="LOCAL:lol-music")
         assert edge.target_item_id == "Q888001"
@@ -496,15 +496,15 @@ class TestAdminCreatedGenreAdoption(GenreTestCase):
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert not Genre.objects.filter(_name="Orphan").exists()
-        assert not CurationEntry.objects.filter(list_name="global_parent_additions", key="LOCAL:orphan").exists()
+        assert not CurationEntry.objects.filter(list_name="genre_additions", key="LOCAL:orphan").exists()
 
     def test_create_with_slug_taken_by_existing_genre_or_seeded_list_then_suffixed(self):
         self.model_fixture_factory.create_genre("Squatter", wikidata_id="LOCAL:lol-music")
         CurationEntry.objects.create(
             user=None,
-            list_name="local_identities",
+            list_name="genre_additions",
             key="LOCAL:lol-music-2",
-            values={"kind": "genre", "label": "X", "decision_id": "d", "decision_source": "s"},
+            values={"is_overview": False, "label": "X", "decision_id": "d", "decision_source": "s"},
             reason="r",
         )
 

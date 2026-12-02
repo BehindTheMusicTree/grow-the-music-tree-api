@@ -1,5 +1,5 @@
 """A `LOCAL:` genre held by grow (a canonical `Genre` row with no Gold node of its own) stays in the reference graph
-only while its curation rules still declare and place it: a `global_parent_additions` entry, plus a
+only while its curation rules still declare and place it: a non-overview `genre_additions` entry, plus a
 classification rule placing it under a genre or a `global_roots` entry. These guards refuse the writes that would drop
 one of them while the genre exists, so the import never meets a held genre Gold stopped emitting."""
 
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 
 GENERATED_OVERVIEW_PREFIX = "LOCAL:region-"
-ADDITIONS = "global_parent_additions"
+ADDITIONS = "genre_additions"
 ROOTS = "global_roots"
 
 EntryKeys = dict[str, set[str]]
@@ -47,12 +47,14 @@ def held_local_genres(item_ids: Iterable[str] | None = None) -> dict[str, HeldGe
 
 
 def stored_entry_keys(exclude_pk: Any = None) -> EntryKeys:
-    """The canonical additions and accepted roots as stored, minus the entry at `exclude_pk`."""
+    """The canonical non-overview additions and accepted roots as stored, minus the entry at `exclude_pk`."""
     from grow.model.curation.CurationEntry import CurationEntry
 
     entries = CurationEntry.objects.filter(user=None, list_name__in=(ADDITIONS, ROOTS)).exclude(pk=exclude_pk)
     keys: EntryKeys = {ADDITIONS: set(), ROOTS: set()}
-    for list_name, key in entries.values_list("list_name", "key"):
+    for list_name, key, values in entries.values_list("list_name", "key", "values"):
+        if list_name == ADDITIONS and values.get("is_overview"):
+            continue
         keys[list_name].add(key)
     return keys
 

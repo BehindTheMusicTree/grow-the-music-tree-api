@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Breaking: `global_parent_additions`, `regional_overview_additions` and `local_identities` are replaced by one list, `genre_additions` (`item_id`, `is_overview`, `label`, `decision_id`, `decision_source`, `reason`). `item_id` is a `LOCAL:` id or, for an overview, a QID. The three old names join `RETIRED_HISTORY_LISTS`; `genre_additions` is a graph list and the only member of `ADDITION_LISTS`. `is_overview` is a boolean column, and the `kind` column (with `expression`) is gone.
+
 ## 0.3.0
 
 - Breaking: `region_map` regions are a union discriminated by `kind` (`country`, `admin_unit`, `city`, `zone`). A `country` requires `startYear` and `endYear` (integer or null) and may carry `members`, its lineage (`id`, `name`, `startYear`, `endYear`, all required, at least one). `admin_unit` and `city` accept optional `startYear` (integer) and `endYear`; `zone` has no dates.

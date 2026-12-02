@@ -512,12 +512,12 @@ class TestCase(AppTestCase):
         self._create(
             {
                 "item_id": "LOCAL:region-europe",
-                "kind": "overview",
+                "is_overview": True,
                 "label": "Europe",
                 **PROVENANCE,
                 "decision_id": "d-0",
             },
-            "local_identities",
+            "genre_additions",
         )
         local = self._create({**row, "item_id": "LOCAL:region-europe", "decision_id": "d-2"}, name)
         duplicate = self._create(row, name)
@@ -555,11 +555,11 @@ class TestCase(AppTestCase):
         assert prohibited.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_local_genre_membership_exported_without_expression_styles(self):
-        declare = {"item_id": "LOCAL:french-dub", "kind": "genre", "label": "French dub", **PROVENANCE}
+        declare = {"item_id": "LOCAL:french-dub", "is_overview": False, "label": "French dub", **PROVENANCE}
 
-        rejected = self._create({**declare, "kind": "expression"}, "local_identities")
+        rejected = self._create({**declare, "is_overview": "expression"}, "genre_additions")
         assert rejected.status_code == status.HTTP_400_BAD_REQUEST
-        assert self._create(declare, "local_identities").status_code == status.HTTP_201_CREATED
+        assert self._create(declare, "genre_additions").status_code == status.HTTP_201_CREATED
         assert self._edge("LOCAL:french-dub", "Q2").status_code == status.HTTP_201_CREATED
         retired_list = self.api_client.get(path=reverse("curation-entries", kwargs={"list_name": "expression_styles"}))
         assert retired_list.status_code == status.HTTP_404_NOT_FOUND
@@ -571,7 +571,7 @@ class TestCase(AppTestCase):
 
     def _declared_and_referenced_local(self):
         declare = self._create(
-            {"item_id": "LOCAL:x", "kind": "overview", "label": "X", **PROVENANCE}, "local_identities"
+            {"item_id": "LOCAL:x", "is_overview": True, "label": "X", **PROVENANCE}, "genre_additions"
         )
         assert declare.status_code == status.HTTP_201_CREATED
         assert self._edge("Q1", "LOCAL:x").status_code == status.HTTP_201_CREATED
@@ -580,7 +580,7 @@ class TestCase(AppTestCase):
     def test_delete_referenced_local_identity_then_rejected_and_kept(self):
         uuid = self._declared_and_referenced_local()
 
-        response = self.api_client.delete(path=self._entry_url(uuid, "local_identities"))
+        response = self.api_client.delete(path=self._entry_url(uuid, "genre_additions"))
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert CurationEntry.objects.filter(uuid=uuid).exists()
@@ -589,18 +589,25 @@ class TestCase(AppTestCase):
         uuid = self._declared_and_referenced_local()
 
         response = self.api_client.patch(
-            path=self._entry_url(uuid, "local_identities"), data={"row": {"item_id": "LOCAL:y"}}, format="json"
+            path=self._entry_url(uuid, "genre_additions"), data={"row": {"item_id": "LOCAL:y"}}, format="json"
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert CurationEntry.objects.get(uuid=uuid).key == "LOCAL:x"
 
-    def _addition(self, list_name: str = "global_parent_additions") -> CurationEntry:
+    def _addition(self) -> CurationEntry:
         return CurationEntry.objects.create(
             user=None,
-            list_name=list_name,
+            list_name="genre_additions",
             key="LOCAL:x",
-            values={"item_id": "LOCAL:x", "label": "X", "reason": "r"},
+            values={
+                "item_id": "LOCAL:x",
+                "is_overview": False,
+                "label": "X",
+                "decision_id": "d-add",
+                "decision_source": "gold",
+                "reason": "r",
+            },
             reason="r",
         )
 
@@ -620,7 +627,7 @@ class TestCase(AppTestCase):
     def test_delete_addition_of_held_local_genre_then_rejected_and_kept(self):
         addition = self._held_local()
 
-        response = self.api_client.delete(path=self._entry_url(addition.uuid, "global_parent_additions"))
+        response = self.api_client.delete(path=self._entry_url(addition.uuid, "genre_additions"))
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "LOCAL:x" in str(response.json())
@@ -630,7 +637,7 @@ class TestCase(AppTestCase):
         addition = self._held_local()
 
         response = self.api_client.patch(
-            path=self._entry_url(addition.uuid, "global_parent_additions"),
+            path=self._entry_url(addition.uuid, "genre_additions"),
             data={"row": {"item_id": "LOCAL:y"}},
             format="json",
         )
@@ -656,7 +663,7 @@ class TestCase(AppTestCase):
     def test_delete_addition_of_removed_local_genre_then_accepted(self):
         addition = self._addition()
 
-        response = self.api_client.delete(path=self._entry_url(addition.uuid, "global_parent_additions"))
+        response = self.api_client.delete(path=self._entry_url(addition.uuid, "genre_additions"))
 
         assert response.status_code == status.HTTP_204_NO_CONTENT
 
@@ -686,24 +693,21 @@ class TestCase(AppTestCase):
         assert rule.target_item_id == "Q1"
 
     def test_delete_addition_named_by_merge_then_rejected_and_kept(self):
-        for list_name in ("global_parent_additions", "regional_overview_additions"):
-            with self.subTest(list_name=list_name):
-                CurationEntry.objects.filter(user=None).delete()
-                addition = self._addition(list_name)
-                self._merge_from_local()
+        addition = self._addition()
+        self._merge_from_local()
 
-                response = self.api_client.delete(path=self._entry_url(addition.uuid, list_name))
+        response = self.api_client.delete(path=self._entry_url(addition.uuid, "genre_additions"))
 
-                assert response.status_code == status.HTTP_400_BAD_REQUEST
-                assert "genre merge" in str(response.json())
-                assert CurationEntry.objects.filter(uuid=addition.uuid).exists()
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "genre merge" in str(response.json())
+        assert CurationEntry.objects.filter(uuid=addition.uuid).exists()
 
     def test_rename_addition_named_by_merge_then_rejected(self):
         addition = self._addition()
         self._merge_from_local()
 
         response = self.api_client.patch(
-            path=self._entry_url(addition.uuid, "global_parent_additions"),
+            path=self._entry_url(addition.uuid, "genre_additions"),
             data={"row": {"item_id": "LOCAL:y"}},
             format="json",
         )
@@ -716,21 +720,12 @@ class TestCase(AppTestCase):
         self._merge_from_local()
 
         response = self.api_client.patch(
-            path=self._entry_url(addition.uuid, "global_parent_additions"),
+            path=self._entry_url(addition.uuid, "genre_additions"),
             data={"row": {"label": "Y"}},
             format="json",
         )
 
         assert response.status_code == status.HTTP_200_OK
-
-    def test_delete_one_of_two_declarations_named_by_merge_then_accepted(self):
-        first = self._addition("global_parent_additions")
-        self._addition("regional_overview_additions")
-        self._merge_from_local()
-
-        response = self.api_client.delete(path=self._entry_url(first.uuid, "global_parent_additions"))
-
-        assert response.status_code == status.HTTP_204_NO_CONTENT
 
     def test_delete_addition_named_by_edge_then_rejected(self):
         addition = self._addition()
@@ -738,7 +733,7 @@ class TestCase(AppTestCase):
             user=None, relation="classification", item_id="Q1", target_item_id="LOCAL:x", action="assert"
         )
 
-        response = self.api_client.delete(path=self._entry_url(addition.uuid, "global_parent_additions"))
+        response = self.api_client.delete(path=self._entry_url(addition.uuid, "genre_additions"))
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert CurationEntry.objects.filter(uuid=addition.uuid).exists()
@@ -746,7 +741,7 @@ class TestCase(AppTestCase):
     def test_delete_or_relabel_unreferenced_addition_then_accepted(self):
         addition = self._addition()
         relabel = self.api_client.patch(
-            path=self._entry_url(addition.uuid, "global_parent_additions"),
+            path=self._entry_url(addition.uuid, "genre_additions"),
             data={"row": {"label": "Y"}},
             format="json",
         )
@@ -754,13 +749,13 @@ class TestCase(AppTestCase):
 
         self._merge_from_local()
         CurationEntry.objects.filter(list_name="genre_merges").delete()
-        response = self.api_client.delete(path=self._entry_url(addition.uuid, "global_parent_additions"))
+        response = self.api_client.delete(path=self._entry_url(addition.uuid, "genre_additions"))
 
         assert response.status_code == status.HTTP_204_NO_CONTENT
 
     def test_graph_lists_round_trip_and_validation(self):
         rows = {
-            "local_identities": {"item_id": "LOCAL:x", "kind": "overview", "label": "X", **PROVENANCE},
+            "genre_additions": {"item_id": "LOCAL:x", "is_overview": True, "label": "X", **PROVENANCE},
             "global_roots": {"item_id": "Q1", **PROVENANCE},
             "regional_anchorings": {"item_id": "Q4", "overview_item_id": "LOCAL:x", **PROVENANCE},
         }
@@ -770,7 +765,8 @@ class TestCase(AppTestCase):
             assert self._create({**row, "decision_source": ""}, name).status_code == status.HTTP_400_BAD_REQUEST
         assert (
             self._create(
-                {**rows["local_identities"], "item_id": "Q5", "decision_id": "z"}, "local_identities"
+                {**rows["genre_additions"], "item_id": "Q5", "is_overview": False, "decision_id": "z"},
+                "genre_additions",
             ).status_code
             == status.HTTP_400_BAD_REQUEST
         )

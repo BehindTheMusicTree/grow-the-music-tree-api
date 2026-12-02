@@ -6,9 +6,12 @@ import * as z from 'zod';
  * Curation export
  */
 export const zCurationExport = z.object({
-    global_parent_additions: z.array(z.object({
-        item_id: z.string().regex(/^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$/),
+    genre_additions: z.array(z.object({
+        item_id: z.string().regex(/^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$/),
+        is_overview: z.enum(['true', '']),
         label: z.string().min(1),
+        decision_id: z.string().min(1),
+        decision_source: z.string().min(1),
         reason: z.string().min(1)
     })),
     capitalized_words: z.array(z.object({
@@ -41,14 +44,6 @@ export const zCurationExport = z.object({
         item_id: z.string().regex(/^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$/),
         reason: z.string().min(1)
     })),
-    local_identities: z.array(z.object({
-        item_id: z.string().regex(/^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$/),
-        kind: z.enum(['genre', 'overview']),
-        label: z.string().min(1),
-        decision_id: z.string().min(1),
-        decision_source: z.string().min(1),
-        reason: z.string().min(1)
-    })),
     global_roots: z.array(z.object({
         item_id: z.string().regex(/^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$/),
         decision_id: z.string().min(1),
@@ -74,11 +69,6 @@ export const zCurationExport = z.object({
         overview_type: z.enum(['current', 'historical']),
         decision_id: z.string().min(1),
         decision_source: z.string().min(1),
-        reason: z.string().min(1)
-    })),
-    regional_overview_additions: z.array(z.object({
-        item_id: z.string().regex(/^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$/),
-        label: z.string().min(1),
         reason: z.string().min(1)
     })),
     synthetic_overview_resolutions: z.array(z.object({

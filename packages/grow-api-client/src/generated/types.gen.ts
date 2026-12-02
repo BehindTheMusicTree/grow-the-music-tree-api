@@ -702,7 +702,7 @@ export type CurationList = {
 };
 
 /**
- * * `global_parent_additions` - global_parent_additions
+ * * `genre_additions` - genre_additions
  * * `capitalized_words` - capitalized_words
  * * `duplicate_genres` - duplicate_genres
  * * `indigenous_to_exclusions` - indigenous_to_exclusions
@@ -710,12 +710,10 @@ export type CurationList = {
  * * `forced_global_genres` - forced_global_genres
  * * `out_of_scope_genres` - out_of_scope_genres
  * * `overview_reclassifications` - overview_reclassifications
- * * `local_identities` - local_identities
  * * `global_roots` - global_roots
  * * `regional_anchorings` - regional_anchorings
  * * `genre_merges` - genre_merges
  * * `regional_overview_types` - regional_overview_types
- * * `regional_overview_additions` - regional_overview_additions
  * * `synthetic_overview_resolutions` - synthetic_overview_resolutions
  * * `technique_genres` - technique_genres
  * * `theme_genres` - theme_genres
@@ -750,7 +748,7 @@ export type CurationList = {
  * * `tradition_link_overrides` - tradition_link_overrides
  * * `genre_edges` - genre_edges
  */
-export type CurationListNameEnum = 'global_parent_additions' | 'capitalized_words' | 'duplicate_genres' | 'indigenous_to_exclusions' | 'label_overrides' | 'forced_global_genres' | 'out_of_scope_genres' | 'overview_reclassifications' | 'local_identities' | 'global_roots' | 'regional_anchorings' | 'genre_merges' | 'regional_overview_types' | 'regional_overview_additions' | 'synthetic_overview_resolutions' | 'technique_genres' | 'theme_genres' | 'umbrella_non_stylistic_genres' | 'umbrella_stylistic_genres' | 'global_genre_scene' | 'accepted_non_genre_tags' | 'musicbrainz_free_genre_tags' | 'global_genre_pop_side' | 'genre_alias' | 'genre_disambiguation' | 'genre_disambiguation_context' | 'song_genre' | 'recording_youtube_video' | 'essential_songs' | 'summary_overrides' | 'genre_precedence' | 'entity_cultural_roles' | 'cultural_membership_overrides' | 'entity_additions' | 'entity_exclusions' | 'entity_membership_overrides' | 'federated_state_overrides' | 'place_relation_overrides' | 'entity_time_span_overrides' | 'region_overrides' | 'tradition_additions' | 'tradition_exclusions' | 'cultural_place_overrides' | 'tradition_placement_overrides' | 'tradition_extra_places' | 'tradition_link_overrides' | 'genre_edges';
+export type CurationListNameEnum = 'genre_additions' | 'capitalized_words' | 'duplicate_genres' | 'indigenous_to_exclusions' | 'label_overrides' | 'forced_global_genres' | 'out_of_scope_genres' | 'overview_reclassifications' | 'global_roots' | 'regional_anchorings' | 'genre_merges' | 'regional_overview_types' | 'synthetic_overview_resolutions' | 'technique_genres' | 'theme_genres' | 'umbrella_non_stylistic_genres' | 'umbrella_stylistic_genres' | 'global_genre_scene' | 'accepted_non_genre_tags' | 'musicbrainz_free_genre_tags' | 'global_genre_pop_side' | 'genre_alias' | 'genre_disambiguation' | 'genre_disambiguation_context' | 'song_genre' | 'recording_youtube_video' | 'essential_songs' | 'summary_overrides' | 'genre_precedence' | 'entity_cultural_roles' | 'cultural_membership_overrides' | 'entity_additions' | 'entity_exclusions' | 'entity_membership_overrides' | 'federated_state_overrides' | 'place_relation_overrides' | 'entity_time_span_overrides' | 'region_overrides' | 'tradition_additions' | 'tradition_exclusions' | 'cultural_place_overrides' | 'tradition_placement_overrides' | 'tradition_extra_places' | 'tradition_link_overrides' | 'genre_edges';
 
 /**
  * A curation entry or an edge rule: `row` keeps the list's snake_case columns (the camelCase renderer skips it).
@@ -2499,9 +2497,12 @@ export type ArtistImportRowYear = number | null;
  * Curation export
  */
 export type CurationExport = {
-    global_parent_additions: Array<{
+    genre_additions: Array<{
         item_id: string;
+        is_overview: 'true' | '';
         label: string;
+        decision_id: string;
+        decision_source: string;
         reason: string;
     }>;
     capitalized_words: Array<{
@@ -2534,14 +2535,6 @@ export type CurationExport = {
         item_id: string;
         reason: string;
     }>;
-    local_identities: Array<{
-        item_id: string;
-        kind: 'genre' | 'overview';
-        label: string;
-        decision_id: string;
-        decision_source: string;
-        reason: string;
-    }>;
     global_roots: Array<{
         item_id: string;
         decision_id: string;
@@ -2567,11 +2560,6 @@ export type CurationExport = {
         overview_type: 'current' | 'historical';
         decision_id: string;
         decision_source: string;
-        reason: string;
-    }>;
-    regional_overview_additions: Array<{
-        item_id: string;
-        label: string;
         reason: string;
     }>;
     synthetic_overview_resolutions: Array<{
@@ -3624,9 +3612,12 @@ export type GrowResponseCurationEdgesPage = {
  * Curation export
  */
 export type GrowResponseCurationExport = {
-    global_parent_additions: Array<{
+    genre_additions: Array<{
         item_id: string;
+        is_overview: string;
         label: string;
+        decision_id: string;
+        decision_source: string;
         reason: string;
     }>;
     capitalized_words: Array<{
@@ -3659,14 +3650,6 @@ export type GrowResponseCurationExport = {
         item_id: string;
         reason: string;
     }>;
-    local_identities: Array<{
-        item_id: string;
-        kind: string;
-        label: string;
-        decision_id: string;
-        decision_source: string;
-        reason: string;
-    }>;
     global_roots: Array<{
         item_id: string;
         decision_id: string;
@@ -3692,11 +3675,6 @@ export type GrowResponseCurationExport = {
         overview_type: string;
         decision_id: string;
         decision_source: string;
-        reason: string;
-    }>;
-    regional_overview_additions: Array<{
-        item_id: string;
-        label: string;
         reason: string;
     }>;
     synthetic_overview_resolutions: Array<{
@@ -5803,7 +5781,7 @@ export type CurationHistoryPageWritable = {
 };
 
 /**
- * * `global_parent_additions` - global_parent_additions
+ * * `genre_additions` - genre_additions
  * * `capitalized_words` - capitalized_words
  * * `duplicate_genres` - duplicate_genres
  * * `indigenous_to_exclusions` - indigenous_to_exclusions
@@ -5811,12 +5789,10 @@ export type CurationHistoryPageWritable = {
  * * `forced_global_genres` - forced_global_genres
  * * `out_of_scope_genres` - out_of_scope_genres
  * * `overview_reclassifications` - overview_reclassifications
- * * `local_identities` - local_identities
  * * `global_roots` - global_roots
  * * `regional_anchorings` - regional_anchorings
  * * `genre_merges` - genre_merges
  * * `regional_overview_types` - regional_overview_types
- * * `regional_overview_additions` - regional_overview_additions
  * * `synthetic_overview_resolutions` - synthetic_overview_resolutions
  * * `technique_genres` - technique_genres
  * * `theme_genres` - theme_genres
@@ -5851,7 +5827,7 @@ export type CurationHistoryPageWritable = {
  * * `tradition_link_overrides` - tradition_link_overrides
  * * `genre_edges` - genre_edges
  */
-export type CurationListNameEnumWritable = 'global_parent_additions' | 'capitalized_words' | 'duplicate_genres' | 'indigenous_to_exclusions' | 'label_overrides' | 'forced_global_genres' | 'out_of_scope_genres' | 'overview_reclassifications' | 'local_identities' | 'global_roots' | 'regional_anchorings' | 'genre_merges' | 'regional_overview_types' | 'regional_overview_additions' | 'synthetic_overview_resolutions' | 'technique_genres' | 'theme_genres' | 'umbrella_non_stylistic_genres' | 'umbrella_stylistic_genres' | 'global_genre_scene' | 'accepted_non_genre_tags' | 'musicbrainz_free_genre_tags' | 'global_genre_pop_side' | 'genre_alias' | 'genre_disambiguation' | 'genre_disambiguation_context' | 'song_genre' | 'recording_youtube_video' | 'essential_songs' | 'summary_overrides' | 'genre_precedence' | 'entity_cultural_roles' | 'cultural_membership_overrides' | 'entity_additions' | 'entity_exclusions' | 'entity_membership_overrides' | 'federated_state_overrides' | 'place_relation_overrides' | 'entity_time_span_overrides' | 'region_overrides' | 'tradition_additions' | 'tradition_exclusions' | 'cultural_place_overrides' | 'tradition_placement_overrides' | 'tradition_extra_places' | 'tradition_link_overrides' | 'genre_edges';
+export type CurationListNameEnumWritable = 'genre_additions' | 'capitalized_words' | 'duplicate_genres' | 'indigenous_to_exclusions' | 'label_overrides' | 'forced_global_genres' | 'out_of_scope_genres' | 'overview_reclassifications' | 'global_roots' | 'regional_anchorings' | 'genre_merges' | 'regional_overview_types' | 'synthetic_overview_resolutions' | 'technique_genres' | 'theme_genres' | 'umbrella_non_stylistic_genres' | 'umbrella_stylistic_genres' | 'global_genre_scene' | 'accepted_non_genre_tags' | 'musicbrainz_free_genre_tags' | 'global_genre_pop_side' | 'genre_alias' | 'genre_disambiguation' | 'genre_disambiguation_context' | 'song_genre' | 'recording_youtube_video' | 'essential_songs' | 'summary_overrides' | 'genre_precedence' | 'entity_cultural_roles' | 'cultural_membership_overrides' | 'entity_additions' | 'entity_exclusions' | 'entity_membership_overrides' | 'federated_state_overrides' | 'place_relation_overrides' | 'entity_time_span_overrides' | 'region_overrides' | 'tradition_additions' | 'tradition_exclusions' | 'cultural_place_overrides' | 'tradition_placement_overrides' | 'tradition_extra_places' | 'tradition_link_overrides' | 'genre_edges';
 
 /**
  * * `fetching_rules` - fetching_rules

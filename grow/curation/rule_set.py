@@ -35,11 +35,21 @@ from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 
 LOCAL_PREFIX = "LOCAL:"
 
-GLOBAL_GENRE_LISTS = ("global_roots", "global_parent_additions", "forced_global_genres", "global_genre_scene")
-"""Curation lists whose items are global genres, imported or not."""
+GLOBAL_GENRE_LISTS = ("global_roots", "forced_global_genres", "global_genre_scene")
+"""Curation lists whose items are global genres, imported or not (the non-overview `genre_additions` too)."""
 
-OVERVIEW_LISTS = ("overview_reclassifications", "regional_overview_additions", "regional_overview_types")
-"""Curation lists whose keys are regional overviews."""
+OVERVIEW_LISTS = ("overview_reclassifications", "regional_overview_types")
+"""Curation lists whose keys are regional overviews (the `is_overview` `genre_additions` too)."""
+
+ADDITIONS_LIST = "genre_additions"
+
+
+def addition_keys(entries: models.QuerySet, *, overview: bool, items: Iterable[str] | None = None) -> set[str]:
+    """Keys of the `genre_additions` rows that are (or are not) regional overviews."""
+    rows = entries.filter(list_name=ADDITIONS_LIST)
+    if items is not None:
+        rows = rows.filter(key__in=set(items))
+    return {e.key for e in rows if bool(e.values.get("is_overview")) is overview}
 
 
 @dataclass(frozen=True)
@@ -65,10 +75,9 @@ def known_kinds(entries: models.QuerySet, items: Iterable[str]) -> dict[str, str
             entries.filter(list_name__in=OVERVIEW_LISTS, key__in=items).values_list("key", flat=True), "overview"
         )
     )
+    kinds.update(dict.fromkeys(addition_keys(entries, overview=True, items=items), "overview"))
     anchors = entries.filter(list_name="regional_anchorings", values__overview_item_id__in=items)
     kinds.update(dict.fromkeys((e.values["overview_item_id"] for e in anchors), "overview"))
-    identities = entries.filter(list_name="local_identities", key__in=items)
-    kinds.update({e.key: e.values["kind"] for e in identities})
     kinds.update(dict.fromkeys((i for i in items if i.startswith(GENERATED_OVERVIEW_PREFIX)), "overview"))
     return kinds
 
@@ -80,7 +89,11 @@ def known_global_genres(entries: models.QuerySet, items: Iterable[str]) -> set[s
     items = set(items)
     genres = Genre.objects.filter(user=None, tree_name=CriteriaTreeName.GLOBAL, wikidata_id__in=items)
     listed = entries.filter(list_name__in=GLOBAL_GENRE_LISTS, key__in=items)
-    return set(genres.values_list("wikidata_id", flat=True)) | set(listed.values_list("key", flat=True))
+    return (
+        set(genres.values_list("wikidata_id", flat=True))
+        | set(listed.values_list("key", flat=True))
+        | addition_keys(entries, overview=False, items=items)
+    )
 
 
 def _classification_asserts(edges: Iterable[GenreEdgeRule]) -> list[GenreEdgeRule]:
@@ -218,19 +231,18 @@ def declared_additions(entries: models.QuerySet) -> set[str]:
 
 
 def declared_edge_items(entries: models.QuerySet) -> set[str]:
-    """The `LOCAL:` items an edge may name: the additions and the local identities."""
-    identities = entries.filter(list_name="local_identities").values_list("key", flat=True)
-    return declared_additions(entries) | set(identities)
+    """The `LOCAL:` items an edge may name: the declared additions."""
+    return declared_additions(entries)
 
 
 def find_undeclared_local_edges(declared: set[str], edges: Iterable[GenreEdgeRule]) -> list[Violation]:
-    """An edge naming a `LOCAL:` item that no addition list nor local identity declares: the pipeline drops such a
+    """An edge naming a `LOCAL:` item that `genre_additions` does not declare: the pipeline drops such a
     rule silently, and fails the run once too many are dropped."""
     used = {item for e in edges for item in (e.item_id, e.target_item_id) if item.startswith(LOCAL_PREFIX)}
     return [
         Violation(
             "undeclared_local",
-            f"{item} is used in an edge but declared in no addition list nor local identity",
+            f"{item} is used in an edge but declared in genre_additions",
             frozenset({item}),
         )
         for item in sorted(used - declared)
@@ -243,7 +255,7 @@ def find_unplaced_local_additions(additions: set[str], placed: set[str]) -> list
     return [
         Violation(
             "local_addition_unplaced",
-            f"{item} is declared in global_parent_additions but has neither a global parent nor a global_roots entry",
+            f"{item} is a non-overview genre_additions entry but has neither a global parent nor a global_roots entry",
             frozenset({item}),
         )
         for item in sorted(additions - placed)
@@ -292,22 +304,22 @@ def _find_undeclared_graph_locals(rows: list[GraphRow], kinds: dict[str, str], a
     used = {
         i
         for n, k, v in rows
-        if n not in ("local_identities", MERGE_LIST, "global_roots")
+        if n not in (ADDITIONS_LIST, MERGE_LIST, "global_roots")
         for i in graph_row_items(n, k, v).values()
         if i.startswith(LOCAL_PREFIX)
     }
     violations = [
         Violation(
-            "undeclared_local", f"{item} is used in a regional graph entry but declared in no local identity", {item}
+            "undeclared_local", f"{item} is used in a regional graph entry but not declared in genre_additions", {item}
         )
         for item in sorted(used - kinds.keys())
     ]
-    # A merge or a root names global nodes, which an addition list declares as often as a local identity does.
+    # A merge or a root names global nodes, which genre_additions declares like any other local item.
     for list_name, usage in ((MERGE_LIST, "a genre merge"), ("global_roots", "the global roots")):
         violations += [
             Violation(
                 "undeclared_local",
-                f"{item} is used in {usage} but declared in no local identity nor addition list",
+                f"{item} is used in {usage} but not declared in genre_additions",
                 frozenset({item}),
             )
             for item in sorted(local_items(list_name) - kinds.keys() - additions)
@@ -338,7 +350,7 @@ def find_graph_violations(rows: list[GraphRow], additions: set[str]) -> list[Vio
     """Invariants of the regional graph decisions together. Grow can't check that a QID exists nor the global
     state, which the pipeline computes: the pipeline and the genre kit's `GenreGraph` reject unknown QIDs and
     classification cycles. `additions` are the items the addition lists declare."""
-    kinds = {k: v.get("kind", "") for n, k, v in rows if n == "local_identities"}
+    kinds = {k: ("overview" if v.get("is_overview") else "genre") for n, k, v in rows if n == ADDITIONS_LIST}
     return [
         *_find_duplicate_decisions(rows),
         *_find_undeclared_graph_locals(rows, kinds, additions),
@@ -394,7 +406,7 @@ def find_rule_set_violations(entries: models.QuerySet, edges: Iterable[GenreEdge
     violations += find_excluded_edge_conflicts(excluded_items(entries), edges)
     violations += find_undeclared_local_edges(declared_edge_items(entries), edges)
     violations += find_unplaced_local_additions(
-        set(entries.filter(list_name="global_parent_additions").values_list("key", flat=True)),
+        addition_keys(entries, overview=False),
         placed_items({ROOTS: global_root_items(entries)}, edges),
     )
     graph_rows = entries.filter(list_name__in=GRAPH_LISTS).order_by("list_name", "key")

@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Breaking
+
+- `genre_additions` replaces the curation lists `global_parent_additions`, `regional_overview_additions` and `local_identities`: one row per `LOCAL:` node with `item_id`, `is_overview`, `label` and the `decision_id`/`decision_source`/`reason` provenance, so a node is declared once instead of in an addition list plus an identity. Migration `0174` merges the three lists (an identity without addition row, a kind other than genre/overview, a key in both addition lists or a reused decision id abort it; an addition without identity gets `migration-genre-addition-<slug>`), `0175` updates the list choices. The curation export, the seed CSVs, `ADDITION_LISTS` and the `CurationListNameEnum` of the OpenAPI client change; the history endpoint keeps accepting the three former names for `?list=genre_additions`. `the-music-tree-grow-contracts` 0.4.0. Covered by tests in `tests/unit/migration/test_genre_additions_migration.py`, `tests/integration/curation/test_rule_set.py` and `tests/integration/curation/test_curation_api.py`.
+
 ### Changed
 
 - `Perf` runs on pull requests only: the develop push run, which replayed the tree its pull request had already measured, is gone, and `scripts/perf_ab.sh` now requires a base. Covered by tests in `tests/unit/ci/test_perf_route.py` and `tests/unit/perf/test_perf_ab.py`.
