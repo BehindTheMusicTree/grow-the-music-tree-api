@@ -31,7 +31,8 @@ from the_music_tree_genre_kit.playlist.Playlist import Playlist
 from the_music_tree_genre_kit.track.Track import Track
 from the_music_tree_genre_kit.view.viewset.playlist.PlaylistTracksActionMixin import FROM_QUERY_PARAM
 
-from grow.genre_graph.closure import genre_selections, selected_genres_query, serialized_parents
+from grow.genre_graph.closure import genre_selections, selected_genres_query
+from grow.genre_graph.parents import classification_parents
 from grow.genre_graph.snapshot import graph_snapshot
 from grow.genre_music.artist import artist_catalogue_counts, playlist_counts
 from grow.genre_music.catalogue import GenreScopedCounts, catalogue_counts
@@ -98,8 +99,9 @@ def _tree_rows(queryset, artist_id: UUID | None = None, *, token: UUID | None = 
             .annotate(catalogue_count=catalogue_count_annotation())
             .values_list("criteria_id", "catalogue_count")
         )
-        songs_counts = catalogue_counts({genre: count for genre, count in all_genres}, selections)
+        songs_counts = catalogue_counts({genre: count for genre, count in all_genres}, selections.selections)
     membership_counts = playlist_counts(artist_id, selections)
+    parents = classification_parents()
     rows = []
     for r in playlists:
         criteria_id = r["criteria_id"]
@@ -120,7 +122,7 @@ def _tree_rows(queryset, artist_id: UUID | None = None, *, token: UUID | None = 
                 "side": r["criteria__genre__side"],
                 "wikidata_id": r["criteria__genre__wikidata_id"],
                 "tree_name": r["criteria__tree_name"],
-                "primary_parents": serialized_parents(selections, criteria_id),
+                "primary_parents": parents.get(criteria_id, []),
                 "secondary_parents": [],
             }
         rows.append(

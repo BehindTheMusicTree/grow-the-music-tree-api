@@ -5,6 +5,7 @@ from django.db import connection, transaction
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAssignmentState, GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import replace_graph, replace_track_attributions
 
+from grow.genre_graph.parents import project_classification_parents
 from grow.genre_graph.service import DATASET_KEY
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.song.Song import Song
@@ -97,6 +98,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         Genre.objects.filter(pk=genre.pk).update(graph_node=node, semantic_identity=node.identity)
         for song in attributed:
             songs[song.pk][node.identity] = [provenance(f"song-{song.pk}-{node.identity}")]
+    project_classification_parents(payload)
     for song_id, attributions in songs.items():
         replace_track_attributions(
             key=DATASET_KEY,

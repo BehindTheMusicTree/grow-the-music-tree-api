@@ -2,8 +2,10 @@ import pytest
 from django.db import connection
 from django.db.models import F
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess
 
-from grow.genre_graph.closure import genre_selections, selected_genres_query, serialized_parents
+from grow.genre_graph.closure import closures_from_access, genre_selections, selected_genres_query
+from grow.genre_graph.parents import classification_parents
 from grow.genre_music.selection import SubgenreScope
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
@@ -72,7 +74,28 @@ def test_selections_roll_up_to_every_classification_parent(tree):
     assert selections.ancestors[canonical.pk] == {canonical.pk, root.pk, other_root.pk}
     assert canonical.pk in selections.selections[other_root.pk][SubgenreScope.GLOBAL]
     assert tree["secondary"].pk not in selections.selections[root.pk][SubgenreScope.ALL]
-    assert {p["uuid"] for p in serialized_parents(genre_selections(), canonical.pk)} == {root.pk, other_root.pk}
+    assert {p["uuid"] for p in classification_parents()[canonical.pk]} == {root.pk, other_root.pk}
+
+
+@pytest.mark.django_db
+def test_closures_from_access_match_genre_selections(tree):
+    selections = genre_selections()
+    by_node = dict(Genre.objects.exclude(graph_node_id=None).values_list("graph_node_id", "pk"))
+    access = [
+        (by_node[a], scope, by_node[d])
+        for a, d, scope in GenreGraphAccess.objects.filter(
+            ancestor__is_active=True, descendant__is_active=True
+        ).values_list("ancestor_id", "descendant_id", "scope")
+        if a in by_node and d in by_node
+    ]
+    assert closures_from_access(dict(selections.tree_names), access) == selections.selections
+
+
+@pytest.mark.django_db
+def test_classification_parents_are_projected_sorted_by_name(tree):
+    parents = classification_parents()
+    assert [p["name"] for p in parents[tree["canonical"].pk]] == ["Other root", "Selection root"]
+    assert tree["root"].pk not in parents
 
 
 @pytest.mark.django_db
@@ -87,7 +110,7 @@ def test_graph_republication_reloads_closures(tree):
     after = genre_selections()
     assert other_root.pk in before.ancestors[canonical.pk]
     assert other_root.pk not in after.ancestors[canonical.pk]
-    assert other_root.pk not in {p["uuid"] for p in serialized_parents(after, canonical.pk)}
+    assert other_root.pk not in {p["uuid"] for p in classification_parents()[canonical.pk]}
 
 
 @pytest.mark.django_db

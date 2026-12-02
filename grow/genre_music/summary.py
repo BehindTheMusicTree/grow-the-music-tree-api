@@ -8,7 +8,7 @@ from rest_framework import serializers
 from the_music_tree_genre_kit.criteria.track_playlist_rel.tracks_count_annotation import tracks_count_annotation
 from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 
-from grow.genre_graph.closure import GenreSelections, genre_selections
+from grow.genre_graph.closure import closures_from_access
 from grow.genre_music.artist import playlist_counts_from_rows
 from grow.genre_music.catalogue import GenreScopedCounts, catalogue_counts
 from grow.genre_music.summary_inputs import summary_inputs
@@ -27,32 +27,32 @@ def playlist_tracks_count_annotation():
 
 
 @lru_cache(maxsize=1)
-def _catalogue_projection(rows: tuple, playlist_ids: frozenset, selections: GenreSelections):
+def _catalogue_projection(rows: tuple, playlist_ids: frozenset, closure_rows: tuple):
     # Key the pure projection by every source value, not a process-local version token:
     # uncommitted reads and rollbacks must never poison another request's counts.
     exact = {}
-    selected = set()
+    selected = {}
     selected_rows = {}
     for playlist, genre, count, tree in rows:
         exact[genre] = count
         if playlist in playlist_ids:
             selected_rows[playlist] = genre, tree
             if genre is not None:
-                selected.add(genre)
-    return catalogue_counts(exact, selections, genres=selected), selected_rows
+                selected[genre] = tree
+    closures = closures_from_access(selected, closure_rows)
+    return catalogue_counts(exact, closures, genres=selected), selected_rows, closures
 
 
 def genre_playlist_summaries(playlist_ids) -> dict:
-    return _summaries_and_selections(playlist_ids)[0]
+    return _summaries_and_parents(playlist_ids)[0]
 
 
-def _summaries_and_selections(playlist_ids) -> tuple[dict, GenreSelections]:
-    """One statement snapshot for catalogue and actual membership summaries."""
+def _summaries_and_parents(playlist_ids) -> tuple[dict, dict]:
+    """One statement snapshot for catalogue and actual membership summaries, and the selected genres' parents."""
     playlist_ids = frozenset(playlist_ids)
-    rows, membership_rows, token = summary_inputs(playlist_ids)
-    selections = genre_selections(token)
-    catalogue, selected_rows = _catalogue_projection(rows, playlist_ids, selections)
-    memberships = playlist_counts_from_rows(membership_rows, selections)
+    rows, membership_rows, closure_rows, parent_rows, _token = summary_inputs(playlist_ids)
+    catalogue, selected_rows, closures = _catalogue_projection(rows, playlist_ids, closure_rows)
+    memberships = playlist_counts_from_rows(membership_rows, closures)
     summaries = {}
     for playlist, (genre, tree) in selected_rows.items():
         scopes = {"global": 0, "regional": 0, "all": 0} if tree == "global" else {"all": 0}
@@ -62,10 +62,13 @@ def _summaries_and_selections(playlist_ids) -> tuple[dict, GenreSelections]:
             "tracks_count": counts.default_count,
             "catalogue": asdict(catalogue[genre]),
         }
-    return summaries, selections
+    parents: dict = {}
+    for child, name, parent in sorted(parent_rows, key=lambda row: (row[1], row[2])):
+        parents.setdefault(child, []).append({"uuid": parent, "name": name})
+    return summaries, parents
 
 
-SELECTIONS_CONTEXT_KEY = "genre_selections"
+PARENTS_CONTEXT_KEY = "genre_primary_parents"
 
 
 def _summary_map(serializer, instance) -> dict:
@@ -74,7 +77,7 @@ def _summary_map(serializer, instance) -> dict:
     if key not in serializer.context:
         parent = serializer.parent
         instances = parent.instance if isinstance(parent, serializers.ListSerializer) else [instance]
-        serializer.context[key], serializer.context[SELECTIONS_CONTEXT_KEY] = _summaries_and_selections(
+        serializer.context[key], serializer.context[PARENTS_CONTEXT_KEY] = _summaries_and_parents(
             {item.pk for item in instances}
         )
     return serializer.context[key]

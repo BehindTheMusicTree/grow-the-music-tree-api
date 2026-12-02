@@ -1,4 +1,5 @@
 from collections import defaultdict
+from collections.abc import Mapping
 from uuid import UUID
 
 from django.db.models import Count
@@ -7,6 +8,7 @@ from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypeP
 
 from grow.genre_graph.closure import GenreSelections, genre_selections
 from grow.genre_music.catalogue import GenreScopedCounts, catalogue_counts
+from grow.genre_music.selection import SubgenreScope
 from grow.model.song.Song import Song
 
 
@@ -23,7 +25,7 @@ def artist_exact_counts(artist_id: UUID) -> dict:
 def artist_nonzero_catalogue_counts(exact: dict, selections: GenreSelections) -> dict:
     """Scoped counts for the only genres that can be nonzero: assigned genres and their ancestors."""
     affected = {ancestor for genre in exact if genre is not None for ancestor in selections.ancestors[genre]}
-    return catalogue_counts(exact, selections, genres=affected)
+    return catalogue_counts(exact, selections.selections, genres=affected)
 
 
 def artist_catalogue_counts(artist_id: UUID, selections: GenreSelections | None = None) -> dict:
@@ -73,10 +75,10 @@ def playlist_counts(
             )
             .annotate(count=Count("pk", distinct=True))
         )
-    return playlist_counts_from_rows(rows, selections if selections is not None else genre_selections())
+    return playlist_counts_from_rows(rows, (selections if selections is not None else genre_selections()).selections)
 
 
-def playlist_counts_from_rows(rows, selections: GenreSelections) -> dict:
+def playlist_counts_from_rows(rows, closures: Mapping[UUID, Mapping[SubgenreScope, frozenset[UUID]]]) -> dict:
     """Project already-loaded exact membership buckets without another database read."""
     grouped = defaultdict(dict)
     owners = {}
@@ -92,7 +94,7 @@ def playlist_counts_from_rows(rows, selections: GenreSelections) -> dict:
         else:
             values = {
                 scope.value: sum(counts[node] for node in counts.keys() & nodes)
-                for scope, nodes in selections.selections[genre].items()
+                for scope, nodes in closures[genre].items()
             }
         result[playlist] = GenreScopedCounts(direct, values)
     return result

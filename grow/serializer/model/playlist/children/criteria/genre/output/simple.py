@@ -1,7 +1,6 @@
 from rest_framework import serializers
 
-from grow.genre_graph.closure import serialized_parents
-from grow.genre_music.summary import SELECTIONS_CONTEXT_KEY, GenrePlaylistSummaryFieldsMixin
+from grow.genre_music.summary import PARENTS_CONTEXT_KEY, GenrePlaylistSummaryFieldsMixin
 from grow.serializer.model.playlist.children.criteria.output.simple import CriteriaPlaylistSimpleSerializer
 from grow.serializer.schema.genre_counts import GenreCountsByScopeSerializer, GenreTreeCatalogueSerializer
 
@@ -21,8 +20,6 @@ class GenrePlaylistSimpleSerializer(GenrePlaylistSummaryFieldsMixin, CriteriaPla
         data = super().to_representation(instance)
         if data["criteria"] is not None:
             # The kit serializes the legacy parent links; genre parents are the graph's, as in the tree.
-            data["criteria"]["primary_parents"] = serialized_parents(
-                self.context[SELECTIONS_CONTEXT_KEY], instance.criteria_id
-            )
+            data["criteria"]["primary_parents"] = self.context[PARENTS_CONTEXT_KEY].get(instance.criteria_id, [])
             data["criteria"]["secondary_parents"] = []
         return data

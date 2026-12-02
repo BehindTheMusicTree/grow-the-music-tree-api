@@ -16,7 +16,10 @@ from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlayl
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_graph_from_legacy_links
 
-TRACKED_TABLES = set(import_module("grow.migrations.0177_graph_dataset_tree_version").TRACKED_TABLES)
+TRACKED_TABLES = {
+    *import_module("grow.migrations.0177_graph_dataset_tree_version").TRACKED_TABLES,
+    import_module("grow.migrations.0178_genre_classification_parent").TABLE,
+}
 TREE_PATH = reverse("genre-playlist-list") + "tree/"
 # Read by the tree but deliberately untriggered, with the reason.
 UNTRACKED_READS = {

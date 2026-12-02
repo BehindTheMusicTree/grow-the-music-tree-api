@@ -10,6 +10,9 @@ from rest_framework import status
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.playlist.Playlist import Playlist
 
+from grow.genre_graph.closure import clear_closure_cache
+from grow.genre_music.summary import _catalogue_projection
+from grow.genre_music.summary_inputs import clear_summary_inputs_cache
 from grow.model.artist.Artist import Artist
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
@@ -24,9 +27,9 @@ from tests.utils.query_budget import QueryCounts
 from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
 
 # Genre playlist summaries read the graph, catalogue and membership buckets in one
-# statement. This is independent of page and song counts;
-# playback keeps its four-query budget. The cold tree adds the graph closures (genres, access rows) and the
-# graph payload for direct parents.
+# statement, with the closures and parents of the selected genres: no graph read of its own, cold or not. This
+# is independent of page and song counts; playback keeps its four-query budget. The tree reads the genres, the
+# access rows and the projected parent table.
 # Artist genre counts read the genre tree version, then the graph only when that version changed (as
 # here: each seed bumps it), then the artist's exact counts and memberships.
 # Genre closures come from the graph and are cached per tree version token: a request after a graph write
@@ -156,9 +159,10 @@ SCENARIOS: dict[str, tuple[Callable[[int, int], None], Callable[[], str]]] = {
 }
 
 
-def _count_queries(path: str) -> QueryCounts:
+def _count_queries(path: str, *, warm: bool = False) -> QueryCounts:
     client = AppApiClient()
-    client.get(path, LIST_PATH)  # warms the closure cache, keyed by the tree version the seed just bumped
+    if warm:
+        client.get(path, LIST_PATH)  # artist counts read the closure cache, keyed by the tree version the seed bumped
     with CaptureQueriesContext(connection) as queries:
         response = client.get(path, LIST_PATH)
     assert response.status_code == status.HTTP_200_OK
@@ -170,14 +174,46 @@ def _count_queries(path: str) -> QueryCounts:
 def test_query_count_is_constant_and_within_budget(endpoint):
     seed, path = SCENARIOS[endpoint]
     seed(0, 2)
-    few_rows = _count_queries(path()).assert_protocol(snapshot=endpoint in SNAPSHOT_ENDPOINTS, vendor=connection.vendor)
+    few_rows = _count_queries(path(), warm=endpoint.startswith("artist-")).assert_protocol(
+        snapshot=endpoint in SNAPSHOT_ENDPOINTS, vendor=connection.vendor
+    )
     seed(2, 12)
-    many_rows = _count_queries(path()).assert_protocol(
+    many_rows = _count_queries(path(), warm=endpoint.startswith("artist-")).assert_protocol(
         snapshot=endpoint in SNAPSHOT_ENDPOINTS, vendor=connection.vendor
     )
 
     assert (few_rows, many_rows) == (many_rows, many_rows), f"{endpoint} issues queries per row"
     assert many_rows == BUDGETS[endpoint], f"{endpoint}: {many_rows} queries, budget {BUDGETS[endpoint]}"
+
+
+GENRE_DETAIL_BUDGET = 11
+
+
+@pytest.mark.django_db(transaction=True)
+def test_genre_detail_query_count_ignores_graph_cache_and_writes():
+    _seed_genres(0, 3)
+    install_graph_from_legacy_links()
+    genre = Genre.objects.filter(user__isnull=True).first()
+    song = factory.create_song(title="Detail song", genre=genre)
+    other = Genre.objects.filter(user__isnull=True).exclude(pk=genre.pk).first()
+    path = reverse("genre-detail", kwargs={"pk": genre.uuid})
+
+    def count() -> int:
+        with CaptureQueriesContext(connection) as queries:
+            response = AppApiClient().get(path)
+        assert response.status_code == status.HTTP_200_OK
+        return len(queries.captured_queries)
+
+    count()
+    warm = count()
+    clear_closure_cache()
+    _catalogue_projection.cache_clear()
+    clear_summary_inputs_cache()
+    cold = count()
+    Song.objects.update_instance(song, genre=other)
+    post_write = count()
+
+    assert (warm, cold, post_write) == (GENRE_DETAIL_BUDGET,) * 3
 
 
 TREE_BUDGETS = {"cold": 7, "warm": 1, "not-modified": 1}

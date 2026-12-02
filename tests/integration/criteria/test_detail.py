@@ -31,7 +31,6 @@ class TestCriteriaDetail(GenreTestCase):
         def get(genre):
             return self.api_client.get(reverse("genre-detail", kwargs={"pk": genre.uuid}))
 
-        get(small)  # warms the closure cache
         with CaptureQueriesContext(connection) as small_queries:
             small_response = get(small)
         with CaptureQueriesContext(connection) as large_queries:

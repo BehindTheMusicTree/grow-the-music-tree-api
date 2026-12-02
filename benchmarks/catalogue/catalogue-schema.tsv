@@ -251,6 +251,9 @@ grow_genre_tree_import_payload|run_id|bigint|NO
 grow_genre_tree_import_payload|payload|jsonb|NO
 grow_genre_tree_version|id|bigint|NO
 grow_genre_tree_version|token|uuid|NO
+grow_genreclassificationparent|id|bigint|NO
+grow_genreclassificationparent|child_id|uuid|NO
+grow_genreclassificationparent|parent_id|uuid|NO
 grow_genregraphassignmentbackup|id|bigint|NO
 grow_genregraphassignmentbackup|song_uuid|uuid|NO
 grow_genregraphassignmentbackup|genre_uuid|uuid|YES

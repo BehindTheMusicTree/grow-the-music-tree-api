@@ -1,6 +1,9 @@
 from django.db.models import Case, CharField, IntegerField, OuterRef, Subquery, UUIDField, Value, When
 from django.db.models.functions import Cast, Coalesce
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess
 
+from grow.genre_graph.models import GenreClassificationParent
+from grow.genre_graph.service import DATASET_KEY
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
@@ -103,10 +106,46 @@ def summary_inputs(playlist_ids):
         .order_by()
         .values_list("input_kind", "input_version", "playlist", "genre_id", "tracks_count", "tree", "track_genre")
     )
+    # The closures and parents of the selected genres only, so no request reads the whole graph or its payload.
+    # A descendant without a canonical genre drops out of the inner join.
+    closure_rows_query = (
+        GenreGraphAccess.objects.filter(
+            dataset_id=DATASET_KEY,
+            ancestor__is_active=True,
+            descendant__is_active=True,
+            ancestor__grow_criteria__criteria_playlist__uuid__in=playlist_ids,
+        )
+        .annotate(
+            input_kind=Value(4), input_version=version, playlist=null_uuid, count=Value(0, output_field=IntegerField())
+        )
+        .order_by()
+        .values_list(
+            "input_kind",
+            "input_version",
+            "playlist",
+            "ancestor__grow_criteria__pk",
+            "count",
+            "scope",
+            "descendant__grow_criteria__pk",
+        )
+    )
+    parent_rows_query = (
+        GenreClassificationParent.objects.filter(child__criteria_playlist__uuid__in=playlist_ids)
+        .annotate(
+            input_kind=Value(5),
+            input_version=version,
+            playlist=null_uuid,
+            count=Value(0, output_field=IntegerField()),
+            parent_name=Cast("parent___name", CharField()),
+        )
+        .order_by()
+        .values_list("input_kind", "input_version", "playlist", "child_id", "count", "parent_name", "parent_id")
+    )
     # Read sparse buckets once, instead of a correlated lookup for every graph row.
     catalogue, memberships, counts, token = [], [], {}, None
+    closures, parents = [], []
     for kind, row_token, playlist, genre, count, tree, track_genre in graph_rows.union(
-        token_row, membership_rows, catalogue_rows, all=True
+        token_row, membership_rows, catalogue_rows, closure_rows_query, parent_rows_query, all=True
     ):
         if kind == 0:
             catalogue.append((playlist, genre, count, tree))
@@ -114,6 +153,10 @@ def summary_inputs(playlist_ids):
             token = row_token
         elif kind == 3:
             counts[genre] = count
+        elif kind == 4:
+            closures.append((genre, tree, track_genre))
+        elif kind == 5:
+            parents.append((genre, tree, track_genre))
         else:
             memberships.append((playlist, genre, track_genre, count))
     if token is None:
@@ -123,4 +166,4 @@ def summary_inputs(playlist_ids):
     else:
         rows = tuple((playlist, genre, counts.get(genre, 0), tree) for playlist, genre, _, tree in catalogue)
         _catalogue_rows = token, rows
-    return rows, memberships, token
+    return rows, memberships, tuple(sorted(closures, key=str)), tuple(sorted(parents, key=str)), token
