@@ -5,6 +5,7 @@ from django.db.models import F
 from grow.genre_graph.closure import classification_parents, genre_selections, selected_genres_query
 from grow.genre_music.selection import SubgenreScope
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.query_expressions import InSubquery
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import install_graph_from_legacy_links
@@ -70,3 +71,18 @@ def test_selections_roll_up_to_every_classification_parent(tree):
     assert canonical.pk in selections.selections[other_root.pk][SubgenreScope.GLOBAL]
     assert tree["secondary"].pk not in selections.selections[root.pk][SubgenreScope.ALL]
     assert set(classification_parents(genre_selections())[canonical.pk]) == {root.pk, other_root.pk}
+
+
+@pytest.mark.django_db
+def test_graph_republication_reloads_closures(tree):
+    other_root, canonical = tree["other_root"], tree["canonical"]
+    before = genre_selections()
+    canonical.additional_primary_parents.remove(other_root)
+    token = GenreTreeVersion.current_token()
+    install_graph_from_legacy_links()
+
+    assert GenreTreeVersion.current_token() != token
+    after = genre_selections()
+    assert other_root.pk in before.ancestors[canonical.pk]
+    assert other_root.pk not in after.ancestors[canonical.pk]
+    assert other_root.pk not in classification_parents(after)[canonical.pk]

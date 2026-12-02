@@ -50,6 +50,16 @@ class TestCase(AppTestCase):
 
         assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q9")) == "created"
 
+    def test_umbrella_entry_for_graph_genre_follows_graph_children(self):
+        techno = self._genre("Techno", "Q9")
+        house = self._genre("House", "Q8")
+        detroit = self._genre("Detroit techno", "Q10", parent=house)
+        install_song_graph({techno: [], house: [], detroit: []}, classifications=[(detroit, techno)])
+
+        with self.assertRaises(InvalidRow):
+            CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q8"))
+        assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q9")) == "created"
+
     def test_umbrella_entry_for_unknown_genre_then_created(self):
         assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q404")) == "created"
 
