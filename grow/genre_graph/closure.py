@@ -9,7 +9,12 @@ from uuid import UUID
 from django.db import connections
 from django.db.models import UUIDField
 from django.db.models.expressions import RawSQL
-from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GenreGraphDataset, GraphScope
+from the_music_tree_genre_kit.genre_graph.models import (
+    GenreGraphAccess,
+    GenreGraphDataset,
+    GenreGraphNode,
+    GraphScope,
+)
 from the_music_tree_genre_kit.genre_graph.storage import load_stored_graph
 
 from grow.genre_graph.service import DATASET_KEY
@@ -117,7 +122,7 @@ def selected_genres_query(genre_id, scope: SubgenreScope, *, using: str) -> RawS
     criteria = quote(Criteria._meta.db_table)
     access = quote(GenreGraphAccess._meta.db_table)
     pk = Criteria._meta.pk.get_db_prep_value(genre_id, connection)
-    # A genre without a graph node selects only itself; the regional scope also includes the genre.
+    # A genre without an active graph node selects only itself; the regional scope also includes the genre.
     union = "UNION SELECT %s" if scope == SubgenreScope.REGIONAL else ""
     params = [DATASET_KEY, LEGACY_SCOPES[scope].value, pk]
     if union:
@@ -129,9 +134,28 @@ def selected_genres_query(genre_id, scope: SubgenreScope, *, using: str) -> RawS
         {union}
     """
     if scope != SubgenreScope.REGIONAL:
-        sql += " UNION SELECT %s WHERE (SELECT graph_node_id FROM " + criteria + " WHERE uuid = %s) IS NULL"
+        node = quote(GenreGraphNode._meta.db_table)
+        sql += f""" UNION SELECT %s WHERE NOT EXISTS (
+            SELECT 1 FROM {criteria} c JOIN {node} n ON n.id = c.graph_node_id WHERE c.uuid = %s AND n.is_active
+        )"""
         params += [pk, pk]
     return RawSQL(sql, params, output_field=UUIDField())
+
+
+def genre_and_ancestors_query(genre_id, *, using: str) -> RawSQL:
+    """The genre and its graph ancestors: the genres whose playlists hold its songs, as in the song import merge."""
+    connection = connections[using]
+    quote = connection.ops.quote_name
+    criteria = quote(Criteria._meta.db_table)
+    access = quote(GenreGraphAccess._meta.db_table)
+    pk = Criteria._meta.pk.get_db_prep_value(genre_id, connection)
+    sql = f"""
+        SELECT c.uuid FROM {criteria} c JOIN {access} a ON a.ancestor_id = c.graph_node_id
+        WHERE a.dataset_id = %s AND a.scope = %s
+        AND a.descendant_id = (SELECT graph_node_id FROM {criteria} WHERE uuid = %s)
+        UNION SELECT %s
+    """
+    return RawSQL(sql, [DATASET_KEY, GraphScope.EXTENDED.value, pk, pk], output_field=UUIDField())
 
 
 _parents: tuple[object, Mapping[UUID, tuple[UUID, ...]]] | None = None

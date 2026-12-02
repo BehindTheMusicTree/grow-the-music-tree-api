@@ -7,7 +7,7 @@ from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel impor
 
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.song_graph import install_graph_from_legacy_links
+from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
 
 
 class TestCase(AppTestCase):
@@ -20,6 +20,7 @@ class TestCase(AppTestCase):
         self.hardcore = self.factory.create_genre("Hardcore", parent=self.punk)
         self.jazz = self.factory.create_genre("Jazz")
         self.artist = self.factory.create_artist("Minor Threat")
+        install_graph_from_legacy_links()
 
     def counts(self, artist=None) -> dict[str, tuple[int, int]]:
         install_graph_from_legacy_links()
@@ -131,6 +132,7 @@ class TestCase(AppTestCase):
     def test_artist_tree_scope_counts_use_actual_parent_memberships(self):
         regional = self.factory.create_genre("Regional", tree_name="regional")
         regional.additional_primary_parents.add(self.rock)
+        install_graph_from_legacy_links()
         self.song("Direct", self.rock)
         self.song("Canonical", self.punk)
         regional_song = self.song("Regional song", regional)
@@ -185,6 +187,18 @@ class TestCase(AppTestCase):
         row = next(row for row in response.json() if row["name"] == "Rock")
         assert row["songsCount"] == 0
         assert row["catalogue"]["genreAndSubgenresTracksCount"] == {"global": 0, "regional": 1, "all": 1}
+
+    def test_artist_tree_keeps_display_parents_the_graph_does_not_roll_up_to(self):
+        song = self.song("Song", self.punk)
+        genres = {self.rock: [], self.punk: [song], self.hardcore: [], self.jazz: []}
+        install_song_graph(genres, classifications=[(self.punk, self.jazz)])
+
+        path = reverse("genre-playlist-list") + "tree/"
+        response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
+
+        rows = response.json()
+        assert {row["name"] for row in rows} == {"Rock", "Punk", "Jazz"}
+        assert {row["parent"]["uuid"] for row in rows if row["parent"]} <= {row["uuid"] for row in rows}
 
     def test_artist_tree_does_not_reuse_a_global_etag_or_artist_results(self):
         path = reverse("genre-playlist-list") + "tree/"

@@ -4,6 +4,7 @@ from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_legacy_links
 
 
 class TestCase(AppTestCase):
@@ -49,6 +50,7 @@ class TestCase(AppTestCase):
     def test_update_instance_linking_a_video_joins_genre_playlists(self):
         rock = self.model_fixture_factory.create_genre(name="Rock")
         prog = self.model_fixture_factory.create_genre(name="Progressive Rock", parent=rock)
+        install_graph_from_legacy_links()
         track = self.model_fixture_factory.create_song(title="wech", genre=prog, youtube_video_id=None)
 
         Song.objects.update_instance(track, youtube_video_id="abc123defgh")

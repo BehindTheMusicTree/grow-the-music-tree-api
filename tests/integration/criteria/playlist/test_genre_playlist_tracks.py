@@ -108,6 +108,7 @@ class TestCase(AppTestCase):
         child = factory.create_genre("Punk", parent=rock)
         artist = factory.create_artist("Band")
         other = factory.create_artist("Other")
+        install_graph_from_legacy_links()
         direct = factory.create_song(title="Direct", genre=rock, artists=[artist])
         descendant = factory.create_song(title="Child", genre=child, artists=[artist])
         factory.create_song(title="Other", genre=rock, artists=[other])
@@ -141,6 +142,7 @@ class TestCase(AppTestCase):
         child = factory.create_genre("Canonical child", parent=parent)
         regional = factory.create_genre("Regional child", tree_name="regional")
         regional.additional_primary_parents.add(parent)
+        install_graph_from_legacy_links()
         direct = factory.create_song("Direct", genre=parent)
         canonical_song = factory.create_song("Canonical song", genre=child)
         regional_song = factory.create_song("Regional song", genre=regional)
@@ -164,6 +166,7 @@ class TestCase(AppTestCase):
         factory = self.model_fixture_factory
         regional = factory.create_genre("Regional root", tree_name="regional")
         child = factory.create_genre("Regional descendant", tree_name="regional", parent=regional)
+        install_graph_from_legacy_links()
         direct = factory.create_song("Direct", genre=regional)
         descendant = factory.create_song("Descendant", genre=child)
         playlist = GenrePlaylist.objects.get(criteria=regional)

@@ -6,6 +6,7 @@ from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlayl
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_legacy_links
 
 TREE_PATH = reverse("genre-playlist-list") + "tree/"
 
@@ -15,6 +16,7 @@ class TestCase(AppTestCase):
         super().setUp()
         self.rock = self.model_fixture_factory.create_genre("Rock")
         self.punk = self.model_fixture_factory.create_genre("Punk", parent=self.rock)
+        install_graph_from_legacy_links()
 
     def _views(self, genre: Genre) -> int:
         return GenrePlaylist.objects.get(criteria=genre).views_count

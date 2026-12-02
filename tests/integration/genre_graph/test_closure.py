@@ -1,14 +1,16 @@
 import pytest
 from django.db import connection
 from django.db.models import F
+from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
 from grow.genre_graph.closure import classification_parents, genre_selections, selected_genres_query
 from grow.genre_music.selection import SubgenreScope
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
+from grow.model.song.Song import Song
 from grow.query_expressions import InSubquery
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
-from tests.utils.song_graph import install_graph_from_legacy_links
+from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
 
 
 @pytest.fixture
@@ -86,3 +88,43 @@ def test_graph_republication_reloads_closures(tree):
     assert other_root.pk in before.ancestors[canonical.pk]
     assert other_root.pk not in after.ancestors[canonical.pk]
     assert other_root.pk not in classification_parents(after)[canonical.pk]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("scope", list(SubgenreScope))
+def test_genre_on_inactive_node_selects_only_itself(tree, scope):
+    secondary = Genre.objects.get(pk=tree["secondary"].pk)
+    node = secondary.graph_node
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"UPDATE {connection.ops.quote_name(node._meta.db_table)} SET is_active = FALSE WHERE id = %s", [node.pk]
+        )
+    query = selected_genres_query(secondary.pk, scope, using=connection.alias)
+
+    assert set(Genre.objects.filter(InSubquery(F("pk"), query)).values_list("pk", flat=True)) == {secondary.pk}
+    assert genre_selections().selections[secondary.pk][SubgenreScope.ALL] == {secondary.pk}
+
+
+@pytest.mark.django_db
+def test_track_writes_follow_graph_ancestors_and_replace_stale_memberships():
+    factory = ModelFixtureFactory(default_user=None)
+    rock, metal, jazz = (factory.create_genre(name) for name in ("Rock", "Metal", "Jazz"))
+    fusion = factory.create_genre("Fusion", parent=rock)
+    graph = {genre: [] for genre in (rock, metal, jazz, fusion)}
+    install_song_graph(graph, classifications=[(fusion, rock), (fusion, metal)])
+
+    def memberships():
+        rels = TrackPlaylistRel.objects.filter(track=song)
+        return set(rels.values_list("playlist__criteria_playlist__criteria_id", flat=True))
+
+    song = factory.create_song(title="Song", genre=fusion)
+    assert memberships() == {rock.pk, metal.pk, fusion.pk}
+
+    # A republication leaves memberships behind until the song is written again.
+    install_song_graph(graph, classifications=[(fusion, jazz)])
+    song = Song.objects.update_instance(song, genre=jazz)
+    assert memberships() == {jazz.pk}
+    song = Song.objects.update_instance(song, genre=fusion)
+    assert memberships() == {jazz.pk, fusion.pk}
+    song = Song.objects.update_instance(song, youtube_video_id=None)
+    assert memberships() == set()

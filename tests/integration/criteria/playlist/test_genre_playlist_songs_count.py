@@ -47,6 +47,7 @@ class TestCase(AppTestCase):
         return {row["name"]: (row["songsCount"], row["tracksCount"]) for row in response.json()}
 
     def test_readers_use_the_catalogue_projection(self):
+        install_graph_from_legacy_links()
         self.factory.create_song(title="Punk song", genre=self.punk)
         self.factory.create_song(title="Genreless song", genre=None)
 
@@ -58,6 +59,7 @@ class TestCase(AppTestCase):
         assert counts[CriterialessPlaylistNames.GENRE][0] == 1
 
     def test_tree_folds_playable_and_unplayable_songs_into_ascendants(self):
+        install_graph_from_legacy_links()
         self.factory.create_song(title="Playable", genre=self.punk)
         self.factory.create_song(title="No video", genre=self.punk, youtube_video_id=None)
         self.factory.create_song(title="Removed", genre=self.rock, youtube_unplayable_reason="removed")

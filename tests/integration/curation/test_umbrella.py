@@ -60,6 +60,13 @@ class TestCase(AppTestCase):
             CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q8"))
         assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q9")) == "created"
 
+    def test_umbrella_entry_for_graph_genre_with_child_lacking_a_node_then_created(self):
+        techno = self._genre("Techno", "Q9")
+        install_song_graph({techno: []})
+        self._genre("Detroit techno", "Q10", parent=techno)
+
+        assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q9")) == "created"
+
     def test_umbrella_entry_for_unknown_genre_then_created(self):
         assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q404")) == "created"
 

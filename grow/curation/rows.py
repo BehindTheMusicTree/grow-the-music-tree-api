@@ -297,11 +297,14 @@ def find_umbrella_leaf_error(list_name: str, key: str) -> str | None:
     genre = Genre.objects.filter(user=None, tree_name=CriteriaTreeName.GLOBAL, wikidata_id=key).first()
     if genre is None:
         return None
+    children = Criteria.objects.filter(parent=genre)
     if genre.graph_node_id is None:
-        has_children = Criteria.objects.filter(parent=genre).exists()
+        has_children = children.exists()
     else:
+        # An admin-created sub-genre has no graph node, so only its legacy link says it exists.
         has_children = (
-            GenreGraphAccess.objects.filter(
+            children.filter(graph_node__isnull=True).exists()
+            or GenreGraphAccess.objects.filter(
                 dataset_id=DATASET_KEY, ancestor_id=genre.graph_node_id, scope=GraphScope.EXTENDED
             )
             .exclude(descendant_id=genre.graph_node_id)

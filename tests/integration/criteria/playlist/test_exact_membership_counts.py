@@ -20,6 +20,7 @@ class TestExactMembershipCounts(AppTestCase):
         regional.additional_primary_parents.add(root)
         artist = factory.create_artist("Artist")
         other = factory.create_artist("Other")
+        install_graph_from_legacy_links()
         direct = factory.create_song("Direct", genre=root, artists=[artist])
         shared_song = factory.create_song("Shared song", genre=shared, artists=[artist])
         regional_song = factory.create_song("Regional song", genre=regional, artists=[artist])
@@ -49,6 +50,7 @@ class TestExactMembershipCounts(AppTestCase):
     def test_global_projection_uses_each_playlists_actual_members(self):
         parent = self.model_fixture_factory.create_genre("Parent")
         child = self.model_fixture_factory.create_genre("Child", parent=parent)
+        install_graph_from_legacy_links()
         song = self.model_fixture_factory.create_song(title="Child song", genre=child)
         parent_playlist = GenrePlaylist.objects.get(criteria=parent)
         child_playlist = GenrePlaylist.objects.get(criteria=child)

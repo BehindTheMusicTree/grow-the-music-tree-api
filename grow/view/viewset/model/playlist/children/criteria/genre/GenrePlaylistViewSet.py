@@ -165,6 +165,14 @@ def _tree_rows(queryset, artist_id: UUID | None = None, *, token: UUID | None = 
         }
         core = {row["uuid"] for row in rows if row["uuid"] in kept and row["name"] == "Core electronic"}
         kept.update(row["uuid"] for row in rows if row["parent"] and row["parent"]["uuid"] in core)
+        # Rows are placed under their display parent, which the graph roll-up may not reach (a genre without a node,
+        # an edit not yet published): keep that chain so no row points to a pruned parent.
+        by_uuid = {row["uuid"]: row for row in rows}
+        for uuid in list(kept):
+            parent = by_uuid[uuid]["parent"]
+            while parent and parent["uuid"] not in kept:
+                kept.add(parent["uuid"])
+                parent = by_uuid[parent["uuid"]]["parent"]
         rows = [row for row in rows if row["uuid"] in kept]
     return rows
 
