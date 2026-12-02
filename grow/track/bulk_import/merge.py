@@ -387,19 +387,21 @@ AFTER_STALE_STEPS = [
     ),
     ("delete_stale_songs", "DELETE FROM grow_song WHERE track_id IN (SELECT track_id FROM stale)"),
     ("delete_stale_tracks", "DELETE FROM the_music_tree_genre_kit_track WHERE uuid IN (SELECT track_id FROM stale)"),
-    # Each genre's playlists: its own and every primary ascendant's; genreless songs get the genreless playlist.
+    # Each genre's playlists: its own and every graph ancestor's; genreless songs get the genreless playlist.
     (
         "genre_playlist",
         """CREATE TEMP TABLE genre_playlist AS
-    WITH RECURSIVE primary_parent AS (
-        SELECT uuid AS child, parent_id AS parent FROM grow_criteria WHERE parent_id IS NOT NULL
-        UNION SELECT from_criteria_id, to_criteria_id FROM grow_criteria_additional_primary_parents
-    ), ascendant (genre_id, ascendant_id) AS (
-        SELECT genre_id, genre_id FROM (SELECT genre_id FROM changed_song UNION SELECT new_genre_id FROM track_change) g
+    WITH g AS (
+        SELECT genre_id FROM (SELECT genre_id FROM changed_song UNION SELECT new_genre_id FROM track_change) x
         WHERE genre_id IS NOT NULL
-        UNION SELECT a.genre_id, p.parent FROM ascendant a JOIN primary_parent p ON p.child = a.ascendant_id
     )
-    SELECT a.genre_id, cp.playlist_id FROM ascendant a JOIN grow_criteria_playlist cp ON cp.criteria_id = a.ascendant_id""",
+    SELECT g.genre_id, cp.playlist_id FROM g
+    JOIN grow_criteria c ON c.uuid = g.genre_id
+    JOIN the_music_tree_genre_kit_genregraphaccess a ON a.descendant_id = c.graph_node_id
+        AND a.dataset_id = 'grow' AND a.scope = 'extended'
+    JOIN grow_criteria anc ON anc.graph_node_id = a.ancestor_id
+    JOIN grow_criteria_playlist cp ON cp.criteria_id = anc.uuid
+    UNION SELECT g.genre_id, cp.playlist_id FROM g JOIN grow_criteria_playlist cp ON cp.criteria_id = g.genre_id""",
     ),
     (
         "genreless_playlist",

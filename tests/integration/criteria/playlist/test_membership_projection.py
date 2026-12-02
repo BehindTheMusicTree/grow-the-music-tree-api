@@ -12,10 +12,12 @@ from the_music_tree_genre_kit.track.Track import Track
 
 from grow.genre_music.membership import membership_bucket_counts, stored_membership_bucket_counts
 from grow.genre_music.summary import genre_playlist_summaries
+from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.playlist.GenreMembershipCount import GenreMembershipCount
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_legacy_links
 
 
 class TestMembershipProjection(AppTestCase):
@@ -97,6 +99,7 @@ class TestMembershipProjection(AppTestCase):
             "genreAndSubgenresTracksCount": {"global": 1, "regional": 0, "all": 1},
         }
         for route in ("genre-playlist-detail", "playlist-detail"):
+            install_graph_from_legacy_links()
             response = self.api_client.get(reverse(route, kwargs={"pk": playlist.pk}))
             assert response.status_code == 200, response.content
             data = response.json()
@@ -119,6 +122,7 @@ class TestMembershipProjection(AppTestCase):
         playlist = GenrePlaylist.objects.get(criteria=parent)
 
         def summary():
+            install_graph_from_legacy_links()
             return genre_playlist_summaries({playlist.pk})[playlist.pk]
 
         assert summary()["catalogue"]["genre_and_subgenres_tracks_count"]["all"] == 0
@@ -132,8 +136,7 @@ class TestMembershipProjection(AppTestCase):
             transaction.set_rollback(True)
         assert summary()["tracks_count"] == 1
         with transaction.atomic():
-            child.parent = None
-            child.save()
+            Genre.objects.filter(pk=child.pk).update(parent=None)
             assert summary()["catalogue"]["genre_and_subgenres_tracks_count"]["all"] == 0
             transaction.set_rollback(True)
         assert summary()["catalogue"]["genre_and_subgenres_tracks_count"]["all"] == 1

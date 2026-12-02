@@ -5,6 +5,7 @@ from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel impor
 
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_legacy_links
 
 
 class TestCase(AppTestCase):
@@ -110,6 +111,7 @@ class TestCase(AppTestCase):
         direct = factory.create_song(title="Direct", genre=rock, artists=[artist])
         descendant = factory.create_song(title="Child", genre=child, artists=[artist])
         factory.create_song(title="Other", genre=rock, artists=[other])
+        install_graph_from_legacy_links()
         path = reverse("genre-playlist-tracks", kwargs={"pk": GenrePlaylist.objects.get(criteria=rock).uuid})
         params = {"coverage": "genre_only", "artist": str(artist.uuid)}
         response = self.api_client.get(path, params)
@@ -144,6 +146,7 @@ class TestCase(AppTestCase):
         regional_song = factory.create_song("Regional song", genre=regional)
         playlist = GenrePlaylist.objects.get(criteria=parent)
         TrackPlaylistRel.objects.get_or_create(playlist=playlist, track=regional_song, defaults={"user": None})
+        install_graph_from_legacy_links()
         path = reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid})
 
         def tracks(**params):
@@ -164,6 +167,7 @@ class TestCase(AppTestCase):
         direct = factory.create_song("Direct", genre=regional)
         descendant = factory.create_song("Descendant", genre=child)
         playlist = GenrePlaylist.objects.get(criteria=regional)
+        install_graph_from_legacy_links()
         path = reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid})
 
         for params in ({}, {"subgenres": "all"}):

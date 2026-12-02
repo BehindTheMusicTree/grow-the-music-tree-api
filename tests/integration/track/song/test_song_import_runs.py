@@ -39,7 +39,7 @@ from grow.track.bulk_import.merge import _merge
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.essential_songs import add_essential_song
-from tests.utils.song_graph import install_song_graph
+from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
 
 MBID = "b1a9c0e9-d987-4042-ae91-78d6a3267d69"
 OTHER_MBID = "0c4b2a83-6a5c-4c1d-9f43-3b9d8f0b2e11"
@@ -219,14 +219,9 @@ class TestImportRunMerge(AppTestCase):
 
     def _review(self, songs: list[dict]) -> tuple[dict, list[dict]]:
         """Installs a graph mirroring the stored genres and derives the reviewed assignments from `genre_name`."""
-        genres = list(Genre.objects.filter(user__isnull=True))
-        by_pk = {genre.pk: genre for genre in genres}
-        stored: dict = {genre: [] for genre in genres}
-        for song in Song.objects.filter(genre__in=genres):
-            stored[by_pk[song.genre_id]].append(song)
-        dataset = install_song_graph(stored)
+        dataset = install_graph_from_legacy_links()
         dataset.refresh_from_db()  # attributions bump the membership revision after the graph is installed
-        by_name = {genre.name.lower(): genre for genre in genres}
+        by_name = {genre.name.lower(): genre for genre in Genre.objects.filter(user__isnull=True)}
         rows = []
         for song in songs:
             name = song.get("genre_name")
@@ -484,6 +479,22 @@ class TestImportRunMerge(AppTestCase):
         self._sync([{**SONG, "genre_name": "progressive rock"}])
 
         assert self._playlist_tracks(prog) == self._playlist_tracks(rock) == ["Comfortably Numb"]
+
+    def test_import_lists_song_in_every_graph_ancestor_playlist(self):
+        rock = self.model_fixture_factory.create_genre("Rock")
+        jazz = self.model_fixture_factory.create_genre("Jazz")
+        music = self.model_fixture_factory.create_genre("Music")
+        rock.parent = music
+        rock.save()
+        fusion = self.model_fixture_factory.create_genre("Fusion", parent=rock)
+        fusion.additional_primary_parents.add(jazz)
+        pop = self.model_fixture_factory.create_genre("Pop")
+
+        self._sync([{**SONG, "genre_name": "Fusion"}])
+
+        for genre in (fusion, rock, jazz, music):
+            assert self._playlist_tracks(genre) == ["Comfortably Numb"], genre.name
+        assert self._playlist_tracks(pop) == []
 
     def test_reimport_updates_in_place_and_moves_playlists(self):
         rock = self.model_fixture_factory.create_genre("Rock")

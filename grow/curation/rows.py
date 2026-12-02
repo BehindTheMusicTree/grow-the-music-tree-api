@@ -288,15 +288,25 @@ def find_umbrella_leaf_error(list_name: str, key: str) -> str | None:
     A genre not imported yet passes; the pipeline's own checks reject it."""
     if list_name != UMBRELLA_LIST:
         return None
+    from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GraphScope
+
+    from grow.genre_graph.service import DATASET_KEY
     from grow.model.criteria.children.genre.Genre import Genre
     from grow.model.criteria.Criteria import Criteria
 
     genre = Genre.objects.filter(user=None, tree_name=CriteriaTreeName.GLOBAL, wikidata_id=key).first()
     if genre is None:
         return None
-    has_children = Criteria.objects.filter(
-        models.Q(parent=genre) | models.Q(additional_primary_parents=genre) | models.Q(secondary_parents=genre)
-    ).exists()
+    if genre.graph_node_id is None:
+        has_children = Criteria.objects.filter(parent=genre).exists()
+    else:
+        has_children = (
+            GenreGraphAccess.objects.filter(
+                dataset_id=DATASET_KEY, ancestor_id=genre.graph_node_id, scope=GraphScope.EXTENDED
+            )
+            .exclude(descendant_id=genre.graph_node_id)
+            .exists()
+        )
     return None if has_children else f"{genre.name} has no sub-genre, so it can't be an umbrella"
 
 
