@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Breaking
+
+- `genre_additions` replaces the curation lists `global_parent_additions`, `regional_overview_additions` and `local_identities`: one row per `LOCAL:` node with `item_id`, `is_overview`, `label` and the `decision_id`/`decision_source`/`reason` provenance, so a node is declared once instead of in an addition list plus an identity. Migration `0174` merges the three lists (an identity without addition row, a kind other than genre/overview, a key in both addition lists or a reused decision id abort it; an addition without identity gets `migration-genre-addition-<slug>`), `0175` updates the list choices. The curation export, the seed CSVs, `ADDITION_LISTS` and the `CurationListNameEnum` of the OpenAPI client change; the history endpoint keeps accepting the three former names for `?list=genre_additions`. `the-music-tree-grow-contracts` 0.4.0. Covered by tests in `tests/unit/migration/test_genre_additions_migration.py`, `tests/integration/curation/test_rule_set.py` and `tests/integration/curation/test_curation_api.py`.
+
 ### Fixed
 
 - OpenAPI contract now matches the real responses (grow#672, frontend#598). Nullable relations and fields are declared nullable; write endpoints document their detailed response; `genre-playlists/` responses and use dedicated components (`GenrePlaylist*`), and genre counts share `GenreCountsByScope`; artist `origin`, `image*`, `roles`, `secondaryTypes`, `youtubeVideo.unplayableReason` and `availability.reason` are typed, with enums `CriteriaSide`, `CriteriaScene`, `YoutubeUnplayableReason`, `ArtistOriginSourceEnum`. Artist nested components are renamed to `ArtistMembership`, `ArtistOrigin`, `ArtistLink`, `ArtistAlbum`, `CommonsImageRepresentation`. Strict tests (`tests/integration/openapi/test_wire_responses.py`) fail on any emitted key the schema does not declare, and two real responses are committed as fixtures parsed by the client contract test. `PlaylistSimple/DetailedSerializer` of `PlaylistViewSet` keep the previous genre summary mixin.

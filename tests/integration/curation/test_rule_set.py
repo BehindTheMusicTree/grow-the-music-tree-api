@@ -6,7 +6,7 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import replace_graph
 
 from grow.curation.rows import InvalidRow, RowConflict, check_edit, find_graph_removal_error
-from grow.curation.rule_set import find_rule_set_violations
+from grow.curation.rule_set import find_rule_set_violations, known_global_genres, known_kinds
 from grow.genre_graph.service import DATASET_KEY, reference_overview_flags
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
@@ -113,7 +113,7 @@ class TestStoredViolationsDontBlockOthers(AppTestCase):
         assert _violations() == []
 
 
-def _graph(list_name: str, key: str, decision: str, **values: str) -> None:
+def _graph(list_name: str, key: str, decision: str, **values: str | bool) -> None:
     CurationEntry.objects.create(
         user=None,
         list_name=list_name,
@@ -124,7 +124,9 @@ def _graph(list_name: str, key: str, decision: str, **values: str) -> None:
 
 
 def _local(item: str, kind: str, decision: str) -> None:
-    _graph("local_identities", item, decision, kind=kind, label=item)
+    _graph("genre_additions", item, decision, is_overview=kind == "overview", label=item)
+    if kind == "genre":
+        _root(item)
 
 
 def _kinds() -> list[str]:
@@ -217,9 +219,16 @@ class TestMergeLocals(AppTestCase):
     def test_merge_local_declared_by_addition_list_then_no_violation(self):
         CurationEntry.objects.create(
             user=None,
-            list_name="global_parent_additions",
+            list_name="genre_additions",
             key="LOCAL:x",
-            values={"item_id": "LOCAL:x", "label": "x", "reason": "r"},
+            values={
+                "item_id": "LOCAL:x",
+                "is_overview": False,
+                "label": "x",
+                "decision_id": "add-x",
+                "decision_source": "gold",
+                "reason": "r",
+            },
             reason="r",
         )
         _root("LOCAL:x")
@@ -230,9 +239,16 @@ class TestMergeLocals(AppTestCase):
     def test_derivation_local_declared_by_addition_list_then_no_violation(self):
         CurationEntry.objects.create(
             user=None,
-            list_name="global_parent_additions",
+            list_name="genre_additions",
             key="LOCAL:x",
-            values={"item_id": "LOCAL:x", "label": "x", "reason": "r"},
+            values={
+                "item_id": "LOCAL:x",
+                "is_overview": False,
+                "label": "x",
+                "decision_id": "add-x",
+                "decision_source": "gold",
+                "reason": "r",
+            },
             reason="r",
         )
         _root("LOCAL:x")
@@ -245,7 +261,7 @@ class TestMergeLocals(AppTestCase):
 
         assert _kinds() == ["undeclared_local"]
 
-    def test_merge_local_declared_by_local_identity_then_no_violation(self):
+    def test_merge_local_declared_by_genre_addition_then_no_violation(self):
         _local("LOCAL:x", "genre", "d1")
         _graph("genre_merges", "LOCAL:x\tQ1", "d2")
 
@@ -258,9 +274,16 @@ class TestLocalGenreGuards(AppTestCase):
         ModelFixtureFactory(None).create_genre("X", wikidata_id=item_id)
         CurationEntry.objects.create(
             user=None,
-            list_name="global_parent_additions",
+            list_name="genre_additions",
             key=item_id,
-            values={"item_id": item_id, "label": "x", "reason": "r"},
+            values={
+                "item_id": item_id,
+                "is_overview": False,
+                "label": "x",
+                "decision_id": "add-x",
+                "decision_source": "gold",
+                "reason": "r",
+            },
             reason="r",
         )
         _root(item_id)
@@ -268,9 +291,16 @@ class TestLocalGenreGuards(AppTestCase):
     def test_unplaced_declared_local_then_violation(self):
         CurationEntry.objects.create(
             user=None,
-            list_name="global_parent_additions",
+            list_name="genre_additions",
             key="LOCAL:x",
-            values={"item_id": "LOCAL:x", "label": "x", "reason": "r"},
+            values={
+                "item_id": "LOCAL:x",
+                "is_overview": False,
+                "label": "x",
+                "decision_id": "add-x",
+                "decision_source": "gold",
+                "reason": "r",
+            },
             reason="r",
         )
 
@@ -279,7 +309,7 @@ class TestLocalGenreGuards(AppTestCase):
     def test_deleting_addition_of_held_genre_then_conflict(self):
 
         self._held()
-        entry = CurationEntry.objects.get(list_name="global_parent_additions", key="LOCAL:x")
+        entry = CurationEntry.objects.get(list_name="genre_additions", key="LOCAL:x")
 
         assert "LOCAL:x" in find_graph_removal_error(CurationEntry.objects.filter(user=None), entry)
 
@@ -296,9 +326,45 @@ class TestLocalGenreGuards(AppTestCase):
 
         Genre.objects.filter(wikidata_id="LOCAL:x").delete()
         CurationEntry.objects.filter(list_name="global_roots", key="LOCAL:x").delete()
-        entry = CurationEntry.objects.get(list_name="global_parent_additions", key="LOCAL:x")
+        entry = CurationEntry.objects.get(list_name="genre_additions", key="LOCAL:x")
 
         assert find_graph_removal_error(CurationEntry.objects.filter(user=None), entry) is None
+
+
+class TestGenreAdditionsKinds(AppTestCase):
+    def test_non_overview_addition_then_counted_as_global_genre_but_overview_not(self):
+        _graph("genre_additions", "LOCAL:g", "d1", is_overview=False, label="G")
+        _graph("genre_additions", "LOCAL:o", "d2", is_overview=True, label="O")
+
+        known = known_global_genres(CurationEntry.objects.filter(user=None), {"LOCAL:g", "LOCAL:o"})
+
+        assert known == {"LOCAL:g"}
+
+    def test_kinds_then_derived_from_is_overview(self):
+        _graph("genre_additions", "LOCAL:g", "d1", is_overview=False, label="G")
+        _graph("genre_additions", "LOCAL:o", "d2", is_overview=True, label="O")
+
+        kinds = known_kinds(CurationEntry.objects.filter(user=None), {"LOCAL:g", "LOCAL:o"})
+
+        assert (kinds["LOCAL:g"], kinds["LOCAL:o"]) == ("genre", "overview")
+
+    def test_non_overview_with_wikidata_id_then_row_refused(self):
+        response = self.api_client.post(
+            path=reverse("curation-entries", kwargs={"list_name": "genre_additions"}),
+            data={
+                "row": {
+                    "item_id": "Q5",
+                    "is_overview": False,
+                    "label": "X",
+                    "reason": "r",
+                    "decision_id": "d",
+                    "decision_source": "gold",
+                }
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
 
 OVERVIEW_A, OVERVIEW_B, GRAPH_GENRE = "Q999992001", "Q999992002", "Q999992003"

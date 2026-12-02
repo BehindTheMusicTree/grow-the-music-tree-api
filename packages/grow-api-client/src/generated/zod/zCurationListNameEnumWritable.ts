@@ -3,7 +3,7 @@
 import * as z from 'zod';
 
 /**
- * * `global_parent_additions` - global_parent_additions
+ * * `genre_additions` - genre_additions
  * * `capitalized_words` - capitalized_words
  * * `duplicate_genres` - duplicate_genres
  * * `indigenous_to_exclusions` - indigenous_to_exclusions
@@ -11,12 +11,10 @@ import * as z from 'zod';
  * * `forced_global_genres` - forced_global_genres
  * * `out_of_scope_genres` - out_of_scope_genres
  * * `overview_reclassifications` - overview_reclassifications
- * * `local_identities` - local_identities
  * * `global_roots` - global_roots
  * * `regional_anchorings` - regional_anchorings
  * * `genre_merges` - genre_merges
  * * `regional_overview_types` - regional_overview_types
- * * `regional_overview_additions` - regional_overview_additions
  * * `synthetic_overview_resolutions` - synthetic_overview_resolutions
  * * `technique_genres` - technique_genres
  * * `theme_genres` - theme_genres
@@ -53,7 +51,7 @@ import * as z from 'zod';
  * * `genre_edges` - genre_edges
  */
 export const zCurationListNameEnumWritable = z.enum([
-    'global_parent_additions',
+    'genre_additions',
     'capitalized_words',
     'duplicate_genres',
     'indigenous_to_exclusions',
@@ -61,12 +59,10 @@ export const zCurationListNameEnumWritable = z.enum([
     'forced_global_genres',
     'out_of_scope_genres',
     'overview_reclassifications',
-    'local_identities',
     'global_roots',
     'regional_anchorings',
     'genre_merges',
     'regional_overview_types',
-    'regional_overview_additions',
     'synthetic_overview_resolutions',
     'technique_genres',
     'theme_genres',

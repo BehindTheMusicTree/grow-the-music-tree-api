@@ -23,7 +23,15 @@ class TestCase(GenreTestCase):
         super().setUp()
         for item_id in (SPLIT, UNDERGROUND):
             CurationEntry.objects.upsert(
-                "global_parent_additions", {"item_id": item_id, "label": item_id, "reason": "r"}
+                "genre_additions",
+                {
+                    "item_id": item_id,
+                    "is_overview": False,
+                    "label": item_id,
+                    "decision_id": f"add-{item_id}",
+                    "decision_source": "gold",
+                    "reason": "r",
+                },
             )
         # Scenes first: a node still holding a non-scene child can't become a split.
         for item_id, scene in ((COMMERCIAL, "commercial"), (UNDERGROUND, "underground")):

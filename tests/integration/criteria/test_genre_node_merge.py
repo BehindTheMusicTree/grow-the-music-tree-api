@@ -49,9 +49,16 @@ class TestCase(AppTestCase):
         item_id = f"LOCAL:{genre.pk}"
         CurationEntry.objects.create(
             user=None,
-            list_name="global_parent_additions",
+            list_name="genre_additions",
             key=item_id,
-            values={"item_id": item_id, "label": genre.name, "reason": "test"},
+            values={
+                "item_id": item_id,
+                "is_overview": False,
+                "label": genre.name,
+                "decision_id": f"add-{item_id}",
+                "decision_source": "gold",
+                "reason": "test",
+            },
         )
 
     def _install(self):

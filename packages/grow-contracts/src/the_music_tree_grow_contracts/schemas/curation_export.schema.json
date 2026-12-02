@@ -4,16 +4,31 @@
   "title": "Curation export",
   "type": "object",
   "properties": {
-    "global_parent_additions": {
+    "genre_additions": {
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "item_id": {
             "type": "string",
-            "pattern": "^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$"
+            "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$"
+          },
+          "is_overview": {
+            "type": "string",
+            "enum": [
+              "true",
+              ""
+            ]
           },
           "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision_source": {
             "type": "string",
             "minLength": 1
           },
@@ -24,7 +39,10 @@
         },
         "required": [
           "item_id",
+          "is_overview",
           "label",
+          "decision_id",
+          "decision_source",
           "reason"
         ],
         "additionalProperties": false
@@ -187,50 +205,6 @@
         "additionalProperties": false
       }
     },
-    "local_identities": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "item_id": {
-            "type": "string",
-            "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "genre",
-              "overview"
-            ]
-          },
-          "label": {
-            "type": "string",
-            "minLength": 1
-          },
-          "decision_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "decision_source": {
-            "type": "string",
-            "minLength": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "item_id",
-          "kind",
-          "label",
-          "decision_id",
-          "decision_source",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
-    },
     "global_roots": {
       "type": "array",
       "items": {
@@ -368,32 +342,6 @@
           "overview_type",
           "decision_id",
           "decision_source",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "regional_overview_additions": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "item_id": {
-            "type": "string",
-            "pattern": "^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$"
-          },
-          "label": {
-            "type": "string",
-            "minLength": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "item_id",
-          "label",
           "reason"
         ],
         "additionalProperties": false
@@ -1392,7 +1340,7 @@
     }
   },
   "required": [
-    "global_parent_additions",
+    "genre_additions",
     "capitalized_words",
     "duplicate_genres",
     "indigenous_to_exclusions",
@@ -1400,12 +1348,10 @@
     "forced_global_genres",
     "out_of_scope_genres",
     "overview_reclassifications",
-    "local_identities",
     "global_roots",
     "regional_anchorings",
     "genre_merges",
     "regional_overview_types",
-    "regional_overview_additions",
     "synthetic_overview_resolutions",
     "technique_genres",
     "theme_genres",

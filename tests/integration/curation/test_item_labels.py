@@ -29,8 +29,8 @@ class TestItemLabels(AppTestCase):
         WikidataItem.objects.bulk_create(
             [WikidataItem(item_id=TREE, label="Rock music"), WikidataItem(item_id=PRUNED, label="Cosplay")]
         )
-        _entry("global_parent_additions", ADDED, label="Test node")
-        _entry("global_parent_additions", TREE, label="Stale")
+        _entry("genre_additions", ADDED, is_overview=False, label="Test node", decision_id="a1", decision_source="gold")
+        _entry("genre_additions", TREE, is_overview=False, label="Stale", decision_id="a2", decision_source="gold")
 
         labels = resolve_item_labels({TREE, PRUNED, ADDED, "Q1"})
 
@@ -88,7 +88,9 @@ class TestItemLabels(AppTestCase):
     def test_search_then_items_from_tree_catalog_and_additions_by_name_or_id(self):
         self.model_fixture_factory.create_genre("Zyx", wikidata_id=TREE)
         WikidataItem.objects.create(item_id=PRUNED, label="Zyx cosplay")
-        _entry("global_parent_additions", ADDED, label="Zyx steady")
+        _entry(
+            "genre_additions", ADDED, is_overview=False, label="Zyx steady", decision_id="a1", decision_source="gold"
+        )
 
         by_name = self.api_client.get(path=reverse("curation-items"), data={"q": "zyx"})
         by_id = self.api_client.get(path=reverse("curation-items"), data={"q": PRUNED.lower()})
@@ -111,5 +113,5 @@ class TestItemLabels(AppTestCase):
 
         specs = {lst["name"]: lst["columnSpecs"] for lst in response.json()}
         assert "canonical_parent" not in specs
-        assert {"name": "label", "kind": "text", "optional": False} in specs["global_parent_additions"]
+        assert {"name": "label", "kind": "text", "optional": False} in specs["genre_additions"]
         assert {"name": "genre_item_id", "kind": "item_id", "optional": True} in specs["song_genre"]
