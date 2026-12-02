@@ -5,8 +5,10 @@ import * as z from 'zod';
 import { zCriteriaLineageRelWithoutDescendant } from './zCriteriaLineageRelWithoutDescendant.js';
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaRoot } from './zCriteriaRoot.js';
+import { zCriteriaSide } from './zCriteriaSide.js';
 import { zGenreCataloguePlaylist } from './zGenreCataloguePlaylist.js';
 import { zGenreTreeCatalogue } from './zGenreTreeCatalogue.js';
+import { zNullEnum } from './zNullEnum.js';
 import { zTrackWithoutAlbumPlaylistGenre } from './zTrackWithoutAlbumPlaylistGenre.js';
 
 /**
@@ -35,7 +37,10 @@ export const zGenreDetailed = z.object({
     children: z.array(zCriteriaMinimum),
     criteriaPlaylist: zGenreCataloguePlaylist.readonly(),
     tracksCount: z.int().readonly(),
-    side: z.string().readonly().nullable(),
+    side: z.union([
+        zCriteriaSide,
+        zNullEnum
+    ]),
     essentialSongs: z.array(zTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullish(),

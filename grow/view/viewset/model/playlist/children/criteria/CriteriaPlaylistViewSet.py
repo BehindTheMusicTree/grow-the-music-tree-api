@@ -20,12 +20,18 @@ class CriteriaPlaylistViewSet(RegionPlaylistTracksMixin, GrowModelViewSet[Criter
             .exclude(criteria__semantic_identity__isnull=False, criteria__graph_node__is_active=False)
         )
 
-    def __init__(self, model_class: type[CriteriaPlaylist], **kwargs):
+    def __init__(
+        self,
+        model_class: type[CriteriaPlaylist],
+        simple_serializer_class=CriteriaPlaylistSimpleSerializer,
+        detailed_serializer_class=CriteriaPlaylistDetailedSerializer,
+        **kwargs,
+    ):
         super().__init__(
             model_class=model_class,
             filterset_class=CriteriaPlaylistFilterSet,
-            simple_serializer_class=CriteriaPlaylistSimpleSerializer,
-            detailed_serializer_class=CriteriaPlaylistDetailedSerializer,
+            simple_serializer_class=simple_serializer_class,
+            detailed_serializer_class=detailed_serializer_class,
             **kwargs,
         )
 

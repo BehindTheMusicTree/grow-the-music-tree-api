@@ -7,7 +7,7 @@ REST_FRAMEWORK = {
     ),
     "DEFAULT_PERMISSION_CLASSES": ["grow.view.permission.IsAdminOrReadOnly.IsAdminOrReadOnly"],
     "DEFAULT_THROTTLE_RATES": {"artist-search": "120/min", "song-search": "120/min", "genre-search": "120/min"},
-    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_SCHEMA_CLASS": "grow.openapi.schema.GrowAutoSchema",
     "EXCEPTION_HANDLER": "grow.view.error.exception_handler.exception_handler",
 }
 
@@ -31,11 +31,16 @@ SPECTACULAR_SETTINGS = {
         "ImportRunKindEnum": "grow.model.import_run.ImportRun.ImportRun.Kind",
         "PipelineRunKindEnum": "grow.model.pipeline_run.PipelineRunRequest.PipelineRunRequest.Kind",
         "PipelineRunStatusEnum": "grow.model.pipeline_run.PipelineRunRequest.PipelineRunRequest.Status",
+        "CriteriaSide": "the_music_tree_genre_kit.criteria.CriteriaSide.CriteriaSide",
+        "CriteriaScene": "the_music_tree_genre_kit.criteria.children.genre.CriteriaScene.CriteriaScene",
+        "ArtistOriginSourceEnum": "grow.model.artist.Artist.Artist.OriginSource",
+        "YoutubeUnplayableReason": "the_music_tree_genre_kit.track.YoutubeUnplayableReason.YoutubeUnplayableReason",
         "PipelineRunStageEnum": "grow.model.pipeline_run.PipelineRunRequest.PipelineRunRequest.Stage",
     },
     "SERVE_INCLUDE_SCHEMA": False,
     "POSTPROCESSING_HOOKS": [
         "drf_spectacular.contrib.djangorestframework_camel_case.camelize_serializer_fields",
+        "grow.openapi.hooks.declare_nullable_enums",
         "drf_spectacular.hooks.postprocess_schema_enums",
         "grow.openapi.hooks.embed_wire_contracts",
     ],

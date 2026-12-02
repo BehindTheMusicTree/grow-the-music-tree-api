@@ -1286,7 +1286,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginatedCriteriaPlaylistSimpleList'
+                $ref: '#/components/schemas/PaginatedGenrePlaylistSimpleList'
           description: ''
   /v1/genre-playlists/{uuid}/:
     get:
@@ -1316,7 +1316,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CriteriaPlaylistDetailed'
+                $ref: '#/components/schemas/GenrePlaylistDetailed'
           description: ''
   /v1/genre-playlists/{uuid}/tracks/:
     get:
@@ -1563,7 +1563,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenrePost'
+                $ref: '#/components/schemas/GenreDetailed'
           description: ''
   /v1/genres/{uuid}/:
     get:
@@ -3177,7 +3177,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ManualPlaylistPost'
+                $ref: '#/components/schemas/ManualPlaylistDetailed'
           description: ''
   /v1/manual-playlists/{uuid}/:
     get:
@@ -3247,7 +3247,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ManualPlaylistPut'
+                $ref: '#/components/schemas/ManualPlaylistDetailed'
           description: ''
     patch:
       operationId: v1_manual_playlists_partial_update
@@ -3287,7 +3287,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ManualPlaylistPut'
+                $ref: '#/components/schemas/ManualPlaylistDetailed'
           description: ''
   /v1/manual-playlists/{uuid}/tracks/:
     get:
@@ -3929,7 +3929,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PlayPost'
+                $ref: '#/components/schemas/PlayDetailed'
           description: ''
   /v1/plays/{uuid}/:
     get:
@@ -4357,7 +4357,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CriteriaPost'
+                $ref: '#/components/schemas/CriteriaDetailed'
           description: ''
   /v1/tags/{uuid}/:
     get:
@@ -4413,7 +4413,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CriteriaPut'
+                $ref: '#/components/schemas/CriteriaDetailed'
           description: ''
     patch:
       operationId: v1_tags_partial_update
@@ -4446,7 +4446,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CriteriaPut'
+                $ref: '#/components/schemas/CriteriaDetailed'
           description: ''
     delete:
       operationId: v1_tags_destroy
@@ -4550,6 +4550,17 @@ paths:
             }
           ]
         }
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+        description: 1-based page number.
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+        description: Rows per page, capped by the server.
       tags:
       - v1
       requestBody:
@@ -4568,11 +4579,11 @@ paths:
       - googleIdToken: []
       - apiKey: []
       responses:
-        '200':
+        '201':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CriteriaTreeImport'
+                $ref: '#/components/schemas/CriteriaTreeImportPage'
           description: ''
   /v1/regions/map/:
     get:
@@ -4937,6 +4948,33 @@ components:
       - id
       - label
       - tree
+    ArtistAlbum:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        year:
+          type:
+          - string
+          - 'null'
+          maxLength: 4
+        primaryType:
+          type:
+          - string
+          - 'null'
+        secondaryTypes:
+          type: array
+          items:
+            type: string
+      required:
+      - name
+      - secondaryTypes
+      - uuid
     ArtistDetailed:
       type: object
       description: |-
@@ -4991,33 +5029,31 @@ components:
         ended:
           type: boolean
         image:
-          type:
-          - object
-          - 'null'
-          additionalProperties: {}
+          oneOf:
+          - $ref: '#/components/schemas/CommonsImageRepresentation'
+          - type: 'null'
           readOnly: true
         origin:
-          type:
-          - object
-          - 'null'
-          additionalProperties: {}
+          oneOf:
+          - $ref: '#/components/schemas/ArtistOrigin'
+          - type: 'null'
           readOnly: true
         links:
           type: array
           items:
-            $ref: '#/components/schemas/_Link'
+            $ref: '#/components/schemas/ArtistLink'
         members:
           type: array
           items:
-            $ref: '#/components/schemas/_Member'
+            $ref: '#/components/schemas/ArtistMembership'
         memberOf:
           type: array
           items:
-            $ref: '#/components/schemas/_Group'
+            $ref: '#/components/schemas/ArtistMembership'
         albums:
           type: array
           items:
-            $ref: '#/components/schemas/_Album'
+            $ref: '#/components/schemas/ArtistAlbum'
         tracksCount:
           type: integer
         playableTracksCount:
@@ -5049,9 +5085,7 @@ components:
         genreOnlyTracksCount:
           type: integer
         genreAndSubgenresTracksCount:
-          type: object
-          additionalProperties:
-            type: integer
+          $ref: '#/components/schemas/GenreCountsByScope'
         genrePlaylist:
           type: string
           format: uuid
@@ -5088,6 +5122,66 @@ components:
             minimum: 1
           description: 'Required only for artists recovery: {"artists": <number of
             parts>}.'
+    ArtistLink:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/ArtistLinkKindEnum'
+        url:
+          type: string
+      required:
+      - kind
+      - url
+    ArtistLinkKindEnum:
+      enum:
+      - official
+      - wikipedia
+      - wikidata
+      - spotify
+      - youtube
+      - bandcamp
+      - soundcloud
+      - discogs
+      - social
+      type: string
+      description: |-
+        * `official` - Official
+        * `wikipedia` - Wikipedia
+        * `wikidata` - Wikidata
+        * `spotify` - Spotify
+        * `youtube` - Youtube
+        * `bandcamp` - Bandcamp
+        * `soundcloud` - Soundcloud
+        * `discogs` - Discogs
+        * `social` - Social
+    ArtistMembership:
+      type: object
+      description: 'A membership seen from one side: `artist` is the other party (`member`
+        or `group`).'
+      properties:
+        artist:
+          $ref: '#/components/schemas/ArtistMinimum'
+        beginYear:
+          type:
+          - integer
+          - 'null'
+          maximum: 32767
+          minimum: -32768
+        endYear:
+          type:
+          - integer
+          - 'null'
+          maximum: 32767
+          minimum: -32768
+        ended:
+          type: boolean
+        roles:
+          type: array
+          items:
+            type: string
+      required:
+      - artist
+      - roles
     ArtistMinimum:
       type: object
       description: |-
@@ -5118,6 +5212,51 @@ components:
       - isSpecialPurpose
       - name
       - uuid
+    ArtistOrigin:
+      type: object
+      properties:
+        name:
+          type: string
+        kind:
+          type:
+          - string
+          - 'null'
+        source:
+          $ref: '#/components/schemas/ArtistOriginSourceEnum'
+        wikidataId:
+          type:
+          - string
+          - 'null'
+        longitude:
+          type:
+          - number
+          - 'null'
+          format: double
+        latitude:
+          type:
+          - number
+          - 'null'
+          format: double
+        regionId:
+          type:
+          - string
+          - 'null'
+      required:
+      - kind
+      - latitude
+      - longitude
+      - name
+      - regionId
+      - source
+      - wikidataId
+    ArtistOriginSourceEnum:
+      enum:
+      - begin_area
+      - area
+      type: string
+      description: |-
+        * `begin_area` - Begin Area
+        * `area` - Area
     ArtistSearchResult:
       type: object
       properties:
@@ -5451,6 +5590,31 @@ components:
         * `source_item_id` - source_item_id
         * `style_item_id` - style_item_id
         * `target_item_id` - target_item_id
+    CommonsImageRepresentation:
+      type: object
+      description: Mirrors `commons_image_representation`; a row with an image always
+        carries url, page URL and license.
+      properties:
+        url:
+          type: string
+        pageUrl:
+          type: string
+        author:
+          type:
+          - string
+          - 'null'
+        license:
+          type: string
+        licenseUrl:
+          type:
+          - string
+          - 'null'
+      required:
+      - author
+      - license
+      - licenseUrl
+      - pageUrl
+      - url
     Count:
       type: object
       properties:
@@ -5511,10 +5675,10 @@ components:
         tracksCount:
           type: integer
         side:
-          type:
-          - string
-          - 'null'
           readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaSide'
+          - $ref: '#/components/schemas/NullEnum'
         essentialSongs:
           type: array
           items:
@@ -5614,15 +5778,14 @@ components:
           - 'null'
           readOnly: true
         side:
-          type:
-          - string
-          - 'null'
           readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaSide'
+          - $ref: '#/components/schemas/NullEnum'
         image:
-          type:
-          - object
-          - 'null'
-          additionalProperties: {}
+          oneOf:
+          - $ref: '#/components/schemas/CommonsImageRepresentation'
+          - type: 'null'
           readOnly: true
         essentialSongs:
           type: array
@@ -5664,9 +5827,13 @@ components:
         tracksCount:
           type: integer
         criteria:
-          $ref: '#/components/schemas/CriteriaMinimum'
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
         parent:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          - type: 'null'
         root:
           $ref: '#/components/schemas/CriteriaPlaylistMinimum'
         createdOn:
@@ -5738,9 +5905,13 @@ components:
           type: string
           readOnly: true
         criteria:
-          $ref: '#/components/schemas/CriteriaSimple'
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaSimple'
+          - type: 'null'
         parent:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          - type: 'null'
         root:
           $ref: '#/components/schemas/CriteriaPlaylistMinimum'
         tracksCount:
@@ -5754,10 +5925,10 @@ components:
           type: boolean
           readOnly: true
         scene:
-          type:
-          - string
-          - 'null'
           readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaScene'
+          - $ref: '#/components/schemas/NullEnum'
         createdOn:
           type: string
           format: date-time
@@ -5848,6 +6019,22 @@ components:
       - name
       - uuid
       - wikidataId
+    CriteriaScene:
+      enum:
+      - commercial
+      - underground
+      type: string
+      description: |-
+        * `commercial` - Commercial
+        * `underground` - Underground
+    CriteriaSide:
+      enum:
+      - core
+      - pop
+      type: string
+      description: |-
+        * `core` - Core
+        * `pop` - Pop
     CriteriaSimple:
       type: object
       description: |-
@@ -5873,16 +6060,18 @@ components:
           type: string
           readOnly: true
         parent:
-          $ref: '#/components/schemas/CriteriaMinimum'
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
         createdOn:
           type: string
           format: date-time
           readOnly: true
         side:
-          type:
-          - string
-          - 'null'
           readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaSide'
+          - $ref: '#/components/schemas/NullEnum'
         wikidataId:
           type:
           - string
@@ -5942,6 +6131,39 @@ components:
       required:
       - tree
       - treeName
+    CriteriaTreeImportPage:
+      type: object
+      properties:
+        overallTotal:
+          type: integer
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CriteriaSimple'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+      required:
+      - next
+      - overallTotal
+      - page
+      - pageSize
+      - previous
+      - results
+      - totalPages
     CriteriaTreeNode:
       type: object
       description: |-
@@ -5970,7 +6192,7 @@ components:
             additionalProperties: {}
         side:
           oneOf:
-          - $ref: '#/components/schemas/SideEnum'
+          - $ref: '#/components/schemas/CriteriaSide'
           - $ref: '#/components/schemas/NullEnum'
         summary:
           type:
@@ -6014,7 +6236,7 @@ components:
           - $ref: '#/components/schemas/NullEnum'
         scene:
           oneOf:
-          - $ref: '#/components/schemas/SceneEnum'
+          - $ref: '#/components/schemas/CriteriaScene'
           - $ref: '#/components/schemas/NullEnum'
       required:
       - name
@@ -6685,14 +6907,25 @@ components:
         genreOnlyTracksCount:
           type: integer
         genreAndSubgenresTracksCount:
-          type: object
-          additionalProperties:
-            type: integer
+          $ref: '#/components/schemas/GenreCountsByScope'
       required:
       - genreAndSubgenresTracksCount
       - genreOnlyTracksCount
       - name
       - uuid
+    GenreCountsByScope:
+      type: object
+      description: 'Track counts per scope: global and regional on the global tree,
+        only `all` elsewhere.'
+      properties:
+        global:
+          type: integer
+        regional:
+          type: integer
+        all:
+          type: integer
+      required:
+      - all
     GenreDetailed:
       type: object
       description: |-
@@ -6748,10 +6981,10 @@ components:
           type: integer
           readOnly: true
         side:
-          type:
-          - string
-          - 'null'
           readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaSide'
+          - $ref: '#/components/schemas/NullEnum'
         essentialSongs:
           type: array
           items:
@@ -6861,7 +7094,9 @@ components:
           items:
             $ref: '#/components/schemas/ArtistMinimum'
         album:
-          $ref: '#/components/schemas/AlbumMinimum'
+          oneOf:
+          - $ref: '#/components/schemas/AlbumMinimum'
+          - type: 'null'
         trackNumber:
           type:
           - integer
@@ -6888,7 +7123,9 @@ components:
           maximum: 2147483647
           minimum: 0
         youtubeVideo:
-          $ref: '#/components/schemas/SongYoutubeVideo'
+          oneOf:
+          - $ref: '#/components/schemas/SongYoutubeVideo'
+          - type: 'null'
         youtubeVideoId:
           type:
           - string
@@ -6901,7 +7138,7 @@ components:
           format: uuid
         youtubeUnplayableReason:
           oneOf:
-          - $ref: '#/components/schemas/YoutubeUnplayableReasonEnum'
+          - $ref: '#/components/schemas/YoutubeUnplayableReason'
           - $ref: '#/components/schemas/BlankEnum'
           - $ref: '#/components/schemas/NullEnum'
         createdOn:
@@ -6959,6 +7196,135 @@ components:
             $ref: '#/components/schemas/GenreNameConflictName'
       required:
       - genres
+    GenrePlaylistDetailed:
+      type: object
+      description: Backs the declared summary fields of genre playlist serializers;
+        every served genre playlist has a summary.
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        tracksCount:
+          type: integer
+          readOnly: true
+        criteria:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
+        parent:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          - type: 'null'
+        root:
+          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+        createdOn:
+          type: string
+          format: date-time
+          readOnly: true
+        updatedOn:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        genreOnlyTracksCount:
+          type: integer
+          readOnly: true
+        genreAndSubgenresTracksCount:
+          allOf:
+          - $ref: '#/components/schemas/GenreCountsByScope'
+          readOnly: true
+        catalogue:
+          allOf:
+          - $ref: '#/components/schemas/GenreTreeCatalogue'
+          readOnly: true
+      required:
+      - catalogue
+      - createdOn
+      - criteria
+      - genreAndSubgenresTracksCount
+      - genreOnlyTracksCount
+      - name
+      - parent
+      - root
+      - tracksCount
+      - uuid
+    GenrePlaylistSimple:
+      type: object
+      description: Backs the declared summary fields of genre playlist serializers;
+        every served genre playlist has a summary.
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        criteria:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaSimple'
+          - type: 'null'
+        parent:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          - type: 'null'
+        root:
+          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+        tracksCount:
+          type: integer
+          readOnly: true
+        viewsCount:
+          type: integer
+        isUnacceptedRoot:
+          type: boolean
+          readOnly: true
+        isUmbrella:
+          type: boolean
+          readOnly: true
+        scene:
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaScene'
+          - $ref: '#/components/schemas/NullEnum'
+        createdOn:
+          type: string
+          format: date-time
+          readOnly: true
+        updatedOn:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        genreOnlyTracksCount:
+          type: integer
+          readOnly: true
+        genreAndSubgenresTracksCount:
+          allOf:
+          - $ref: '#/components/schemas/GenreCountsByScope'
+          readOnly: true
+        catalogue:
+          allOf:
+          - $ref: '#/components/schemas/GenreTreeCatalogue'
+          readOnly: true
+      required:
+      - catalogue
+      - createdOn
+      - criteria
+      - genreAndSubgenresTracksCount
+      - genreOnlyTracksCount
+      - isUmbrella
+      - isUnacceptedRoot
+      - name
+      - parent
+      - root
+      - scene
+      - tracksCount
+      - uuid
+      - viewsCount
     GenrePlaylistTreeRow:
       type: object
       description: '`genre-playlists/tree/` rows are built from `.values()`: counts
@@ -6972,13 +7338,18 @@ components:
           type: string
           readOnly: true
         criteria:
-          $ref: '#/components/schemas/CriteriaSimple'
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaSimple'
+          - type: 'null'
         parent:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          - type: 'null'
         root:
           $ref: '#/components/schemas/CriteriaPlaylistMinimum'
         tracksCount:
           type: integer
+          readOnly: true
         viewsCount:
           type: integer
         isUnacceptedRoot:
@@ -6988,10 +7359,10 @@ components:
           type: boolean
           readOnly: true
         scene:
-          type:
-          - string
-          - 'null'
           readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaScene'
+          - $ref: '#/components/schemas/NullEnum'
         createdOn:
           type: string
           format: date-time
@@ -7001,14 +7372,25 @@ components:
           - string
           - 'null'
           format: date-time
+        genreOnlyTracksCount:
+          type: integer
+          readOnly: true
+        genreAndSubgenresTracksCount:
+          allOf:
+          - $ref: '#/components/schemas/GenreCountsByScope'
+          readOnly: true
+        catalogue:
+          allOf:
+          - $ref: '#/components/schemas/GenreTreeCatalogue'
+          readOnly: true
         songsCount:
           type: integer
-        catalogue:
-          $ref: '#/components/schemas/GenreTreeCatalogue'
       required:
       - catalogue
       - createdOn
       - criteria
+      - genreAndSubgenresTracksCount
+      - genreOnlyTracksCount
       - isUmbrella
       - isUnacceptedRoot
       - name
@@ -7070,16 +7452,14 @@ components:
           - string
           - 'null'
         side:
-          $ref: '#/components/schemas/SideEnum'
+          $ref: '#/components/schemas/CriteriaSide'
     GenreScopedCounts:
       type: object
       properties:
         genreOnlyTracksCount:
           type: integer
         genreAndSubgenresTracksCount:
-          type: object
-          additionalProperties:
-            type: integer
+          $ref: '#/components/schemas/GenreCountsByScope'
       required:
       - genreAndSubgenresTracksCount
       - genreOnlyTracksCount
@@ -7164,7 +7544,7 @@ components:
           readOnly: true
         side:
           oneOf:
-          - $ref: '#/components/schemas/SideEnum'
+          - $ref: '#/components/schemas/CriteriaSide'
           - $ref: '#/components/schemas/BlankEnum'
           - $ref: '#/components/schemas/NullEnum'
         wikidataId:
@@ -7196,7 +7576,7 @@ components:
           type: boolean
         scene:
           oneOf:
-          - $ref: '#/components/schemas/SceneEnum'
+          - $ref: '#/components/schemas/CriteriaScene'
           - $ref: '#/components/schemas/BlankEnum'
           - $ref: '#/components/schemas/NullEnum'
       required:
@@ -7212,9 +7592,7 @@ components:
         genreOnlyTracksCount:
           type: integer
         genreAndSubgenresTracksCount:
-          type: object
-          additionalProperties:
-            type: integer
+          $ref: '#/components/schemas/GenreCountsByScope'
       required:
       - genreAndSubgenresTracksCount
       - genreOnlyTracksCount
@@ -8091,6 +8469,39 @@ components:
           type: integer
         totalPages:
           type: integer
+    PaginatedGenrePlaylistSimpleList:
+      type: object
+      required:
+      - overallTotal
+      - next
+      - previous
+      - results
+      - page
+      - pageSize
+      - totalPages
+      properties:
+        overallTotal:
+          type: integer
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenrePlaylistSimple'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
     PaginatedGenreSimpleList:
       type: object
       required:
@@ -8397,7 +8808,7 @@ components:
           maxLength: 32
         youtubeUnplayableReason:
           oneOf:
-          - $ref: '#/components/schemas/YoutubeUnplayableReasonEnum'
+          - $ref: '#/components/schemas/YoutubeUnplayableReason'
           - $ref: '#/components/schemas/NullEnum'
     Patched_EdgePatch:
       type: object
@@ -9038,22 +9449,6 @@ components:
         * `viewer` - viewer
         * `pipeline` - pipeline
         * `curator` - curator
-    SceneEnum:
-      enum:
-      - commercial
-      - underground
-      type: string
-      description: |-
-        * `commercial` - Commercial
-        * `underground` - Underground
-    SideEnum:
-      enum:
-      - core
-      - pop
-      type: string
-      description: |-
-        * `core` - Core
-        * `pop` - Pop
     SongAssignGenre:
       type: object
       properties:
@@ -9175,7 +9570,9 @@ components:
           items:
             $ref: '#/components/schemas/ArtistMinimum'
         album:
-          $ref: '#/components/schemas/AlbumMinimum'
+          oneOf:
+          - $ref: '#/components/schemas/AlbumMinimum'
+          - type: 'null'
         trackNumber:
           type:
           - integer
@@ -9206,7 +9603,9 @@ components:
           maximum: 2147483647
           minimum: 0
         youtubeVideo:
-          $ref: '#/components/schemas/SongYoutubeVideo'
+          oneOf:
+          - $ref: '#/components/schemas/SongYoutubeVideo'
+          - type: 'null'
         youtubeVideoId:
           type:
           - string
@@ -9219,7 +9618,7 @@ components:
           format: uuid
         youtubeUnplayableReason:
           oneOf:
-          - $ref: '#/components/schemas/YoutubeUnplayableReasonEnum'
+          - $ref: '#/components/schemas/YoutubeUnplayableReason'
           - $ref: '#/components/schemas/BlankEnum'
           - $ref: '#/components/schemas/NullEnum'
         createdOn:
@@ -9261,7 +9660,9 @@ components:
           items:
             $ref: '#/components/schemas/ArtistMinimum'
         album:
-          $ref: '#/components/schemas/AlbumMinimum'
+          oneOf:
+          - $ref: '#/components/schemas/AlbumMinimum'
+          - type: 'null'
         trackNumber:
           type:
           - integer
@@ -9292,7 +9693,9 @@ components:
           maximum: 2147483647
           minimum: 0
         youtubeVideo:
-          $ref: '#/components/schemas/SongYoutubeVideo'
+          oneOf:
+          - $ref: '#/components/schemas/SongYoutubeVideo'
+          - type: 'null'
         youtubeVideoId:
           type:
           - string
@@ -9305,7 +9708,7 @@ components:
           format: uuid
         youtubeUnplayableReason:
           oneOf:
-          - $ref: '#/components/schemas/YoutubeUnplayableReasonEnum'
+          - $ref: '#/components/schemas/YoutubeUnplayableReason'
           - $ref: '#/components/schemas/BlankEnum'
           - $ref: '#/components/schemas/NullEnum'
         createdOn:
@@ -9422,7 +9825,9 @@ components:
           - $ref: '#/components/schemas/CriteriaMinimum'
           - type: 'null'
         youtubeVideo:
-          $ref: '#/components/schemas/SongYoutubeVideo'
+          oneOf:
+          - $ref: '#/components/schemas/SongYoutubeVideo'
+          - type: 'null'
         firstReleaseYear:
           type:
           - integer
@@ -9467,7 +9872,9 @@ components:
           items:
             $ref: '#/components/schemas/ArtistMinimum'
         album:
-          $ref: '#/components/schemas/AlbumMinimum'
+          oneOf:
+          - $ref: '#/components/schemas/AlbumMinimum'
+          - type: 'null'
         trackNumber:
           type:
           - integer
@@ -9494,7 +9901,9 @@ components:
           maximum: 2147483647
           minimum: 0
         youtubeVideo:
-          $ref: '#/components/schemas/SongYoutubeVideo'
+          oneOf:
+          - $ref: '#/components/schemas/SongYoutubeVideo'
+          - type: 'null'
         youtubeVideoId:
           type:
           - string
@@ -9507,7 +9916,7 @@ components:
           format: uuid
         youtubeUnplayableReason:
           oneOf:
-          - $ref: '#/components/schemas/YoutubeUnplayableReasonEnum'
+          - $ref: '#/components/schemas/YoutubeUnplayableReason'
           - $ref: '#/components/schemas/BlankEnum'
           - $ref: '#/components/schemas/NullEnum'
         createdOn:
@@ -9534,9 +9943,9 @@ components:
         status:
           $ref: '#/components/schemas/SongYoutubeAvailabilityStatusEnum'
         reason:
-          type:
-          - string
-          - 'null'
+          oneOf:
+          - $ref: '#/components/schemas/SongYoutubeAvailabilityReasonEnum'
+          - $ref: '#/components/schemas/NullEnum'
         country:
           type:
           - string
@@ -9545,6 +9954,22 @@ components:
       - country
       - reason
       - status
+    SongYoutubeAvailabilityReasonEnum:
+      enum:
+      - not_found
+      - not_embeddable
+      - private
+      - not_processed
+      - region_whitelisted
+      - region_blocked
+      type: string
+      description: |-
+        * `not_found` - not_found
+        * `not_embeddable` - not_embeddable
+        * `private` - private
+        * `not_processed` - not_processed
+        * `region_whitelisted` - region_whitelisted
+        * `region_blocked` - region_blocked
     SongYoutubeAvailabilityStatusEnum:
       enum:
       - eligible
@@ -9561,9 +9986,9 @@ components:
         id:
           type: string
         unplayableReason:
-          type:
-          - string
-          - 'null'
+          oneOf:
+          - $ref: '#/components/schemas/YoutubeUnplayableReason'
+          - $ref: '#/components/schemas/NullEnum'
         viewCount:
           type:
           - integer
@@ -9873,7 +10298,7 @@ components:
         * `building_geohistory_silver` - building_geohistory_silver
         * `resolving_wikidata_silver` - resolving_wikidata_silver
         * `anchoring_wikidata_silver` - anchoring_wikidata_silver
-    YoutubeUnplayableReasonEnum:
+    YoutubeUnplayableReason:
       enum:
       - not_found
       - not_embeddable
@@ -9887,29 +10312,6 @@ components:
         * `private` - Private
         * `not_processed` - Not Processed
         * `region_whitelisted` - Region Whitelisted
-    _Album:
-      type: object
-      properties:
-        uuid:
-          type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-        year:
-          type:
-          - string
-          - 'null'
-          maxLength: 4
-        primaryType:
-          type:
-          - string
-          - 'null'
-        secondaryTypes: {}
-      required:
-      - name
-      - uuid
     _Edge:
       type: object
       properties:
@@ -9954,28 +10356,6 @@ components:
         detail:
           type: string
           maxLength: 500
-    _Group:
-      type: object
-      properties:
-        artist:
-          $ref: '#/components/schemas/ArtistMinimum'
-        beginYear:
-          type:
-          - integer
-          - 'null'
-          maximum: 32767
-          minimum: -32768
-        endYear:
-          type:
-          - integer
-          - 'null'
-          maximum: 32767
-          minimum: -32768
-        ended:
-          type: boolean
-        roles: {}
-      required:
-      - artist
     _ItemRef:
       type: object
       properties:
@@ -9989,60 +10369,6 @@ components:
       required:
       - id
       - label
-    _Link:
-      type: object
-      properties:
-        kind:
-          $ref: '#/components/schemas/_LinkKindEnum'
-        url:
-          type: string
-      required:
-      - kind
-      - url
-    _LinkKindEnum:
-      enum:
-      - official
-      - wikipedia
-      - wikidata
-      - spotify
-      - youtube
-      - bandcamp
-      - soundcloud
-      - discogs
-      - social
-      type: string
-      description: |-
-        * `official` - Official
-        * `wikipedia` - Wikipedia
-        * `wikidata` - Wikidata
-        * `spotify` - Spotify
-        * `youtube` - Youtube
-        * `bandcamp` - Bandcamp
-        * `soundcloud` - Soundcloud
-        * `discogs` - Discogs
-        * `social` - Social
-    _Member:
-      type: object
-      properties:
-        artist:
-          $ref: '#/components/schemas/ArtistMinimum'
-        beginYear:
-          type:
-          - integer
-          - 'null'
-          maximum: 32767
-          minimum: -32768
-        endYear:
-          type:
-          - integer
-          - 'null'
-          maximum: 32767
-          minimum: -32768
-        ended:
-          type: boolean
-        roles: {}
-      required:
-      - artist
     _Remap:
       type: object
       description: |-

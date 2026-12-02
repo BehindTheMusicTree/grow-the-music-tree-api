@@ -2,6 +2,9 @@
 
 import * as z from 'zod';
 
+import { zCommonsImageRepresentation } from './zCommonsImageRepresentation.js';
+import { zCriteriaSide } from './zCriteriaSide.js';
+import { zNullEnum } from './zNullEnum.js';
 import { zTrackWithoutAlbumPlaylistGenre } from './zTrackWithoutAlbumPlaylistGenre.js';
 
 /**
@@ -21,7 +24,10 @@ export const zCriteriaOverview = z.object({
     summary: z.string().nullish(),
     description: z.string().readonly().nullable(),
     summarySourceUrl: z.string().readonly().nullable(),
-    side: z.string().readonly().nullable(),
-    image: z.record(z.string(), z.unknown()).readonly().nullable(),
+    side: z.union([
+        zCriteriaSide,
+        zNullEnum
+    ]),
+    image: zCommonsImageRepresentation.nullable(),
     essentialSongs: z.array(zTrackWithoutAlbumPlaylistGenre).readonly()
 });

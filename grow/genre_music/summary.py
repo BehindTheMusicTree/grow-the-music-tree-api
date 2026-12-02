@@ -1,7 +1,9 @@
 from dataclasses import asdict
 from functools import lru_cache
 
+from django.core.exceptions import ImproperlyConfigured
 from django.db.models import Case, IntegerField, Value, When
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from the_music_tree_genre_kit.criteria.track_playlist_rel.tracks_count_annotation import tracks_count_annotation
 from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
@@ -11,6 +13,7 @@ from grow.genre_music.catalogue import GenreScopedCounts, catalogue_counts
 from grow.genre_music.selection import all_genre_selections
 from grow.genre_music.summary_inputs import summary_inputs
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
+from grow.serializer.schema.genre_counts import GenreCountsByScopeSerializer, GenreTreeCatalogueSerializer
 
 
 def playlist_tracks_count_annotation():
@@ -69,6 +72,40 @@ def genre_playlist_summaries(playlist_ids) -> dict:
     return summaries
 
 
+def _summary_map(serializer, instance) -> dict:
+    # Full playlist representations share one batched summary map through the DRF request context.
+    key = "genre_playlist_summaries"
+    if key not in serializer.context:
+        parent = serializer.parent
+        instances = parent.instance if isinstance(parent, serializers.ListSerializer) else [instance]
+        serializer.context[key] = genre_playlist_summaries({item.pk for item in instances})
+    return serializer.context[key]
+
+
+class GenrePlaylistSummaryFieldsMixin:
+    """Backs the declared summary fields of genre playlist serializers; every served genre playlist has a summary."""
+
+    def _summary(self, instance) -> dict:
+        summary = _summary_map(self, instance).get(instance.pk)
+        if summary is None:
+            raise ImproperlyConfigured(f"No genre summary for playlist {instance.pk}.")
+        return summary
+
+    def get_tracks_count(self, instance) -> int:
+        return self._summary(instance)["tracks_count"]
+
+    def get_genre_only_tracks_count(self, instance) -> int:
+        return self._summary(instance)["genre_only_tracks_count"]
+
+    @extend_schema_field(GenreCountsByScopeSerializer)
+    def get_genre_and_subgenres_tracks_count(self, instance) -> dict:
+        return self._summary(instance)["genre_and_subgenres_tracks_count"]
+
+    @extend_schema_field(GenreTreeCatalogueSerializer)
+    def get_catalogue(self, instance) -> dict:
+        return self._summary(instance)["catalogue"]
+
+
 class GenrePlaylistSummaryMixin:
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -83,11 +120,7 @@ class GenrePlaylistSummaryMixin:
             return data
         # Minimum identity serializers remain small. Full playlist representations share
         # one batched summary map through the DRF request context, including nested output.
-        key = "genre_playlist_summaries"
-        if key not in self.context:
-            instances = self.parent.instance if isinstance(self.parent, serializers.ListSerializer) else [instance]
-            self.context[key] = genre_playlist_summaries({item.pk for item in instances})
-        summary = self.context[key].get(instance.pk)
+        summary = _summary_map(self, instance).get(instance.pk)
         if summary is not None:
             data.update(summary)
         return data

@@ -3,6 +3,8 @@
 import * as z from 'zod';
 
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
+import { zCriteriaSide } from './zCriteriaSide.js';
+import { zNullEnum } from './zNullEnum.js';
 import { zTreeNameEnum } from './zTreeNameEnum.js';
 
 /**
@@ -23,9 +25,12 @@ import { zTreeNameEnum } from './zTreeNameEnum.js';
 export const zCriteriaSimple = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    parent: zCriteriaMinimum,
+    parent: zCriteriaMinimum.nullable(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    side: z.string().readonly().nullable(),
+    side: z.union([
+        zCriteriaSide,
+        zNullEnum
+    ]),
     wikidataId: z.string().readonly().nullable(),
     summary: z.string().nullish(),
     treeName: zTreeNameEnum.optional(),

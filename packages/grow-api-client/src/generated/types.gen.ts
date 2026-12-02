@@ -84,6 +84,14 @@ export type AliasTarget = {
     tree: TreeEnum;
 };
 
+export type ArtistAlbum = {
+    readonly uuid: string;
+    readonly name: string;
+    year?: string | null;
+    primaryType?: string | null;
+    secondaryTypes: Array<string>;
+};
+
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
@@ -108,16 +116,12 @@ export type ArtistDetailed = {
     beginYear?: number | null;
     endYear?: number | null;
     ended?: boolean;
-    readonly image: {
-        [key: string]: unknown;
-    } | null;
-    readonly origin: {
-        [key: string]: unknown;
-    } | null;
-    links: Array<Link>;
-    members: Array<Member>;
-    memberOf: Array<Group>;
-    albums: Array<Album>;
+    readonly image: CommonsImageRepresentation | null;
+    readonly origin: ArtistOrigin | null;
+    links: Array<ArtistLink>;
+    members: Array<ArtistMembership>;
+    memberOf: Array<ArtistMembership>;
+    albums: Array<ArtistAlbum>;
     tracksCount: number;
     playableTracksCount: number;
     readonly createdOn: string;
@@ -126,9 +130,7 @@ export type ArtistDetailed = {
 
 export type ArtistGenreCount = {
     genreOnlyTracksCount: number;
-    genreAndSubgenresTracksCount: {
-        [key: string]: number;
-    };
+    genreAndSubgenresTracksCount: GenreCountsByScope;
     genrePlaylist: string;
     /**
      * The artist's catalogue songs in the genre and its subgenres.
@@ -157,6 +159,35 @@ export type ArtistImportRunCreateRequest = {
     };
 };
 
+export type ArtistLink = {
+    kind: ArtistLinkKindEnum;
+    url: string;
+};
+
+/**
+ * * `official` - Official
+ * * `wikipedia` - Wikipedia
+ * * `wikidata` - Wikidata
+ * * `spotify` - Spotify
+ * * `youtube` - Youtube
+ * * `bandcamp` - Bandcamp
+ * * `soundcloud` - Soundcloud
+ * * `discogs` - Discogs
+ * * `social` - Social
+ */
+export type ArtistLinkKindEnum = 'official' | 'wikipedia' | 'wikidata' | 'spotify' | 'youtube' | 'bandcamp' | 'soundcloud' | 'discogs' | 'social';
+
+/**
+ * A membership seen from one side: `artist` is the other party (`member` or `group`).
+ */
+export type ArtistMembership = {
+    artist: ArtistMinimum;
+    beginYear?: number | null;
+    endYear?: number | null;
+    ended?: boolean;
+    roles: Array<string>;
+};
+
 /**
  * Base serializer class for input validation (POST, PUT, etc.).
  *
@@ -176,6 +207,22 @@ export type ArtistMinimum = {
     readonly name: string;
     readonly isSpecialPurpose: boolean;
 };
+
+export type ArtistOrigin = {
+    name: string;
+    kind: string | null;
+    source: ArtistOriginSourceEnum;
+    wikidataId: string | null;
+    longitude: number | null;
+    latitude: number | null;
+    regionId: string | null;
+};
+
+/**
+ * * `begin_area` - Begin Area
+ * * `area` - Area
+ */
+export type ArtistOriginSourceEnum = 'begin_area' | 'area';
 
 export type ArtistSearchResult = {
     readonly uuid: string;
@@ -314,6 +361,17 @@ export type CategoryEnum = 'theme' | 'technique' | 'out_of_scope' | 'duplicate';
  */
 export type ColumnEnum = 'context_item_id' | 'expression_item_id' | 'genre_item_id' | 'item_id' | 'over_item_id' | 'overview_item_id' | 'pop_child_item_id' | 'replacement_item_id' | 'root_item_id' | 'source_item_id' | 'style_item_id' | 'target_item_id';
 
+/**
+ * Mirrors `commons_image_representation`; a row with an image always carries url, page URL and license.
+ */
+export type CommonsImageRepresentation = {
+    url: string;
+    pageUrl: string;
+    author: string | null;
+    license: string;
+    licenseUrl: string | null;
+};
+
 export type Count = {
     /**
      * Rows loaded from the uploaded body.
@@ -347,7 +405,7 @@ export type CriteriaDetailed = {
     children: Array<CriteriaMinimum>;
     criteriaPlaylist: CriteriaPlaylistMinimum;
     tracksCount: number;
-    readonly side: string | null;
+    readonly side: CriteriaSide | NullEnum;
     readonly essentialSongs: Array<TrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn?: string | null;
@@ -394,10 +452,8 @@ export type CriteriaOverview = {
     summary?: string | null;
     readonly description: string | null;
     readonly summarySourceUrl: string | null;
-    readonly side: string | null;
-    readonly image: {
-        [key: string]: unknown;
-    } | null;
+    readonly side: CriteriaSide | NullEnum;
+    readonly image: CommonsImageRepresentation | null;
     readonly essentialSongs: Array<TrackWithoutAlbumPlaylistGenre>;
 };
 
@@ -420,8 +476,8 @@ export type CriteriaPlaylistDetailed = {
     readonly uuid: string;
     readonly name: string;
     tracksCount: number;
-    criteria: CriteriaMinimum;
-    parent: CriteriaPlaylistMinimum;
+    criteria: CriteriaMinimum | null;
+    parent: CriteriaPlaylistMinimum | null;
     root: CriteriaPlaylistMinimum;
     readonly createdOn: string;
     updatedOn?: string | null;
@@ -465,14 +521,14 @@ export type CriteriaPlaylistMinimum = {
 export type CriteriaPlaylistSimple = {
     readonly uuid: string;
     readonly name: string;
-    criteria: CriteriaSimple;
-    parent: CriteriaPlaylistMinimum;
+    criteria: CriteriaSimple | null;
+    parent: CriteriaPlaylistMinimum | null;
     root: CriteriaPlaylistMinimum;
     tracksCount: number;
     viewsCount: number;
     readonly isUnacceptedRoot: boolean;
     readonly isUmbrella: boolean;
-    readonly scene: string | null;
+    readonly scene: CriteriaScene | NullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
 };
@@ -522,6 +578,18 @@ export type CriteriaRoot = {
 };
 
 /**
+ * * `commercial` - Commercial
+ * * `underground` - Underground
+ */
+export type CriteriaScene = 'commercial' | 'underground';
+
+/**
+ * * `core` - Core
+ * * `pop` - Pop
+ */
+export type CriteriaSide = 'core' | 'pop';
+
+/**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
  *
@@ -539,9 +607,9 @@ export type CriteriaRoot = {
 export type CriteriaSimple = {
     readonly uuid: string;
     readonly name: string;
-    parent: CriteriaMinimum;
+    parent: CriteriaMinimum | null;
     readonly createdOn: string;
-    readonly side: string | null;
+    readonly side: CriteriaSide | NullEnum;
     readonly wikidataId: string | null;
     summary?: string | null;
     treeName?: TreeNameEnum;
@@ -569,6 +637,16 @@ export type CriteriaTreeImport = {
     crossTreeSecondaryParents?: Array<CrossTreeSecondaryParents>;
 };
 
+export type CriteriaTreeImportPage = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<CriteriaSimple>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
+
 /**
  * Base serializer class for input validation (POST, PUT, etc.).
  *
@@ -588,7 +666,7 @@ export type CriteriaTreeNode = {
     children?: Array<{
         [key: string]: unknown;
     }> | null;
-    side?: SideEnum | NullEnum;
+    side?: CriteriaSide | NullEnum;
     summary?: string | null;
     description?: string | null;
     summarySourceUrl?: string | null | string;
@@ -598,7 +676,7 @@ export type CriteriaTreeNode = {
     isUnacceptedRoot?: boolean;
     isUmbrella?: boolean;
     overviewType?: OverviewTypeEnum | NullEnum;
-    scene?: SceneEnum | NullEnum;
+    scene?: CriteriaScene | NullEnum;
 };
 
 export type CrossTreeSecondaryParents = {
@@ -926,9 +1004,16 @@ export type GenreCataloguePlaylist = {
     readonly uuid: string;
     name: string;
     genreOnlyTracksCount: number;
-    genreAndSubgenresTracksCount: {
-        [key: string]: number;
-    };
+    genreAndSubgenresTracksCount: GenreCountsByScope;
+};
+
+/**
+ * Track counts per scope: global and regional on the global tree, only `all` elsewhere.
+ */
+export type GenreCountsByScope = {
+    global?: number;
+    regional?: number;
+    all: number;
 };
 
 /**
@@ -957,7 +1042,7 @@ export type GenreDetailed = {
     children: Array<CriteriaMinimum>;
     readonly criteriaPlaylist: GenreCataloguePlaylist;
     readonly tracksCount: number;
-    readonly side: string | null;
+    readonly side: CriteriaSide | NullEnum;
     readonly essentialSongs: Array<TrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn?: string | null;
@@ -1012,16 +1097,16 @@ export type GenreLinkSuggestion = {
     readonly relativeUrl: string;
     title: string;
     artists: Array<ArtistMinimum>;
-    album: AlbumMinimum;
+    album: AlbumMinimum | null;
     trackNumber?: number | null;
     genre: CriteriaMinimum | null;
     rating?: number | null;
     language?: string | null;
     playCount?: number;
-    youtubeVideo: SongYoutubeVideo;
+    youtubeVideo: SongYoutubeVideo | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonEnum | BlankEnum | NullEnum;
+    youtubeUnplayableReason?: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
     /**
@@ -1045,23 +1130,63 @@ export type GenreNameConflictValidate = {
 };
 
 /**
+ * Backs the declared summary fields of genre playlist serializers; every served genre playlist has a summary.
+ */
+export type GenrePlaylistDetailed = {
+    readonly uuid: string;
+    readonly name: string;
+    readonly tracksCount: number;
+    criteria: CriteriaMinimum | null;
+    parent: CriteriaPlaylistMinimum | null;
+    root: CriteriaPlaylistMinimum;
+    readonly createdOn: string;
+    updatedOn?: string | null;
+    readonly genreOnlyTracksCount: number;
+    readonly genreAndSubgenresTracksCount: GenreCountsByScope;
+    readonly catalogue: GenreTreeCatalogue;
+};
+
+/**
+ * Backs the declared summary fields of genre playlist serializers; every served genre playlist has a summary.
+ */
+export type GenrePlaylistSimple = {
+    readonly uuid: string;
+    readonly name: string;
+    criteria: CriteriaSimple | null;
+    parent: CriteriaPlaylistMinimum | null;
+    root: CriteriaPlaylistMinimum;
+    readonly tracksCount: number;
+    viewsCount: number;
+    readonly isUnacceptedRoot: boolean;
+    readonly isUmbrella: boolean;
+    readonly scene: CriteriaScene | NullEnum;
+    readonly createdOn: string;
+    updatedOn?: string | null;
+    readonly genreOnlyTracksCount: number;
+    readonly genreAndSubgenresTracksCount: GenreCountsByScope;
+    readonly catalogue: GenreTreeCatalogue;
+};
+
+/**
  * `genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`.
  */
 export type GenrePlaylistTreeRow = {
     readonly uuid: string;
     readonly name: string;
-    criteria: CriteriaSimple;
-    parent: CriteriaPlaylistMinimum;
+    criteria: CriteriaSimple | null;
+    parent: CriteriaPlaylistMinimum | null;
     root: CriteriaPlaylistMinimum;
-    tracksCount: number;
+    readonly tracksCount: number;
     viewsCount?: number;
     readonly isUnacceptedRoot: boolean;
     readonly isUmbrella: boolean;
-    readonly scene: string | null;
+    readonly scene: CriteriaScene | NullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
+    readonly genreOnlyTracksCount: number;
+    readonly genreAndSubgenresTracksCount: GenreCountsByScope;
+    readonly catalogue: GenreTreeCatalogue;
     songsCount: number;
-    catalogue: GenreTreeCatalogue;
 };
 
 export type GenrePost = {
@@ -1089,14 +1214,12 @@ export type GenrePut = {
     name?: string;
     parent?: string | null;
     summary?: string | null;
-    side?: SideEnum;
+    side?: CriteriaSide;
 };
 
 export type GenreScopedCounts = {
     genreOnlyTracksCount: number;
-    genreAndSubgenresTracksCount: {
-        [key: string]: number;
-    };
+    genreAndSubgenresTracksCount: GenreCountsByScope;
 };
 
 /**
@@ -1138,7 +1261,7 @@ export type GenreSimple = {
     readonly name: string;
     parent: CriteriaMinimum | null;
     readonly createdOn: string;
-    side?: SideEnum | BlankEnum | NullEnum;
+    side?: CriteriaSide | BlankEnum | NullEnum;
     wikidataId?: string | null;
     summary?: string | null;
     treeName?: TreeNameEnum;
@@ -1147,14 +1270,12 @@ export type GenreSimple = {
     hasNameConflict?: boolean;
     isUnacceptedRoot?: boolean;
     isUmbrella?: boolean;
-    scene?: SceneEnum | BlankEnum | NullEnum;
+    scene?: CriteriaScene | BlankEnum | NullEnum;
 };
 
 export type GenreTreeCatalogue = {
     genreOnlyTracksCount: number;
-    genreAndSubgenresTracksCount: {
-        [key: string]: number;
-    };
+    genreAndSubgenresTracksCount: GenreCountsByScope;
 };
 
 export type GenreTreeImportPage = {
@@ -1511,6 +1632,16 @@ export type PaginatedCriteriaSimpleList = {
     totalPages: number;
 };
 
+export type PaginatedGenrePlaylistSimpleList = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<GenrePlaylistSimple>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
+
 export type PaginatedGenreSimpleList = {
     overallTotal: number;
     next: string | null;
@@ -1644,7 +1775,7 @@ export type PatchedPipelineRunProgress = {
 
 export type PatchedSongYoutubePatch = {
     youtubeVideoId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonEnum | NullEnum;
+    youtubeUnplayableReason?: YoutubeUnplayableReason | NullEnum;
 };
 
 export type PatchedEdgePatch = {
@@ -1954,18 +2085,6 @@ export type RelationEnum = 'classification' | 'derivation' | 'influence';
  */
 export type RoleEnum = 'admin' | 'viewer' | 'pipeline' | 'curator';
 
-/**
- * * `commercial` - Commercial
- * * `underground` - Underground
- */
-export type SceneEnum = 'commercial' | 'underground';
-
-/**
- * * `core` - Core
- * * `pop` - Pop
- */
-export type SideEnum = 'core' | 'pop';
-
 export type SongAssignGenre = {
     songs: Array<string>;
     genre: string | null;
@@ -2018,17 +2137,17 @@ export type SongDetailed = {
     readonly relativeUrl: string;
     title: string;
     artists: Array<ArtistMinimum>;
-    album: AlbumMinimum;
+    album: AlbumMinimum | null;
     trackNumber?: number | null;
     genre: CriteriaMinimum | null;
     rating?: number | null;
     language?: string | null;
     playlists: Array<PlaylistMinimum>;
     playCount?: number;
-    youtubeVideo: SongYoutubeVideo;
+    youtubeVideo: SongYoutubeVideo | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonEnum | BlankEnum | NullEnum;
+    youtubeUnplayableReason?: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
 };
@@ -2041,17 +2160,17 @@ export type SongFull = {
     readonly relativeUrl: string;
     title: string;
     artists: Array<ArtistMinimum>;
-    album: AlbumMinimum;
+    album: AlbumMinimum | null;
     trackNumber?: number | null;
     genre: CriteriaMinimum | null;
     rating?: number | null;
     language?: string | null;
     playlists: Array<PlaylistMinimum>;
     playCount?: number;
-    youtubeVideo: SongYoutubeVideo;
+    youtubeVideo: SongYoutubeVideo | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonEnum | BlankEnum | NullEnum;
+    youtubeUnplayableReason?: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
     firstReleaseYear?: number | null;
@@ -2103,7 +2222,7 @@ export type SongSearchResult = {
     title: string;
     artists: Array<ArtistMinimum>;
     genre: CriteriaMinimum | null;
-    youtubeVideo: SongYoutubeVideo;
+    youtubeVideo: SongYoutubeVideo | null;
     firstReleaseYear?: number | null;
 };
 
@@ -2127,25 +2246,35 @@ export type SongWithoutPlaylists = {
     readonly relativeUrl: string;
     title: string;
     artists: Array<ArtistMinimum>;
-    album: AlbumMinimum;
+    album: AlbumMinimum | null;
     trackNumber?: number | null;
     genre: CriteriaMinimum | null;
     rating?: number | null;
     language?: string | null;
     playCount?: number;
-    youtubeVideo: SongYoutubeVideo;
+    youtubeVideo: SongYoutubeVideo | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonEnum | BlankEnum | NullEnum;
+    youtubeUnplayableReason?: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
 };
 
 export type SongYoutubeAvailability = {
     status: SongYoutubeAvailabilityStatusEnum;
-    reason: string | null;
+    reason: SongYoutubeAvailabilityReasonEnum | NullEnum;
     country: string | null;
 };
+
+/**
+ * * `not_found` - not_found
+ * * `not_embeddable` - not_embeddable
+ * * `private` - private
+ * * `not_processed` - not_processed
+ * * `region_whitelisted` - region_whitelisted
+ * * `region_blocked` - region_blocked
+ */
+export type SongYoutubeAvailabilityReasonEnum = 'not_found' | 'not_embeddable' | 'private' | 'not_processed' | 'region_whitelisted' | 'region_blocked';
 
 /**
  * * `eligible` - eligible
@@ -2156,7 +2285,7 @@ export type SongYoutubeAvailabilityStatusEnum = 'eligible' | 'blocked' | 'unknow
 
 export type SongYoutubeVideo = {
     id: string;
-    unplayableReason: string | null;
+    unplayableReason: YoutubeUnplayableReason | NullEnum;
     viewCount: number | null;
     readonly availability: SongYoutubeAvailability;
 };
@@ -2321,15 +2450,7 @@ export type WikidataStepStageEnum = 'ingesting_geohistory' | 'ingesting_wikidata
  * * `not_processed` - Not Processed
  * * `region_whitelisted` - Region Whitelisted
  */
-export type YoutubeUnplayableReasonEnum = 'not_found' | 'not_embeddable' | 'private' | 'not_processed' | 'region_whitelisted';
-
-export type Album = {
-    readonly uuid: string;
-    readonly name: string;
-    year?: string | null;
-    primaryType?: string | null;
-    secondaryTypes?: unknown;
-};
+export type YoutubeUnplayableReason = 'not_found' | 'not_embeddable' | 'private' | 'not_processed' | 'region_whitelisted';
 
 export type Edge = {
     itemId: string;
@@ -2349,43 +2470,9 @@ export type Evidence = {
     detail?: string;
 };
 
-export type Group = {
-    artist: ArtistMinimum;
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
-    roles?: unknown;
-};
-
 export type ItemRef = {
     id: string;
     label: string | null;
-};
-
-export type Link = {
-    kind: LinkKindEnum;
-    url: string;
-};
-
-/**
- * * `official` - Official
- * * `wikipedia` - Wikipedia
- * * `wikidata` - Wikidata
- * * `spotify` - Spotify
- * * `youtube` - Youtube
- * * `bandcamp` - Bandcamp
- * * `soundcloud` - Soundcloud
- * * `discogs` - Discogs
- * * `social` - Social
- */
-export type LinkKindEnum = 'official' | 'wikipedia' | 'wikidata' | 'spotify' | 'youtube' | 'bandcamp' | 'soundcloud' | 'discogs' | 'social';
-
-export type Member = {
-    artist: ArtistMinimum;
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
-    roles?: unknown;
 };
 
 /**
@@ -3359,16 +3446,12 @@ export type GrowResponseArtistDetailed = {
     beginYear?: number | null;
     endYear?: number | null;
     ended?: boolean;
-    readonly image: {
-        [key: string]: unknown;
-    } | null;
-    readonly origin: {
-        [key: string]: unknown;
-    } | null;
-    links: Array<GrowResponseLink>;
-    members: Array<GrowResponseMember>;
-    memberOf: Array<GrowResponseGroup>;
-    albums: Array<GrowResponseAlbum>;
+    readonly image: GrowResponseCommonsImageRepresentation | null;
+    readonly origin: GrowResponseArtistOrigin | null;
+    links: Array<GrowResponseArtistLink>;
+    members: Array<GrowResponseArtistMembership>;
+    memberOf: Array<GrowResponseArtistMembership>;
+    albums: Array<GrowResponseArtistAlbum>;
     tracksCount: number;
     playableTracksCount: number;
     readonly createdOn: string;
@@ -3389,8 +3472,35 @@ export type GrowResponseBlankEnum = string;
 
 export type GrowResponseNullEnum = null;
 
-export type GrowResponseLink = {
-    kind: GrowResponseLinkKindEnum;
+/**
+ * Mirrors `commons_image_representation`; a row with an image always carries url, page URL and license.
+ */
+export type GrowResponseCommonsImageRepresentation = {
+    url: string;
+    pageUrl: string;
+    author: string | null;
+    license: string;
+    licenseUrl: string | null;
+};
+
+export type GrowResponseArtistOrigin = {
+    name: string;
+    kind: string | null;
+    source: GrowResponseArtistOriginSourceEnum;
+    wikidataId: string | null;
+    longitude: number | null;
+    latitude: number | null;
+    regionId: string | null;
+};
+
+/**
+ * * `begin_area` - Begin Area
+ * * `area` - Area
+ */
+export type GrowResponseArtistOriginSourceEnum = string;
+
+export type GrowResponseArtistLink = {
+    kind: GrowResponseArtistLinkKindEnum;
     url: string;
 };
 
@@ -3405,37 +3515,30 @@ export type GrowResponseLink = {
  * * `discogs` - Discogs
  * * `social` - Social
  */
-export type GrowResponseLinkKindEnum = string;
+export type GrowResponseArtistLinkKindEnum = string;
 
-export type GrowResponseMember = {
+/**
+ * A membership seen from one side: `artist` is the other party (`member` or `group`).
+ */
+export type GrowResponseArtistMembership = {
     artist: GrowResponseArtistMinimum;
     beginYear?: number | null;
     endYear?: number | null;
     ended?: boolean;
-    roles?: unknown;
+    roles: Array<string>;
 };
 
-export type GrowResponseGroup = {
-    artist: GrowResponseArtistMinimum;
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
-    roles?: unknown;
-};
-
-export type GrowResponseAlbum = {
+export type GrowResponseArtistAlbum = {
     readonly uuid: string;
     readonly name: string;
     year?: string | null;
     primaryType?: string | null;
-    secondaryTypes?: unknown;
+    secondaryTypes: Array<string>;
 };
 
 export type GrowResponseArtistGenreCount = {
     genreOnlyTracksCount: number;
-    genreAndSubgenresTracksCount: {
-        [key: string]: number;
-    };
+    genreAndSubgenresTracksCount: GrowResponseGenreCountsByScope;
     genrePlaylist: string;
     /**
      * The artist's catalogue songs in the genre and its subgenres.
@@ -3448,11 +3551,18 @@ export type GrowResponseArtistGenreCount = {
     catalogue: GrowResponseGenreScopedCounts;
 };
 
+/**
+ * Track counts per scope: global and regional on the global tree, only `all` elsewhere.
+ */
+export type GrowResponseGenreCountsByScope = {
+    global?: number;
+    regional?: number;
+    all: number;
+};
+
 export type GrowResponseGenreScopedCounts = {
     genreOnlyTracksCount: number;
-    genreAndSubgenresTracksCount: {
-        [key: string]: number;
-    };
+    genreAndSubgenresTracksCount: GrowResponseGenreCountsByScope;
 };
 
 export type GrowResponseImportRunCreated = {
@@ -4099,44 +4209,35 @@ export type GrowResponseGenealogyImportResult = {
     created: boolean;
 };
 
-export type GrowResponsePaginatedCriteriaPlaylistSimpleList = {
+export type GrowResponsePaginatedGenrePlaylistSimpleList = {
     overallTotal: number;
     next: string | null;
     previous: string | null;
-    results: Array<GrowResponseCriteriaPlaylistSimple>;
+    results: Array<GrowResponseGenrePlaylistSimple>;
     page: number;
     pageSize: number;
     totalPages: number;
 };
 
 /**
- * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
- * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
- *
- * `prefix` is the relation path from the queryset's model to this serializer's instance, which
- * lets a parent serializer compose a nested one's needs next to the field that nests it:
- *
- * @classmethod
- * def setup_queryset(cls, queryset, prefix=""):
- * queryset = queryset.select_related(f"{prefix}criteria")
- * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
- *
- * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
- * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ * Backs the declared summary fields of genre playlist serializers; every served genre playlist has a summary.
  */
-export type GrowResponseCriteriaPlaylistSimple = {
+export type GrowResponseGenrePlaylistSimple = {
     readonly uuid: string;
     readonly name: string;
-    criteria: GrowResponseCriteriaSimple;
-    parent: GrowResponseCriteriaPlaylistMinimum;
+    criteria: GrowResponseCriteriaSimple | null;
+    parent: GrowResponseCriteriaPlaylistMinimum | null;
     root: GrowResponseCriteriaPlaylistMinimum;
-    tracksCount: number;
+    readonly tracksCount: number;
     viewsCount: number;
     readonly isUnacceptedRoot: boolean;
     readonly isUmbrella: boolean;
-    readonly scene: string | null;
+    readonly scene: GrowResponseCriteriaScene | GrowResponseNullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
+    readonly genreOnlyTracksCount: number;
+    readonly genreAndSubgenresTracksCount: GrowResponseGenreCountsByScope;
+    readonly catalogue: GrowResponseGenreTreeCatalogue;
 };
 
 /**
@@ -4157,15 +4258,21 @@ export type GrowResponseCriteriaPlaylistSimple = {
 export type GrowResponseCriteriaSimple = {
     readonly uuid: string;
     readonly name: string;
-    parent: GrowResponseCriteriaMinimum;
+    parent: GrowResponseCriteriaMinimum | null;
     readonly createdOn: string;
-    readonly side: string | null;
+    readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
     readonly wikidataId: string | null;
     summary?: string | null;
     treeName?: GrowResponseTreeNameEnum;
     readonly primaryParents: Array<GrowResponseCriteriaMinimum>;
     readonly secondaryParents: Array<GrowResponseCriteriaMinimum>;
 };
+
+/**
+ * * `core` - Core
+ * * `pop` - Pop
+ */
+export type GrowResponseCriteriaSide = string;
 
 /**
  * * `global` - Global
@@ -4194,29 +4301,31 @@ export type GrowResponseCriteriaPlaylistMinimum = {
 };
 
 /**
- * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
- * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
- *
- * `prefix` is the relation path from the queryset's model to this serializer's instance, which
- * lets a parent serializer compose a nested one's needs next to the field that nests it:
- *
- * @classmethod
- * def setup_queryset(cls, queryset, prefix=""):
- * queryset = queryset.select_related(f"{prefix}criteria")
- * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
- *
- * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
- * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ * * `commercial` - Commercial
+ * * `underground` - Underground
  */
-export type GrowResponseCriteriaPlaylistDetailed = {
+export type GrowResponseCriteriaScene = string;
+
+export type GrowResponseGenreTreeCatalogue = {
+    genreOnlyTracksCount: number;
+    genreAndSubgenresTracksCount: GrowResponseGenreCountsByScope;
+};
+
+/**
+ * Backs the declared summary fields of genre playlist serializers; every served genre playlist has a summary.
+ */
+export type GrowResponseGenrePlaylistDetailed = {
     readonly uuid: string;
     readonly name: string;
-    tracksCount: number;
-    criteria: GrowResponseCriteriaMinimum;
-    parent: GrowResponseCriteriaPlaylistMinimum;
+    readonly tracksCount: number;
+    criteria: GrowResponseCriteriaMinimum | null;
+    parent: GrowResponseCriteriaPlaylistMinimum | null;
     root: GrowResponseCriteriaPlaylistMinimum;
     readonly createdOn: string;
     updatedOn?: string | null;
+    readonly genreOnlyTracksCount: number;
+    readonly genreAndSubgenresTracksCount: GrowResponseGenreCountsByScope;
+    readonly catalogue: GrowResponseGenreTreeCatalogue;
 };
 
 export type GrowResponsePaginatedTrackPlaylistRelInPageList = {
@@ -4269,30 +4378,39 @@ export type GrowResponseSongWithoutPlaylists = {
     readonly relativeUrl: string;
     title: string;
     artists: Array<GrowResponseArtistMinimum>;
-    album: GrowResponseAlbumMinimum;
+    album: GrowResponseAlbumMinimum | null;
     trackNumber?: number | null;
     genre: GrowResponseCriteriaMinimum | null;
     rating?: number | null;
     language?: string | null;
     playCount?: number;
-    youtubeVideo: GrowResponseSongYoutubeVideo;
+    youtubeVideo: GrowResponseSongYoutubeVideo | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonEnum | GrowResponseBlankEnum | GrowResponseNullEnum;
+    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
 };
 
 export type GrowResponseSongYoutubeVideo = {
     id: string;
-    unplayableReason: string | null;
+    unplayableReason: GrowResponseYoutubeUnplayableReason | GrowResponseNullEnum;
     viewCount: number | null;
     readonly availability: GrowResponseSongYoutubeAvailability;
 };
 
+/**
+ * * `not_found` - Not Found
+ * * `not_embeddable` - Not Embeddable
+ * * `private` - Private
+ * * `not_processed` - Not Processed
+ * * `region_whitelisted` - Region Whitelisted
+ */
+export type GrowResponseYoutubeUnplayableReason = string;
+
 export type GrowResponseSongYoutubeAvailability = {
     status: GrowResponseSongYoutubeAvailabilityStatusEnum;
-    reason: string | null;
+    reason: GrowResponseSongYoutubeAvailabilityReasonEnum | GrowResponseNullEnum;
     country: string | null;
 };
 
@@ -4304,13 +4422,14 @@ export type GrowResponseSongYoutubeAvailability = {
 export type GrowResponseSongYoutubeAvailabilityStatusEnum = string;
 
 /**
- * * `not_found` - Not Found
- * * `not_embeddable` - Not Embeddable
- * * `private` - Private
- * * `not_processed` - Not Processed
- * * `region_whitelisted` - Region Whitelisted
+ * * `not_found` - not_found
+ * * `not_embeddable` - not_embeddable
+ * * `private` - private
+ * * `not_processed` - not_processed
+ * * `region_whitelisted` - region_whitelisted
+ * * `region_blocked` - region_blocked
  */
-export type GrowResponseYoutubeUnplayableReasonEnum = string;
+export type GrowResponseSongYoutubeAvailabilityReasonEnum = string;
 
 /**
  * `genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`.
@@ -4318,25 +4437,20 @@ export type GrowResponseYoutubeUnplayableReasonEnum = string;
 export type GrowResponseGenrePlaylistTreeRow = {
     readonly uuid: string;
     readonly name: string;
-    criteria: GrowResponseCriteriaSimple;
-    parent: GrowResponseCriteriaPlaylistMinimum;
+    criteria: GrowResponseCriteriaSimple | null;
+    parent: GrowResponseCriteriaPlaylistMinimum | null;
     root: GrowResponseCriteriaPlaylistMinimum;
-    tracksCount: number;
+    readonly tracksCount: number;
     viewsCount?: number;
     readonly isUnacceptedRoot: boolean;
     readonly isUmbrella: boolean;
-    readonly scene: string | null;
+    readonly scene: GrowResponseCriteriaScene | GrowResponseNullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
+    readonly genreOnlyTracksCount: number;
+    readonly genreAndSubgenresTracksCount: GrowResponseGenreCountsByScope;
+    readonly catalogue: GrowResponseGenreTreeCatalogue;
     songsCount: number;
-    catalogue: GrowResponseGenreTreeCatalogue;
-};
-
-export type GrowResponseGenreTreeCatalogue = {
-    genreOnlyTracksCount: number;
-    genreAndSubgenresTracksCount: {
-        [key: string]: number;
-    };
 };
 
 export type GrowResponsePaginatedGenreSimpleList = {
@@ -4369,7 +4483,7 @@ export type GrowResponseGenreSimple = {
     readonly name: string;
     parent: GrowResponseCriteriaMinimum | null;
     readonly createdOn: string;
-    side?: GrowResponseSideEnum | GrowResponseBlankEnum | GrowResponseNullEnum;
+    side?: GrowResponseCriteriaSide | GrowResponseBlankEnum | GrowResponseNullEnum;
     wikidataId?: string | null;
     summary?: string | null;
     treeName?: GrowResponseTreeNameEnum;
@@ -4378,25 +4492,7 @@ export type GrowResponseGenreSimple = {
     hasNameConflict?: boolean;
     isUnacceptedRoot?: boolean;
     isUmbrella?: boolean;
-    scene?: GrowResponseSceneEnum | GrowResponseBlankEnum | GrowResponseNullEnum;
-};
-
-/**
- * * `core` - Core
- * * `pop` - Pop
- */
-export type GrowResponseSideEnum = string;
-
-/**
- * * `commercial` - Commercial
- * * `underground` - Underground
- */
-export type GrowResponseSceneEnum = string;
-
-export type GrowResponseGenrePost = {
-    name: string;
-    parent?: string | null;
-    essentialSongs?: Array<string>;
+    scene?: GrowResponseCriteriaScene | GrowResponseBlankEnum | GrowResponseNullEnum;
 };
 
 /**
@@ -4425,7 +4521,7 @@ export type GrowResponseGenreDetailed = {
     children: Array<GrowResponseCriteriaMinimum>;
     readonly criteriaPlaylist: GrowResponseGenreCataloguePlaylist;
     readonly tracksCount: number;
-    readonly side: string | null;
+    readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
     readonly essentialSongs: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn?: string | null;
@@ -4476,9 +4572,7 @@ export type GrowResponseGenreCataloguePlaylist = {
     readonly uuid: string;
     name: string;
     genreOnlyTracksCount: number;
-    genreAndSubgenresTracksCount: {
-        [key: string]: number;
-    };
+    genreAndSubgenresTracksCount: GrowResponseGenreCountsByScope;
 };
 
 /**
@@ -4548,16 +4642,16 @@ export type GrowResponseGenreLinkSuggestion = {
     readonly relativeUrl: string;
     title: string;
     artists: Array<GrowResponseArtistMinimum>;
-    album: GrowResponseAlbumMinimum;
+    album: GrowResponseAlbumMinimum | null;
     trackNumber?: number | null;
     genre: GrowResponseCriteriaMinimum | null;
     rating?: number | null;
     language?: string | null;
     playCount?: number;
-    youtubeVideo: GrowResponseSongYoutubeVideo;
+    youtubeVideo: GrowResponseSongYoutubeVideo | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonEnum | GrowResponseBlankEnum | GrowResponseNullEnum;
+    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
     /**
@@ -4583,10 +4677,8 @@ export type GrowResponseCriteriaOverview = {
     summary?: string | null;
     readonly description: string | null;
     readonly summarySourceUrl: string | null;
-    readonly side: string | null;
-    readonly image: {
-        [key: string]: unknown;
-    } | null;
+    readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
+    readonly image: GrowResponseCommonsImageRepresentation | null;
     readonly essentialSongs: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
 };
 
@@ -4785,17 +4877,17 @@ export type GrowResponseSongDetailed = {
     readonly relativeUrl: string;
     title: string;
     artists: Array<GrowResponseArtistMinimum>;
-    album: GrowResponseAlbumMinimum;
+    album: GrowResponseAlbumMinimum | null;
     trackNumber?: number | null;
     genre: GrowResponseCriteriaMinimum | null;
     rating?: number | null;
     language?: string | null;
     playlists: Array<GrowResponsePlaylistMinimum>;
     playCount?: number;
-    youtubeVideo: GrowResponseSongYoutubeVideo;
+    youtubeVideo: GrowResponseSongYoutubeVideo | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonEnum | GrowResponseBlankEnum | GrowResponseNullEnum;
+    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
 };
@@ -4828,17 +4920,17 @@ export type GrowResponseSongFull = {
     readonly relativeUrl: string;
     title: string;
     artists: Array<GrowResponseArtistMinimum>;
-    album: GrowResponseAlbumMinimum;
+    album: GrowResponseAlbumMinimum | null;
     trackNumber?: number | null;
     genre: GrowResponseCriteriaMinimum | null;
     rating?: number | null;
     language?: string | null;
     playlists: Array<GrowResponsePlaylistMinimum>;
     playCount?: number;
-    youtubeVideo: GrowResponseSongYoutubeVideo;
+    youtubeVideo: GrowResponseSongYoutubeVideo | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonEnum | GrowResponseBlankEnum | GrowResponseNullEnum;
+    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
     updatedOn?: string | null;
     firstReleaseYear?: number | null;
@@ -4888,7 +4980,7 @@ export type GrowResponseSongSearchResult = {
     title: string;
     artists: Array<GrowResponseArtistMinimum>;
     genre: GrowResponseCriteriaMinimum | null;
-    youtubeVideo: GrowResponseSongYoutubeVideo;
+    youtubeVideo: GrowResponseSongYoutubeVideo | null;
     firstReleaseYear?: number | null;
 };
 
@@ -4909,10 +5001,6 @@ export type GrowResponseManualPlaylistSimple = {
     readonly createdOn: string;
 };
 
-export type GrowResponseManualPlaylistPost = {
-    name: string;
-};
-
 export type GrowResponseManualPlaylistDetailed = {
     readonly uuid: string;
     name: string;
@@ -4921,24 +5009,6 @@ export type GrowResponseManualPlaylistDetailed = {
     playCount?: number;
     readonly createdOn: string;
     updatedOn?: string | null;
-};
-
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export type GrowResponseManualPlaylistPut = {
-    name?: string;
 };
 
 export type GrowResponseImportRunPage = {
@@ -5250,10 +5320,6 @@ export type GrowResponsePlayDetailed = {
     readonly createdOn: string;
 };
 
-export type GrowResponsePlayPost = {
-    content: string;
-};
-
 export type GrowResponseRegionMapImportRunStatus = {
     status: GrowResponseImportRunStatusEnum;
     /**
@@ -5272,6 +5338,72 @@ export type GrowResponseRegionMapMergeResult = {
     skipped: number;
 };
 
+export type GrowResponsePaginatedCriteriaPlaylistSimpleList = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<GrowResponseCriteriaPlaylistSimple>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
+
+/**
+ * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
+ * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
+ *
+ * `prefix` is the relation path from the queryset's model to this serializer's instance, which
+ * lets a parent serializer compose a nested one's needs next to the field that nests it:
+ *
+ * @classmethod
+ * def setup_queryset(cls, queryset, prefix=""):
+ * queryset = queryset.select_related(f"{prefix}criteria")
+ * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
+ *
+ * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
+ * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ */
+export type GrowResponseCriteriaPlaylistSimple = {
+    readonly uuid: string;
+    readonly name: string;
+    criteria: GrowResponseCriteriaSimple | null;
+    parent: GrowResponseCriteriaPlaylistMinimum | null;
+    root: GrowResponseCriteriaPlaylistMinimum;
+    tracksCount: number;
+    viewsCount: number;
+    readonly isUnacceptedRoot: boolean;
+    readonly isUmbrella: boolean;
+    readonly scene: GrowResponseCriteriaScene | GrowResponseNullEnum;
+    readonly createdOn: string;
+    updatedOn?: string | null;
+};
+
+/**
+ * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
+ * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
+ *
+ * `prefix` is the relation path from the queryset's model to this serializer's instance, which
+ * lets a parent serializer compose a nested one's needs next to the field that nests it:
+ *
+ * @classmethod
+ * def setup_queryset(cls, queryset, prefix=""):
+ * queryset = queryset.select_related(f"{prefix}criteria")
+ * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
+ *
+ * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
+ * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ */
+export type GrowResponseCriteriaPlaylistDetailed = {
+    readonly uuid: string;
+    readonly name: string;
+    tracksCount: number;
+    criteria: GrowResponseCriteriaMinimum | null;
+    parent: GrowResponseCriteriaPlaylistMinimum | null;
+    root: GrowResponseCriteriaPlaylistMinimum;
+    readonly createdOn: string;
+    updatedOn?: string | null;
+};
+
 export type GrowResponsePaginatedCriteriaSimpleList = {
     overallTotal: number;
     next: string | null;
@@ -5280,11 +5412,6 @@ export type GrowResponsePaginatedCriteriaSimpleList = {
     page: number;
     pageSize: number;
     totalPages: number;
-};
-
-export type GrowResponseCriteriaPost = {
-    name: string;
-    parent?: string | null;
 };
 
 /**
@@ -5313,92 +5440,20 @@ export type GrowResponseCriteriaDetailed = {
     children: Array<GrowResponseCriteriaMinimum>;
     criteriaPlaylist: GrowResponseCriteriaPlaylistMinimum;
     tracksCount: number;
-    readonly side: string | null;
+    readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
     readonly essentialSongs: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn?: string | null;
 };
 
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export type GrowResponseCriteriaPut = {
-    name?: string;
-    parent?: string | null;
-};
-
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export type GrowResponseCriteriaTreeImport = {
-    treeName: GrowResponseTreeNameEnum;
-    tree: Array<GrowResponseCriteriaTreeNode>;
-    crossTreeSecondaryParents?: Array<GrowResponseCrossTreeSecondaryParents>;
-};
-
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export type GrowResponseCriteriaTreeNode = {
-    name: string;
-    children?: Array<{
-        [key: string]: unknown;
-    }> | null;
-    side?: GrowResponseSideEnum | GrowResponseNullEnum;
-    summary?: string | null;
-    description?: string | null;
-    summarySourceUrl?: string | null | string;
-    id?: string | null;
-    primaryParents?: Array<string>;
-    secondaryParents?: Array<string>;
-    isUnacceptedRoot?: boolean;
-    isUmbrella?: boolean;
-    overviewType?: GrowResponseOverviewTypeEnum | GrowResponseNullEnum;
-    scene?: GrowResponseSceneEnum | GrowResponseNullEnum;
-};
-
-/**
- * * `current` - current
- * * `historical` - historical
- */
-export type GrowResponseOverviewTypeEnum = string;
-
-export type GrowResponseCrossTreeSecondaryParents = {
-    id: string;
-    secondaryParents: Array<string>;
+export type GrowResponseCriteriaTreeImportPage = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<GrowResponseCriteriaSimple>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
 };
 
 export type GrowResponseRegionMap = {
@@ -5583,6 +5638,12 @@ export type AlbumSimpleWritable = {
  */
 export type AliasIssueReasonEnumWritable = 'alias_target_missing' | 'alias_target_ineligible' | 'alias_source_auto_resolved';
 
+export type ArtistAlbumWritable = {
+    year?: string | null;
+    primaryType?: string | null;
+    secondaryTypes: Array<string>;
+};
+
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
@@ -5605,14 +5666,43 @@ export type ArtistDetailedWritable = {
     beginYear?: number | null;
     endYear?: number | null;
     ended?: boolean;
-    links: Array<Link>;
-    members: Array<MemberWritable>;
-    memberOf: Array<GroupWritable>;
-    albums: Array<AlbumWritable>;
+    links: Array<ArtistLink>;
+    members: Array<ArtistMembershipWritable>;
+    memberOf: Array<ArtistMembershipWritable>;
+    albums: Array<ArtistAlbumWritable>;
     tracksCount: number;
     playableTracksCount: number;
     updatedOn?: string | null;
 };
+
+/**
+ * * `official` - Official
+ * * `wikipedia` - Wikipedia
+ * * `wikidata` - Wikidata
+ * * `spotify` - Spotify
+ * * `youtube` - Youtube
+ * * `bandcamp` - Bandcamp
+ * * `soundcloud` - Soundcloud
+ * * `discogs` - Discogs
+ * * `social` - Social
+ */
+export type ArtistLinkKindEnumWritable = 'official' | 'wikipedia' | 'wikidata' | 'spotify' | 'youtube' | 'bandcamp' | 'soundcloud' | 'discogs' | 'social';
+
+/**
+ * A membership seen from one side: `artist` is the other party (`member` or `group`).
+ */
+export type ArtistMembershipWritable = {
+    beginYear?: number | null;
+    endYear?: number | null;
+    ended?: boolean;
+    roles: Array<string>;
+};
+
+/**
+ * * `begin_area` - Begin Area
+ * * `area` - Area
+ */
+export type ArtistOriginSourceEnumWritable = 'begin_area' | 'area';
 
 export type ArtistSearchResultWritable = {
     name: string;
@@ -5737,6 +5827,8 @@ export type CriteriaOverviewWritable = {
  */
 export type CriteriaPlaylistDetailedWritable = {
     tracksCount: number;
+    criteria: null;
+    parent: null;
     updatedOn?: string | null;
 };
 
@@ -5756,11 +5848,24 @@ export type CriteriaPlaylistDetailedWritable = {
  * overridden `get_object` put on the instance are not seen by an opted-in serializer.
  */
 export type CriteriaPlaylistSimpleWritable = {
-    criteria: CriteriaSimpleWritable;
+    criteria: CriteriaSimpleWritable | null;
+    parent: null;
     tracksCount: number;
     viewsCount: number;
     updatedOn?: string | null;
 };
+
+/**
+ * * `commercial` - Commercial
+ * * `underground` - Underground
+ */
+export type CriteriaSceneWritable = 'commercial' | 'underground';
+
+/**
+ * * `core` - Core
+ * * `pop` - Pop
+ */
+export type CriteriaSideWritable = 'core' | 'pop';
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -5778,8 +5883,19 @@ export type CriteriaPlaylistSimpleWritable = {
  * overridden `get_object` put on the instance are not seen by an opted-in serializer.
  */
 export type CriteriaSimpleWritable = {
+    parent: null;
     summary?: string | null;
     treeName?: TreeNameEnumWritable;
+};
+
+export type CriteriaTreeImportPageWritable = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<CriteriaSimpleWritable>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
 };
 
 /**
@@ -5911,9 +6027,7 @@ export type FullImportRunCreateRequestModeEnumWritable = 'full';
 export type GenreCataloguePlaylistWritable = {
     name: string;
     genreOnlyTracksCount: number;
-    genreAndSubgenresTracksCount: {
-        [key: string]: number;
-    };
+    genreAndSubgenresTracksCount: GenreCountsByScope;
 };
 
 /**
@@ -5963,16 +6077,16 @@ export type GenreEdgeActionEnumWritable = 'assert' | 'prohibit';
 export type GenreLinkSuggestionWritable = {
     title: string;
     artists: Array<unknown>;
-    album: AlbumMinimumWritable;
+    album: AlbumMinimumWritable | null;
     trackNumber?: number | null;
     genre: null;
     rating?: number | null;
     language?: string | null;
     playCount?: number;
-    youtubeVideo: SongYoutubeVideoWritable;
+    youtubeVideo: SongYoutubeVideoWritable | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonEnumWritable | BlankEnumWritable | NullEnumWritable;
+    youtubeUnplayableReason?: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
     updatedOn?: string | null;
     /**
      * Artists the song shares with the genre's songs.
@@ -5986,15 +6100,33 @@ export type GenreNameConflictGroupWritable = {
 };
 
 /**
+ * Backs the declared summary fields of genre playlist serializers; every served genre playlist has a summary.
+ */
+export type GenrePlaylistDetailedWritable = {
+    criteria: null;
+    parent: null;
+    updatedOn?: string | null;
+};
+
+/**
+ * Backs the declared summary fields of genre playlist serializers; every served genre playlist has a summary.
+ */
+export type GenrePlaylistSimpleWritable = {
+    criteria: CriteriaSimpleWritable | null;
+    parent: null;
+    viewsCount: number;
+    updatedOn?: string | null;
+};
+
+/**
  * `genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`.
  */
 export type GenrePlaylistTreeRowWritable = {
-    criteria: CriteriaSimpleWritable;
-    tracksCount: number;
+    criteria: CriteriaSimpleWritable | null;
+    parent: null;
     viewsCount?: number;
     updatedOn?: string | null;
     songsCount: number;
-    catalogue: GenreTreeCatalogue;
 };
 
 /**
@@ -6014,14 +6146,14 @@ export type GenrePlaylistTreeRowWritable = {
  */
 export type GenreSimpleWritable = {
     parent: null;
-    side?: SideEnumWritable | BlankEnumWritable | NullEnumWritable;
+    side?: CriteriaSideWritable | BlankEnumWritable | NullEnumWritable;
     wikidataId?: string | null;
     summary?: string | null;
     treeName?: TreeNameEnumWritable;
     hasNameConflict?: boolean;
     isUnacceptedRoot?: boolean;
     isUmbrella?: boolean;
-    scene?: SceneEnumWritable | BlankEnumWritable | NullEnumWritable;
+    scene?: CriteriaSceneWritable | BlankEnumWritable | NullEnumWritable;
 };
 
 export type GenreTreeImportPageWritable = {
@@ -6158,6 +6290,16 @@ export type PaginatedCriteriaSimpleListWritable = {
     next: string | null;
     previous: string | null;
     results: Array<CriteriaSimpleWritable>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
+
+export type PaginatedGenrePlaylistSimpleListWritable = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<GenrePlaylistSimpleWritable>;
     page: number;
     pageSize: number;
     totalPages: number;
@@ -6356,18 +6498,6 @@ export type RelationEnumWritable = 'classification' | 'derivation' | 'influence'
 export type RoleEnumWritable = 'admin' | 'viewer' | 'pipeline' | 'curator';
 
 /**
- * * `commercial` - Commercial
- * * `underground` - Underground
- */
-export type SceneEnumWritable = 'commercial' | 'underground';
-
-/**
- * * `core` - Core
- * * `pop` - Pop
- */
-export type SideEnumWritable = 'core' | 'pop';
-
-/**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
  *
@@ -6385,17 +6515,17 @@ export type SideEnumWritable = 'core' | 'pop';
 export type SongDetailedWritable = {
     title: string;
     artists: Array<unknown>;
-    album: AlbumMinimumWritable;
+    album: AlbumMinimumWritable | null;
     trackNumber?: number | null;
     genre: null;
     rating?: number | null;
     language?: string | null;
     playlists: Array<unknown>;
     playCount?: number;
-    youtubeVideo: SongYoutubeVideoWritable;
+    youtubeVideo: SongYoutubeVideoWritable | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonEnumWritable | BlankEnumWritable | NullEnumWritable;
+    youtubeUnplayableReason?: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
     updatedOn?: string | null;
 };
 
@@ -6405,17 +6535,17 @@ export type SongDetailedWritable = {
 export type SongFullWritable = {
     title: string;
     artists: Array<unknown>;
-    album: AlbumMinimumWritable;
+    album: AlbumMinimumWritable | null;
     trackNumber?: number | null;
     genre: null;
     rating?: number | null;
     language?: string | null;
     playlists: Array<unknown>;
     playCount?: number;
-    youtubeVideo: SongYoutubeVideoWritable;
+    youtubeVideo: SongYoutubeVideoWritable | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonEnumWritable | BlankEnumWritable | NullEnumWritable;
+    youtubeUnplayableReason?: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
     updatedOn?: string | null;
     firstReleaseYear?: number | null;
     essentialGenres: Array<unknown>;
@@ -6425,7 +6555,7 @@ export type SongSearchResultWritable = {
     title: string;
     artists: Array<unknown>;
     genre: null;
-    youtubeVideo: SongYoutubeVideoWritable;
+    youtubeVideo: SongYoutubeVideoWritable | null;
     firstReleaseYear?: number | null;
 };
 
@@ -6447,18 +6577,28 @@ export type SongSearchResultWritable = {
 export type SongWithoutPlaylistsWritable = {
     title: string;
     artists: Array<unknown>;
-    album: AlbumMinimumWritable;
+    album: AlbumMinimumWritable | null;
     trackNumber?: number | null;
     genre: null;
     rating?: number | null;
     language?: string | null;
     playCount?: number;
-    youtubeVideo: SongYoutubeVideoWritable;
+    youtubeVideo: SongYoutubeVideoWritable | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: YoutubeUnplayableReasonEnumWritable | BlankEnumWritable | NullEnumWritable;
+    youtubeUnplayableReason?: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
     updatedOn?: string | null;
 };
+
+/**
+ * * `not_found` - not_found
+ * * `not_embeddable` - not_embeddable
+ * * `private` - private
+ * * `not_processed` - not_processed
+ * * `region_whitelisted` - region_whitelisted
+ * * `region_blocked` - region_blocked
+ */
+export type SongYoutubeAvailabilityReasonEnumWritable = 'not_found' | 'not_embeddable' | 'private' | 'not_processed' | 'region_whitelisted' | 'region_blocked';
 
 /**
  * * `eligible` - eligible
@@ -6469,7 +6609,7 @@ export type SongYoutubeAvailabilityStatusEnumWritable = 'eligible' | 'blocked' |
 
 export type SongYoutubeVideoWritable = {
     id: string;
-    unplayableReason: string | null;
+    unplayableReason: YoutubeUnplayableReasonWritable | NullEnumWritable;
     viewCount: number | null;
 };
 
@@ -6593,40 +6733,7 @@ export type WikidataStepStageEnumWritable = 'ingesting_geohistory' | 'ingesting_
  * * `not_processed` - Not Processed
  * * `region_whitelisted` - Region Whitelisted
  */
-export type YoutubeUnplayableReasonEnumWritable = 'not_found' | 'not_embeddable' | 'private' | 'not_processed' | 'region_whitelisted';
-
-export type AlbumWritable = {
-    year?: string | null;
-    primaryType?: string | null;
-    secondaryTypes?: unknown;
-};
-
-export type GroupWritable = {
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
-    roles?: unknown;
-};
-
-/**
- * * `official` - Official
- * * `wikipedia` - Wikipedia
- * * `wikidata` - Wikidata
- * * `spotify` - Spotify
- * * `youtube` - Youtube
- * * `bandcamp` - Bandcamp
- * * `soundcloud` - Soundcloud
- * * `discogs` - Discogs
- * * `social` - Social
- */
-export type LinkKindEnumWritable = 'official' | 'wikipedia' | 'wikidata' | 'spotify' | 'youtube' | 'bandcamp' | 'soundcloud' | 'discogs' | 'social';
-
-export type MemberWritable = {
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
-    roles?: unknown;
-};
+export type YoutubeUnplayableReasonWritable = 'not_found' | 'not_embeddable' | 'private' | 'not_processed' | 'region_whitelisted';
 
 /**
  * * `redirect_conflict` - Redirect Conflict
@@ -6772,10 +6879,10 @@ export type GrowResponseArtistDetailedWritable = {
     beginYear?: number | null;
     endYear?: number | null;
     ended?: boolean;
-    links: Array<GrowResponseLink>;
-    members: Array<GrowResponseMemberWritable>;
-    memberOf: Array<GrowResponseGroupWritable>;
-    albums: Array<GrowResponseAlbumWritable>;
+    links: Array<GrowResponseArtistLink>;
+    members: Array<GrowResponseArtistMembershipWritable>;
+    memberOf: Array<GrowResponseArtistMembershipWritable>;
+    albums: Array<GrowResponseArtistAlbumWritable>;
     tracksCount: number;
     playableTracksCount: number;
     updatedOn?: string | null;
@@ -6796,6 +6903,12 @@ export type GrowResponseBlankEnumWritable = string;
 export type GrowResponseNullEnumWritable = null;
 
 /**
+ * * `begin_area` - Begin Area
+ * * `area` - Area
+ */
+export type GrowResponseArtistOriginSourceEnumWritable = string;
+
+/**
  * * `official` - Official
  * * `wikipedia` - Wikipedia
  * * `wikidata` - Wikidata
@@ -6806,26 +6919,22 @@ export type GrowResponseNullEnumWritable = null;
  * * `discogs` - Discogs
  * * `social` - Social
  */
-export type GrowResponseLinkKindEnumWritable = string;
+export type GrowResponseArtistLinkKindEnumWritable = string;
 
-export type GrowResponseMemberWritable = {
+/**
+ * A membership seen from one side: `artist` is the other party (`member` or `group`).
+ */
+export type GrowResponseArtistMembershipWritable = {
     beginYear?: number | null;
     endYear?: number | null;
     ended?: boolean;
-    roles?: unknown;
+    roles: Array<string>;
 };
 
-export type GrowResponseGroupWritable = {
-    beginYear?: number | null;
-    endYear?: number | null;
-    ended?: boolean;
-    roles?: unknown;
-};
-
-export type GrowResponseAlbumWritable = {
+export type GrowResponseArtistAlbumWritable = {
     year?: string | null;
     primaryType?: string | null;
-    secondaryTypes?: unknown;
+    secondaryTypes: Array<string>;
 };
 
 /**
@@ -6930,34 +7039,22 @@ export type GrowResponseHistoryActionWritable = string;
  */
 export type GrowResponseCurationColumnSpecKindEnumWritable = string;
 
-export type GrowResponsePaginatedCriteriaPlaylistSimpleListWritable = {
+export type GrowResponsePaginatedGenrePlaylistSimpleListWritable = {
     overallTotal: number;
     next: string | null;
     previous: string | null;
-    results: Array<GrowResponseCriteriaPlaylistSimpleWritable>;
+    results: Array<GrowResponseGenrePlaylistSimpleWritable>;
     page: number;
     pageSize: number;
     totalPages: number;
 };
 
 /**
- * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
- * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
- *
- * `prefix` is the relation path from the queryset's model to this serializer's instance, which
- * lets a parent serializer compose a nested one's needs next to the field that nests it:
- *
- * @classmethod
- * def setup_queryset(cls, queryset, prefix=""):
- * queryset = queryset.select_related(f"{prefix}criteria")
- * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
- *
- * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
- * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ * Backs the declared summary fields of genre playlist serializers; every served genre playlist has a summary.
  */
-export type GrowResponseCriteriaPlaylistSimpleWritable = {
-    criteria: GrowResponseCriteriaSimpleWritable;
-    tracksCount: number;
+export type GrowResponseGenrePlaylistSimpleWritable = {
+    criteria: GrowResponseCriteriaSimpleWritable | null;
+    parent: null;
     viewsCount: number;
     updatedOn?: string | null;
 };
@@ -6978,9 +7075,16 @@ export type GrowResponseCriteriaPlaylistSimpleWritable = {
  * overridden `get_object` put on the instance are not seen by an opted-in serializer.
  */
 export type GrowResponseCriteriaSimpleWritable = {
+    parent: null;
     summary?: string | null;
     treeName?: GrowResponseTreeNameEnumWritable;
 };
+
+/**
+ * * `core` - Core
+ * * `pop` - Pop
+ */
+export type GrowResponseCriteriaSideWritable = string;
 
 /**
  * * `global` - Global
@@ -6989,22 +7093,17 @@ export type GrowResponseCriteriaSimpleWritable = {
 export type GrowResponseTreeNameEnumWritable = string;
 
 /**
- * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
- * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
- *
- * `prefix` is the relation path from the queryset's model to this serializer's instance, which
- * lets a parent serializer compose a nested one's needs next to the field that nests it:
- *
- * @classmethod
- * def setup_queryset(cls, queryset, prefix=""):
- * queryset = queryset.select_related(f"{prefix}criteria")
- * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
- *
- * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
- * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ * * `commercial` - Commercial
+ * * `underground` - Underground
  */
-export type GrowResponseCriteriaPlaylistDetailedWritable = {
-    tracksCount: number;
+export type GrowResponseCriteriaSceneWritable = string;
+
+/**
+ * Backs the declared summary fields of genre playlist serializers; every served genre playlist has a summary.
+ */
+export type GrowResponseGenrePlaylistDetailedWritable = {
+    criteria: null;
+    parent: null;
     updatedOn?: string | null;
 };
 
@@ -7056,24 +7155,33 @@ export type GrowResponseTrackPlaylistRelInPageWritable = {
 export type GrowResponseSongWithoutPlaylistsWritable = {
     title: string;
     artists: Array<unknown>;
-    album: GrowResponseAlbumMinimumWritable;
+    album: GrowResponseAlbumMinimumWritable | null;
     trackNumber?: number | null;
     genre: null;
     rating?: number | null;
     language?: string | null;
     playCount?: number;
-    youtubeVideo: GrowResponseSongYoutubeVideoWritable;
+    youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonEnumWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
     updatedOn?: string | null;
 };
 
 export type GrowResponseSongYoutubeVideoWritable = {
     id: string;
-    unplayableReason: string | null;
+    unplayableReason: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseNullEnumWritable;
     viewCount: number | null;
 };
+
+/**
+ * * `not_found` - Not Found
+ * * `not_embeddable` - Not Embeddable
+ * * `private` - Private
+ * * `not_processed` - Not Processed
+ * * `region_whitelisted` - Region Whitelisted
+ */
+export type GrowResponseYoutubeUnplayableReasonWritable = string;
 
 /**
  * * `eligible` - eligible
@@ -7083,24 +7191,24 @@ export type GrowResponseSongYoutubeVideoWritable = {
 export type GrowResponseSongYoutubeAvailabilityStatusEnumWritable = string;
 
 /**
- * * `not_found` - Not Found
- * * `not_embeddable` - Not Embeddable
- * * `private` - Private
- * * `not_processed` - Not Processed
- * * `region_whitelisted` - Region Whitelisted
+ * * `not_found` - not_found
+ * * `not_embeddable` - not_embeddable
+ * * `private` - private
+ * * `not_processed` - not_processed
+ * * `region_whitelisted` - region_whitelisted
+ * * `region_blocked` - region_blocked
  */
-export type GrowResponseYoutubeUnplayableReasonEnumWritable = string;
+export type GrowResponseSongYoutubeAvailabilityReasonEnumWritable = string;
 
 /**
  * `genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`.
  */
 export type GrowResponseGenrePlaylistTreeRowWritable = {
-    criteria: GrowResponseCriteriaSimpleWritable;
-    tracksCount: number;
+    criteria: GrowResponseCriteriaSimpleWritable | null;
+    parent: null;
     viewsCount?: number;
     updatedOn?: string | null;
     songsCount: number;
-    catalogue: GrowResponseGenreTreeCatalogue;
 };
 
 export type GrowResponsePaginatedGenreSimpleListWritable = {
@@ -7130,27 +7238,15 @@ export type GrowResponsePaginatedGenreSimpleListWritable = {
  */
 export type GrowResponseGenreSimpleWritable = {
     parent: null;
-    side?: GrowResponseSideEnumWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    side?: GrowResponseCriteriaSideWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
     wikidataId?: string | null;
     summary?: string | null;
     treeName?: GrowResponseTreeNameEnumWritable;
     hasNameConflict?: boolean;
     isUnacceptedRoot?: boolean;
     isUmbrella?: boolean;
-    scene?: GrowResponseSceneEnumWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    scene?: GrowResponseCriteriaSceneWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
 };
-
-/**
- * * `core` - Core
- * * `pop` - Pop
- */
-export type GrowResponseSideEnumWritable = string;
-
-/**
- * * `commercial` - Commercial
- * * `underground` - Underground
- */
-export type GrowResponseSceneEnumWritable = string;
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -7197,9 +7293,7 @@ export type GrowResponseCriteriaLineageRelWithoutDescendantWritable = {
 export type GrowResponseGenreCataloguePlaylistWritable = {
     name: string;
     genreOnlyTracksCount: number;
-    genreAndSubgenresTracksCount: {
-        [key: string]: number;
-    };
+    genreAndSubgenresTracksCount: GrowResponseGenreCountsByScope;
 };
 
 /**
@@ -7248,16 +7342,16 @@ export type GrowResponseHistoryEntryDetailedWritable = {
 export type GrowResponseGenreLinkSuggestionWritable = {
     title: string;
     artists: Array<unknown>;
-    album: GrowResponseAlbumMinimumWritable;
+    album: GrowResponseAlbumMinimumWritable | null;
     trackNumber?: number | null;
     genre: null;
     rating?: number | null;
     language?: string | null;
     playCount?: number;
-    youtubeVideo: GrowResponseSongYoutubeVideoWritable;
+    youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonEnumWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
     updatedOn?: string | null;
     /**
      * Artists the song shares with the genre's songs.
@@ -7335,17 +7429,17 @@ export type GrowResponsePaginatedSongDetailedListWritable = {
 export type GrowResponseSongDetailedWritable = {
     title: string;
     artists: Array<unknown>;
-    album: GrowResponseAlbumMinimumWritable;
+    album: GrowResponseAlbumMinimumWritable | null;
     trackNumber?: number | null;
     genre: null;
     rating?: number | null;
     language?: string | null;
     playlists: Array<unknown>;
     playCount?: number;
-    youtubeVideo: GrowResponseSongYoutubeVideoWritable;
+    youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonEnumWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
     updatedOn?: string | null;
 };
 
@@ -7355,17 +7449,17 @@ export type GrowResponseSongDetailedWritable = {
 export type GrowResponseSongFullWritable = {
     title: string;
     artists: Array<unknown>;
-    album: GrowResponseAlbumMinimumWritable;
+    album: GrowResponseAlbumMinimumWritable | null;
     trackNumber?: number | null;
     genre: null;
     rating?: number | null;
     language?: string | null;
     playlists: Array<unknown>;
     playCount?: number;
-    youtubeVideo: GrowResponseSongYoutubeVideoWritable;
+    youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
     youtubeVideoId?: string | null;
     musicbrainzRecordingId?: string | null;
-    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonEnumWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    youtubeUnplayableReason?: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
     updatedOn?: string | null;
     firstReleaseYear?: number | null;
     essentialGenres: Array<unknown>;
@@ -7375,7 +7469,7 @@ export type GrowResponseSongSearchResultWritable = {
     title: string;
     artists: Array<unknown>;
     genre: null;
-    youtubeVideo: GrowResponseSongYoutubeVideoWritable;
+    youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
     firstReleaseYear?: number | null;
 };
 
@@ -7540,6 +7634,61 @@ export type GrowResponsePlayDetailedWritable = {
     contentType: string;
 };
 
+export type GrowResponsePaginatedCriteriaPlaylistSimpleListWritable = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<GrowResponseCriteriaPlaylistSimpleWritable>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
+
+/**
+ * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
+ * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
+ *
+ * `prefix` is the relation path from the queryset's model to this serializer's instance, which
+ * lets a parent serializer compose a nested one's needs next to the field that nests it:
+ *
+ * @classmethod
+ * def setup_queryset(cls, queryset, prefix=""):
+ * queryset = queryset.select_related(f"{prefix}criteria")
+ * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
+ *
+ * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
+ * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ */
+export type GrowResponseCriteriaPlaylistSimpleWritable = {
+    criteria: GrowResponseCriteriaSimpleWritable | null;
+    parent: null;
+    tracksCount: number;
+    viewsCount: number;
+    updatedOn?: string | null;
+};
+
+/**
+ * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
+ * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
+ *
+ * `prefix` is the relation path from the queryset's model to this serializer's instance, which
+ * lets a parent serializer compose a nested one's needs next to the field that nests it:
+ *
+ * @classmethod
+ * def setup_queryset(cls, queryset, prefix=""):
+ * queryset = queryset.select_related(f"{prefix}criteria")
+ * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
+ *
+ * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
+ * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ */
+export type GrowResponseCriteriaPlaylistDetailedWritable = {
+    tracksCount: number;
+    criteria: null;
+    parent: null;
+    updatedOn?: string | null;
+};
+
 export type GrowResponsePaginatedCriteriaSimpleListWritable = {
     overallTotal: number;
     next: string | null;
@@ -7574,11 +7723,15 @@ export type GrowResponseCriteriaDetailedWritable = {
     updatedOn?: string | null;
 };
 
-/**
- * * `current` - current
- * * `historical` - historical
- */
-export type GrowResponseOverviewTypeEnumWritable = string;
+export type GrowResponseCriteriaTreeImportPageWritable = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<GrowResponseCriteriaSimpleWritable>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
 
 export type GrowResponseRegionMapIdsWritable = Array<string>;
 
@@ -8343,7 +8496,7 @@ export type V1GenrePlaylistsListData = {
 };
 
 export type V1GenrePlaylistsListResponses = {
-    200: GrowResponsePaginatedCriteriaPlaylistSimpleList;
+    200: GrowResponsePaginatedGenrePlaylistSimpleList;
 };
 
 export type V1GenrePlaylistsListResponse = V1GenrePlaylistsListResponses[keyof V1GenrePlaylistsListResponses];
@@ -8361,7 +8514,7 @@ export type V1GenrePlaylistsRetrieveData = {
 };
 
 export type V1GenrePlaylistsRetrieveResponses = {
-    200: GrowResponseCriteriaPlaylistDetailed;
+    200: GrowResponseGenrePlaylistDetailed;
 };
 
 export type V1GenrePlaylistsRetrieveResponse = V1GenrePlaylistsRetrieveResponses[keyof V1GenrePlaylistsRetrieveResponses];
@@ -8478,7 +8631,7 @@ export type V1GenresCreateData = {
 };
 
 export type V1GenresCreateResponses = {
-    201: GrowResponseGenrePost;
+    201: GrowResponseGenreDetailed;
 };
 
 export type V1GenresCreateResponse = V1GenresCreateResponses[keyof V1GenresCreateResponses];
@@ -9332,7 +9485,7 @@ export type V1ManualPlaylistsCreateData = {
 };
 
 export type V1ManualPlaylistsCreateResponses = {
-    201: GrowResponseManualPlaylistPost;
+    201: GrowResponseManualPlaylistDetailed;
 };
 
 export type V1ManualPlaylistsCreateResponse = V1ManualPlaylistsCreateResponses[keyof V1ManualPlaylistsCreateResponses];
@@ -9368,7 +9521,7 @@ export type V1ManualPlaylistsPartialUpdateData = {
 };
 
 export type V1ManualPlaylistsPartialUpdateResponses = {
-    200: GrowResponseManualPlaylistPut;
+    200: GrowResponseManualPlaylistDetailed;
 };
 
 export type V1ManualPlaylistsPartialUpdateResponse = V1ManualPlaylistsPartialUpdateResponses[keyof V1ManualPlaylistsPartialUpdateResponses];
@@ -9386,7 +9539,7 @@ export type V1ManualPlaylistsUpdateData = {
 };
 
 export type V1ManualPlaylistsUpdateResponses = {
-    200: GrowResponseManualPlaylistPut;
+    200: GrowResponseManualPlaylistDetailed;
 };
 
 export type V1ManualPlaylistsUpdateResponse = V1ManualPlaylistsUpdateResponses[keyof V1ManualPlaylistsUpdateResponses];
@@ -9776,7 +9929,7 @@ export type V1PlaysCreateData = {
 };
 
 export type V1PlaysCreateResponses = {
-    201: GrowResponsePlayPost;
+    201: GrowResponsePlayDetailed;
 };
 
 export type V1PlaysCreateResponse = V1PlaysCreateResponses[keyof V1PlaysCreateResponses];
@@ -9994,7 +10147,7 @@ export type V1TagsCreateData = {
 };
 
 export type V1TagsCreateResponses = {
-    201: GrowResponseCriteriaPost;
+    201: GrowResponseCriteriaDetailed;
 };
 
 export type V1TagsCreateResponse = V1TagsCreateResponses[keyof V1TagsCreateResponses];
@@ -10051,7 +10204,7 @@ export type V1TagsPartialUpdateData = {
 };
 
 export type V1TagsPartialUpdateResponses = {
-    200: GrowResponseCriteriaPut;
+    200: GrowResponseCriteriaDetailed;
 };
 
 export type V1TagsPartialUpdateResponse = V1TagsPartialUpdateResponses[keyof V1TagsPartialUpdateResponses];
@@ -10069,7 +10222,7 @@ export type V1TagsUpdateData = {
 };
 
 export type V1TagsUpdateResponses = {
-    200: GrowResponseCriteriaPut;
+    200: GrowResponseCriteriaDetailed;
 };
 
 export type V1TagsUpdateResponse = V1TagsUpdateResponses[keyof V1TagsUpdateResponses];
@@ -10110,12 +10263,21 @@ export type V1TagsTreeRetrieveResponse = V1TagsTreeRetrieveResponses[keyof V1Tag
 export type V1TagsTreeImportCreateData = {
     body: CriteriaTreeImport;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Rows per page, capped by the server.
+         */
+        page_size?: number;
+    };
     url: '/v1/tags/tree/import/';
 };
 
 export type V1TagsTreeImportCreateResponses = {
-    200: GrowResponseCriteriaTreeImport;
+    201: GrowResponseCriteriaTreeImportPage;
 };
 
 export type V1TagsTreeImportCreateResponse = V1TagsTreeImportCreateResponses[keyof V1TagsTreeImportCreateResponses];

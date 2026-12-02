@@ -2,9 +2,10 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from grow.openapi.documents import component_ref
+from grow.serializer.model.playlist.children.criteria.genre.output.simple import GenrePlaylistSimpleSerializer
 from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer
-from grow.serializer.model.playlist.children.criteria.output.simple import CriteriaPlaylistSimpleSerializer
 from grow.serializer.model.song.output.without_playlists import SongWithoutPlaylistsSerializer
+from grow.serializer.schema.genre_counts import GenreCountsByScopeSerializer, GenreTreeCatalogueSerializer
 
 
 @extend_schema_field({"type": "array", "items": component_ref("GenreTreeNode")})
@@ -38,7 +39,7 @@ class GenreAliasCountsSerializer(serializers.Serializer):
 class GenreCataloguePlaylistSerializer(CriteriaPlaylistMinimumSerializer):
     name = serializers.CharField()
     genre_only_tracks_count = serializers.IntegerField()
-    genre_and_subgenres_tracks_count = serializers.DictField(child=serializers.IntegerField())
+    genre_and_subgenres_tracks_count = GenreCountsByScopeSerializer()
 
     class Meta(CriteriaPlaylistMinimumSerializer.Meta):  # type: ignore[name-defined]
         fields = [
@@ -48,17 +49,11 @@ class GenreCataloguePlaylistSerializer(CriteriaPlaylistMinimumSerializer):
         ]
 
 
-class GenreTreeCatalogueSerializer(serializers.Serializer):
-    genre_only_tracks_count = serializers.IntegerField()
-    genre_and_subgenres_tracks_count = serializers.DictField(child=serializers.IntegerField())
-
-
-class GenrePlaylistTreeRowSerializer(CriteriaPlaylistSimpleSerializer):
+class GenrePlaylistTreeRowSerializer(GenrePlaylistSimpleSerializer):
     """`genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`."""
 
     songs_count = serializers.IntegerField()
-    catalogue = GenreTreeCatalogueSerializer()
     views_count = serializers.IntegerField(required=False)
 
-    class Meta(CriteriaPlaylistSimpleSerializer.Meta):
-        fields = [*CriteriaPlaylistSimpleSerializer.Meta.fields, "songs_count", "catalogue"]
+    class Meta(GenrePlaylistSimpleSerializer.Meta):
+        fields = [*GenrePlaylistSimpleSerializer.Meta.fields, "songs_count"]

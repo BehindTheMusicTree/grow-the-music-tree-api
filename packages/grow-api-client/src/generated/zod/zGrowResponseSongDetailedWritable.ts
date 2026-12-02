@@ -6,7 +6,7 @@ import { zGrowResponseAlbumMinimumWritable } from './zGrowResponseAlbumMinimumWr
 import { zGrowResponseBlankEnumWritable } from './zGrowResponseBlankEnumWritable.js';
 import { zGrowResponseNullEnumWritable } from './zGrowResponseNullEnumWritable.js';
 import { zGrowResponseSongYoutubeVideoWritable } from './zGrowResponseSongYoutubeVideoWritable.js';
-import { zGrowResponseYoutubeUnplayableReasonEnumWritable } from './zGrowResponseYoutubeUnplayableReasonEnumWritable.js';
+import { zGrowResponseYoutubeUnplayableReasonWritable } from './zGrowResponseYoutubeUnplayableReasonWritable.js';
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -26,18 +26,18 @@ import { zGrowResponseYoutubeUnplayableReasonEnumWritable } from './zGrowRespons
 export const zGrowResponseSongDetailedWritable = z.object({
     title: z.string().max(2048),
     artists: z.array(z.unknown()),
-    album: zGrowResponseAlbumMinimumWritable,
+    album: zGrowResponseAlbumMinimumWritable.nullable(),
     trackNumber: z.int().gte(1).lte(1000).nullish(),
     genre: z.null(),
     rating: z.int().gte(0).lte(10).nullish(),
     language: z.string().max(3).nullish(),
     playlists: z.array(z.unknown()),
     playCount: z.int().gte(0).lte(2147483647).optional(),
-    youtubeVideo: zGrowResponseSongYoutubeVideoWritable,
+    youtubeVideo: zGrowResponseSongYoutubeVideoWritable.nullable(),
     youtubeVideoId: z.string().max(11).nullish(),
     musicbrainzRecordingId: z.uuid().nullish(),
     youtubeUnplayableReason: z.union([
-        zGrowResponseYoutubeUnplayableReasonEnumWritable,
+        zGrowResponseYoutubeUnplayableReasonWritable,
         zGrowResponseBlankEnumWritable,
         zGrowResponseNullEnumWritable
     ]).optional(),

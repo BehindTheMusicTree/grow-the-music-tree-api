@@ -8,7 +8,7 @@ import { zBlankEnum } from './zBlankEnum.js';
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zNullEnum } from './zNullEnum.js';
 import { zSongYoutubeVideo } from './zSongYoutubeVideo.js';
-import { zYoutubeUnplayableReasonEnum } from './zYoutubeUnplayableReasonEnum.js';
+import { zYoutubeUnplayableReason } from './zYoutubeUnplayableReason.js';
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -30,17 +30,17 @@ export const zGenreLinkSuggestion = z.object({
     relativeUrl: z.string().readonly(),
     title: z.string().max(2048),
     artists: z.array(zArtistMinimum),
-    album: zAlbumMinimum,
+    album: zAlbumMinimum.nullable(),
     trackNumber: z.int().gte(1).lte(1000).nullish(),
     genre: zCriteriaMinimum.nullable(),
     rating: z.int().gte(0).lte(10).nullish(),
     language: z.string().max(3).nullish(),
     playCount: z.int().gte(0).lte(2147483647).optional(),
-    youtubeVideo: zSongYoutubeVideo,
+    youtubeVideo: zSongYoutubeVideo.nullable(),
     youtubeVideoId: z.string().max(11).nullish(),
     musicbrainzRecordingId: z.uuid().nullish(),
     youtubeUnplayableReason: z.union([
-        zYoutubeUnplayableReasonEnum,
+        zYoutubeUnplayableReason,
         zBlankEnum,
         zNullEnum
     ]).optional(),

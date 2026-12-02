@@ -2,8 +2,14 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseNullEnumWritable } from './zGrowResponseNullEnumWritable.js';
+import { zGrowResponseYoutubeUnplayableReasonWritable } from './zGrowResponseYoutubeUnplayableReasonWritable.js';
+
 export const zGrowResponseSongYoutubeVideoWritable = z.object({
     id: z.string(),
-    unplayableReason: z.string().nullable(),
+    unplayableReason: z.union([
+        zGrowResponseYoutubeUnplayableReasonWritable,
+        zGrowResponseNullEnumWritable
+    ]),
     viewCount: z.int().nullable()
 });
