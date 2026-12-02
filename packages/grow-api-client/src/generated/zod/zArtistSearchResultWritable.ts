@@ -8,14 +8,14 @@ import { zTypeEnumWritable } from './zTypeEnumWritable.js';
 
 export const zArtistSearchResultWritable = z.object({
     name: z.string(),
-    disambiguation: z.string().nullish(),
+    disambiguation: z.string().nullable(),
     type: z.union([
         zTypeEnumWritable,
         zBlankEnumWritable,
         zNullEnumWritable
-    ]).optional(),
-    country: z.string().max(2).nullish(),
-    beginYear: z.int().gte(-32768).lte(32767).nullish(),
-    endYear: z.int().gte(-32768).lte(32767).nullish(),
+    ]),
+    country: z.string().max(2).nullable(),
+    beginYear: z.int().gte(-32768).lte(32767).nullable(),
+    endYear: z.int().gte(-32768).lte(32767).nullable(),
     recordingCount: z.int().gte(0).lte(2147483647)
 });

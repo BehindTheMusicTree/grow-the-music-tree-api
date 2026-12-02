@@ -2,7 +2,17 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
+import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
+
 export const zGrowResponseGenreTreeNode = z.object({
     name: z.string(),
+    side: z.union([
+        zGrowResponseCriteriaSide,
+        zGrowResponseNullEnum
+    ]),
+    id: z.string().nullish(),
+    primaryParents: z.array(z.string()).optional(),
+    secondaryParents: z.array(z.string()).optional(),
     children: z.array(z.lazy((): any => zGrowResponseGenreTreeNode))
 });

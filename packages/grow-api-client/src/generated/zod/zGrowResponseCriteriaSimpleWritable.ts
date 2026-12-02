@@ -21,6 +21,6 @@ import { zGrowResponseTreeNameEnumWritable } from './zGrowResponseTreeNameEnumWr
  */
 export const zGrowResponseCriteriaSimpleWritable = z.object({
     parent: z.null(),
-    summary: z.string().nullish(),
-    treeName: zGrowResponseTreeNameEnumWritable.optional()
+    summary: z.string().nullable(),
+    treeName: zGrowResponseTreeNameEnumWritable
 });

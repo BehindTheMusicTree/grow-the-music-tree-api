@@ -16,6 +16,8 @@ class TestStrictWireResponses(AppTestCase):
         self.root = factory.create_genre("Root")
         self.child = factory.create_genre("Child", parent=self.root)
         self.grandchild = factory.create_genre("Grandchild", parent=self.child)
+        self.other_root = factory.create_genre("Other root")
+        self.child.secondary_parents.add(self.other_root)
         self.tag = factory.create_tag("Mood")
         self.bare_song = factory.create_song("Bare", self.child, youtube_video_id=None)
         self.album = factory.create_album("Album")
@@ -40,6 +42,11 @@ class TestStrictWireResponses(AppTestCase):
             self.get(f"/v1/genres/{genre.uuid}/")
             self.get(f"/v1/genres/{genre.uuid}/overview/")
 
+    def test_tree_reads(self):
+        genre_roots = self.get("/v1/genres/tree/", tree_name="global").json()
+        assert len(genre_roots) >= 2
+        assert self.get("/v1/tags/tree/", tree_name="global").json()
+
     def test_genre_playlist_reads(self):
         listing = self.get("/v1/genre-playlists/").json()
         results = listing["results"] if isinstance(listing, dict) else listing
@@ -63,6 +70,13 @@ class TestStrictWireResponses(AppTestCase):
         with self.assertRaises(ValidationError):
             assert_response_matches_schema(response, "/v1/artists/x/", strict=True)
 
+    def test_strict_mode_rejects_a_missing_required_key(self):
+        response = self.api_client.get(f"/v1/artists/{self.artist.uuid}/")
+        original = response.json()
+        response.json = lambda: {key: value for key, value in original.items() if key != "name"}
+        with self.assertRaises(ValidationError):
+            assert_response_matches_schema(response, "/v1/artists/x/", strict=True)
+
     def write(self, method, url, data, expected):
         response = getattr(self.api_client, method)(url, data, format="json")
         assert response.status_code == expected, (url, response.content[:300])
@@ -74,6 +88,7 @@ class TestStrictWireResponses(AppTestCase):
             "put", f"/v1/genres/{self.grandchild.uuid}/", {"name": "Renamed", "parent": str(self.child.uuid)}, 200
         )
         self.write("post", "/v1/tags/", {"name": "Dark"}, 201)
+        self.write("post", "/v1/manual-playlists/", {"name": "Mine"}, 201)
 
 
 class TestWireFixtures(AppTestCase):

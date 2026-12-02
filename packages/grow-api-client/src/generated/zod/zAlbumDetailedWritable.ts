@@ -5,9 +5,9 @@ import * as z from 'zod';
 import { zTrackSimpleWithoutAlbumWithPositionInAlbumWritable } from './zTrackSimpleWithoutAlbumWithPositionInAlbumWritable.js';
 
 export const zAlbumDetailedWritable = z.object({
-    year: z.string().max(4).nullish(),
+    year: z.string().max(4).nullable(),
     albumArtists: z.array(z.unknown()),
     tracksSorted: z.array(zTrackSimpleWithoutAlbumWithPositionInAlbumWritable),
     tracksCount: z.int(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

@@ -21,5 +21,5 @@ import { zSongWithoutPlaylistsWritable } from './zSongWithoutPlaylistsWritable.j
  */
 export const zTrackPlaylistRelInPageWritable = z.object({
     track: zSongWithoutPlaylistsWritable,
-    position: z.int().gte(0).lte(2147483647).nullish()
+    position: z.int().gte(0).lte(2147483647).nullable()
 });

@@ -6,7 +6,7 @@ import { zGrowResponseHistoryActionWritable } from './zGrowResponseHistoryAction
 
 export const zGrowResponseCurationHistoryEntryWritable = z.object({
     action: zGrowResponseHistoryActionWritable,
-    oldValue: z.string().nullish(),
-    newValue: z.string().nullish(),
+    oldValue: z.string().nullable(),
+    newValue: z.string().nullable(),
     entry: z.uuid()
 });

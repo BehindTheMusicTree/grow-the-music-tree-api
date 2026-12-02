@@ -9,7 +9,7 @@ export const zManualPlaylistDetailed = z.object({
     name: z.string(),
     tracks: z.array(zTrackWithoutAlbumPlaylistGenre),
     tracksCount: z.int(),
-    playCount: z.int().gte(0).lte(2147483647).optional(),
+    playCount: z.int().gte(0).lte(2147483647),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

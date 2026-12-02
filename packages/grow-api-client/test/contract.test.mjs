@@ -39,16 +39,14 @@ for (const [name, schema] of [
 
 test("history parsing tolerates a future action and extra fields", () => {
   const [known] = fixture("genre-history");
-  const { oldValue, newValue, ...entry } = known;
   const [first, future] = zV1GenresHistoryListResponse.parse([
     known,
-    { ...entry, action: "new_action", extraField: "added later" },
+    { ...known, action: "new_action", extraField: "added later" },
   ]);
   assert.equal(knownOrFallback(first.action, zHistoryAction.options, "other"), "created");
   assert.equal(future.action, "new_action");
   assert.equal(knownOrFallback(future.action, zHistoryAction.options, "other"), "other");
   assert.equal("extraField" in future, false);
-  assert.equal("oldValue" in future, false);
   assert.equal(zHistoryAction.safeParse("new_action").success, false);
 });
 

@@ -9,5 +9,5 @@ export const zSongSearchResultWritable = z.object({
     artists: z.array(z.unknown()),
     genre: z.null(),
     youtubeVideo: zSongYoutubeVideoWritable.nullable(),
-    firstReleaseYear: z.int().gte(0).lte(32767).nullish()
+    firstReleaseYear: z.int().gte(0).lte(32767).nullable()
 });

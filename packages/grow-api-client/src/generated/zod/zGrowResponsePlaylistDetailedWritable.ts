@@ -20,6 +20,6 @@ import * as z from 'zod';
 export const zGrowResponsePlaylistDetailedWritable = z.object({
     type: z.string(),
     tracksCount: z.int(),
-    playCount: z.int().gte(0).lte(2147483647).optional(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    playCount: z.int().gte(0).lte(2147483647),
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

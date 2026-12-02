@@ -25,21 +25,21 @@ import { zTypeEnumWritable } from './zTypeEnumWritable.js';
  * overridden `get_object` put on the instance are not seen by an opted-in serializer.
  */
 export const zArtistDetailedWritable = z.object({
-    musicbrainzArtistId: z.uuid().nullish(),
+    musicbrainzArtistId: z.uuid().nullable(),
     type: z.union([
         zTypeEnumWritable,
         zBlankEnumWritable,
         zNullEnumWritable
-    ]).optional(),
-    country: z.string().max(2).nullish(),
-    beginYear: z.int().gte(-32768).lte(32767).nullish(),
-    endYear: z.int().gte(-32768).lte(32767).nullish(),
-    ended: z.boolean().optional(),
+    ]),
+    country: z.string().max(2).nullable(),
+    beginYear: z.int().gte(-32768).lte(32767).nullable(),
+    endYear: z.int().gte(-32768).lte(32767).nullable(),
+    ended: z.boolean(),
     links: z.array(zArtistLink),
     members: z.array(zArtistMembershipWritable),
     memberOf: z.array(zArtistMembershipWritable),
     albums: z.array(zArtistAlbumWritable),
     tracksCount: z.int(),
     playableTracksCount: z.int(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

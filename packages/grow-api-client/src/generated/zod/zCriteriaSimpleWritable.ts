@@ -21,6 +21,6 @@ import { zTreeNameEnumWritable } from './zTreeNameEnumWritable.js';
  */
 export const zCriteriaSimpleWritable = z.object({
     parent: z.null(),
-    summary: z.string().nullish(),
-    treeName: zTreeNameEnumWritable.optional()
+    summary: z.string().nullable(),
+    treeName: zTreeNameEnumWritable
 });

@@ -28,5 +28,5 @@ export const zGrowResponseCriteriaPlaylistDetailed = z.object({
     parent: zGrowResponseCriteriaPlaylistMinimum.nullable(),
     root: zGrowResponseCriteriaPlaylistMinimum,
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

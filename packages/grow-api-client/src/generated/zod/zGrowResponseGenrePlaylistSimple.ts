@@ -27,7 +27,7 @@ export const zGrowResponseGenrePlaylistSimple = z.object({
         zGrowResponseNullEnum
     ]),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish(),
+    updatedOn: z.iso.datetime({ offset: true }).nullable(),
     genreOnlyTracksCount: z.int().readonly(),
     genreAndSubgenresTracksCount: zGrowResponseGenreCountsByScope.readonly(),
     catalogue: zGrowResponseGenreTreeCatalogue.readonly()

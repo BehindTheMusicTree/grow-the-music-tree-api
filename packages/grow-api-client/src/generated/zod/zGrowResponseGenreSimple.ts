@@ -33,18 +33,18 @@ export const zGrowResponseGenreSimple = z.object({
         zGrowResponseCriteriaSide,
         zGrowResponseBlankEnum,
         zGrowResponseNullEnum
-    ]).optional(),
-    wikidataId: z.string().max(32).nullish(),
-    summary: z.string().nullish(),
-    treeName: zGrowResponseTreeNameEnum.optional(),
+    ]),
+    wikidataId: z.string().max(32).nullable(),
+    summary: z.string().nullable(),
+    treeName: zGrowResponseTreeNameEnum,
     primaryParents: z.array(zGrowResponseCriteriaMinimum).readonly(),
     secondaryParents: z.array(zGrowResponseCriteriaMinimum).readonly(),
-    hasNameConflict: z.boolean().optional(),
-    isUnacceptedRoot: z.boolean().optional(),
-    isUmbrella: z.boolean().optional(),
+    hasNameConflict: z.boolean(),
+    isUnacceptedRoot: z.boolean(),
+    isUmbrella: z.boolean(),
     scene: z.union([
         zGrowResponseCriteriaScene,
         zGrowResponseBlankEnum,
         zGrowResponseNullEnum
-    ]).optional()
+    ])
 });

@@ -21,5 +21,5 @@ export const zGrowResponseCriteriaPlaylistDetailedWritable = z.object({
     tracksCount: z.int(),
     criteria: z.null(),
     parent: z.null(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

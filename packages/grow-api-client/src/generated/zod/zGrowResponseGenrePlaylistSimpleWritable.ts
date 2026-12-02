@@ -11,5 +11,5 @@ export const zGrowResponseGenrePlaylistSimpleWritable = z.object({
     criteria: zGrowResponseCriteriaSimpleWritable.nullable(),
     parent: z.null(),
     viewsCount: z.int(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish()
+    updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

@@ -4,8 +4,8 @@ import * as z from 'zod';
 
 import { zGrowResponseCriteriaPlaylistMinimum } from './zGrowResponseCriteriaPlaylistMinimum.js';
 import { zGrowResponseCriteriaScene } from './zGrowResponseCriteriaScene.js';
-import { zGrowResponseCriteriaSimple } from './zGrowResponseCriteriaSimple.js';
 import { zGrowResponseGenreCountsByScope } from './zGrowResponseGenreCountsByScope.js';
+import { zGrowResponseGenrePlaylistTreeCriteria } from './zGrowResponseGenrePlaylistTreeCriteria.js';
 import { zGrowResponseGenreTreeCatalogue } from './zGrowResponseGenreTreeCatalogue.js';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 
@@ -15,7 +15,7 @@ import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 export const zGrowResponseGenrePlaylistTreeRow = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    criteria: zGrowResponseCriteriaSimple.nullable(),
+    criteria: zGrowResponseGenrePlaylistTreeCriteria.nullable(),
     parent: zGrowResponseCriteriaPlaylistMinimum.nullable(),
     root: zGrowResponseCriteriaPlaylistMinimum,
     tracksCount: z.int().readonly(),
@@ -27,7 +27,7 @@ export const zGrowResponseGenrePlaylistTreeRow = z.object({
         zGrowResponseNullEnum
     ]),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish(),
+    updatedOn: z.iso.datetime({ offset: true }).nullable(),
     genreOnlyTracksCount: z.int().readonly(),
     genreAndSubgenresTracksCount: zGrowResponseGenreCountsByScope.readonly(),
     catalogue: zGrowResponseGenreTreeCatalogue.readonly(),

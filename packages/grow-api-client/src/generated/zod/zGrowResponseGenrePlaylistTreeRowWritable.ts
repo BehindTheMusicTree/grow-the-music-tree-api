@@ -2,15 +2,15 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseCriteriaSimpleWritable } from './zGrowResponseCriteriaSimpleWritable.js';
+import { zGrowResponseGenrePlaylistTreeCriteriaWritable } from './zGrowResponseGenrePlaylistTreeCriteriaWritable.js';
 
 /**
  * `genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`.
  */
 export const zGrowResponseGenrePlaylistTreeRowWritable = z.object({
-    criteria: zGrowResponseCriteriaSimpleWritable.nullable(),
+    criteria: zGrowResponseGenrePlaylistTreeCriteriaWritable.nullable(),
     parent: z.null(),
     viewsCount: z.int().optional(),
-    updatedOn: z.iso.datetime({ offset: true }).nullish(),
+    updatedOn: z.iso.datetime({ offset: true }).nullable(),
     songsCount: z.int()
 });

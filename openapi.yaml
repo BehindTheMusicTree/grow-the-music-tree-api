@@ -2121,21 +2121,66 @@ paths:
           description: ''
   /v1/genres/tree/:
     get:
-      operationId: v1_genres_tree_retrieve
-      description: |-
-        Returns the tree of the criteria matching the required
-        `treeName` query parameter (`global`/`regional`).
-        The structure follows the format:
-        {
-          "name": "Criteria name",
-          "children": [
-            {
-              "name": "Child criteria name",
-              "children": []
-            }
-          ]
-        }
+      operationId: v1_genres_tree_list
+      description: Roots of the requested tree, each with its nested children.
       parameters:
+      - in: query
+        name: created_on
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_gt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_lt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_lte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: has_name_conflict
+        schema:
+          type: boolean
+      - in: query
+        name: is_umbrella
+        schema:
+          type: boolean
+      - in: query
+        name: is_unaccepted_root
+        schema:
+          type: boolean
+      - in: query
+        name: name
+        schema:
+          type: string
+      - in: query
+        name: parent
+        schema:
+          type: string
+      - in: query
+        name: scene
+        schema:
+          type:
+          - string
+          - 'null'
+          enum:
+          - commercial
+          - underground
+        description: |-
+          * `commercial` - Commercial
+          * `underground` - Underground
       - in: query
         name: tree_name
         schema:
@@ -2144,6 +2189,35 @@ paths:
           - global
           - regional
         required: true
+      - in: query
+        name: updated_on
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_gt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_lt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_lte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: wikidata_id
+        schema:
+          type: string
       tags:
       - v1
       security:
@@ -2154,7 +2228,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenreTreeNode'
+                type: array
+                items:
+                  $ref: '#/components/schemas/GenreTreeNode'
           description: ''
   /v1/genres/tree/import/:
     post:
@@ -4499,21 +4575,42 @@ paths:
           description: ''
   /v1/tags/tree/:
     get:
-      operationId: v1_tags_tree_retrieve
-      description: |-
-        Returns the tree of the criteria matching the required
-        `treeName` query parameter (`global`/`regional`).
-        The structure follows the format:
-        {
-          "name": "Criteria name",
-          "children": [
-            {
-              "name": "Child criteria name",
-              "children": []
-            }
-          ]
-        }
+      operationId: v1_tags_tree_list
+      description: Roots of the requested tree, each with its nested children.
       parameters:
+      - in: query
+        name: created_on
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_gt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_lt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_lte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: name
+        schema:
+          type: string
+      - in: query
+        name: parent
+        schema:
+          type: string
       - in: query
         name: tree_name
         schema:
@@ -4522,6 +4619,31 @@ paths:
           - global
           - regional
         required: true
+      - in: query
+        name: updated_on
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_gt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_lt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_lte
+        schema:
+          type: string
+          format: date-time
       tags:
       - v1
       security:
@@ -4532,7 +4654,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenreTreeNode'
+                type: array
+                items:
+                  $ref: '#/components/schemas/GenreTreeNode'
           description: ''
   /v1/tags/tree/import/:
     post:
@@ -4792,7 +4916,9 @@ components:
       - name
       - tracksCount
       - tracksSorted
+      - updatedOn
       - uuid
+      - year
     AlbumMinimum:
       type: object
       description: |-
@@ -4855,6 +4981,7 @@ components:
       - name
       - tracksCount
       - uuid
+      - year
     AliasEvidence:
       type: object
       properties:
@@ -4973,8 +5100,10 @@ components:
             type: string
       required:
       - name
+      - primaryType
       - secondaryTypes
       - uuid
+      - year
     ArtistDetailed:
       type: object
       description: |-
@@ -5069,15 +5198,22 @@ components:
           format: date-time
       required:
       - albums
+      - beginYear
+      - country
       - createdOn
+      - endYear
+      - ended
       - image
       - links
       - memberOf
       - members
+      - musicbrainzArtistId
       - name
       - origin
       - playableTracksCount
       - tracksCount
+      - type
+      - updatedOn
       - uuid
     ArtistGenreCount:
       type: object
@@ -5181,6 +5317,9 @@ components:
             type: string
       required:
       - artist
+      - beginYear
+      - endYear
+      - ended
       - roles
     ArtistMinimum:
       type: object
@@ -5302,9 +5441,14 @@ components:
           maximum: 2147483647
           minimum: 0
       required:
+      - beginYear
+      - country
+      - disambiguation
+      - endYear
       - matchedAlias
       - name
       - recordingCount
+      - type
       - uuid
     ArtistSimple:
       type: object
@@ -5703,7 +5847,9 @@ components:
       - parent
       - root
       - side
+      - summary
       - tracksCount
+      - updatedOn
       - uuid
       - wikidataId
     CriteriaLineageRelWithoutDescendant:
@@ -5798,6 +5944,7 @@ components:
       - image
       - name
       - side
+      - summary
       - summarySourceUrl
       - uuid
     CriteriaPlaylistDetailed:
@@ -5852,6 +5999,7 @@ components:
       - parent
       - root
       - tracksCount
+      - updatedOn
       - uuid
     CriteriaPlaylistMinimum:
       type: object
@@ -5948,6 +6096,7 @@ components:
       - root
       - scene
       - tracksCount
+      - updatedOn
       - uuid
       - viewsCount
     CriteriaPost:
@@ -6100,6 +6249,8 @@ components:
       - primaryParents
       - secondaryParents
       - side
+      - summary
+      - treeName
       - uuid
       - wikidataId
     CriteriaTreeImport:
@@ -6393,6 +6544,8 @@ components:
       - actorPseudo
       - createdOn
       - entry
+      - newValue
+      - oldValue
       - uuid
     CurationHistoryPage:
       type: object
@@ -7010,7 +7163,9 @@ components:
       - parent
       - root
       - side
+      - summary
       - tracksCount
+      - updatedOn
       - uuid
       - wikidataId
     GenreEdgeActionEnum:
@@ -7154,11 +7309,19 @@ components:
       - artists
       - createdOn
       - genre
+      - language
+      - musicbrainzRecordingId
+      - playCount
+      - rating
       - relativeUrl
       - sharedArtists
       - title
+      - trackNumber
+      - updatedOn
       - uuid
+      - youtubeUnplayableReason
       - youtubeVideo
+      - youtubeVideoId
     GenreNameConflictGroup:
       type: object
       properties:
@@ -7247,6 +7410,7 @@ components:
       - parent
       - root
       - tracksCount
+      - updatedOn
       - uuid
     GenrePlaylistSimple:
       type: object
@@ -7319,8 +7483,61 @@ components:
       - root
       - scene
       - tracksCount
+      - updatedOn
       - uuid
       - viewsCount
+    GenrePlaylistTreeCriteria:
+      type: object
+      description: The tree rows are built from `.values()` and leave out the genre
+        summary, a long text.
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        parent:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
+        createdOn:
+          type: string
+          format: date-time
+          readOnly: true
+        side:
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaSide'
+          - $ref: '#/components/schemas/NullEnum'
+        wikidataId:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        treeName:
+          $ref: '#/components/schemas/TreeNameEnum'
+        primaryParents:
+          type: array
+          items:
+            $ref: '#/components/schemas/CriteriaMinimum'
+          readOnly: true
+        secondaryParents:
+          type: array
+          items:
+            $ref: '#/components/schemas/CriteriaMinimum'
+          readOnly: true
+      required:
+      - createdOn
+      - name
+      - parent
+      - primaryParents
+      - secondaryParents
+      - side
+      - treeName
+      - uuid
+      - wikidataId
     GenrePlaylistTreeRow:
       type: object
       description: '`genre-playlists/tree/` rows are built from `.values()`: counts
@@ -7335,7 +7552,7 @@ components:
           readOnly: true
         criteria:
           oneOf:
-          - $ref: '#/components/schemas/CriteriaSimple'
+          - $ref: '#/components/schemas/GenrePlaylistTreeCriteria'
           - type: 'null'
         parent:
           oneOf:
@@ -7395,6 +7612,7 @@ components:
       - scene
       - songsCount
       - tracksCount
+      - updatedOn
       - uuid
     GenrePost:
       type: object
@@ -7577,11 +7795,19 @@ components:
           - $ref: '#/components/schemas/NullEnum'
       required:
       - createdOn
+      - hasNameConflict
+      - isUmbrella
+      - isUnacceptedRoot
       - name
       - parent
       - primaryParents
+      - scene
       - secondaryParents
+      - side
+      - summary
+      - treeName
       - uuid
+      - wikidataId
     GenreTreeCatalogue:
       type: object
       properties:
@@ -7646,6 +7872,25 @@ components:
       properties:
         name:
           type: string
+        side:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaSide'
+          - $ref: '#/components/schemas/NullEnum'
+        id:
+          type:
+          - string
+          - 'null'
+          description: Wikidata id; genres only.
+        primaryParents:
+          type: array
+          items:
+            type: string
+          description: Additional primary parents; present only if non-empty.
+        secondaryParents:
+          type: array
+          items:
+            type: string
+          description: Secondary parents; present only if non-empty.
         children:
           type: array
           items:
@@ -7653,6 +7898,7 @@ components:
       required:
       - children
       - name
+      - side
     GenreTreesImportRunStatus:
       type: object
       properties:
@@ -7936,6 +8182,8 @@ components:
       - action
       - actorPseudo
       - createdOn
+      - newValue
+      - oldValue
       - uuid
     ImportAttemptStateEnum:
       enum:
@@ -8273,8 +8521,10 @@ components:
       required:
       - createdOn
       - name
+      - playCount
       - tracks
       - tracksCount
+      - updatedOn
       - uuid
     ManualPlaylistPost:
       type: object
@@ -9303,8 +9553,10 @@ components:
       required:
       - createdOn
       - name
+      - playCount
       - tracksCount
       - type
+      - updatedOn
       - uuid
     PlaylistMinimum:
       type: object
@@ -9631,11 +9883,19 @@ components:
       - artists
       - createdOn
       - genre
+      - language
+      - musicbrainzRecordingId
+      - playCount
       - playlists
+      - rating
       - relativeUrl
       - title
+      - trackNumber
+      - updatedOn
       - uuid
+      - youtubeUnplayableReason
       - youtubeVideo
+      - youtubeVideoId
     SongFull:
       type: object
       description: 'A single song''s page: the list item plus what only the detail
@@ -9731,12 +9991,21 @@ components:
       - artists
       - createdOn
       - essentialGenres
+      - firstReleaseYear
       - genre
+      - language
+      - musicbrainzRecordingId
+      - playCount
       - playlists
+      - rating
       - relativeUrl
       - title
+      - trackNumber
+      - updatedOn
       - uuid
+      - youtubeUnplayableReason
       - youtubeVideo
+      - youtubeVideoId
     SongImportExpectedParts:
       type: object
       properties:
@@ -9832,6 +10101,7 @@ components:
           minimum: 0
       required:
       - artists
+      - firstReleaseYear
       - genre
       - title
       - uuid
@@ -9929,10 +10199,18 @@ components:
       - artists
       - createdOn
       - genre
+      - language
+      - musicbrainzRecordingId
+      - playCount
+      - rating
       - relativeUrl
       - title
+      - trackNumber
+      - updatedOn
       - uuid
+      - youtubeUnplayableReason
       - youtubeVideo
+      - youtubeVideoId
     SongYoutubeAvailability:
       type: object
       properties:
@@ -10060,6 +10338,7 @@ components:
           maximum: 2147483647
           minimum: 0
       required:
+      - position
       - track
     TrackSimpleWithoutAlbumWithPositionInAlbum:
       type: object
@@ -10103,7 +10382,11 @@ components:
       required:
       - artists
       - genre
+      - language
+      - playCount
+      - rating
       - title
+      - trackNumber
       - uuid
     TrackWithoutAlbumPlaylistGenre:
       type: object
@@ -10149,6 +10432,9 @@ components:
           minimum: 0
       required:
       - artists
+      - language
+      - playCount
+      - rating
       - title
       - uuid
     TreeEnum:

@@ -21,5 +21,5 @@ import { zGrowResponseSongWithoutPlaylists } from './zGrowResponseSongWithoutPla
  */
 export const zGrowResponseTrackPlaylistRelInPage = z.object({
     track: zGrowResponseSongWithoutPlaylists,
-    position: z.int().gte(0).lte(2147483647).nullish()
+    position: z.int().gte(0).lte(2147483647).nullable()
 });

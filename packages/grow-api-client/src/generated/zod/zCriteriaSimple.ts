@@ -32,8 +32,8 @@ export const zCriteriaSimple = z.object({
         zNullEnum
     ]),
     wikidataId: z.string().readonly().nullable(),
-    summary: z.string().nullish(),
-    treeName: zTreeNameEnum.optional(),
+    summary: z.string().nullable(),
+    treeName: zTreeNameEnum,
     primaryParents: z.array(zCriteriaMinimum).readonly(),
     secondaryParents: z.array(zCriteriaMinimum).readonly()
 });
