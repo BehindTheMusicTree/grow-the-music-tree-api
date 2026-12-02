@@ -13,12 +13,17 @@ from grow.serializer.model.criteria.output.detailed import CriteriaDetailedSeria
 from grow.serializer.model.criteria.output.essential_songs import essential_song_rows_prefetch
 from grow.serializer.model.criteria.output.overview import CriteriaOverviewSerializer
 from grow.serializer.model.criteria.output.simple import CriteriaSimpleSerializer
+from grow.serializer.schema.common import PAGE_PARAMETERS, paginated_serializer
 from grow.view.viewset.GrowModelViewSet import GrowModelViewSet
 
 
 @extend_schema_view(
     destroy=extend_schema(responses={status.HTTP_204_NO_CONTENT: None}),
     overview=extend_schema(responses=CriteriaOverviewSerializer),
+    import_tree=extend_schema(
+        parameters=PAGE_PARAMETERS,
+        responses={status.HTTP_201_CREATED: paginated_serializer("CriteriaTreeImportPage", CriteriaSimpleSerializer)},
+    ),
 )
 class CriteriaViewSet(AbstractCriteriaViewSet[Criteria], GrowModelViewSet[Criteria]):
     def __init__(

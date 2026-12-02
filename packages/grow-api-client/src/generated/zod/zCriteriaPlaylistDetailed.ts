@@ -24,8 +24,8 @@ export const zCriteriaPlaylistDetailed = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
     tracksCount: z.int(),
-    criteria: zCriteriaMinimum,
-    parent: zCriteriaPlaylistMinimum,
+    criteria: zCriteriaMinimum.nullable(),
+    parent: zCriteriaPlaylistMinimum.nullable(),
     root: zCriteriaPlaylistMinimum,
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullish()

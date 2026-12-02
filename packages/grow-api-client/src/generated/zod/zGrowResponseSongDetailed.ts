@@ -9,7 +9,7 @@ import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js'
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponsePlaylistMinimum } from './zGrowResponsePlaylistMinimum.js';
 import { zGrowResponseSongYoutubeVideo } from './zGrowResponseSongYoutubeVideo.js';
-import { zGrowResponseYoutubeUnplayableReasonEnum } from './zGrowResponseYoutubeUnplayableReasonEnum.js';
+import { zGrowResponseYoutubeUnplayableReason } from './zGrowResponseYoutubeUnplayableReason.js';
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -31,18 +31,18 @@ export const zGrowResponseSongDetailed = z.object({
     relativeUrl: z.string().readonly(),
     title: z.string().max(2048),
     artists: z.array(zGrowResponseArtistMinimum),
-    album: zGrowResponseAlbumMinimum,
+    album: zGrowResponseAlbumMinimum.nullable(),
     trackNumber: z.int().gte(1).lte(1000).nullish(),
     genre: zGrowResponseCriteriaMinimum.nullable(),
     rating: z.int().gte(0).lte(10).nullish(),
     language: z.string().max(3).nullish(),
     playlists: z.array(zGrowResponsePlaylistMinimum),
     playCount: z.int().gte(0).lte(2147483647).optional(),
-    youtubeVideo: zGrowResponseSongYoutubeVideo,
+    youtubeVideo: zGrowResponseSongYoutubeVideo.nullable(),
     youtubeVideoId: z.string().max(11).nullish(),
     musicbrainzRecordingId: z.uuid().nullish(),
     youtubeUnplayableReason: z.union([
-        zGrowResponseYoutubeUnplayableReasonEnum,
+        zGrowResponseYoutubeUnplayableReason,
         zGrowResponseBlankEnum,
         zGrowResponseNullEnum
     ]).optional(),

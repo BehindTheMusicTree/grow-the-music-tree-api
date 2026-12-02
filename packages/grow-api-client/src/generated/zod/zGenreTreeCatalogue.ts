@@ -2,7 +2,9 @@
 
 import * as z from 'zod';
 
+import { zGenreCountsByScope } from './zGenreCountsByScope.js';
+
 export const zGenreTreeCatalogue = z.object({
     genreOnlyTracksCount: z.int(),
-    genreAndSubgenresTracksCount: z.record(z.string(), z.int())
+    genreAndSubgenresTracksCount: zGenreCountsByScope
 });

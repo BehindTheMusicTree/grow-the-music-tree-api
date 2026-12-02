@@ -2,8 +2,14 @@
 
 import * as z from 'zod';
 
+import { zNullEnumWritable } from './zNullEnumWritable.js';
+import { zYoutubeUnplayableReasonWritable } from './zYoutubeUnplayableReasonWritable.js';
+
 export const zSongYoutubeVideoWritable = z.object({
     id: z.string(),
-    unplayableReason: z.string().nullable(),
+    unplayableReason: z.union([
+        zYoutubeUnplayableReasonWritable,
+        zNullEnumWritable
+    ]),
     viewCount: z.int().nullable()
 });

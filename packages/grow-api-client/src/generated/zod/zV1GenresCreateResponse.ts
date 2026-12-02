@@ -2,6 +2,6 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseGenrePost } from './zGrowResponseGenrePost.js';
+import { zGrowResponseGenreDetailed } from './zGrowResponseGenreDetailed.js';
 
-export const zV1GenresCreateResponse = zGrowResponseGenrePost;
+export const zV1GenresCreateResponse = zGrowResponseGenreDetailed;

@@ -2,11 +2,12 @@
 
 import * as z from 'zod';
 
+import { zGenreCountsByScope } from './zGenreCountsByScope.js';
 import { zGenreScopedCounts } from './zGenreScopedCounts.js';
 
 export const zArtistGenreCount = z.object({
     genreOnlyTracksCount: z.int(),
-    genreAndSubgenresTracksCount: z.record(z.string(), z.int()),
+    genreAndSubgenresTracksCount: zGenreCountsByScope,
     genrePlaylist: z.uuid(),
     songsCount: z.int(),
     tracksCount: z.int(),

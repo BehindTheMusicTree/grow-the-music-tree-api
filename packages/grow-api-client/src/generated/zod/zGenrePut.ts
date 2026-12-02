@@ -2,7 +2,7 @@
 
 import * as z from 'zod';
 
-import { zSideEnum } from './zSideEnum.js';
+import { zCriteriaSide } from './zCriteriaSide.js';
 
 /**
  * Base serializer class for input validation (POST, PUT, etc.).
@@ -23,5 +23,5 @@ export const zGenrePut = z.object({
     name: z.string().max(256).optional(),
     parent: z.uuid().nullish(),
     summary: z.string().nullish(),
-    side: zSideEnum.optional()
+    side: zCriteriaSide.optional()
 });

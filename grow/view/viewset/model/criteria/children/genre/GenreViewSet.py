@@ -103,7 +103,7 @@ _TASK_ID_BODY = {status.HTTP_202_ACCEPTED: TaskIdSerializer}
 
 @extend_schema_view(
     destroy=extend_schema(responses={status.HTTP_204_NO_CONTENT: None}),
-    update=extend_schema(request=GenrePutSerializer, responses=GenreDetailedSerializer),
+    update=extend_schema(request=GenrePutSerializer),
     tree=extend_schema(
         parameters=[OpenApiParameter("tree_name", str, enum=list(CriteriaTreeName.values), required=True)],
         responses=GenreTreeNodeSerializer,

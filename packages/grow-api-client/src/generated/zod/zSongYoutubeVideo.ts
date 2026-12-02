@@ -2,11 +2,16 @@
 
 import * as z from 'zod';
 
+import { zNullEnum } from './zNullEnum.js';
 import { zSongYoutubeAvailability } from './zSongYoutubeAvailability.js';
+import { zYoutubeUnplayableReason } from './zYoutubeUnplayableReason.js';
 
 export const zSongYoutubeVideo = z.object({
     id: z.string(),
-    unplayableReason: z.string().nullable(),
+    unplayableReason: z.union([
+        zYoutubeUnplayableReason,
+        zNullEnum
+    ]),
     viewCount: z.int().nullable(),
     availability: zSongYoutubeAvailability.readonly()
 });

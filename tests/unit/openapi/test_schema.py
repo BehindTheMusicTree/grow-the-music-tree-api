@@ -532,3 +532,56 @@ def test_adaptation_refuses_malformed_discriminator(discriminator):
         adapt_document(
             "Example", {"$schema": "http://json-schema.org/draft-07/schema#", "discriminator": discriminator}
         )
+
+
+@pytest.mark.parametrize(
+    ("path", "method", "status", "component"),
+    [
+        ("/v1/genres/", "post", "201", "GenreDetailed"),
+        ("/v1/genres/{uuid}/", "put", "200", "GenreDetailed"),
+        ("/v1/tags/", "post", "201", "CriteriaDetailed"),
+        ("/v1/tags/{uuid}/", "put", "200", "CriteriaDetailed"),
+        ("/v1/tags/{uuid}/", "patch", "200", "CriteriaDetailed"),
+        ("/v1/manual-playlists/", "post", "201", "ManualPlaylistDetailed"),
+    ],
+)
+def test_write_operations_answer_with_the_detailed_schema(schema, path, method, status, component):
+    response = schema["paths"][path][method]["responses"][status]["content"]["application/json"]["schema"]
+    assert response["$ref"].endswith(f"/{component}")
+
+
+def test_write_responses_never_reuse_the_request_schema(schema):
+    for path, item in schema["paths"].items():
+        for method in ("post", "put", "patch"):
+            operation = item.get(method)
+            if operation is None or "requestBody" not in operation:
+                continue
+            request = operation["requestBody"]["content"].get("application/json", {}).get("schema", {}).get("$ref")
+            for code, response in operation["responses"].items():
+                body = response.get("content", {}).get("application/json", {}).get("schema", {}).get("$ref")
+                if request and code in {"200", "201"}:
+                    assert body != request, f"{method.upper()} {path} answers with its request schema {request}"
+
+
+_SUMMARY_FIELDS = {"tracksCount", "genreOnlyTracksCount", "genreAndSubgenresTracksCount", "catalogue"}
+
+
+@pytest.mark.parametrize(
+    ("component", "declared"),
+    [
+        ("GenrePlaylistTreeRow", True),
+        ("GenrePlaylistSimple", True),
+        ("GenrePlaylistDetailed", True),
+        ("CriteriaPlaylistSimple", False),
+        ("CriteriaPlaylistDetailed", False),
+    ],
+)
+def test_genre_playlist_summaries_are_declared(schema, component, declared):
+    components = schema["components"]["schemas"]
+    body = components[component]
+    present = set(body["properties"]) & _SUMMARY_FIELDS
+    if declared:
+        assert present >= _SUMMARY_FIELDS
+        assert set(body["required"]) >= _SUMMARY_FIELDS
+    else:
+        assert present <= {"tracksCount"}

@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- OpenAPI contract now matches the real responses (grow#672, frontend#598). Nullable relations and fields are declared nullable; write endpoints document their detailed response; `genre-playlists/` responses and use dedicated components (`GenrePlaylist*`), and genre counts share `GenreCountsByScope`; artist `origin`, `image*`, `roles`, `secondaryTypes`, `youtubeVideo.unplayableReason` and `availability.reason` are typed, with enums `CriteriaSide`, `CriteriaScene`, `YoutubeUnplayableReason`, `ArtistOriginSourceEnum`. Artist nested components are renamed to `ArtistMembership`, `ArtistOrigin`, `ArtistLink`, `ArtistAlbum`, `CommonsImageRepresentation`. Strict tests (`tests/integration/openapi/test_wire_responses.py`) fail on any emitted key the schema does not declare, and two real responses are committed as fixtures parsed by the client contract test. `PlaylistSimple/DetailedSerializer` of `PlaylistViewSet` keep the previous genre summary mixin.
+
 ### Changed
 
 - `Perf` runs on pull requests only: the develop push run, which replayed the tree its pull request had already measured, is gone, and `scripts/perf_ab.sh` now requires a base. Covered by tests in `tests/unit/ci/test_perf_route.py` and `tests/unit/perf/test_perf_ab.py`.

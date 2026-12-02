@@ -81,3 +81,21 @@ def embed_wire_contracts(result: dict[str, Any], **kwargs: Any) -> dict[str, Any
                 media = operation["requestBody"]["content"]["application/x-ndjson"]
                 _add_unique(media, {"x-ndjson-item-schema": operation.pop("x-ndjson-item-schema")})
     return result
+
+
+def _is_nullable(schema: dict) -> bool:
+    type_ = schema.get("type")
+    return schema.get("nullable") is True or (isinstance(type_, list) and "null" in type_)
+
+
+def declare_nullable_enums(result: dict, generator: Any, request: Any, public: bool) -> dict:
+    """
+    Runs before `postprocess_schema_enums`, which strips `null` from a nullable enum property unless the enum lists
+    `None`: with it, the stock hook emits `oneOf: [<Enum>, NullEnum]` instead of a non-nullable reference.
+    """
+    for schema in result.get("components", {}).get("schemas", {}).values():
+        for prop in schema.get("properties", {}).values():
+            target = prop.get("items") if prop.get("type") == "array" else prop
+            if isinstance(target, dict) and "enum" in target and _is_nullable(target) and None not in target["enum"]:
+                target["enum"] = [*target["enum"], None]
+    return result

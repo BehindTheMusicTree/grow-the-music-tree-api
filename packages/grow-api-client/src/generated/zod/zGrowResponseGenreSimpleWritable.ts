@@ -3,9 +3,9 @@
 import * as z from 'zod';
 
 import { zGrowResponseBlankEnumWritable } from './zGrowResponseBlankEnumWritable.js';
+import { zGrowResponseCriteriaSceneWritable } from './zGrowResponseCriteriaSceneWritable.js';
+import { zGrowResponseCriteriaSideWritable } from './zGrowResponseCriteriaSideWritable.js';
 import { zGrowResponseNullEnumWritable } from './zGrowResponseNullEnumWritable.js';
-import { zGrowResponseSceneEnumWritable } from './zGrowResponseSceneEnumWritable.js';
-import { zGrowResponseSideEnumWritable } from './zGrowResponseSideEnumWritable.js';
 import { zGrowResponseTreeNameEnumWritable } from './zGrowResponseTreeNameEnumWritable.js';
 
 /**
@@ -26,7 +26,7 @@ import { zGrowResponseTreeNameEnumWritable } from './zGrowResponseTreeNameEnumWr
 export const zGrowResponseGenreSimpleWritable = z.object({
     parent: z.null(),
     side: z.union([
-        zGrowResponseSideEnumWritable,
+        zGrowResponseCriteriaSideWritable,
         zGrowResponseBlankEnumWritable,
         zGrowResponseNullEnumWritable
     ]).optional(),
@@ -37,7 +37,7 @@ export const zGrowResponseGenreSimpleWritable = z.object({
     isUnacceptedRoot: z.boolean().optional(),
     isUmbrella: z.boolean().optional(),
     scene: z.union([
-        zGrowResponseSceneEnumWritable,
+        zGrowResponseCriteriaSceneWritable,
         zGrowResponseBlankEnumWritable,
         zGrowResponseNullEnumWritable
     ]).optional()

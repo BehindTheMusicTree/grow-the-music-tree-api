@@ -3,12 +3,12 @@
 import * as z from 'zod';
 
 import { zNullEnum } from './zNullEnum.js';
-import { zYoutubeUnplayableReasonEnum } from './zYoutubeUnplayableReasonEnum.js';
+import { zYoutubeUnplayableReason } from './zYoutubeUnplayableReason.js';
 
 export const zPatchedSongYoutubePatch = z.object({
     youtubeVideoId: z.string().max(32).nullish(),
     youtubeUnplayableReason: z.union([
-        zYoutubeUnplayableReasonEnum,
+        zYoutubeUnplayableReason,
         zNullEnum
     ]).optional()
 });

@@ -2,6 +2,9 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseCommonsImageRepresentation } from './zGrowResponseCommonsImageRepresentation.js';
+import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
+import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponseTrackWithoutAlbumPlaylistGenre } from './zGrowResponseTrackWithoutAlbumPlaylistGenre.js';
 
 /**
@@ -21,7 +24,10 @@ export const zGrowResponseCriteriaOverview = z.object({
     summary: z.string().nullish(),
     description: z.string().readonly().nullable(),
     summarySourceUrl: z.string().readonly().nullable(),
-    side: z.string().readonly().nullable(),
-    image: z.record(z.string(), z.unknown()).readonly().nullable(),
+    side: z.union([
+        zGrowResponseCriteriaSide,
+        zGrowResponseNullEnum
+    ]),
+    image: zGrowResponseCommonsImageRepresentation.nullable(),
     essentialSongs: z.array(zGrowResponseTrackWithoutAlbumPlaylistGenre).readonly()
 });

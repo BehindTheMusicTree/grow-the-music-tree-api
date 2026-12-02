@@ -4,9 +4,9 @@ import * as z from 'zod';
 
 import { zBlankEnum } from './zBlankEnum.js';
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
+import { zCriteriaScene } from './zCriteriaScene.js';
+import { zCriteriaSide } from './zCriteriaSide.js';
 import { zNullEnum } from './zNullEnum.js';
-import { zSceneEnum } from './zSceneEnum.js';
-import { zSideEnum } from './zSideEnum.js';
 import { zTreeNameEnum } from './zTreeNameEnum.js';
 
 /**
@@ -30,7 +30,7 @@ export const zGenreSimple = z.object({
     parent: zCriteriaMinimum.nullable(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     side: z.union([
-        zSideEnum,
+        zCriteriaSide,
         zBlankEnum,
         zNullEnum
     ]).optional(),
@@ -43,7 +43,7 @@ export const zGenreSimple = z.object({
     isUnacceptedRoot: z.boolean().optional(),
     isUmbrella: z.boolean().optional(),
     scene: z.union([
-        zSceneEnum,
+        zCriteriaScene,
         zBlankEnum,
         zNullEnum
     ]).optional()

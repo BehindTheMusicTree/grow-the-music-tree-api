@@ -11,6 +11,6 @@ export const zSongSearchResult = z.object({
     title: z.string().max(2048),
     artists: z.array(zArtistMinimum),
     genre: zCriteriaMinimum.nullable(),
-    youtubeVideo: zSongYoutubeVideo,
+    youtubeVideo: zSongYoutubeVideo.nullable(),
     firstReleaseYear: z.int().gte(0).lte(32767).nullish()
 });

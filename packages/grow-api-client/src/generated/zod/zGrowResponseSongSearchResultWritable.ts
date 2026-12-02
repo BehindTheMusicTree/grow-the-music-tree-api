@@ -8,6 +8,6 @@ export const zGrowResponseSongSearchResultWritable = z.object({
     title: z.string().max(2048),
     artists: z.array(z.unknown()),
     genre: z.null(),
-    youtubeVideo: zGrowResponseSongYoutubeVideoWritable,
+    youtubeVideo: zGrowResponseSongYoutubeVideoWritable.nullable(),
     firstReleaseYear: z.int().gte(0).lte(32767).nullish()
 });

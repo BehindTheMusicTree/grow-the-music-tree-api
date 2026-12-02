@@ -3,8 +3,11 @@
 import * as z from 'zod';
 
 import { zCriteriaPlaylistMinimum } from './zCriteriaPlaylistMinimum.js';
+import { zCriteriaScene } from './zCriteriaScene.js';
 import { zCriteriaSimple } from './zCriteriaSimple.js';
+import { zGenreCountsByScope } from './zGenreCountsByScope.js';
 import { zGenreTreeCatalogue } from './zGenreTreeCatalogue.js';
+import { zNullEnum } from './zNullEnum.js';
 
 /**
  * `genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`.
@@ -12,16 +15,21 @@ import { zGenreTreeCatalogue } from './zGenreTreeCatalogue.js';
 export const zGenrePlaylistTreeRow = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    criteria: zCriteriaSimple,
-    parent: zCriteriaPlaylistMinimum,
+    criteria: zCriteriaSimple.nullable(),
+    parent: zCriteriaPlaylistMinimum.nullable(),
     root: zCriteriaPlaylistMinimum,
-    tracksCount: z.int(),
+    tracksCount: z.int().readonly(),
     viewsCount: z.int().optional(),
     isUnacceptedRoot: z.boolean().readonly(),
     isUmbrella: z.boolean().readonly(),
-    scene: z.string().readonly().nullable(),
+    scene: z.union([
+        zCriteriaScene,
+        zNullEnum
+    ]),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullish(),
-    songsCount: z.int(),
-    catalogue: zGenreTreeCatalogue
+    genreOnlyTracksCount: z.int().readonly(),
+    genreAndSubgenresTracksCount: zGenreCountsByScope.readonly(),
+    catalogue: zGenreTreeCatalogue.readonly(),
+    songsCount: z.int()
 });

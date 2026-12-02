@@ -1,9 +1,9 @@
 from django.core.exceptions import ImproperlyConfigured
 from rest_framework import serializers
 from the_music_tree_api_kit.serializer.EagerLoadingMixin import EagerLoadingMixin
+from the_music_tree_genre_kit.criteria.children.genre.CriteriaScene import CriteriaScene
 from the_music_tree_genre_kit.criteria.track_playlist_rel.tracks_count_annotation import tracks_count_annotation
 
-from grow.genre_music.summary import GenrePlaylistSummaryMixin
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.serializer.model.criteria.output.simple import CriteriaSimpleSerializer
 from grow.serializer.model.playlist.base.output.Fields import Fields as PlaylistOutputFields
@@ -27,9 +27,9 @@ class Fields:
     VIEWS_COUNT = "views_count"
 
 
-class CriteriaPlaylistSimpleSerializer(GenrePlaylistSummaryMixin, EagerLoadingMixin, serializers.ModelSerializer):
-    criteria = CriteriaSimpleSerializer()
-    parent = CriteriaPlaylistMinimumSerializer()
+class CriteriaPlaylistSimpleSerializer(EagerLoadingMixin, serializers.ModelSerializer):
+    criteria = CriteriaSimpleSerializer(allow_null=True)
+    parent = CriteriaPlaylistMinimumSerializer(allow_null=True)
     root = CriteriaPlaylistMinimumSerializer()  # type: ignore
     tracks_count = serializers.IntegerField(source=PlaylistOutputFields.TRACKS_COUNT_ANNOTATED)
     name = serializers.CharField(read_only=True)  # the model property carries no type hint
@@ -58,9 +58,9 @@ class CriteriaPlaylistSimpleSerializer(GenrePlaylistSummaryMixin, EagerLoadingMi
         genre = getattr(instance.criteria, "genre", None)
         return genre is not None and genre.is_umbrella
 
-    def get_scene(self, instance: CriteriaPlaylist) -> str | None:
+    def get_scene(self, instance: CriteriaPlaylist) -> CriteriaScene | None:
         genre = getattr(instance.criteria, "genre", None)
-        return genre.scene if genre is not None else None
+        return CriteriaScene(genre.scene) if genre is not None and genre.scene else None
 
     def to_representation(self, instance):
         if not isinstance(instance, CriteriaPlaylist):

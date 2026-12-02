@@ -2,6 +2,6 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseCriteriaPlaylistDetailed } from './zGrowResponseCriteriaPlaylistDetailed.js';
+import { zGrowResponseGenrePlaylistDetailed } from './zGrowResponseGenrePlaylistDetailed.js';
 
-export const zV1GenrePlaylistsRetrieveResponse = zGrowResponseCriteriaPlaylistDetailed;
+export const zV1GenrePlaylistsRetrieveResponse = zGrowResponseGenrePlaylistDetailed;

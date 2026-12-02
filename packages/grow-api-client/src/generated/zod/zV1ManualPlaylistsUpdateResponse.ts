@@ -2,6 +2,6 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseManualPlaylistPut } from './zGrowResponseManualPlaylistPut.js';
+import { zGrowResponseManualPlaylistDetailed } from './zGrowResponseManualPlaylistDetailed.js';
 
-export const zV1ManualPlaylistsUpdateResponse = zGrowResponseManualPlaylistPut;
+export const zV1ManualPlaylistsUpdateResponse = zGrowResponseManualPlaylistDetailed;
