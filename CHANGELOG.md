@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Curation rule-set validation reads overview status from the reference graph's `isOverview` (contract 6) instead of a null node `state`, which genre kit 0.74 no longer leaves null: an overview classified under a graph overview no longer blocks `GET curation/export/` with `local_kind` (staging pipeline run 53eb1018 failed on it). Covered by tests in `tests/integration/curation/test_rule_set.py`.
 - `GET curation/review/` reports `redirect_self_edge` instead of `redirect_conflict` when a merged item redirects one end of an edge rule onto the other.
 - Curation history filtered by a renamed list now includes the edits recorded under its former names, and older edge edits are found and labelled by their parent, child or origin item.
 - OpenAPI bounds integer response fields to their Postgres column range instead of int64: the schema is generated on SQLite, whose 64-bit ranges made the client type them as `bigint`. The test settings use a SQLite backend reporting Postgres ranges. The detailed genre's `essentialSongs` and `catalogue` are now typed.

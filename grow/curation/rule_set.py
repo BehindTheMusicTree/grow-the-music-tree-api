@@ -52,13 +52,11 @@ class Violation:
 def known_kinds(entries: models.QuerySet, items: Iterable[str]) -> dict[str, str]:
     """Item -> "genre" or "overview", for the items the reference graph or the curation says something about. An item
     absent from the result is unknown (not imported yet): kind checks let it pass, the pipeline's own checks apply."""
-    from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode
-
-    from grow.genre_graph.service import DATASET_KEY
+    from grow.genre_graph.service import reference_overview_flags
 
     items = set(items)
-    nodes = GenreGraphNode.objects.filter(dataset_id=DATASET_KEY, is_active=True, identity__in=items)
-    kinds = {i: "overview" if state is None else "genre" for i, state in nodes.values_list("identity", "state")}
+    flags = reference_overview_flags()
+    kinds = {i: "overview" if flags[i] else "genre" for i in items if i in flags}
     kinds.update(dict.fromkeys(known_global_genres(entries, items), "genre"))
     kinds.update(
         dict.fromkeys(
