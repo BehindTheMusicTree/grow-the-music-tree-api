@@ -58,6 +58,11 @@ def test_unpaginated_actions_are_documented_as_arrays(schema, path):
     assert not names & {"page", "page_size", "with_total", "cursor", "ordering", "created_on"}
 
 
+@pytest.mark.parametrize("path", ["/v1/genres/tree/", "/v1/tags/tree/"])
+def test_tree_actions_document_an_array_of_roots(schema, path):
+    assert _ok_body(schema, path) == {"type": "array", "items": {"$ref": "#/components/schemas/GenreTreeNode"}}
+
+
 def test_unimplemented_model_actions_are_not_documented(schema):
     """Albums implement list, retrieve and destroy: the kit routes the other verbs but answers 405."""
     assert set(schema["paths"]["/v1/albums/"]) == {"get"}

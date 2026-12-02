@@ -1297,6 +1297,19 @@ export type GenreTreeMergeResult = {
 
 export type GenreTreeNode = {
     name: string;
+    side: CriteriaSide | NullEnum;
+    /**
+     * Wikidata id; genres only.
+     */
+    id?: string | null;
+    /**
+     * Additional primary parents; present only if non-empty.
+     */
+    primaryParents?: Array<string>;
+    /**
+     * Secondary parents; present only if non-empty.
+     */
+    secondaryParents?: Array<string>;
     children: Array<GenreTreeNode>;
 };
 
@@ -4803,6 +4816,19 @@ export type GrowResponseGenreSearchRoot = {
 
 export type GrowResponseGenreTreeNode = {
     name: string;
+    side: GrowResponseCriteriaSide | GrowResponseNullEnum;
+    /**
+     * Wikidata id; genres only.
+     */
+    id?: string | null;
+    /**
+     * Additional primary parents; present only if non-empty.
+     */
+    primaryParents?: Array<string>;
+    /**
+     * Secondary parents; present only if non-empty.
+     */
+    secondaryParents?: Array<string>;
     children: Array<GrowResponseGenreTreeNode>;
 };
 
@@ -9006,20 +9032,41 @@ export type V1GenresSearchListResponses = {
 
 export type V1GenresSearchListResponse = V1GenresSearchListResponses[keyof V1GenresSearchListResponses];
 
-export type V1GenresTreeRetrieveData = {
+export type V1GenresTreeListData = {
     body?: never;
     path?: never;
     query: {
+        created_on?: string;
+        created_on_gt?: string;
+        created_on_gte?: string;
+        created_on_lt?: string;
+        created_on_lte?: string;
+        has_name_conflict?: boolean;
+        is_umbrella?: boolean;
+        is_unaccepted_root?: boolean;
+        name?: string;
+        parent?: string;
+        /**
+         * * `commercial` - Commercial
+         * * `underground` - Underground
+         */
+        scene?: 'commercial' | 'underground';
         tree_name: 'global' | 'regional';
+        updated_on?: string;
+        updated_on_gt?: string;
+        updated_on_gte?: string;
+        updated_on_lt?: string;
+        updated_on_lte?: string;
+        wikidata_id?: string;
     };
     url: '/v1/genres/tree/';
 };
 
-export type V1GenresTreeRetrieveResponses = {
-    200: GrowResponseGenreTreeNode;
+export type V1GenresTreeListResponses = {
+    200: Array<GrowResponseGenreTreeNode>;
 };
 
-export type V1GenresTreeRetrieveResponse = V1GenresTreeRetrieveResponses[keyof V1GenresTreeRetrieveResponses];
+export type V1GenresTreeListResponse = V1GenresTreeListResponses[keyof V1GenresTreeListResponses];
 
 export type V1GenresTreeImportCreateData = {
     body: GenreTreeImport;
@@ -10245,20 +10292,32 @@ export type V1TagsOverviewRetrieveResponses = {
 
 export type V1TagsOverviewRetrieveResponse = V1TagsOverviewRetrieveResponses[keyof V1TagsOverviewRetrieveResponses];
 
-export type V1TagsTreeRetrieveData = {
+export type V1TagsTreeListData = {
     body?: never;
     path?: never;
     query: {
+        created_on?: string;
+        created_on_gt?: string;
+        created_on_gte?: string;
+        created_on_lt?: string;
+        created_on_lte?: string;
+        name?: string;
+        parent?: string;
         tree_name: 'global' | 'regional';
+        updated_on?: string;
+        updated_on_gt?: string;
+        updated_on_gte?: string;
+        updated_on_lt?: string;
+        updated_on_lte?: string;
     };
     url: '/v1/tags/tree/';
 };
 
-export type V1TagsTreeRetrieveResponses = {
-    200: GrowResponseGenreTreeNode;
+export type V1TagsTreeListResponses = {
+    200: Array<GrowResponseGenreTreeNode>;
 };
 
-export type V1TagsTreeRetrieveResponse = V1TagsTreeRetrieveResponses[keyof V1TagsTreeRetrieveResponses];
+export type V1TagsTreeListResponse = V1TagsTreeListResponses[keyof V1TagsTreeListResponses];
 
 export type V1TagsTreeImportCreateData = {
     body: CriteriaTreeImport;

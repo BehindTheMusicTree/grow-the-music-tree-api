@@ -18,7 +18,6 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from the_music_tree_api_kit.private.get_request_owner import get_request_owner
 from the_music_tree_genre_graph import GraphValidationError
-from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
 from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
 from the_music_tree_genre_kit.playlist.Playlist import Playlist
 from the_music_tree_genre_kit.serializer.model.criteria.input.tree_import.Fields import Fields
@@ -71,7 +70,6 @@ from grow.serializer.schema.genre import (
     GenreAliasConflictSerializer,
     GenreAliasCountsSerializer,
     GenreLinkSuggestionSerializer,
-    GenreTreeNodeSerializer,
 )
 from grow.view.permission.IsAdmin import IsAdmin
 from grow.view.permission.IsPipelineOrAdmin import IsPipelineOrAdmin
@@ -104,10 +102,6 @@ _TASK_ID_BODY = {status.HTTP_202_ACCEPTED: TaskIdSerializer}
 @extend_schema_view(
     destroy=extend_schema(responses={status.HTTP_204_NO_CONTENT: None}),
     update=extend_schema(request=GenrePutSerializer),
-    tree=extend_schema(
-        parameters=[OpenApiParameter("tree_name", str, enum=list(CriteriaTreeName.values), required=True)],
-        responses=GenreTreeNodeSerializer,
-    ),
     overview=extend_schema(responses=CriteriaOverviewSerializer),
     search=extend_schema(
         parameters=[GenreSearchQuerySerializer], responses=GenreSearchResultSerializer(many=True), filters=False

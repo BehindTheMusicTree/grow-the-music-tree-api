@@ -2121,21 +2121,66 @@ paths:
           description: ''
   /v1/genres/tree/:
     get:
-      operationId: v1_genres_tree_retrieve
-      description: |-
-        Returns the tree of the criteria matching the required
-        `treeName` query parameter (`global`/`regional`).
-        The structure follows the format:
-        {
-          "name": "Criteria name",
-          "children": [
-            {
-              "name": "Child criteria name",
-              "children": []
-            }
-          ]
-        }
+      operationId: v1_genres_tree_list
+      description: Roots of the requested tree, each with its nested children.
       parameters:
+      - in: query
+        name: created_on
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_gt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_lt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_lte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: has_name_conflict
+        schema:
+          type: boolean
+      - in: query
+        name: is_umbrella
+        schema:
+          type: boolean
+      - in: query
+        name: is_unaccepted_root
+        schema:
+          type: boolean
+      - in: query
+        name: name
+        schema:
+          type: string
+      - in: query
+        name: parent
+        schema:
+          type: string
+      - in: query
+        name: scene
+        schema:
+          type:
+          - string
+          - 'null'
+          enum:
+          - commercial
+          - underground
+        description: |-
+          * `commercial` - Commercial
+          * `underground` - Underground
       - in: query
         name: tree_name
         schema:
@@ -2144,6 +2189,35 @@ paths:
           - global
           - regional
         required: true
+      - in: query
+        name: updated_on
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_gt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_lt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_lte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: wikidata_id
+        schema:
+          type: string
       tags:
       - v1
       security:
@@ -2154,7 +2228,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenreTreeNode'
+                type: array
+                items:
+                  $ref: '#/components/schemas/GenreTreeNode'
           description: ''
   /v1/genres/tree/import/:
     post:
@@ -4499,21 +4575,42 @@ paths:
           description: ''
   /v1/tags/tree/:
     get:
-      operationId: v1_tags_tree_retrieve
-      description: |-
-        Returns the tree of the criteria matching the required
-        `treeName` query parameter (`global`/`regional`).
-        The structure follows the format:
-        {
-          "name": "Criteria name",
-          "children": [
-            {
-              "name": "Child criteria name",
-              "children": []
-            }
-          ]
-        }
+      operationId: v1_tags_tree_list
+      description: Roots of the requested tree, each with its nested children.
       parameters:
+      - in: query
+        name: created_on
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_gt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_lt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_on_lte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: name
+        schema:
+          type: string
+      - in: query
+        name: parent
+        schema:
+          type: string
       - in: query
         name: tree_name
         schema:
@@ -4522,6 +4619,31 @@ paths:
           - global
           - regional
         required: true
+      - in: query
+        name: updated_on
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_gt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_lt
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: updated_on_lte
+        schema:
+          type: string
+          format: date-time
       tags:
       - v1
       security:
@@ -4532,7 +4654,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/GenreTreeNode'
+                type: array
+                items:
+                  $ref: '#/components/schemas/GenreTreeNode'
           description: ''
   /v1/tags/tree/import/:
     post:
@@ -7650,6 +7774,25 @@ components:
       properties:
         name:
           type: string
+        side:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaSide'
+          - $ref: '#/components/schemas/NullEnum'
+        id:
+          type:
+          - string
+          - 'null'
+          description: Wikidata id; genres only.
+        primaryParents:
+          type: array
+          items:
+            type: string
+          description: Additional primary parents; present only if non-empty.
+        secondaryParents:
+          type: array
+          items:
+            type: string
+          description: Secondary parents; present only if non-empty.
         children:
           type: array
           items:
@@ -7657,6 +7800,7 @@ components:
       required:
       - children
       - name
+      - side
     GenreTreesImportRunStatus:
       type: object
       properties:

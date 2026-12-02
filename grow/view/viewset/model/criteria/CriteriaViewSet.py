@@ -1,9 +1,10 @@
 from django.db.models import prefetch_related_objects
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
+from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
 from the_music_tree_genre_kit.view.viewset.AbstractCriteriaViewSet import AbstractCriteriaViewSet
 
 from grow.model.criteria.Criteria import Criteria
@@ -14,12 +15,18 @@ from grow.serializer.model.criteria.output.essential_songs import essential_song
 from grow.serializer.model.criteria.output.overview import CriteriaOverviewSerializer
 from grow.serializer.model.criteria.output.simple import CriteriaSimpleSerializer
 from grow.serializer.schema.common import PAGE_PARAMETERS, paginated_serializer
+from grow.serializer.schema.genre import GenreTreeNodeSerializer
 from grow.view.viewset.GrowModelViewSet import GrowModelViewSet
 
 
 @extend_schema_view(
     destroy=extend_schema(responses={status.HTTP_204_NO_CONTENT: None}),
     overview=extend_schema(responses=CriteriaOverviewSerializer),
+    tree=extend_schema(
+        parameters=[OpenApiParameter("tree_name", str, enum=list(CriteriaTreeName.values), required=True)],
+        responses=GenreTreeNodeSerializer(many=True),
+        description="Roots of the requested tree, each with its nested children.",
+    ),
     import_tree=extend_schema(
         parameters=PAGE_PARAMETERS,
         responses={status.HTTP_201_CREATED: paginated_serializer("CriteriaTreeImportPage", CriteriaSimpleSerializer)},
@@ -51,6 +58,11 @@ class CriteriaViewSet(AbstractCriteriaViewSet[Criteria], GrowModelViewSet[Criter
             update_serializer_class=update_serializer_class,
             **kwargs,
         )
+
+    @action(detail=False, methods=["get"], pagination_class=None)
+    def tree(self, request):
+        # The kit's action answers a bare array; without this, the schema wraps it in a page.
+        return super().tree(request)
 
     def create(self, request, *args, **kwargs):
         return self._handle_post(request)

@@ -2,7 +2,17 @@
 
 import * as z from 'zod';
 
+import { zCriteriaSide } from './zCriteriaSide.js';
+import { zNullEnum } from './zNullEnum.js';
+
 export const zGenreTreeNode = z.object({
     name: z.string(),
+    side: z.union([
+        zCriteriaSide,
+        zNullEnum
+    ]),
+    id: z.string().nullish(),
+    primaryParents: z.array(z.string()).optional(),
+    secondaryParents: z.array(z.string()).optional(),
     children: z.array(z.lazy((): any => zGenreTreeNode))
 });
