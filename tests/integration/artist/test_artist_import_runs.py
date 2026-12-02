@@ -10,6 +10,7 @@ from unittest.mock import ANY
 import pytest
 from django.conf import settings
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -18,6 +19,7 @@ from rest_framework.test import APIClient
 from grow.artist.bulk_import.ArtistImportStaging import ArtistImportStaging
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.bulk_import.BulkImportRun import BulkImportRun
+from grow.bulk_import.copy_part import FlushingWriter
 from grow.model.album.Album import Album
 from grow.model.artist.Artist import Artist
 from grow.model.artist_alias.ArtistAlias import ArtistAlias
@@ -409,6 +411,20 @@ class TestImportRunMerge(AppTestCase):
         assert self._upload(run_id, 0, _gzip_ndjson([ARTIST])).data["count"] == 1
 
         assert [row["name"] for row in ArtistImportStaging.objects.values_list("data", flat=True)] == ["Pink Floyd"]
+
+    def test_part_upload_streams_through_flushing_writer_with_debug_cursor(self):
+        """DEBUG (dev seed) wraps cursors in CursorDebugWrapper, whose `copy` rejects `writer=`."""
+        run_id = self.api_client.post(path=RUNS).data["run_id"]
+
+        with (
+            CaptureQueriesContext(connection),  # forces the debug cursor like DEBUG=True
+            mock.patch.object(FlushingWriter, "write", autospec=True, side_effect=FlushingWriter.write) as write,
+        ):
+            response = self._upload(run_id, 0, _gzip_ndjson([ARTIST]))
+
+        assert response.data["count"] == 1
+        assert ArtistImportStaging.objects.filter(run_id=run_id, part=0).count() == 1
+        write.assert_called()
 
     def test_part_upload_memory_does_not_grow_with_part_size(self):
         """A server slower than the client must not make the worker buffer the part (prod OOM on 250k-row parts)."""

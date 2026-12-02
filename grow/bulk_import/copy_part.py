@@ -41,7 +41,8 @@ def copy_part(
     count = 0
     with (
         connection.cursor() as cursor,
-        cursor.copy(  # type: ignore[attr-defined]
+        # Django's debug cursor wraps `copy(statement)` only and rejects psycopg's `writer`.
+        cursor.cursor.copy(
             f"COPY {staging_model._meta.db_table} (run_id, part, {', '.join(columns)}) FROM STDIN",
             writer=FlushingWriter(cursor.cursor),
         ) as copy,
