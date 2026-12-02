@@ -46,6 +46,12 @@ class GenreSelections:
 _cached: tuple[object, GenreSelections] | None = None
 
 
+def clear_closure_cache() -> None:
+    """Drop the process-wide closures and parents, so the next read rebuilds them (cold-cache measurements)."""
+    global _cached, _parents
+    _cached = _parents = None
+
+
 def _scopes(tree_name: str) -> tuple[SubgenreScope, ...]:
     return tuple(SubgenreScope) if tree_name == "global" else (SubgenreScope.ALL,)
 
