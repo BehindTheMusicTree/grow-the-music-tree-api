@@ -200,6 +200,17 @@ class TestCase(AppTestCase):
         assert {row["name"] for row in rows} == {"Rock", "Punk", "Jazz"}
         assert {row["parent"]["uuid"] for row in rows if row["parent"]} <= {row["uuid"] for row in rows}
 
+    def test_regional_artist_tree_with_a_global_display_parent_then_row_is_top_level(self):
+        regional = self.factory.create_genre("French punk", parent=self.punk, tree_name="regional")
+        self.song("Song", regional)
+        install_graph_from_legacy_links()
+
+        path = reverse("genre-playlist-list") + "tree/"
+        response = self.api_client.get(path, {"tree_name": "regional", "artist": str(self.artist.uuid)})
+
+        assert response.status_code == 200
+        assert "French punk" in {row["name"] for row in response.json()}
+
     def test_artist_tree_does_not_reuse_a_global_etag_or_artist_results(self):
         path = reverse("genre-playlist-list") + "tree/"
         self.song("Song", self.punk)
