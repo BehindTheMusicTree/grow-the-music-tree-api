@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Import run part uploads (songs, assignments, artists, region maps, deletions) no longer fail with a 500 when Django's debug cursor is active (`DEBUG=true`, as in the local dev seed): `COPY` runs on the underlying psycopg cursor, keeping the bounded chunk flush. Covered by a test in `tests/integration/artist/test_artist_import_runs.py`.
 - `genres/tree/` and `tags/tree/` are documented as an array of root nodes (operation ids `v1_genres_tree_list`, `v1_tags_tree_list`), each node with `side`, `id`, `primaryParents` and `secondaryParents`; the tag schema no longer leaks from the genre one because `graph_snapshot` gives each wrapped action its own kwargs (#685). Covered by tests in `tests/unit/openapi/test_schema.py`, `tests/unit/genre_graph/test_snapshot.py` and `tests/integration/openapi/test_wire_responses.py`.
 - `POST manual-playlists/` answered 500: `ManualPlaylistManager` now builds on the api-kit manager instead of the kit's polymorphic playlist manager (its `name` filter targeted joins the child table lacks, and made the duplicate check an `icontains`), and the viewset no longer passes an `actor` the model rejects (#682). Covered by tests in `tests/integration/playlist/test_manual_playlist.py`.
 - Response properties that are always emitted are `required` in the OpenAPI schema (#681): `GrowAutoSchema` marks every serializer-generated field required in responses, and hand-declared `required=False` fields stay optional. `genre-playlists/tree/` rows use their own `GenrePlaylistTreeCriteria` component, since they omit the genre `summary`. The strict wire tests now also fail on a missing required key, and `tests/unit/openapi/test_schema.py` pins the remaining optional properties (`CONDITIONAL_RESPONSE_FIELDS`).
@@ -26,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- The release workflows adopt `github-workflows` v6.9.0: `release-tag.yml` gains a `workflow_dispatch` recovery run (`release-commit`) that replays the validation of a release push GitHub created no run for, and its concurrency group keys on that commit.
 - `AGENTS.md` states that a merge into `develop` changing the API client inputs publishes its `next` prerelease automatically, so agents report the published version instead of asking to publish it (#683).
 - `Perf` runs on pull requests only: the develop push run, which replayed the tree its pull request had already measured, is gone, and `scripts/perf_ab.sh` now requires a base. Covered by tests in `tests/unit/ci/test_perf_route.py` and `tests/unit/perf/test_perf_ab.py`.
 
