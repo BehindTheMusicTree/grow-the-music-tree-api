@@ -7,7 +7,7 @@ from types import MappingProxyType
 from uuid import UUID
 
 from django.db import connections
-from django.db.models import UUIDField
+from django.db.models import Case, F, JSONField, UUIDField, Value, When
 from django.db.models.expressions import RawSQL
 from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphAccess,
@@ -40,6 +40,7 @@ class GenreSelections:
     playlists: Mapping[UUID, UUID]
     names: Mapping[UUID, str]
     identities: Mapping[str, UUID]
+    node_ids: Mapping[UUID, str]
     token: object
 
 
@@ -113,6 +114,7 @@ def genre_selections(token: object | None = None) -> GenreSelections:
         MappingProxyType({pk: playlist for pk, _, _, playlist, *_ in genres if playlist is not None}),
         MappingProxyType({pk: name for pk, _, _, _, name, _ in genres}),
         MappingProxyType({identity: pk for pk, *_, identity in genres if identity is not None}),
+        MappingProxyType({pk: identity for pk, *_, identity in genres if identity is not None}),
         token,
     )
     _cached = token, result
@@ -164,32 +166,56 @@ def genre_and_ancestors_query(genre_id, *, using: str) -> RawSQL:
     return RawSQL(sql, [DATASET_KEY, GraphScope.EXTENDED.value, pk, pk], output_field=UUIDField())
 
 
-_parents: tuple[object, Mapping[UUID, tuple[UUID, ...]]] | None = None
+# (genre tree token it was last checked at, graph revision, parents)
+_parents: tuple[object, object, Mapping[str, tuple[str, ...]]] | None = None
 
 
-def classification_parents(selections: GenreSelections) -> Mapping[UUID, tuple[UUID, ...]]:
-    """Every classification parent of each canonical genre bound to a graph node, sorted by parent name.
+def _graph_parents(token: object) -> Mapping[str, tuple[str, ...]]:
+    """Classification parent node ids of every node, reloaded only when the published graph revision changes.
 
-    The access table holds closures only, so direct parents come from the graph payload.
+    The revision is read once per genre tree token, not per call: a song write bumps the token but never the
+    graph, so it costs one small query instead of reparsing the payload. The access table holds closures only,
+    so direct parents come from the payload's classification relations.
     """
     global _parents
     cached = _parents
-    if cached is not None and cached[0] == selections.token:
-        return cached[1]
-    dataset = GenreGraphDataset.objects.filter(pk=DATASET_KEY).first()
-    result: dict[UUID, tuple[UUID, ...]] = {}
+    if cached is not None and cached[0] == token:
+        return cached[2]
+    # One query: the payload comes back only when the revision differs from the cached one, so a song write
+    # (new token, same graph) never refetches it.
+    known = cached[1] if cached is not None else None
+    row = (
+        GenreGraphDataset.objects.filter(pk=DATASET_KEY)
+        .annotate(
+            changed_payload=Case(
+                When(revision=known, then=Value(None, output_field=JSONField())),
+                default=F("payload"),
+                output_field=JSONField(),
+            )
+        )
+        .values_list("revision", "changed_payload")
+        .first()
+    )
+    revision, payload = row if row is not None else (None, None)
+    if cached is not None and cached[1] == revision:
+        _parents = token, revision, cached[2]
+        return cached[2]
     # Without a published graph no genre has a node, as in genre_selections.
-    if dataset is not None:
-        graph = load_stored_graph(dataset.payload, key=DATASET_KEY)
-        identities, names = selections.identities, selections.names
-        for node in dataset.payload["nodes"]:
-            if node["id"] in identities:
-                parents = (identities[p] for p in graph.parents(node["id"], "classification") if p in identities)
-                result[identities[node["id"]]] = tuple(sorted(parents, key=lambda pk: (names[pk], pk)))
-    _parents = selections.token, MappingProxyType(result)
-    return _parents[1]
+    parents: dict[str, list[str]] = defaultdict(list)
+    if payload is not None:
+        for relation in payload["relations"]:
+            if relation["type"] == "classification":
+                parents[relation["childId"]].append(relation["parentId"])
+    result = MappingProxyType({node: tuple(values) for node, values in parents.items()})
+    _parents = token, revision, result
+    return result
 
 
 def serialized_parents(selections: GenreSelections, genre_id: UUID) -> list[dict]:
-    """The genre's parents in the `primary_parents` shape of criteria representations."""
-    return [{"uuid": pk, "name": selections.names[pk]} for pk in classification_parents(selections).get(genre_id, ())]
+    """The genre's classification parents in the `primary_parents` shape of criteria representations, by name."""
+    identities, names = selections.identities, selections.names
+    node = selections.node_ids.get(genre_id)
+    if node is None:
+        return []
+    parents = {identities[p] for p in _graph_parents(selections.token).get(node, ()) if p in identities}
+    return [{"uuid": pk, "name": names[pk]} for pk in sorted(parents, key=lambda pk: (names[pk], pk))]

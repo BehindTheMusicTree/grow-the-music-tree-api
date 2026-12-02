@@ -3,7 +3,7 @@ from django.db import connection
 from django.db.models import F
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
-from grow.genre_graph.closure import classification_parents, genre_selections, selected_genres_query
+from grow.genre_graph.closure import genre_selections, selected_genres_query, serialized_parents
 from grow.genre_music.selection import SubgenreScope
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
@@ -72,7 +72,7 @@ def test_selections_roll_up_to_every_classification_parent(tree):
     assert selections.ancestors[canonical.pk] == {canonical.pk, root.pk, other_root.pk}
     assert canonical.pk in selections.selections[other_root.pk][SubgenreScope.GLOBAL]
     assert tree["secondary"].pk not in selections.selections[root.pk][SubgenreScope.ALL]
-    assert set(classification_parents(genre_selections())[canonical.pk]) == {root.pk, other_root.pk}
+    assert {p["uuid"] for p in serialized_parents(genre_selections(), canonical.pk)} == {root.pk, other_root.pk}
 
 
 @pytest.mark.django_db
@@ -87,7 +87,7 @@ def test_graph_republication_reloads_closures(tree):
     after = genre_selections()
     assert other_root.pk in before.ancestors[canonical.pk]
     assert other_root.pk not in after.ancestors[canonical.pk]
-    assert other_root.pk not in classification_parents(after)[canonical.pk]
+    assert other_root.pk not in {p["uuid"] for p in serialized_parents(after, canonical.pk)}
 
 
 @pytest.mark.django_db
