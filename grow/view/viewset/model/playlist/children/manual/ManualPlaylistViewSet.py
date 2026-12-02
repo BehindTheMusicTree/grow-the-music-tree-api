@@ -1,3 +1,6 @@
+from typing import Any
+
+from rest_framework.request import Request
 from the_music_tree_genre_kit.filtering.set.manual_playlist.ManualPlaylistFilterSet import ManualPlaylistFilterSet
 
 from grow.genre_graph.snapshot import graph_snapshot
@@ -25,6 +28,10 @@ class ManualPlaylistViewSet(RegionPlaylistTracksMixin, GrowModelViewSet[ManualPl
             update_serializer_class=ManualPlaylistPutSerializer,
             **kwargs,
         )
+
+    def _get_manager_write_kwargs(self, request: Request) -> dict[str, Any]:
+        # Manual playlists are not history-tracked: their manager and model take no `actor`.
+        return {}
 
     def create(self, request, *args, **kwargs):
         return self._handle_post(request)

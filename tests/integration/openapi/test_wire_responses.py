@@ -81,6 +81,7 @@ class TestStrictWireResponses(AppTestCase):
             "put", f"/v1/genres/{self.grandchild.uuid}/", {"name": "Renamed", "parent": str(self.child.uuid)}, 200
         )
         self.write("post", "/v1/tags/", {"name": "Dark"}, 201)
+        self.write("post", "/v1/manual-playlists/", {"name": "Mine"}, 201)
 
 
 class TestWireFixtures(AppTestCase):
