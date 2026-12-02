@@ -99,7 +99,7 @@ def in_connection(operation):
 @pytest.fixture
 def catalogue():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     # Transaction tests flush the migration seeds. Establish their configuration explicitly.
     if not GenrePlaylist.objects.filter(user=None, criteria=None).exists():
         GenrePlaylist.objects.create(user=None, criteria=None, type_id=0)

@@ -3,12 +3,24 @@ from django.db import connection
 from django.db.models import F
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess
+from the_music_tree_genre_kit.genre_graph.storage import replace_track_attributions
 
-from grow.genre_graph.closure import closures_from_access, genre_selections, selected_genres_query
+from grow.genre_graph.closure import (
+    clear_closure_cache,
+    closures_from_access,
+    genre_selections,
+    selected_closure_cache,
+    selected_genres_query,
+)
 from grow.genre_graph.parents import classification_parents
+from grow.genre_graph.service import DATASET_KEY
 from grow.genre_music.selection import SubgenreScope
+from grow.genre_music.summary import genre_playlist_summaries
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.criteria.Criteria import Criteria
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
+from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
+from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from grow.query_expressions import InSubquery
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
@@ -151,3 +163,58 @@ def test_track_writes_follow_graph_ancestors_and_replace_stale_memberships():
     assert memberships() == {jazz.pk, fusion.pk}
     song = Song.objects.update_instance(song, youtube_video_id=None)
     assert memberships() == set()
+
+
+def _rename(genre: Genre, name: str) -> None:
+    Criteria.objects.filter(pk=genre.pk).update(_name=name)
+
+
+@pytest.mark.django_db
+def test_closure_token_follows_only_closure_sources(tree):
+    root = tree["root"]
+    tokens = GenreTreeVersion.current_tokens()
+    ModelFixtureFactory(default_user=None).create_song(title="Closure-neutral song", genre=root)
+    CriteriaPlaylist.objects.filter(criteria=root).update(views_count=F("views_count") + 1)
+    token, closure_token = GenreTreeVersion.current_tokens()
+    assert token != tokens[0]
+    assert closure_token == tokens[1]
+
+    _rename(root, "Renamed root")
+    assert GenreTreeVersion.current_closure_token() != closure_token
+
+
+@pytest.mark.django_db
+def test_closure_caches_survive_song_writes_and_reload_on_rename_and_republication(tree):
+    root = tree["root"]
+    playlist = GenrePlaylist.objects.get(criteria=root).pk
+    clear_closure_cache()
+    selections = genre_selections()
+    summary = genre_playlist_summaries({playlist})[playlist]
+    selected = selected_closure_cache()
+
+    song = ModelFixtureFactory(default_user=None).create_song(title="Cached closure song", genre=tree["canonical"])
+    node = Genre.objects.get(pk=tree["canonical"].pk).graph_node
+    replace_track_attributions(
+        key=DATASET_KEY,
+        track_id=song.pk,
+        attributions={node.identity: [{"decisionId": "cached", "source": "fixture:test", "rationale": "Test."}]},
+        expected_revision=node.dataset.revision,
+        expected_assignment_revision=None,
+    )
+    assert genre_selections() is selections
+    after_write = genre_playlist_summaries({playlist})[playlist]
+    assert selected_closure_cache() is selected
+    catalogue = after_write["catalogue"]["genre_and_subgenres_tracks_count"]["global"]
+    assert catalogue == summary["catalogue"]["genre_and_subgenres_tracks_count"]["global"] + 1
+
+    _rename(root, "Renamed root")
+    renamed = genre_selections()
+    assert renamed is not selections
+    genre_playlist_summaries({playlist})
+    assert selected_closure_cache()[0] != selected[0]
+
+    selected = selected_closure_cache()
+    install_graph_from_legacy_links()
+    assert genre_selections() is not renamed
+    genre_playlist_summaries({playlist})
+    assert selected_closure_cache()[0] != selected[0]

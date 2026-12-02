@@ -7,7 +7,7 @@ import django.db.models.deletion
 from django.db import migrations, models
 
 VERSION = import_module("grow.migrations.0039_genre_tree_version")
-TABLE = "grow_genreclassificationparent"
+TABLE = "grow_genre_classification_parent"
 DATASET = "the_music_tree_genre_kit_genregraphdataset"
 
 
@@ -71,6 +71,7 @@ class Migration(migrations.Migration):
                 ('parent', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='classification_child_links', to='grow.criteria')),
             ],
             options={
+                'db_table': 'grow_genre_classification_parent',
                 'constraints': [models.UniqueConstraint(fields=('child', 'parent'), name='graph_classification_parent_unique')],
             },
         ),

@@ -28,7 +28,7 @@ def snapshot_kit_seeded_data():
         "criterialess_playlists": list(
             CriteriaPlaylist.objects.filter(criteria=None).values("pk", "uuid", "user_id", "type_id")
         ),
-        "genre_tree_versions": list(GenreTreeVersion.objects.values("pk", "token")),
+        "genre_tree_versions": list(GenreTreeVersion.objects.values("pk", "token", "closure_token")),
     }
 
 
@@ -48,4 +48,6 @@ def restore_kit_seeded_data(snapshot):
         playlist.save()
 
     for row in snapshot["genre_tree_versions"]:
-        GenreTreeVersion.objects.get_or_create(pk=row["pk"], defaults={"token": row["token"]})
+        GenreTreeVersion.objects.get_or_create(
+            pk=row["pk"], defaults={"token": row["token"], "closure_token": row["closure_token"]}
+        )

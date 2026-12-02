@@ -45,7 +45,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 @pytest.fixture(autouse=True)
 def reference_configuration(db):
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     if not GenrePlaylist.objects.filter(user=None, criteria=None).exists():
         GenrePlaylist.objects.create(user=None, criteria=None, type_id=0)
 

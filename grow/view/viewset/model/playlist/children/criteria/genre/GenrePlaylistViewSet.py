@@ -63,7 +63,7 @@ logger = logging.getLogger(__name__)
 _datetime = serializers.DateTimeField().to_representation
 
 
-def _tree_rows(queryset, artist_id: UUID | None = None, *, token: UUID | None = None) -> list[dict]:
+def _tree_rows(queryset, artist_id: UUID | None = None, *, closure_token: UUID | None = None) -> list[dict]:
     """CriteriaPlaylistSimpleSerializer's output from plain .values() rows: hydrating ~1.7k model graphs cost ~2s."""
     playlists = list(
         queryset.annotate(tracks_count=tracks_count_annotation()).values(
@@ -90,7 +90,7 @@ def _tree_rows(queryset, artist_id: UUID | None = None, *, token: UUID | None = 
             "criteria__genre__scene",
         )
     )
-    selections = genre_selections(token)
+    selections = genre_selections(closure_token)
     if artist_id is not None:
         songs_counts = artist_catalogue_counts(artist_id, selections)
     else:
@@ -313,7 +313,7 @@ class GenrePlaylistViewSet(CriteriaPlaylistViewSet):
             body = self.get_renderers()[0].render(_tree_rows(queryset, artist_id))
             return HttpResponse(body, content_type="application/json", headers={"Cache-Control": "no-store"})
 
-        token = GenreTreeVersion.current_token()
+        token, closure_token = GenreTreeVersion.current_tokens()
         version = f"scoped-v3-{tree_name}-{settings.GIT_COMMIT}-{token}"
         etag = f'"{version}"'
         headers = {"ETag": etag, "Cache-Control": "no-cache"}
@@ -330,7 +330,7 @@ class GenrePlaylistViewSet(CriteriaPlaylistViewSet):
             queryset = CriteriaPlaylistFilterSet(queryset=self.get_queryset()).filter_tree_name(
                 self.get_queryset(), FilterFields.TREE_NAME, tree_name
             )
-            body = self.get_renderers()[0].render(_tree_rows(queryset, token=token))
+            body = self.get_renderers()[0].render(_tree_rows(queryset, closure_token=closure_token))
             try:
                 cache.set(cache_key, body, TREE_CACHE_TTL)
             except RedisError:

@@ -36,4 +36,5 @@ class GenreClassificationParent(models.Model):
     )
 
     class Meta:
+        db_table = "grow_genre_classification_parent"
         constraints = [models.UniqueConstraint(fields=["child", "parent"], name="graph_classification_parent_unique")]

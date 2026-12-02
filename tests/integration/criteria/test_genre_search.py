@@ -31,7 +31,7 @@ class TestGenreSearch(TransactionTestCase):
         cache.clear()
         restore_kit_seeded_data(self.seed_snapshot)
         CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-        GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+        GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
         self.api_client = AppApiClient()
         self.api_client.credentials()
         self.factory = ModelFixtureFactory(None)

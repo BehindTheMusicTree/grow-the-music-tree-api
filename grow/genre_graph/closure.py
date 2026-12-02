@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from uuid import UUID
 
@@ -44,11 +44,68 @@ class GenreSelections:
 
 _cached: tuple[object, GenreSelections] | None = None
 
+Closure = Mapping[SubgenreScope, frozenset[UUID]]
+# Closures of the playlists genre summaries selected so far, under one closure token; replaced, never mutated.
+_selected: tuple[object, Mapping[UUID, Closure]] | None = None
+
 
 def clear_closure_cache() -> None:
     """Drop the process-wide closures, so the next read rebuilds them (cold-cache measurements)."""
-    global _cached
+    global _cached, _selected
     _cached = None
+    _selected = None
+
+
+@dataclass(frozen=True)
+class SelectedClosures:
+    """Closures of selected playlists, compared by closure token only.
+
+    Under one closure token the closures of a playlist are fixed: the token changes with any write they read,
+    and a writer's uncommitted token is a random uuid no other transaction sees.
+    """
+
+    token: object
+    by_playlist: Mapping[UUID, Closure] = field(compare=False, hash=False)
+
+
+def selected_closure_cache() -> tuple[object, Mapping[UUID, Closure]] | None:
+    """The cached playlist closures with the closure token they were read under."""
+    return _selected
+
+
+def select_closures(
+    token: object,
+    playlist_ids: frozenset,
+    catalogue_rows: Iterable[tuple[UUID, UUID | None, int, str]],
+    rows: Iterable[tuple[UUID, UUID, str, UUID]],
+) -> SelectedClosures:
+    """Cache the closures read for selected playlists under `token`, and return the cache.
+
+    `rows` are the `(playlist, ancestor, scope, descendant)` access rows of the selected playlists not cached
+    under `token`; `catalogue_rows` are `(playlist, genre, count, tree)` for every genre playlist, read in the
+    same statement.
+    """
+    global _selected
+    current = _selected
+    cached: Mapping[UUID, Closure] = current[1] if current is not None and current[0] == token else {}
+    missing = {playlist for playlist in playlist_ids if playlist not in cached}
+    if missing:
+        by_playlist: dict = defaultdict(list)
+        for playlist, ancestor, scope, descendant in rows:
+            by_playlist[playlist].append((ancestor, scope, descendant))
+        genres = {playlist: (genre, tree) for playlist, genre, _, tree in catalogue_rows if playlist in missing}
+        added: dict = {}
+        for playlist in missing:
+            genre, tree = genres.get(playlist, (None, ""))
+            # Playlists without a genre have no closure; cache that too, so they never count as missing.
+            added[playlist] = (
+                MappingProxyType({})
+                if genre is None
+                else closures_from_access({genre: tree}, by_playlist.get(playlist, ()))[genre]
+            )
+        cached = MappingProxyType({**cached, **added})
+        _selected = token, cached
+    return SelectedClosures(token, cached)
 
 
 def _scopes(tree_name: str) -> tuple[SubgenreScope, ...]:
@@ -81,19 +138,19 @@ def closures_from_access(
 
 
 def genre_selections(token: object | None = None) -> GenreSelections:
-    """The closures of every canonical genre, reloaded only when the genre tree version token changes.
+    """The closures of every canonical genre, reloaded only when the genre closure token changes.
 
     The token is read before the closures: a write committing in between only stores newer closures under
     the stale key, never older ones under the new key. A token read inside a writing transaction is a fresh
     random uuid that no other transaction sees and that a rollback discards with its writes.
 
-    A caller that already read the token in its own statement passes it, which saves the read.
+    A caller that already read the closure token in its own statement passes it, which saves the read.
     """
     global _cached
     from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 
     if token is None:
-        token = GenreTreeVersion.current_token()
+        token = GenreTreeVersion.current_closure_token()
     cached = _cached
     if cached is not None and cached[0] == token:
         return cached[1]

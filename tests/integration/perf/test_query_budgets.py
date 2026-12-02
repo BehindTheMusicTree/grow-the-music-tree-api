@@ -60,7 +60,7 @@ factory = ModelFixtureFactory(default_user=None)
 def budget_configuration(db):
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     CriteriaType.objects.get_or_create(pk=1, defaults={"label": "tag"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     for type_id in (0, 1):
         if not Playlist.objects.filter(criteria_playlist__criteria=None, criteria_playlist__type_id=type_id).exists():
             CriteriaPlaylist.objects.create(user=None, criteria=None, type_id=type_id)

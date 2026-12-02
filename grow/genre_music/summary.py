@@ -8,7 +8,7 @@ from rest_framework import serializers
 from the_music_tree_genre_kit.criteria.track_playlist_rel.tracks_count_annotation import tracks_count_annotation
 from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 
-from grow.genre_graph.closure import closures_from_access
+from grow.genre_graph.closure import SelectedClosures
 from grow.genre_music.artist import playlist_counts_from_rows
 from grow.genre_music.catalogue import GenreScopedCounts, catalogue_counts
 from grow.genre_music.summary_inputs import summary_inputs
@@ -27,19 +27,22 @@ def playlist_tracks_count_annotation():
 
 
 @lru_cache(maxsize=1)
-def _catalogue_projection(rows: tuple, playlist_ids: frozenset, closure_rows: tuple):
-    # Key the pure projection by every source value, not a process-local version token:
+def _catalogue_projection(rows: tuple, playlist_ids: frozenset, selected_closures: SelectedClosures):
+    # Key the pure projection by every source value, or by the closure token read in the same statement:
     # uncommitted reads and rollbacks must never poison another request's counts.
     exact = {}
-    selected = {}
+    selected = set()
     selected_rows = {}
     for playlist, genre, count, tree in rows:
         exact[genre] = count
         if playlist in playlist_ids:
             selected_rows[playlist] = genre, tree
             if genre is not None:
-                selected[genre] = tree
-    closures = closures_from_access(selected, closure_rows)
+                selected.add(genre)
+    closures = {}
+    for playlist, (genre, _) in selected_rows.items():
+        if genre is not None:
+            closures[genre] = selected_closures.by_playlist[playlist]
     return catalogue_counts(exact, closures, genres=selected), selected_rows, closures
 
 
@@ -50,8 +53,8 @@ def genre_playlist_summaries(playlist_ids) -> dict:
 def _summaries_and_parents(playlist_ids) -> tuple[dict, dict]:
     """One statement snapshot for catalogue and actual membership summaries, and the selected genres' parents."""
     playlist_ids = frozenset(playlist_ids)
-    rows, membership_rows, closure_rows, parent_rows, _token = summary_inputs(playlist_ids)
-    catalogue, selected_rows, closures = _catalogue_projection(rows, playlist_ids, closure_rows)
+    rows, membership_rows, selected_closures, parent_rows, _token = summary_inputs(playlist_ids)
+    catalogue, selected_rows, closures = _catalogue_projection(rows, playlist_ids, selected_closures)
     memberships = playlist_counts_from_rows(membership_rows, closures)
     summaries = {}
     for playlist, (genre, tree) in selected_rows.items():

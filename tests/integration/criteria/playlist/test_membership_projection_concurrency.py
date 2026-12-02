@@ -86,6 +86,6 @@ def test_genre_move_serializes_with_membership_insert_and_repair():
     # Earlier transaction tests flush migration seed rows. This test commits writes
     # across connections, so establish its own reference configuration explicitly.
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     exercise_race("insert")
     exercise_race("repair")
