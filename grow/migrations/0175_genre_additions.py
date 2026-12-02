@@ -27,6 +27,11 @@ def forward(apps, schema_editor):
     global_keys = {k for n, k in additions if n == GLOBAL_LIST}
     overview_keys = {k for n, k in additions if n == OVERVIEW_LIST}
     problems = [f"{k} is in both {GLOBAL_LIST} and {OVERVIEW_LIST}" for k in sorted(global_keys & overview_keys)]
+    problems += [
+        f"{GLOBAL_LIST} {k} is not a LOCAL: key: genre_additions only accepts LOCAL: keys for a non-overview item"
+        for k in sorted(global_keys)
+        if not k.startswith("LOCAL:")
+    ]
     identities = {e.key: e for e in entry_model.objects.filter(list_name=IDENTITY_LIST)}
     for key, identity in identities.items():
         kind = identity.values.get("kind")

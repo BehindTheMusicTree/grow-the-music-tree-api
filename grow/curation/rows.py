@@ -343,6 +343,13 @@ def find_graph_error(entries: models.QuerySet, list_name: str, parsed: ParsedRow
         local_error = _local_genre_error(renamed, replacement_key=parsed.key)
         if local_error:
             return local_error
+    if exclude_pk is not None and renamed is None and list_name in ADDITION_LISTS and parsed.values.get("is_overview"):
+        # Same key turned into an overview: a held `LOCAL:` genre loses its declaration like on a delete.
+        previous = entries.filter(pk=exclude_pk).first()
+        if previous is not None and not previous.values.get("is_overview"):
+            local_error = _local_genre_error(previous)
+            if local_error:
+                return local_error
     if list_name in ADDITION_LISTS:
         identity_error = _identity_edge_error(entries, parsed, renamed)
         if identity_error:

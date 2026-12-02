@@ -61,7 +61,7 @@ class TestGenreAdditionsMigration(TransactionTestCase):
         assert values["decision_source"] == "grow curation migration"
 
     def test_inconsistent_data_then_refused(self):
-        for case in ("orphan", "kind", "expression", "both", "duplicate"):
+        for case in ("orphan", "kind", "expression", "both", "duplicate", "qid"):
             with self.subTest(case=case):
                 self.entries.filter(list_name__in=(GLOBAL, OVERVIEW, IDENTITY, "global_roots")).delete()
                 self._seed_inconsistent(case)
@@ -71,6 +71,8 @@ class TestGenreAdditionsMigration(TransactionTestCase):
     def _seed_inconsistent(self, case):
         if case == "orphan":
             self._add(IDENTITY, "LOCAL:a", _identity())
+        elif case == "qid":
+            self._add(GLOBAL, "Q42", {"label": "A"})
         elif case == "kind":
             self._add(GLOBAL, "LOCAL:a", {"label": "A"})
             self._add(IDENTITY, "LOCAL:a", _identity("overview"))

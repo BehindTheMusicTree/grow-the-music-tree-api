@@ -673,6 +673,18 @@ class TestCase(AppTestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert CurationEntry.objects.get(uuid=addition.uuid).key == "LOCAL:x"
 
+    def test_flip_addition_of_held_local_genre_to_overview_then_rejected(self):
+        addition = self._held_local()
+
+        response = self.api_client.patch(
+            path=self._entry_url(addition.uuid, "genre_additions"),
+            data={"row": {"is_overview": True}},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert not CurationEntry.objects.get(uuid=addition.uuid).values.get("is_overview")
+
     def test_delete_root_placing_held_local_genre_then_rejected(self):
         self._held_local()
         root = CurationEntry.objects.create(
