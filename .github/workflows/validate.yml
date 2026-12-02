@@ -157,7 +157,7 @@ jobs:
     needs: pytest
     permissions:
       contents: read
-    uses: BehindTheMusicTree/github-workflows/.github/workflows/coverage.yml@18b90bc9c64b9abab0a86e7ea74f65acac93aec1 # v6.6.0
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/coverage.yml@b6b1f3922b06554dceac5fec7e7e5746b9bf7373 # v6.9.0
     with:
       line: 85
 
