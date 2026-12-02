@@ -15,7 +15,7 @@ def migrate(targets):
 
 class TestRetireExpressionStyles(TransactionTestCase):
     def tearDown(self):
-        # Identities without an addition row would make 0174 refuse; they only exist to pin this older state.
+        # Identities without an addition row would make 0175 refuse; they only exist to pin this older state.
         with connection.cursor() as cursor:
             cursor.execute(
                 "DELETE FROM grow_curation_entry WHERE list_name IN ('local_identities', 'expression_styles')"

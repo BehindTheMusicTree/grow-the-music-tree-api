@@ -3,8 +3,8 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
-BEFORE = [("grow", "0173_remove_bulkimportrun_grow_import_review_metadata_complete_and_more")]
-AFTER = [("grow", "0174_genre_additions")]
+BEFORE = [("grow", "0174_entity_lineage_overrides_list")]
+AFTER = [("grow", "0175_genre_additions")]
 GLOBAL, OVERVIEW, IDENTITY = "global_parent_additions", "regional_overview_additions", "local_identities"
 
 

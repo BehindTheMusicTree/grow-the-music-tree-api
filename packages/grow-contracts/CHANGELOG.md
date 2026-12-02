@@ -6,6 +6,7 @@
 
 ## 0.3.0
 
+- Breaking for a strict consumer: `curation_export` carries a new required geohistory list `entity_lineage_overrides` (`member_entity_id, head_entity_id, action, reason`, keyed by `(member_entity_id, head_entity_id)`, `action` is `add` or `remove`). `member_entity_id` and `head_entity_id` are entity ids (Glottocode or QID).
 - Breaking: `region_map` regions are a union discriminated by `kind` (`country`, `admin_unit`, `city`, `zone`). A `country` requires `startYear` and `endYear` (integer or null) and may carry `members`, its lineage (`id`, `name`, `startYear`, `endYear`, all required, at least one). `admin_unit` and `city` accept optional `startYear` (integer) and `endYear`; `zone` has no dates.
 - A `country` with `members` is a head (the present-day country, last member is itself); a `country` without `members` is a former state (non-null `endYear`, no children), which several heads may list.
 

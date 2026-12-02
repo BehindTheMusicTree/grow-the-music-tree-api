@@ -53,7 +53,9 @@ GRAPH_ITEM_ID_PATTERN = r"Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*"
 ENTITY_ID_PATTERN = r"[a-z]{4}[0-9]{4}|Q[0-9]+"
 """A Glottocode, or the QID of a Wikidata-only cultural entity."""
 
-ENTITY_ID_COLUMNS = frozenset({"entity_id", "child_entity_id", "parent_entity_id"})
+ENTITY_ID_COLUMNS = frozenset(
+    {"entity_id", "child_entity_id", "parent_entity_id", "member_entity_id", "head_entity_id"}
+)
 TRADITION_ID_COLUMNS = frozenset({"wikidata_id", "from_wikidata_id", "to_wikidata_id"})
 """Columns holding the QID of a Wikidata music tradition."""
 QID_ENTITY_LISTS = frozenset({"entity_additions"})
@@ -61,6 +63,7 @@ QID_ENTITY_LISTS = frozenset({"entity_additions"})
 COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
     "cultural_membership_overrides": {"action": ("add", "remove")},
     "federated_state_overrides": {"action": ("add", "remove")},
+    "entity_lineage_overrides": {"action": ("add", "remove")},
     "place_relation_overrides": {"extent": ("full", "partial", "reject")},
     "tradition_link_overrides": {"kind": ("lineage", "association"), "action": ("add", "remove")},
     "global_genre_scene": {"scene": ("commercial", "underground")},
@@ -324,6 +327,13 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("child_entity_id", "parent_entity_id"),
         ("child_entity_id", "parent_entity_id", "action", "reason"),
         "Membership edges of a cultural entity: `add` adds a parent, `remove` drops one.",
+    ),
+    "entity_lineage_overrides": CurationList(
+        "geohistory",
+        ("member_entity_id", "head_entity_id"),
+        ("member_entity_id", "head_entity_id", "action", "reason"),
+        "Lineage of a present-day country on the region map: `add` makes an entity a member of the head's lineage, "
+        "`remove` drops one succession reached.",
     ),
     "federated_state_overrides": CurationList(
         "geohistory",

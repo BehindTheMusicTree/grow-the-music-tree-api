@@ -88,7 +88,7 @@ def backward(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0173_remove_bulkimportrun_grow_import_review_metadata_complete_and_more"),
+        ("grow", "0174_entity_lineage_overrides_list"),
     ]
 
     operations = [

@@ -184,6 +184,12 @@ export const zGrowResponseCurationExport = z.object({
         action: z.string().min(1),
         reason: z.string().min(1)
     })),
+    entity_lineage_overrides: z.array(z.object({
+        member_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        head_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        action: z.string(),
+        reason: z.string().min(1)
+    })),
     federated_state_overrides: z.array(z.object({
         entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
         action: z.string(),

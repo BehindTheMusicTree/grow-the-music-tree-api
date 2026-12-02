@@ -156,9 +156,9 @@ Full request/response details per resource are documented in [`docs/api/`](docs/
 
 Deploy the compatible curation Bronze reader ([Pipelines #461](https://github.com/BehindTheMusicTree/the-music-tree-pipelines/pull/461)) before deploying Grow migration `0155`. Pause curation edits for the migration window. Move any remaining `expression_styles` entries to genre classification edges before migrating. Migration `0155` aborts while the list contains entries.
 
-If a legacy style uses a `LOCAL:` identity declared only in `local_identities` (since migration `0174`, a `genre_additions` row with `is_overview` false), resolve or materialize that endpoint through the genre addition workflow before creating its replacement edge.
+If a legacy style uses a `LOCAL:` identity declared only in `local_identities` (since migration `0175`, a `genre_additions` row with `is_overview` false), resolve or materialize that endpoint through the genre addition workflow before creating its replacement edge.
 
-Back up the curation data before upgrading so you can recover the original `local_identities.kind` values (migration `0174` later folds that list into `genre_additions`, whose `is_overview` replaces `kind`) and review reports if needed. The migration changes `expression` identities to `genre` in place and clears review items for the retired list. Reversing the migration restores the previous list choices only. The curation export omits `expression_styles` after deployment. The history endpoint still accepts `?list=expression_styles`.
+Back up the curation data before upgrading so you can recover the original `local_identities.kind` values (migration `0175` later folds that list into `genre_additions`, whose `is_overview` replaces `kind`) and review reports if needed. The migration changes `expression` identities to `genre` in place and clears review items for the retired list. Reversing the migration restores the previous list choices only. The curation export omits `expression_styles` after deployment. The history endpoint still accepts `?list=expression_styles`.
 
 Before rolling back to the previous Grow version, remove or restore any regional membership prohibitions added since the upgrade that target a declared local genre. The previous version rejects these rules when exporting curation.
 
