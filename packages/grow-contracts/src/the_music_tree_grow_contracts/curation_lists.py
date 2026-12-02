@@ -17,6 +17,9 @@ RETIRED_HISTORY_LISTS = frozenset(
         "regional_genre_parent",
         "regional_overviews",
         "secondary_parents",
+        "global_parent_additions",
+        "regional_overview_additions",
+        "local_identities",
     }
 )
 """Lists that no longer exist (renamed, folded into the edges, or the legacy edge projections), still readable in the
@@ -66,7 +69,6 @@ COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
     "global_genre_scene": {"scene": ("commercial", "underground")},
     "synthetic_overview_resolutions": {"action": ("replace", "remove")},
     "regional_overview_types": {"overview_type": ("current", "historical")},
-    "local_identities": {"kind": ("genre", "overview")},
     "region_overrides": {"region_id": ("americas", "europe", "africa", "asia", "oceania", "religions")},
     "entity_additions": {
         "entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "historical_country")
@@ -74,7 +76,7 @@ COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
 }
 """Per list, the closed set of values of its enumerated columns."""
 INT_COLUMNS = frozenset({"start_year", "end_year"})
-BOOL_COLUMNS = frozenset({"is_default", "is_cultural"})
+BOOL_COLUMNS = frozenset({"is_default", "is_cultural", "is_overview"})
 OPTIONAL_COLUMNS = frozenset(
     {
         "genre_item_id",
@@ -149,16 +151,19 @@ def _item_list(description: str, *extra: str, source: Source = "wikidata") -> Cu
     return CurationList(source, ("item_id",), ("item_id", "reason", *extra), description)
 
 
-def _addition_list(description: str) -> CurationList:
-    return CurationList("wikidata", ("item_id",), ("item_id", ADDITION_LABEL_COLUMN, "reason"), description)
-
-
 def _graph_list(key: tuple[str, ...], values: tuple[str, ...], description: str) -> CurationList:
     return CurationList("gold", key, (*key, *values, *PROVENANCE_COLUMNS), description)
 
 
 CURATION_LISTS: dict[str, CurationList] = {
-    "global_parent_additions": _addition_list("Synthetic global parent items the pipeline adds to the tree."),
+    "genre_additions": CurationList(
+        "wikidata",
+        ("item_id",),
+        ("item_id", "is_overview", ADDITION_LABEL_COLUMN, *PROVENANCE_COLUMNS),
+        "Genre nodes Wikidata lacks: a global parent (`LOCAL:` id, `is_overview` false) or a regional overview "
+        "(`LOCAL:` id or QID, `is_overview` true, label `music of ...`). Listed first so a CSV import declares an "
+        "item before the graph lists use it.",
+    ),
     "capitalized_words": CurationList(
         "wikidata",
         ("word",),
@@ -178,11 +183,6 @@ CURATION_LISTS: dict[str, CurationList] = {
     ),
     "out_of_scope_genres": _item_list("Items that aren't a music genre at all (Wikidata misclassification), pruned."),
     "overview_reclassifications": _item_list("Genre items reclassified as regional overview items."),
-    "local_identities": _graph_list(
-        ("item_id",),
-        ("kind", "label"),
-        "Identity of a `LOCAL:` item of the regional graph, which Wikidata lacks: a `genre` or an `overview`.",
-    ),
     "global_roots": _graph_list(
         ("item_id",),
         (),
@@ -206,7 +206,6 @@ CURATION_LISTS: dict[str, CurationList] = {
         "Whether a regional overview (Wikidata item or generated `LOCAL:` one) is `current` or `historical`, "
         "overriding the type Gold derives; an overview with neither a derived type nor an entry fails the export.",
     ),
-    "regional_overview_additions": _addition_list("Synthetic regional overview items the pipeline adds."),
     "synthetic_overview_resolutions": CurationList(
         "gold",
         ("item_id",),
@@ -406,7 +405,7 @@ CURATION_LISTS: dict[str, CurationList] = {
 
 GRAPH_LISTS = frozenset(
     {
-        "local_identities",
+        "genre_additions",
         "global_roots",
         "regional_anchorings",
         "genre_merges",
@@ -414,13 +413,13 @@ GRAPH_LISTS = frozenset(
     }
 )
 """Lists carrying regional graph decisions: each has provenance, strict item ids and graph-wide checks
-(grow's `curation/rule_set.py`). `local_identities` precedes the other graph lists in `CURATION_LISTS` so a CSV import declares an identity
+(grow's `curation/rule_set.py`). `genre_additions` precedes the other graph lists in `CURATION_LISTS` so a CSV import declares an item
 before any row uses it."""
 
 GRAPH_PAIR_LISTS = frozenset({"regional_anchorings", "genre_merges"})
 """Graph lists keyed by two item ids, which must differ."""
 
-ADDITION_LISTS = frozenset({"global_parent_additions", "regional_overview_additions"})
+ADDITION_LISTS = frozenset({"genre_additions"})
 """Lists whose rows create a node: their `label` is the item's only name until it reaches the tree."""
 
 ITEM_PAIR_LISTS = frozenset({"genre_precedence"})

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Breaking: `global_parent_additions`, `regional_overview_additions` and `local_identities` are replaced by one list, `genre_additions` (`item_id`, `is_overview`, `label`, `decision_id`, `decision_source`, `reason`). `item_id` is a `LOCAL:` id or, for an overview, a QID. The three old names join `RETIRED_HISTORY_LISTS`; `genre_additions` is a graph list and the only member of `ADDITION_LISTS`. `is_overview` is a boolean column, and the `kind` column (with `expression`) is gone.
+
 ## 0.3.0
 
 - Breaking for a strict consumer: `curation_export` carries a new required geohistory list `entity_lineage_overrides` (`member_entity_id, head_entity_id, action, reason`, keyed by `(member_entity_id, head_entity_id)`, `action` is `add` or `remove`). `member_entity_id` and `head_entity_id` are entity ids (Glottocode or QID).

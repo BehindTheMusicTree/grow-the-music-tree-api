@@ -126,7 +126,11 @@ class TestCase(TransactionTestCase):
         blues = self._genre(apps, "Blues rock", parent=rock)
         mid = self._genre(apps, "Mid", parent=rock)
         Entry = apps.get_model("grow", "CurationEntry")
-        Entry.objects.create(list_name="local_identities", key="LOCAL:mid", values={"kind": "genre"}, reason="r")
+        identity = {"kind": "genre", "label": "Mid taken", "decision_id": "d-mid", "decision_source": "gold"}
+        Entry.objects.create(list_name="local_identities", key="LOCAL:mid", values=identity, reason="r")
+        Entry.objects.create(
+            list_name="global_parent_additions", key="LOCAL:mid", values={"label": "Mid taken"}, reason="r"
+        )
 
         apps = migrate(AFTER)
 

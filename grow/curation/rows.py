@@ -84,6 +84,13 @@ def _check_synthetic_overview_resolution(parsed: dict[str, Any], errors: dict[st
         errors["replacement_item_id"] = "Must differ from item_id"
 
 
+def _is_overview_row(row: dict[str, Any]) -> bool:
+    try:
+        return bool(_parse_bool(row.get("is_overview")))
+    except ValueError:
+        return False
+
+
 def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
     """Validates a row keyed by the list's CSV column names into the entry's stored fields."""
     curation_list = CURATION_LISTS[list_name]
@@ -115,8 +122,8 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
             if not re.fullmatch(GRAPH_ITEM_ID_PATTERN, value):
                 errors[column] = "Must be a Wikidata QID (Q123) or a LOCAL:<lowercase-slug> id"
                 continue
-            if list_name == "local_identities" and not value.startswith("LOCAL:"):
-                errors[column] = "Must be a LOCAL:<slug> id: Wikidata items need no declared identity"
+            if list_name == "genre_additions" and not value.startswith("LOCAL:") and not _is_overview_row(row):
+                errors[column] = "Must be a LOCAL:<slug> id: only an overview may be a Wikidata item"
                 continue
         elif column in ITEM_ID_COLUMNS and not re.fullmatch(ITEM_ID_PATTERN, value):
             errors[column] = "Must be a Wikidata QID (Q123) or a LOCAL:<slug> id"
@@ -330,15 +337,20 @@ def find_root_edge_error(entries: models.QuerySet, list_name: str, key: str) -> 
 
 def find_graph_error(entries: models.QuerySet, list_name: str, parsed: ParsedRow, exclude_pk: Any = None) -> str | None:
     """Why `parsed` would break a regional graph invariant, if it would: only the violations touching its own items,
-    and those of the entry at `exclude_pk` it replaces (a renamed local identity may still be referenced)."""
+    and those of the entry at `exclude_pk` it replaces (a renamed addition may still be referenced)."""
     renamed = entries.filter(pk=exclude_pk).exclude(key=parsed.key).first() if exclude_pk is not None else None
     if renamed is not None:
         local_error = _local_genre_error(renamed, replacement_key=parsed.key)
         if local_error:
             return local_error
-    if list_name in ADDITION_LISTS and exclude_pk is not None:
-        return _declaration_removal_error(entries, renamed) if renamed is not None else None
-    if list_name == "local_identities":
+    if exclude_pk is not None and renamed is None and list_name in ADDITION_LISTS and parsed.values.get("is_overview"):
+        # Same key turned into an overview: a held `LOCAL:` genre loses its declaration like on a delete.
+        previous = entries.filter(pk=exclude_pk).first()
+        if previous is not None and not previous.values.get("is_overview"):
+            local_error = _local_genre_error(previous)
+            if local_error:
+                return local_error
+    if list_name in ADDITION_LISTS:
         identity_error = _identity_edge_error(entries, parsed, renamed)
         if identity_error:
             return identity_error
@@ -359,13 +371,11 @@ def find_graph_error(entries: models.QuerySet, list_name: str, parsed: ParsedRow
 
 
 def find_graph_removal_error(entries: models.QuerySet, entry: Any) -> str | None:
-    """Why deleting `entry` would break a regional graph invariant, if it would (e.g. a still-referenced local identity)."""
+    """Why deleting `entry` would break a regional graph invariant, if it would (e.g. a still-referenced addition)."""
     local_error = _local_genre_error(entry)
     if local_error:
         return local_error
     if entry.list_name in ADDITION_LISTS:
-        return _declaration_removal_error(entries, entry)
-    if entry.list_name == "local_identities":
         edge_error = _declaration_removal_error(entries, entry)
         if edge_error:
             return edge_error
@@ -392,7 +402,7 @@ def _local_genre_error(entry: Any, replacement_key: str | None = None) -> str | 
         stored_entry_keys,
     )
 
-    if entry.list_name not in (ADDITIONS, ROOTS):
+    if entry.list_name not in (ADDITIONS, ROOTS) or (entry.list_name == ADDITIONS and entry.values.get("is_overview")):
         return None
     keys = stored_entry_keys(exclude_pk=entry.pk)
     if replacement_key is not None:
@@ -401,7 +411,7 @@ def _local_genre_error(entry: Any, replacement_key: str | None = None) -> str | 
 
 
 def _declaration_removal_error(entries: models.QuerySet, entry: Any) -> str | None:
-    """Why dropping the addition or local identity `entry` would leave its `LOCAL:` item undeclared in a merge or an
+    """Why dropping the addition `entry` would leave its `LOCAL:` item undeclared in a merge or an
     edge, if it would."""
     from grow.curation.edges import edge_rules
     from grow.curation.rule_set import (
@@ -421,8 +431,8 @@ def _declaration_removal_error(entries: models.QuerySet, entry: Any) -> str | No
 
 
 def _identity_edge_error(entries: models.QuerySet, parsed: ParsedRow, renamed: Any) -> str | None:
-    """Why writing the local identity `parsed` would break the edges naming it, if it would: the kind it declares may
-    not fit them, and a renamed identity leaves their item undeclared."""
+    """Why writing the addition `parsed` would break the edges naming it, if it would: the kind it declares (overview or
+    genre) may not fit them, and a renamed addition leaves their item undeclared."""
     if renamed is not None:
         removal_error = _declaration_removal_error(entries, renamed)
         if removal_error:
@@ -432,7 +442,9 @@ def _identity_edge_error(entries: models.QuerySet, parsed: ParsedRow, renamed: A
 
     edges = list(find_edge_rules(parsed.key))
     kinds = known_kinds(entries, {item for e in edges for item in (e.item_id, e.target_item_id)})
-    violations = find_edge_kind_violations({**kinds, parsed.key: parsed.values["kind"]}, edges)
+    violations = find_edge_kind_violations(
+        {**kinds, parsed.key: "overview" if parsed.values.get("is_overview") else "genre"}, edges
+    )
     return violations[0].message if violations else None
 
 
