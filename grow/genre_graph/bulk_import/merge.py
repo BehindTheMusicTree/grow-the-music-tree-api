@@ -21,7 +21,12 @@ from grow.bulk_import.analyze import analyze
 from grow.bulk_import.lifecycle import execute_merge
 from grow.bulk_import.progress import report_step
 from grow.genre_graph.bulk_import.GenreGraphImportPayload import GenreGraphImportPayload
-from grow.genre_graph.models import GenreClassificationParent, GenreGraphAssignmentBackup, GenreGraphImport
+from grow.genre_graph.models import (
+    GenreClassificationParent,
+    GenreClosure,
+    GenreGraphAssignmentBackup,
+    GenreGraphImport,
+)
 from grow.genre_graph.service import GraphPublicationStats, import_reference_graph
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
@@ -47,6 +52,7 @@ GRAPH_REVISION_MODELS = (
     GenreGraphNode,
     GenreGraphAccess,
     GenreClassificationParent,
+    GenreClosure,
 )
 ASSIGNMENT_MODELS = (
     GenreGraphEvidence,

@@ -2,7 +2,7 @@ import pytest
 from django.db import connection
 from django.db.models import F
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
-from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import replace_track_attributions
 
 from grow.genre_graph.closure import (
@@ -12,6 +12,7 @@ from grow.genre_graph.closure import (
     selected_closure_cache,
     selected_genres_query,
 )
+from grow.genre_graph.models import GenreClosure
 from grow.genre_graph.parents import classification_parents
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_music.selection import SubgenreScope
@@ -101,6 +102,33 @@ def test_closures_from_access_match_genre_selections(tree):
         if a in by_node and d in by_node
     ]
     assert closures_from_access(dict(selections.tree_names), access) == selections.selections
+
+
+@pytest.mark.django_db
+def test_projected_closures_match_genre_selections(tree):
+    selections = genre_selections()
+    rows = list(GenreClosure.objects.values_list("playlist_id", "ancestor_id", "scope", "descendant_id"))
+    assert all(selections.playlists[ancestor] == playlist for playlist, ancestor, _, _ in rows)
+    projected = closures_from_access(
+        dict(selections.tree_names), [(ancestor, scope, descendant) for _, ancestor, scope, descendant in rows]
+    )
+    assert projected == selections.selections
+    assert tree["kept"].pk not in {ancestor for _, ancestor, _, _ in rows}
+
+
+@pytest.mark.django_db
+def test_graph_republication_reprojects_closures(tree):
+    other_root, canonical = tree["other_root"], tree["canonical"]
+    ancestors = GenreClosure.objects.filter(descendant_id=canonical.pk, scope=GraphScope.EXTENDED).values_list(
+        "ancestor_id", flat=True
+    )
+    assert other_root.pk in set(ancestors)
+    canonical.additional_primary_parents.remove(other_root)
+    token = GenreTreeVersion.current_closure_token()
+    install_graph_from_legacy_links()
+
+    assert GenreTreeVersion.current_closure_token() != token
+    assert set(ancestors.all()) == genre_selections().ancestors[canonical.pk]
 
 
 @pytest.mark.django_db

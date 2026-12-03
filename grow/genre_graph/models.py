@@ -38,3 +38,23 @@ class GenreClassificationParent(models.Model):
     class Meta:
         db_table = "grow_genre_classification_parent"
         constraints = [models.UniqueConstraint(fields=["child", "parent"], name="graph_classification_parent_unique")]
+
+
+class GenreClosure(models.Model):
+    """A graph access row between two canonical genres, keyed by the ancestor's playlist, projected at publication.
+
+    Summaries read the closures of selected playlists per request; joining the raw access, node and genre tables
+    there cost milliseconds of planning per request and misplanned large closures.
+    """
+
+    # The unique constraint, led by the playlist, indexes it.
+    playlist = models.ForeignKey("grow.CriteriaPlaylist", on_delete=models.CASCADE, related_name="+", db_index=False)
+    ancestor = models.ForeignKey(settings.CRITERIA_MODEL, on_delete=models.CASCADE, related_name="+")
+    scope = models.CharField(max_length=16)
+    descendant = models.ForeignKey(settings.CRITERIA_MODEL, on_delete=models.CASCADE, related_name="+", db_index=False)
+
+    class Meta:
+        db_table = "grow_genre_closure"
+        constraints = [
+            models.UniqueConstraint(fields=["playlist", "scope", "descendant"], name="genre_closure_unique"),
+        ]

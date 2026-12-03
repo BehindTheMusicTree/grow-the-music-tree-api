@@ -228,6 +228,11 @@ grow_genre_catalogue_count|tracks_count|bigint|NO
 grow_genre_classification_parent|id|bigint|NO
 grow_genre_classification_parent|child_id|uuid|NO
 grow_genre_classification_parent|parent_id|uuid|NO
+grow_genre_closure|id|bigint|NO
+grow_genre_closure|scope|character varying|NO
+grow_genre_closure|ancestor_id|uuid|NO
+grow_genre_closure|descendant_id|uuid|NO
+grow_genre_closure|playlist_id|uuid|NO
 grow_genre_edge_rule|uuid|uuid|NO
 grow_genre_edge_rule|created_on|timestamp with time zone|NO
 grow_genre_edge_rule|updated_on|timestamp with time zone|YES

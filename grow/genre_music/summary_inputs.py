@@ -1,10 +1,8 @@
 from django.db.models import Case, CharField, IntegerField, OuterRef, Q, Subquery, UUIDField, Value, When
 from django.db.models.functions import Cast, Coalesce
-from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess
 
 from grow.genre_graph.closure import select_closures, selected_closure_cache
-from grow.genre_graph.models import GenreClassificationParent
-from grow.genre_graph.service import DATASET_KEY
+from grow.genre_graph.models import GenreClassificationParent, GenreClosure
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
@@ -108,34 +106,20 @@ def summary_inputs(playlist_ids):
         .order_by()
         .values_list("input_kind", "input_version", "playlist", "genre_id", "tracks_count", "tree", "track_genre")
     )
-    # The closures of the selected genres not cached under the current closure token, so no request reads the
-    # whole graph or its payload and a song write rereads none. A descendant without a canonical genre drops out
-    # of the inner join.
-    selected_access = GenreGraphAccess.objects.filter(
-        dataset_id=DATASET_KEY,
-        ancestor__is_active=True,
-        descendant__is_active=True,
-        ancestor__grow_criteria__criteria_playlist__uuid__in=playlist_ids,
-    )
+    # The closures of the selected genres not cached under the current closure token, from the publication-time
+    # projection, so no request joins the graph tables or reads its payload and a song write rereads none.
+    selected_closures = GenreClosure.objects.filter(playlist_id__in=playlist_ids)
     if cached_closures is not None:
         missing = [playlist for playlist in playlist_ids if playlist not in cached_closures[1]]
-        selected_access = selected_access.annotate(closure_version=closure_version).filter(
-            Q(ancestor__grow_criteria__criteria_playlist__uuid__in=missing) | ~Q(closure_version=cached_closures[0])
+        selected_closures = selected_closures.annotate(closure_version=closure_version).filter(
+            Q(playlist_id__in=missing) | ~Q(closure_version=cached_closures[0])
         )
     closure_rows_query = (
-        selected_access.annotate(
+        selected_closures.annotate(
             input_kind=Value(4), input_version=version, count=Value(0, output_field=IntegerField())
         )
         .order_by()
-        .values_list(
-            "input_kind",
-            "input_version",
-            "ancestor__grow_criteria__criteria_playlist__uuid",
-            "ancestor__grow_criteria__pk",
-            "count",
-            "scope",
-            "descendant__grow_criteria__pk",
-        )
+        .values_list("input_kind", "input_version", "playlist_id", "ancestor_id", "count", "scope", "descendant_id")
     )
     parent_rows_query = (
         GenreClassificationParent.objects.filter(child__criteria_playlist__uuid__in=playlist_ids)
