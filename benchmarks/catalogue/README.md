@@ -108,7 +108,7 @@ The job timeout is the time left before the manifest deadline, so a long rebuild
 search rebuild may not fit a 6 h hosted runner: calibration decides.
 `Preparation.script_sha256` and `settings_sha256` are the sha256 of these files at the harness SHA.
 `tests/integration/benchmarks/test_catalogue_prepare.py` runs the script on PostgreSQL 16 in the `pytest-postgres` job,
-and `tests/unit/test_catalogue_prepare_script.py` covers its step order and gates there too: `prepare.py` imports
+and `tests/unit/test_catalogue_prepare_script.py` covers its step order and gates in `pytest / check`: `prepare.py` imports
 Django, which the stdlib-only harness suite below does not install.
 
 ## Runtime-independent benchmark core
