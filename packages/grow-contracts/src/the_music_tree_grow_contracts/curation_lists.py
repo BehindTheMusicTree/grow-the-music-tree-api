@@ -70,9 +70,7 @@ COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
     "synthetic_overview_resolutions": {"action": ("replace", "remove")},
     "regional_overview_types": {"overview_type": ("current", "historical")},
     "region_overrides": {"region_id": ("americas", "europe", "africa", "asia", "oceania", "religions")},
-    "entity_additions": {
-        "entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")
-    },
+    "entity_additions": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
 }
 """Per list, the closed set of values of its enumerated columns."""
 INT_COLUMNS = frozenset({"start_year", "end_year"})
