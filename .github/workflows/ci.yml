@@ -1,0 +1,152 @@
+# Managed by Copier: `copier update` bumps the pins and merges upstream changes with local edits.
+# Add repo-specific jobs in this file: `Tests success` only aggregates the jobs listed in its `needs`.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  route:
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/pr-route.yml@00092729e18625c0a305c96ec35d0247fdc78868
+
+  lint:
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/python-check.yml@00092729e18625c0a305c96ec35d0247fdc78868
+    with:
+      target: lint
+      python-version: "3.14"
+      # Dummy config only, no DB or secrets: mypy needs grow.settings importable through the django-stubs plugin.
+      env: |
+        SECRET_KEY=mypy-ci-dummy-key
+        PIPELINE_API_KEY=mypy-ci-dummy-key
+        CURATION_API_KEY=mypy-ci-dummy-curation-key
+        GOOGLE_OAUTH_CLIENT_ID=mypy-ci-dummy-client-id
+        ADMIN_GOOGLE_SUB=mypy-ci-dummy-sub
+        YOUTUBE_API_KEY=mypy-ci-dummy-youtube-key
+        DATABASE_URL=sqlite:///mypy-ci.sqlite3
+        REDIS_URL=redis://localhost:6379/0
+      uv-sync-args: "--all-extras"
+
+  pytest:
+    needs: [route]
+    if: needs.route.outputs.applicable == 'true'
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/python-check.yml@00092729e18625c0a305c96ec35d0247fdc78868
+    with:
+      target: test
+      python-version: "3.14"
+      coverage-artifact: coverage-pytest
+      uv-sync-args: "--all-extras"
+
+  migration-check:
+    needs: [route]
+    if: needs.route.outputs.applicable == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DJANGO_SETTINGS_MODULE: tests.settings
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v5.0.1
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.14"
+      - run: uv sync --frozen --all-extras
+      - run: uv run --frozen django-admin makemigrations grow --check --dry-run
+
+  api-schema:
+    needs: [route]
+    if: needs.route.outputs.applicable == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DJANGO_SETTINGS_MODULE: tests.settings
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v5.0.1
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.14"
+      - run: uv sync --frozen --all-extras
+      - name: Regenerate openapi.yaml (drf-spectacular)
+        run: uv run --frozen django-admin spectacular --file openapi.yaml --validate --fail-on-warn
+      - name: Committed openapi.yaml is current
+        run: git diff --exit-code openapi.yaml
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: packages/grow-api-client/package.json
+      - name: Validate the generated npm package
+        working-directory: packages/grow-api-client
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm generate
+          git status --short --untracked-files=all -- src/generated
+          test -z "$(git status --porcelain --untracked-files=all -- src/generated)"
+          pnpm build
+          pnpm test
+          bash test/pack.sh "${{ runner.temp }}/grow-api-client"
+
+  pytest-postgres:
+    needs: [route]
+    if: needs.route.outputs.applicable == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      POSTGRES_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5.0.1
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.14"
+      - run: uv sync --frozen --all-extras
+      - name: Install PostgreSQL 16 client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      # Covers the PostgreSQL-only paths; the coverage job merges this report with the SQLite one.
+      - run: >-
+          uv run --frozen pytest -m postgres --ds=tests.postgres_settings
+          --cov-report=xml:coverage-postgres.xml --cov-fail-under=0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-postgres
+          path: coverage-postgres.xml
+          if-no-files-found: error
+
+  coverage:
+    needs: [route, pytest, pytest-postgres]
+    if: needs.route.outputs.applicable == 'true'
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/coverage.yml@00092729e18625c0a305c96ec35d0247fdc78868
+    with:
+      line: 85
+
+  tests-success:
+    name: Tests success
+    if: always()
+    needs: [route, pytest, migration-check, api-schema, pytest-postgres, coverage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -e --arg scope route '.[$scope] as $s | del(.[$scope]) as $rest | $s.result == "success" and ($rest | length) > 0 and (if $s.outputs.applicable == "true" then all($rest[]; .result == "success") elif $s.outputs.applicable == "false" then all($rest[]; .result == "skipped") else false end)' <<<"$NEEDS"

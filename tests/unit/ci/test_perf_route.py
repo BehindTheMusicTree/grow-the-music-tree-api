@@ -20,7 +20,7 @@ _spec.loader.exec_module(perf_route)
         ([".github/workflows/perf.yml"], "full"),
         (["scripts/perf_route.py"], "full"),
         (["scripts/perf_ab.sh"], "full"),
-        ([".github/workflows/validate.yml"], "skip"),
+        ([".github/workflows/ci.yml"], "skip"),
         (["grow/x.py", "docs/x.py"], "full"),  # rename grow/x.py -> docs/x.py lists both names
         (["docs/deleted.md"], "skip"),
         ([], "full"),

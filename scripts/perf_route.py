@@ -15,7 +15,7 @@ SKIP_FILES = frozenset(
     {
         "LICENSE",
         ".github/release-policy.json",
-        ".github/workflows/validate.yml",
+        ".github/workflows/ci.yml",
         ".github/workflows/catalogue-benchmark.yml",
         ".github/workflows/agent-drift.yml",
         ".github/workflows/org-conformance.yml",
