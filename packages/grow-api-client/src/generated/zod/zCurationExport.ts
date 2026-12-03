@@ -177,6 +177,7 @@ export const zCurationExport = z.object({
             'city',
             'admin_unit',
             'historical_country',
+            'country',
             ''
         ]),
         reason: z.string().min(1)
