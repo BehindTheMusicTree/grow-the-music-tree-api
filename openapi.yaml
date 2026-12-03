@@ -13012,8 +13012,6 @@ components:
               - overviewType
             - required:
               - overviewProvenance
-            - required:
-              - isUmbrella
     GenreGraph_relation:
       type: object
       required:
