@@ -225,6 +225,14 @@ grow_genre|image_url|character varying|YES
 grow_genre_catalogue_count|id|bigint|NO
 grow_genre_catalogue_count|genre_id|uuid|YES
 grow_genre_catalogue_count|tracks_count|bigint|NO
+grow_genre_classification_parent|id|bigint|NO
+grow_genre_classification_parent|child_id|uuid|NO
+grow_genre_classification_parent|parent_id|uuid|NO
+grow_genre_closure|id|bigint|NO
+grow_genre_closure|scope|character varying|NO
+grow_genre_closure|ancestor_id|uuid|NO
+grow_genre_closure|descendant_id|uuid|NO
+grow_genre_closure|playlist_id|uuid|NO
 grow_genre_edge_rule|uuid|uuid|NO
 grow_genre_edge_rule|created_on|timestamp with time zone|NO
 grow_genre_edge_rule|updated_on|timestamp with time zone|YES
@@ -251,6 +259,7 @@ grow_genre_tree_import_payload|run_id|bigint|NO
 grow_genre_tree_import_payload|payload|jsonb|NO
 grow_genre_tree_version|id|bigint|NO
 grow_genre_tree_version|token|uuid|NO
+grow_genre_tree_version|closure_token|uuid|NO
 grow_genregraphassignmentbackup|id|bigint|NO
 grow_genregraphassignmentbackup|song_uuid|uuid|NO
 grow_genregraphassignmentbackup|genre_uuid|uuid|YES

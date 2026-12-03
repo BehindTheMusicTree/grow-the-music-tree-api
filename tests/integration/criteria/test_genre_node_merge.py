@@ -34,7 +34,7 @@ MB_ID = "11111111-1111-4111-8111-111111111111"
 class TestCase(AppTestCase):
     def setUp(self):
         super().setUp()
-        GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+        GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
         factory = self.model_fixture_factory
         self.root = factory.create_genre("Music", wikidata_id="Q638")
         record_export(datetime(2026, 11, 14, tzinfo=UTC), [f"LOCAL:{self.root.pk}"])

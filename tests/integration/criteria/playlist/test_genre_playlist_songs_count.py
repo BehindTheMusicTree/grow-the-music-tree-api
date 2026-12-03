@@ -14,6 +14,7 @@ from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlayl
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_legacy_links
 
 TREE_PATH = reverse("genre-playlist-list") + "tree/"
 
@@ -40,11 +41,13 @@ class TestCase(AppTestCase):
         assert all(report.valid for report in verify_catalogue_counts().values())
 
     def tree_songs_counts(self) -> dict[str, tuple[int, int]]:
+        install_graph_from_legacy_links()
         response = self.api_client.get(TREE_PATH, {"tree_name": "global"})
         assert response.status_code == status.HTTP_200_OK
         return {row["name"]: (row["songsCount"], row["tracksCount"]) for row in response.json()}
 
     def test_readers_use_the_catalogue_projection(self):
+        install_graph_from_legacy_links()
         self.factory.create_song(title="Punk song", genre=self.punk)
         self.factory.create_song(title="Genreless song", genre=None)
 
@@ -56,6 +59,7 @@ class TestCase(AppTestCase):
         assert counts[CriterialessPlaylistNames.GENRE][0] == 1
 
     def test_tree_folds_playable_and_unplayable_songs_into_ascendants(self):
+        install_graph_from_legacy_links()
         self.factory.create_song(title="Playable", genre=self.punk)
         self.factory.create_song(title="No video", genre=self.punk, youtube_video_id=None)
         self.factory.create_song(title="Removed", genre=self.rock, youtube_unplayable_reason="removed")

@@ -15,6 +15,7 @@ from the_music_tree_genre_kit.track.Track import Track
 
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportPart import ImportPart
+from grow.genre_graph.closure import genre_selections
 from grow.genre_music.catalogue_verification import (
     catalogue_bucket_counts,
     stored_catalogue_bucket_counts,
@@ -98,7 +99,7 @@ def in_connection(operation):
 @pytest.fixture
 def catalogue():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     # Transaction tests flush the migration seeds. Establish their configuration explicitly.
     if not GenrePlaylist.objects.filter(user=None, criteria=None).exists():
         GenrePlaylist.objects.create(user=None, criteria=None, type_id=0)
@@ -414,6 +415,7 @@ def test_summary_inputs_use_one_query(catalogue, warm, django_assert_num_queries
     _, a, _, _, _ = catalogue
     playlist = GenrePlaylist.objects.get(criteria=a)
     clear_summary_inputs_cache()
+    genre_selections()  # the closures are cached per tree version, outside the summary's statement
     if warm:
         genre_playlist_summaries([playlist.pk])
     with django_assert_num_queries(1):

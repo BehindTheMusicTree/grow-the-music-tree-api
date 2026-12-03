@@ -110,7 +110,7 @@ def test_direct_write_of_a_derived_genre_is_rejected_once_a_dataset_exists():
 @pytest.mark.django_db(transaction=True)
 def test_attribution_insert_and_node_deactivation_leave_no_stale_membership():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     CriteriaPlaylist.objects.get_or_create(user=None, criteria=None, type_id=0)
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Semantic")

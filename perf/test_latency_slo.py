@@ -9,7 +9,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework import status
 
-from grow.genre_music.selection import _selection_index
+from grow.genre_graph.closure import clear_closure_cache
 from grow.genre_music.summary import _catalogue_projection
 from grow.genre_music.summary_inputs import clear_summary_inputs_cache
 from grow.model.artist.Artist import Artist
@@ -413,7 +413,7 @@ def test_criteria_detail_latency(name, mode, perf_record):
     for run in range(WARMUPS + RUNS):
         if mode == "cold":
             cache.clear()
-            _selection_index.cache_clear()
+            clear_closure_cache()
             _catalogue_projection.cache_clear()
             clear_summary_inputs_cache()
         elif mode == "alternating":

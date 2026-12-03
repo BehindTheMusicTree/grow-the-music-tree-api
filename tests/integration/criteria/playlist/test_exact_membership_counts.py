@@ -5,6 +5,7 @@ from grow.genre_music.artist import playlist_counts
 from grow.genre_music.membership import exact_membership_counts
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_legacy_links
 
 
 class TestExactMembershipCounts(AppTestCase):
@@ -19,6 +20,7 @@ class TestExactMembershipCounts(AppTestCase):
         regional.additional_primary_parents.add(root)
         artist = factory.create_artist("Artist")
         other = factory.create_artist("Other")
+        install_graph_from_legacy_links()
         direct = factory.create_song("Direct", genre=root, artists=[artist])
         shared_song = factory.create_song("Shared song", genre=shared, artists=[artist])
         regional_song = factory.create_song("Regional song", genre=regional, artists=[artist])
@@ -26,6 +28,8 @@ class TestExactMembershipCounts(AppTestCase):
         playlist = GenrePlaylist.objects.get(criteria=root)
         TrackPlaylistRel.objects.get_or_create(playlist=playlist, track=regional_song, defaults={"user": None})
         TrackPlaylistRel.objects.filter(playlist=playlist, track=other_song).delete()
+
+        install_graph_from_legacy_links()
 
         # The expected sets are independent of the projection and its graph traversal.
         expected = {
@@ -46,9 +50,12 @@ class TestExactMembershipCounts(AppTestCase):
     def test_global_projection_uses_each_playlists_actual_members(self):
         parent = self.model_fixture_factory.create_genre("Parent")
         child = self.model_fixture_factory.create_genre("Child", parent=parent)
+        install_graph_from_legacy_links()
         song = self.model_fixture_factory.create_song(title="Child song", genre=child)
         parent_playlist = GenrePlaylist.objects.get(criteria=parent)
         child_playlist = GenrePlaylist.objects.get(criteria=child)
+
+        install_graph_from_legacy_links()
 
         assert playlist_counts(None)[parent_playlist.uuid].default_count == 1
         TrackPlaylistRel.objects.filter(track=song, playlist=parent_playlist).delete()

@@ -38,7 +38,7 @@ class TestResetCatalogue(TransactionTestCase):
     def setUp(self):
         CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
         CriteriaType.objects.get_or_create(pk=1, defaults={"label": "tag"})
-        GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+        GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
         CriteriaPlaylist.objects.ensure_criterialess(None)
         self.admin = User.objects.create(username="admin-sub")
         factory = ModelFixtureFactory(default_user=None)

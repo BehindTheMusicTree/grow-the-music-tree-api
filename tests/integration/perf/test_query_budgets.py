@@ -10,6 +10,9 @@ from rest_framework import status
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.playlist.Playlist import Playlist
 
+from grow.genre_graph.closure import clear_closure_cache
+from grow.genre_music.summary import _catalogue_projection
+from grow.genre_music.summary_inputs import clear_summary_inputs_cache
 from grow.model.artist.Artist import Artist
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
@@ -21,13 +24,16 @@ from grow.model.song.Song import Song
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.query_budget import QueryCounts
-from tests.utils.song_graph import install_song_graph
+from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
 
 # Genre playlist summaries read the graph, catalogue and membership buckets in one
-# statement. This is independent of page and song counts;
-# playback keeps its four-query budget. The cold tree reuses its graph and adds one query.
+# statement, with the closures and parents of the selected genres: no graph read of its own, cold or not. This
+# is independent of page and song counts; playback keeps its four-query budget. The tree reads the genres, the
+# access rows and the projected parent table.
 # Artist genre counts read the genre tree version, then the graph only when that version changed (as
 # here: each seed bumps it), then the artist's exact counts and memberships.
+# Genre closures come from the graph and are cached per tree version token: a request after a graph write
+# reloads them (the cold tree); the tree and summaries reuse the token they already read.
 # Exact queries per request, whatever the number of rows or tracks: a gain must lower its budget, so the next
 # regression cannot spend the slack. Raising one is a reviewed decision, not a fix.
 BUDGETS = {
@@ -44,7 +50,7 @@ BUDGETS = {
     "plays-list": 4,
     "artist-list": 4,
     "artist-detail": 6,
-    "artist-genre-counts": 4,
+    "artist-genre-counts": 3,
 }
 
 factory = ModelFixtureFactory(default_user=None)
@@ -54,7 +60,7 @@ factory = ModelFixtureFactory(default_user=None)
 def budget_configuration(db):
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     CriteriaType.objects.get_or_create(pk=1, defaults={"label": "tag"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     for type_id in (0, 1):
         if not Playlist.objects.filter(criteria_playlist__criteria=None, criteria_playlist__type_id=type_id).exists():
             CriteriaPlaylist.objects.create(user=None, criteria=None, type_id=type_id)
@@ -66,12 +72,14 @@ def _seed_genres(start: int, stop: int) -> None:
         genre = factory.create_genre(f"Genre {index}", parent=root)
         factory.create_tag(f"Tag {index}")
         factory.create_song(title=f"Track {index}", genre=genre)
+    install_graph_from_legacy_links()
 
 
 def _seed_tracks(start: int, stop: int) -> None:
     genre = GenrePlaylist.objects.get(criteria__name="Root").criteria if start else factory.create_genre("Root")
     for index in range(start, stop):
         factory.create_song(title=f"Track {index}", genre=genre)
+    install_graph_from_legacy_links()
 
 
 def _seed_plays(start: int, stop: int) -> None:
@@ -93,6 +101,7 @@ def _seed_artists(start: int, stop: int) -> None:
         album = factory.create_album(f"Album {index}")
         album.album_artists.set([band, member])
         factory.create_song(title=f"Track {index}", genre=genre, artists=[band, member])
+    install_graph_from_legacy_links()
 
 
 def _seed_artist_genre_counts(start: int, stop: int) -> None:
@@ -102,6 +111,7 @@ def _seed_artist_genre_counts(start: int, stop: int) -> None:
         genre = factory.create_genre(f"Genre {index}", parent=root)
         factory.create_song(title=f"Track {index}", genre=genre, artists=[band])
         factory.create_song(title=f"Unplayable {index}", genre=genre, artists=[band], youtube_video_id=None)
+    install_graph_from_legacy_links()
 
 
 def _root_playlist_path(name: str) -> str:
@@ -149,8 +159,10 @@ SCENARIOS: dict[str, tuple[Callable[[int, int], None], Callable[[], str]]] = {
 }
 
 
-def _count_queries(path: str) -> QueryCounts:
+def _count_queries(path: str, *, warm: bool = False) -> QueryCounts:
     client = AppApiClient()
+    if warm:
+        client.get(path, LIST_PATH)  # artist counts read the closure cache, keyed by the tree version the seed bumped
     with CaptureQueriesContext(connection) as queries:
         response = client.get(path, LIST_PATH)
     assert response.status_code == status.HTTP_200_OK
@@ -162,9 +174,11 @@ def _count_queries(path: str) -> QueryCounts:
 def test_query_count_is_constant_and_within_budget(endpoint):
     seed, path = SCENARIOS[endpoint]
     seed(0, 2)
-    few_rows = _count_queries(path()).assert_protocol(snapshot=endpoint in SNAPSHOT_ENDPOINTS, vendor=connection.vendor)
+    few_rows = _count_queries(path(), warm=endpoint.startswith("artist-")).assert_protocol(
+        snapshot=endpoint in SNAPSHOT_ENDPOINTS, vendor=connection.vendor
+    )
     seed(2, 12)
-    many_rows = _count_queries(path()).assert_protocol(
+    many_rows = _count_queries(path(), warm=endpoint.startswith("artist-")).assert_protocol(
         snapshot=endpoint in SNAPSHOT_ENDPOINTS, vendor=connection.vendor
     )
 
@@ -172,7 +186,37 @@ def test_query_count_is_constant_and_within_budget(endpoint):
     assert many_rows == BUDGETS[endpoint], f"{endpoint}: {many_rows} queries, budget {BUDGETS[endpoint]}"
 
 
-TREE_BUDGETS = {"cold": 6, "warm": 1, "not-modified": 1}
+GENRE_DETAIL_BUDGET = 11
+
+
+@pytest.mark.django_db(transaction=True)
+def test_genre_detail_query_count_ignores_graph_cache_and_writes():
+    _seed_genres(0, 3)
+    install_graph_from_legacy_links()
+    genre = Genre.objects.filter(user__isnull=True).first()
+    song = factory.create_song(title="Detail song", genre=genre)
+    other = Genre.objects.filter(user__isnull=True).exclude(pk=genre.pk).first()
+    path = reverse("genre-detail", kwargs={"pk": genre.uuid})
+
+    def count() -> int:
+        with CaptureQueriesContext(connection) as queries:
+            response = AppApiClient().get(path)
+        assert response.status_code == status.HTTP_200_OK
+        return len(queries.captured_queries)
+
+    count()
+    warm = count()
+    clear_closure_cache()
+    _catalogue_projection.cache_clear()
+    clear_summary_inputs_cache()
+    cold = count()
+    Song.objects.update_instance(song, genre=other)
+    post_write = count()
+
+    assert (warm, cold, post_write) == (GENRE_DETAIL_BUDGET,) * 3
+
+
+TREE_BUDGETS = {"cold": 7, "warm": 1, "not-modified": 1}
 
 
 def _count_tree_queries(**headers) -> int:

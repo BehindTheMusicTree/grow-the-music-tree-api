@@ -40,7 +40,7 @@ from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 def reference_configuration(db):
     # Transaction tests flush migration seeds between cases.
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     if not GenrePlaylist.objects.filter(user=None, criteria=None).exists():
         GenrePlaylist.objects.create(user=None, criteria=None, type_id=0)
 
@@ -49,7 +49,7 @@ def reference_configuration(db):
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_retirements_cannot_overwrite_reviewed_graph():
     payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     original = import_graph(payload)
     mapping = deepcopy(GenreGraphImport.objects.get(pk=original.revision).mapping)
     del mapping["LOCAL:french-dub"]
@@ -146,7 +146,7 @@ def test_song_import_waits_for_graph_activation_then_rejects_unreviewed_publicat
 @pytest.mark.django_db(transaction=True)
 def test_playlist_tree_response_and_etag_share_one_snapshot(monkeypatch):
     payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     dataset = import_graph(payload)
     genre = Genre.objects.get(graph_node__dataset=dataset, graph_node__identity="LOCAL:dub")
     original_name = genre.name
@@ -186,7 +186,7 @@ def test_playlist_tree_response_and_etag_share_one_snapshot(monkeypatch):
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_assignment_api_edits_preserve_the_winners_complete_evidence():
     payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     song = ModelFixtureFactory(None).create_song("Concurrent assignment", None)
     import_graph(payload)
     path = reverse("song-attributions", kwargs={"song_id": song.pk})

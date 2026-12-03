@@ -26,7 +26,9 @@ from the_music_tree_genre_kit.genre_graph.storage import (
 
 from grow.bulk_import.progress import report_step
 from grow.genre_graph.cardinality import find_cardinality_violations
+from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.models import GenreGraphAssignmentBackup, GenreGraphImport
+from grow.genre_graph.parents import project_classification_parents
 from grow.genre_graph.song_materialization import SongMaterialization, membership_maintenance
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.genre_tree.bulk_import.merge import load_curation_export, parse_curation_exported_on
@@ -343,6 +345,8 @@ def _publish_revision(
             projection.append(genre)
         Genre.objects.bulk_update(projection, ["parent", "root"], batch_size=250)
         placed = _place_kept_genres(genres, set(kept), nodes) if kept is not None else None
+        project_classification_parents(dataset.payload)
+        project_genre_closures(DATASET_KEY)
     if placed is not None:
         _report_kept_genres(placed)
     _report_cardinality_violations(graph)
