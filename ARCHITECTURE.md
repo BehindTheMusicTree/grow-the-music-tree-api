@@ -111,4 +111,4 @@ Consequences for migration authors:
 
 ## Testing & CI
 
-Pytest config (`pyproject.toml`): `DJANGO_SETTINGS_MODULE = "tests.settings"`, `--cov-fail-under=85`. CI (`.github/workflows/test.yml`) runs three jobs on PRs into `main`/`develop`: **Lint** (`ruff check`, `ruff format --check`, and `mypy grow` all as steps within this one job — not a separate mypy job), **Migration check** (`makemigrations --check --dry-run`), **Pytest**.
+Pytest config (`pyproject.toml`): `DJANGO_SETTINGS_MODULE = "tests.settings"`, `--cov-fail-under=85`. CI (`.github/workflows/ci.yml`) runs `lint / check` (pre-commit: ruff and mypy), `migration-check`, `api-schema`, `pytest / check` and `pytest-postgres`, aggregated with `coverage` by `Tests success`.

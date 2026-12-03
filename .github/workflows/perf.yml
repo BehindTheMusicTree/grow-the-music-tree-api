@@ -1,6 +1,6 @@
 name: Perf
 
-# Separate from validate.yml so (un)labeling a PR reruns only this job. Keep the job name `Perf` and never add a
+# Separate from ci.yml so (un)labeling a PR reruns only this job. Keep the job name `Perf` and never add a
 # workflow-level paths filter: `Perf` is a required check on develop, and a workflow that never triggers leaves it
 # pending forever. Routing is job-level instead (#543, github-config#85): `route` classifies changes on PRs
 # (scripts/perf_route.py) and `Perf run` is skipped when only non-runtime files changed. The required `Perf` check is

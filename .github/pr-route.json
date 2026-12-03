@@ -1,0 +1,32 @@
+{
+  "skip_files": [
+    "AGENTS.md",
+    "ARCHITECTURE.md",
+    "CHANGELOG.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "README.md",
+    ".copier-answers.yml",
+    ".pre-commit-config.yaml",
+    ".github/grow-api-client-release-policy.json",
+    ".github/grow-contracts-release-policy.json",
+    ".github/release-policy.json",
+    ".github/workflows/agent-drift.yml",
+    ".github/workflows/org-conformance.yml",
+    ".github/workflows/catalogue-benchmark.yml",
+    ".github/workflows/release-tag.yml",
+    ".github/workflows/build-and-deploy.yml"
+  ],
+  "skip_prefixes": [
+    ".agents/",
+    ".claude/",
+    ".github/skills/",
+    "bruno/"
+  ],
+  "skip_suffixes": [],
+  "build_inputs": [
+    "README.md",
+    "LICENSE"
+  ]
+}
