@@ -114,9 +114,7 @@ def test_projected_closures_match_genre_selections(tree):
     )
     assert projected == selections.selections
     assert all(
-        scope == GraphScope.EXTENDED
-        for _, ancestor, scope, _ in rows
-        if selections.tree_names[ancestor] != "global"
+        scope == GraphScope.EXTENDED for _, ancestor, scope, _ in rows if selections.tree_names[ancestor] != "global"
     )
     assert tree["kept"].pk not in {ancestor for _, ancestor, _, _ in rows}
 
