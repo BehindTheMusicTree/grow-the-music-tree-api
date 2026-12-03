@@ -22,7 +22,7 @@ PROJECT_SQL = """
     JOIN grow_criteria ac ON ac.graph_node_id = a.ancestor_id AND ac.user_id IS NULL
     JOIN grow_criteria_playlist cp ON cp.criteria_id = ac.uuid
     JOIN grow_criteria dc ON dc.graph_node_id = a.descendant_id AND dc.user_id IS NULL
-    WHERE a.dataset_id = %s
+    WHERE a.dataset_id = %s AND (ac.tree_name = 'global' OR a.scope = 'extended')
 """
 
 

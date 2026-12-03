@@ -115,11 +115,12 @@ def summary_inputs(playlist_ids):
             Q(playlist_id__in=missing) | ~Q(closure_version=cached_closures[0])
         )
     closure_rows_query = (
+        # The token and the ancestor are constant per playlist: NULLs keep large closures cheap to transfer.
         selected_closures.annotate(
-            input_kind=Value(4), input_version=version, count=Value(0, output_field=IntegerField())
+            input_kind=Value(4), input_version=null_uuid, genre=null_uuid, count=Value(0, output_field=IntegerField())
         )
         .order_by()
-        .values_list("input_kind", "input_version", "playlist_id", "ancestor_id", "count", "scope", "descendant_id")
+        .values_list("input_kind", "input_version", "playlist_id", "genre", "count", "scope", "descendant_id")
     )
     parent_rows_query = (
         GenreClassificationParent.objects.filter(child__criteria_playlist__uuid__in=playlist_ids)
@@ -146,7 +147,7 @@ def summary_inputs(playlist_ids):
         elif kind == 3:
             counts[genre] = count
         elif kind == 4:
-            closures.append((playlist, genre, tree, track_genre))
+            closures.append((playlist, tree, track_genre))
         elif kind == 5:
             parents.append((genre, tree, track_genre))
         else:

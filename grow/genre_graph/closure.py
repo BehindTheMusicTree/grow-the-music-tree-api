@@ -77,23 +77,23 @@ def select_closures(
     token: object,
     playlist_ids: frozenset,
     catalogue_rows: Iterable[tuple[UUID, UUID | None, int, str]],
-    rows: Iterable[tuple[UUID, UUID, str, UUID]],
+    rows: Iterable[tuple[UUID, str, UUID]],
 ) -> SelectedClosures:
     """Cache the closures read for selected playlists under `token`, and return the cache.
 
-    `rows` are the `(playlist, ancestor, scope, descendant)` access rows of the selected playlists not cached
-    under `token`; `catalogue_rows` are `(playlist, genre, count, tree)` for every genre playlist, read in the
-    same statement.
+    `rows` are the `(playlist, scope, descendant)` closure rows of the selected playlists not cached under `token`;
+    `catalogue_rows` are `(playlist, genre, count, tree)` for every genre playlist, read in the same statement.
     """
     global _selected
     current = _selected
     cached: Mapping[UUID, Closure] = current[1] if current is not None and current[0] == token else {}
     missing = {playlist for playlist in playlist_ids if playlist not in cached}
     if missing:
-        by_playlist: dict = defaultdict(list)
-        for playlist, ancestor, scope, descendant in rows:
-            by_playlist[playlist].append((ancestor, scope, descendant))
         genres = {playlist: (genre, tree) for playlist, genre, _, tree in catalogue_rows if playlist in missing}
+        by_playlist: dict = defaultdict(list)
+        for playlist, scope, descendant in rows:
+            if playlist in genres:
+                by_playlist[playlist].append((genres[playlist][0], scope, descendant))
         added: dict = {}
         for playlist in missing:
             genre, tree = genres.get(playlist, (None, ""))
