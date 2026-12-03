@@ -70,9 +70,7 @@ COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
     "synthetic_overview_resolutions": {"action": ("replace", "remove")},
     "regional_overview_types": {"overview_type": ("current", "historical")},
     "region_overrides": {"region_id": ("americas", "europe", "africa", "asia", "oceania", "religions")},
-    "entity_additions": {
-        "entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "historical_country", "country")
-    },
+    "entity_additions": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
 }
 """Per list, the closed set of values of its enumerated columns."""
 INT_COLUMNS = frozenset({"start_year", "end_year"})
@@ -314,7 +312,6 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("entity_id", "entity_kind", "reason"),
         "Wikidata items ingested as cultural entities although no bulk class covers them; a blank `entity_kind` "
         "keeps them undrawn, `cultural_region` or `macro_region` makes them a map zone, `city` a point under its administrative unit, `admin_unit` a drawn administrative unit (a former region), "
-        "`historical_country` a drawn former state (a civilization or colony outlined from a historical source), "
         "`country` a former state (civilization, colony) drawn from a historical source; dated by its time span.",
     ),
     "entity_exclusions": CurationList(

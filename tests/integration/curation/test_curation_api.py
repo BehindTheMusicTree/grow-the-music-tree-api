@@ -381,8 +381,7 @@ class TestCase(AppTestCase):
             {"entity_id": "Q128011", "entity_kind": "continent", "reason": "testing"}, "entity_additions"
         )
 
-        assert former_state.status_code == status.HTTP_201_CREATED
-        assert former_state.json()["row"]["entity_kind"] == "historical_country"
+        assert former_state.status_code == status.HTTP_400_BAD_REQUEST
         assert country.status_code == status.HTTP_201_CREATED
         assert country.json()["row"]["entity_kind"] == "country"
         assert admin.status_code == status.HTTP_201_CREATED

@@ -176,7 +176,6 @@ export const zCurationExport = z.object({
             'macro_region',
             'city',
             'admin_unit',
-            'historical_country',
             'country',
             ''
         ]),
