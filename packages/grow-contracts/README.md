@@ -31,7 +31,7 @@ uv run python -m the_music_tree_grow_contracts.generate
 
 ## Staging prereleases
 
-Each merge into `develop` that touches this package publishes `X.Y.Z.devN` to PyPI (`Grow contracts prerelease` workflow):
+Each merge into `develop` that touches `src/` or `pyproject.toml` publishes `X.Y.Z.devN` to PyPI (`Grow contracts prerelease` workflow):
 `X.Y.Z` is `project.version` and `N` the workflow run number. A `.devN` sorts below the stable `X.Y.Z`, and `pip` ignores it
 without `--pre`. Consumers on staging pin it exactly (`the-music-tree-grow-contracts==X.Y.Z.devN`, accepted by uv); `main`
 consumers pin a stable release. The PyPI "Provenance" section of each file (PEP 740 attestation) names the commit it was

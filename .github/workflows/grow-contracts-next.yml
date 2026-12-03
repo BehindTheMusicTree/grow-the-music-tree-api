@@ -6,7 +6,8 @@ on:
   push:
     branches: [develop]
     paths:
-      - packages/grow-contracts/**
+      - packages/grow-contracts/src/**
+      - packages/grow-contracts/pyproject.toml
       - scripts/contracts_release.py
       - .github/workflows/grow-contracts-next.yml
 
