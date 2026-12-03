@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- CI follows the python-project-standards v6 contract: `ci.yml` replaces `validate.yml` with the checks `lint / check`, `migration-check`, `api-schema`, `pytest / check`, `pytest-postgres`, `coverage / coverage` and `Tests success`, and `bash scripts/check.sh [lint|test]` runs lint and tests locally; test jobs are skipped on documentation-only pull requests listed in `.github/pr-route.json`.
 - `the-music-tree-genre-kit` is pinned to v0.75.0 (`the-music-tree-genre-graph` 0.9.0): a non-overview genre may carry `isUmbrella`, which the graph import already stores on every node, so the pipelines can retire the canonical tree export without resetting genre umbrellas. A genre flagged `isUmbrella` must now have at least one `classification` child, otherwise the graph is rejected.
 - The genre graph import archive tables follow the snake_case naming of the other grow tables: migration `0181` renames `grow_genregraphimport` to `grow_genre_graph_import` and `grow_genregraphassignmentbackup` to `grow_genre_graph_assignment_backup` (#700). The catalogue benchmark schema contract follows; `tests/unit/model/test_table_names.py` no longer allows any default-named table.
 - Migration `0182` renames the `historical_country` entity kind of `entity_additions` rows to `country` (a former state is a dated country, #586). Covered by `tests/unit/migration/test_entity_additions_country_kind.py`.
