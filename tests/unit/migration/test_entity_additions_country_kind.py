@@ -2,8 +2,8 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
-BEFORE = [("grow", "0180_genre_closure")]
-AFTER = [("grow", "0181_entity_additions_country_kind")]
+BEFORE = [("grow", "0181_snake_case_graph_tables")]
+AFTER = [("grow", "0182_entity_additions_country_kind")]
 LIST_NAME = "entity_additions"
 
 

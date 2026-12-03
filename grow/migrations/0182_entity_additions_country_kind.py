@@ -21,7 +21,7 @@ def forwards(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0180_genre_closure"),
+        ("grow", "0181_snake_case_graph_tables"),
     ]
 
     operations = [

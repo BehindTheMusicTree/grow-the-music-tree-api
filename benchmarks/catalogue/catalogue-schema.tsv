@@ -247,6 +247,16 @@ grow_genre_essential_songs|id|bigint|NO
 grow_genre_essential_songs|genre_id|uuid|NO
 grow_genre_essential_songs|song_id|uuid|NO
 grow_genre_essential_songs|position|integer|NO
+grow_genre_graph_assignment_backup|id|bigint|NO
+grow_genre_graph_assignment_backup|song_uuid|uuid|NO
+grow_genre_graph_assignment_backup|genre_uuid|uuid|YES
+grow_genre_graph_assignment_backup|imported_id|uuid|NO
+grow_genre_graph_import|revision|uuid|NO
+grow_genre_graph_import|mapping|jsonb|NO
+grow_genre_graph_import|curation_exported_on|timestamp with time zone|NO
+grow_genre_graph_import|created_on|timestamp with time zone|NO
+grow_genre_graph_import|retirements|jsonb|NO
+grow_genre_graph_import|has_initial_assignment_backup|boolean|NO
 grow_genre_graph_import_payload|id|bigint|NO
 grow_genre_graph_import_payload|run_id|bigint|NO
 grow_genre_graph_import_payload|payload|jsonb|NO
@@ -260,16 +270,6 @@ grow_genre_tree_import_payload|payload|jsonb|NO
 grow_genre_tree_version|id|bigint|NO
 grow_genre_tree_version|token|uuid|NO
 grow_genre_tree_version|closure_token|uuid|NO
-grow_genregraphassignmentbackup|id|bigint|NO
-grow_genregraphassignmentbackup|song_uuid|uuid|NO
-grow_genregraphassignmentbackup|genre_uuid|uuid|YES
-grow_genregraphassignmentbackup|imported_id|uuid|NO
-grow_genregraphimport|revision|uuid|NO
-grow_genregraphimport|mapping|jsonb|NO
-grow_genregraphimport|curation_exported_on|timestamp with time zone|NO
-grow_genregraphimport|created_on|timestamp with time zone|NO
-grow_genregraphimport|retirements|jsonb|NO
-grow_genregraphimport|has_initial_assignment_backup|boolean|NO
 grow_history_entry|uuid|uuid|NO
 grow_history_entry|created_on|timestamp with time zone|NO
 grow_history_entry|updated_on|timestamp with time zone|YES
