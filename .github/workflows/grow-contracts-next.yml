@@ -12,8 +12,8 @@ on:
       - .github/workflows/grow-contracts-next.yml
 
 concurrency:
-  group: grow-contracts-next-${{ github.sha }}
-  cancel-in-progress: false
+  group: grow-contracts-next-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
