@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- `entity_additions` accepts `entity_kind` `country` (a former state, dated by its time span), ahead of the removal of `historical_country`; `the-music-tree-grow-contracts` 0.5.0. No migration: the choices live in the contract. Covered by a test in `tests/integration/curation/test_curation_api.py`.
 - Geohistory curation list `entity_lineage_overrides` (`member_entity_id, head_entity_id, action, reason`, `action` is `add` or `remove`): curators add or drop members of a present-day country's lineage on the region map. It joins the curation export and the grow contracts 0.3.0 (unpublished). Covered by tests in `tests/integration/curation/test_curation_api.py`.
 - Draft-07 Gold contracts may declare an OpenAPI `discriminator` on a `oneOf`; its `mapping` references are rewritten to the generated components, so clients get discriminated unions. Covered by tests in `tests/unit/openapi/test_schema.py`.
 - Generate an npm package with TypeScript types and Zod validators for the grow API.

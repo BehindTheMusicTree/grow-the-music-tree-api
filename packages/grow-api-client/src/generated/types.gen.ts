@@ -2778,7 +2778,7 @@ export type CurationExport = {
     }>;
     entity_additions: Array<{
         entity_id: string;
-        entity_kind: 'cultural_region' | 'macro_region' | 'city' | 'admin_unit' | 'historical_country' | '';
+        entity_kind: 'cultural_region' | 'macro_region' | 'city' | 'admin_unit' | 'historical_country' | 'country' | '';
         reason: string;
     }>;
     entity_exclusions: Array<{
