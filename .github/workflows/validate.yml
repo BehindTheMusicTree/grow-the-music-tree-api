@@ -45,6 +45,9 @@ jobs:
       - name: mypy
         run: uv run mypy grow packages/grow-contracts/src
 
+      - name: Contracts version guard
+        run: python3 scripts/contracts_release.py check
+
   migration-check:
     name: Migration check
     runs-on: ubuntu-latest
