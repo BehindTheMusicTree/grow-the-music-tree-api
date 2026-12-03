@@ -374,10 +374,17 @@ class TestCase(AppTestCase):
         former_state = self._create(
             {"entity_id": "Q11768", "entity_kind": "historical_country", "reason": "testing"}, "entity_additions"
         )
-        bad = self._create({"entity_id": "Q128011", "entity_kind": "country", "reason": "testing"}, "entity_additions")
+        country = self._create(
+            {"entity_id": "Q207353", "entity_kind": "country", "reason": "testing"}, "entity_additions"
+        )
+        bad = self._create(
+            {"entity_id": "Q128011", "entity_kind": "continent", "reason": "testing"}, "entity_additions"
+        )
 
         assert former_state.status_code == status.HTTP_201_CREATED
         assert former_state.json()["row"]["entity_kind"] == "historical_country"
+        assert country.status_code == status.HTTP_201_CREATED
+        assert country.json()["row"]["entity_kind"] == "country"
         assert admin.status_code == status.HTTP_201_CREATED
         assert admin.json()["row"]["entity_kind"] == "admin_unit"
         assert city.status_code == status.HTTP_201_CREATED

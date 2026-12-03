@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- `entity_additions.entity_kind` accepts `country`: a former state (civilization, colony) drawn from a historical source, dated by its time span. `historical_country` stays accepted until a later breaking release removes it.
+
 ## 0.4.0
 
 - Breaking: `global_parent_additions`, `regional_overview_additions` and `local_identities` are replaced by one list, `genre_additions` (`item_id`, `is_overview`, `label`, `decision_id`, `decision_source`, `reason`). `item_id` is a `LOCAL:` id or, for an overview, a QID. The three old names join `RETIRED_HISTORY_LISTS`; `genre_additions` is a graph list and the only member of `ADDITION_LISTS`. `is_overview` is a boolean column, and the `kind` column (with `expression`) is gone.
