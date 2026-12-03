@@ -81,7 +81,7 @@ To time a migration on prod-sized data without touching the local DB, see [Migra
 | Variable                 | Required | Default   | Notes                                                                                                      |
 | ------------------------ | -------- | --------- | ---------------------------------------------------------------------------------------------------------- |
 | `SECRET_KEY`             | yes      | —         | Django secret key                                                                                          |
-| `CURATION_API_KEY`           | yes      | —         | Static API key (`X-API-Key`) for the `curator` role: writes curation entries only                      
+| `CURATION_API_KEY`           | yes      | —         | Static API key (`X-API-Key`) for the `curator` role: writes curation entries only
 | `PIPELINE_API_KEY`           | yes      | —         | Static API key checked against the `X-API-Key` header                                                      |
 | `GOOGLE_OAUTH_CLIENT_ID` | yes      | —         | Google OAuth client ID; the expected `aud` of Google ID tokens                                             |
 | `YOUTUBE_API_KEY`        | yes      | —         | YouTube Data API key checking a manually set song video (`PATCH library/songs/{uuid}/`); startup fails without it |
@@ -101,7 +101,7 @@ Reads (`GET`) on `/v1/*` and `/health/` are public. Writes (`POST`/`PUT`/`PATCH`
 | Path                          | Description                                          |
 | ----------------------------- | ---------------------------------------------------- |
 | `GET /health/`                | Health check (no auth)                               |
-| `GET /schema/`                | OpenAPI 3.1 schema of the API (no auth); the committed copy is [`openapi.yaml`](openapi.yaml), regenerated with the command in `AGENTS.md` and checked by the CI job `API schema check` |
+| `GET /schema/`                | OpenAPI 3.1 schema of the API (no auth); the committed copy is [`openapi.yaml`](openapi.yaml), regenerated with the command in `AGENTS.md` and checked by the CI job `api-schema` |
 | `/v1/albums`                  | Albums                                               |
 | `/v1/artists`                 | Artists (list, detail with MusicBrainz details, `image` (`{url, pageUrl, author, license, licenseUrl}` or null; show with its attribution), members, links and release-group albums, `{uuid}/genre-counts/` (sparse per-genre-playlist song counts of the artist's footprint), + `import-runs/`) |
 | `/v1/genealogy`               | `GET` latest music-tradition genealogy document (public; `ETag` = checksum, `304` on `If-None-Match`, 404 before the first import); `POST import/` stores a new snapshot from the pipeline's `4_genealogy.json`, validated against [`genealogy.schema.json`](packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/genealogy.schema.json) (400 on a violation; pipeline key or admin; 201 created, 200 unchanged) |
@@ -190,7 +190,7 @@ uv run mypy grow
 
 ## Performance
 
-Three gates keep endpoints fast. The query budgets run in `Pytest`, and `Perf` runs the latency SLOs and the A/B gate. Both are required checks on `develop` and `main`, and run on pull requests only: there is no push run, because the strict ruleset makes the merged commit the tree the PR measured. `Perf` is a gate job over `Perf route` and `Perf run` (the heavy job); `Perf route` and `Perf run` are not required themselves. A failed `Perf route` fails `Perf`. Changing a budget or an SLO is a deliberate, reviewed diff, not a way to make CI pass.
+Three gates keep endpoints fast. The query budgets run in `pytest / check` (the PostgreSQL ones in `pytest-postgres`), both required through `Tests success`, and `Perf` runs the latency SLOs and the A/B gate. `Tests success` and `Perf` are required checks on `develop` and `main`. `Perf` runs on pull requests only: it has no push run, because the strict ruleset makes the merged commit the tree the PR measured. `Perf` is a gate job over `Perf route` and `Perf run` (the heavy job); `Perf route` and `Perf run` are not required themselves. A failed `Perf route` fails `Perf`. Changing a budget or an SLO is a deliberate, reviewed diff, not a way to make CI pass.
 
 - **Query budgets** (`tests/integration/perf/test_query_budgets.py`, part of `uv run pytest`): each endpoint must run a fixed number of queries whatever the number of rows, and exactly its `BUDGETS` data-statement entry. Transaction commands have a separate exact protocol: one snapshot boundary, PostgreSQL read-only `REPEATABLE READ` before data reads, and no redundant savepoints. Unrecognized SQL counts as data work; totals include both categories. These checks run outside test-managed transactions. A gain lowers the data budget in the same PR.
 - **Latency SLOs** (`perf/`, CI job `Perf`): median latency per endpoint on Postgres (p95 is printed too), seeded with a pinned snapshot of the prod pipeline's Gold exports (`perf/fixtures/`), imported through the same endpoints and in the same order as the nightly sync.
