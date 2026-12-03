@@ -31,3 +31,9 @@ repos:
         types_or: [python, pyi]
         pass_filenames: false
         require_serial: true
+      - id: contracts-version-guard
+        name: contracts version guard
+        entry: python3 scripts/contracts_release.py check
+        language: system
+        files: ^packages/grow-contracts/(src/|pyproject\.toml$)
+        pass_filenames: false
