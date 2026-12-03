@@ -11648,6 +11648,7 @@ components:
                 - city
                 - admin_unit
                 - historical_country
+                - country
                 - ''
               reason:
                 type: string

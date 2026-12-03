@@ -10,6 +10,9 @@ class GenreGraphImport(models.Model):
     curation_exported_on = models.DateTimeField()
     created_on = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        db_table = "grow_genre_graph_import"
+
 
 class GenreGraphAssignmentBackup(models.Model):
     """Original assignments survive deletion of live catalogue rows."""
@@ -19,6 +22,7 @@ class GenreGraphAssignmentBackup(models.Model):
     genre_uuid = models.UUIDField(null=True)
 
     class Meta:
+        db_table = "grow_genre_graph_assignment_backup"
         constraints = [models.UniqueConstraint(fields=["imported", "song_uuid"], name="graph_backup_song_unique")]
 
 
