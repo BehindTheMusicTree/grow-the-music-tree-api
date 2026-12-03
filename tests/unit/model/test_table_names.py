@@ -3,8 +3,6 @@ import re
 from django.apps import apps
 
 TABLE = re.compile(r"grow_[a-z0-9]+(?:_[a-z0-9]+)*")
-# Shipped under Django's default name; renaming them needs a table-rename migration.
-DEFAULT_NAMED = {"grow_genregraphimport", "grow_genregraphassignmentbackup"}
 
 
 def _snake(name: str) -> str:
@@ -19,4 +17,4 @@ def test_grow_tables_are_snake_case():
         concatenated = table == f"grow_{model._meta.model_name}" and _snake(model.__name__) != model._meta.model_name
         if not TABLE.fullmatch(table) or concatenated:
             offenders.add(table)
-    assert offenders == DEFAULT_NAMED
+    assert offenders == set()

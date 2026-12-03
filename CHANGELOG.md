@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- The genre graph import archive tables follow the snake_case naming of the other grow tables: migration `0181` renames `grow_genregraphimport` to `grow_genre_graph_import` and `grow_genregraphassignmentbackup` to `grow_genre_graph_assignment_backup` (#700). The catalogue benchmark schema contract follows; `tests/unit/model/test_table_names.py` no longer allows any default-named table.
 - The release workflows adopt `github-workflows` v6.9.0: `release-tag.yml` gains a `workflow_dispatch` recovery run (`release-commit`) that replays the validation of a release push GitHub created no run for, and its concurrency group keys on that commit.
 - `AGENTS.md` states that a merge into `develop` changing the API client inputs publishes its `next` prerelease automatically, so agents report the published version instead of asking to publish it (#683).
 - `Perf` runs on pull requests only: the develop push run, which replayed the tree its pull request had already measured, is gone, and `scripts/perf_ab.sh` now requires a base. Covered by tests in `tests/unit/ci/test_perf_route.py` and `tests/unit/perf/test_perf_ab.py`.
