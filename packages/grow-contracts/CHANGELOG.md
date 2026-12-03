@@ -2,7 +2,7 @@
 
 ## 0.5.0
 
-- `entity_additions.entity_kind` accepts `country`: a former state (civilization, colony) drawn from a historical source, dated by its time span. `historical_country` stays accepted until a later breaking release removes it.
+- `entity_additions.entity_kind` accepts `country`: a former state (civilization, colony) drawn from a historical source, dated by its time span. `historical_country` is removed from the choices (breaking): a former state is a dated `country`; migration `0182` of the API renamed existing rows.
 
 ## 0.4.0
 
