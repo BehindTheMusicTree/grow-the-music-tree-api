@@ -472,6 +472,25 @@ class TestImportRunMerge(AppTestCase):
         assert gated <= self._song_update_triggers(unchanged=False)
         assert not gated & self._song_update_triggers(unchanged=True)
 
+    def test_merge_sets_genre_unchanged_flag_for_update_songs_only(self):
+        self.model_fixture_factory.create_genre("Rock")
+        self._sync([SONG])
+        flag_by_step: dict[str, str | None] = {}
+
+        def recording_run_steps(cursor, steps, params):
+            steps = list(steps)
+            cursor.execute("SELECT current_setting('grow.song_genre_unchanged', true)")
+            flag = cursor.fetchone()[0]
+            for label, _ in steps:
+                flag_by_step[label] = flag
+            return run_steps(cursor, steps, params)
+
+        with patch("grow.track.bulk_import.merge.run_steps", recording_run_steps):
+            self._sync([{**SONG, "youtube_view_count": 3}], mode="delta")
+
+        assert flag_by_step["update_songs"] == "on"
+        assert flag_by_step["insert_songs"] != "on"
+
     def test_genre_change_under_genre_unchanged_flag_is_rejected(self):
         self.model_fixture_factory.create_genre("Rock")
         pop = self.model_fixture_factory.create_genre("Pop")
