@@ -44,6 +44,7 @@ from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 
 SKIP_VIEWS_COUNT_SONG_UPDATE = "grow.skip_views_count_song_update"
+SONG_GENRE_UNCHANGED = "grow.song_genre_unchanged"
 
 TEMP_TABLES = "song_import, changed_song, views_delta, genre_playlist, genreless_playlist, track_change, desired_rel, new_rel, touched_playlist, stale, desired_artist, current_artist, count_artist"
 
@@ -601,7 +602,12 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
                 if step[0] not in {"delete_artist_song_links", "upsert_artist_song", "delete_artist_song"}
             ]
         cut = [label for label, _ in steps].index(PUBLISH_AFTER) + 1
+        # No step before the publication writes grow_song.genre_id. Under this flag the genre statement triggers, which
+        # Postgres cannot scope to the genre_id column, skip those updates instead of joining their transition tables
+        # against every playlist rel (#709); the grow_song guard rejects a genre change while it is on.
+        cursor.execute("SELECT set_config(%s, 'on', true)", [SONG_GENRE_UNCHANGED])
         timings += run_steps(cursor, steps[: cut - 1], params)
+        cursor.execute("SELECT set_config(%s, 'off', true)", [SONG_GENRE_UNCHANGED])
         # The song triggers stand down from the song inserts to the materialisation, which recomputes every genre this
         # run touched (new songs included) in one set-based step: per-row, the fill trigger derived each new song's
         # genre before its attribution existed, a lookup per row on a first load of 31M songs.
