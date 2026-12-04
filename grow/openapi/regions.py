@@ -40,7 +40,8 @@ def region_map_paths() -> dict[str, Any]:
     missing = _json_response(object_schema({"detail": _STRING}), "No region map snapshot or file is available.")
     lexicon_row = object_schema(
         {
-            "wikidataId": _STRING,
+            "itemId": {**_STRING, "description": "Genre item ID used by the region map index."},
+            "wikidataId": {**_STRING, "deprecated": True, "description": "Compatibility alias for itemId."},
             "uuid": {"type": "string", "format": "uuid"},
             "name": _STRING,
             "treeName": _STRING,

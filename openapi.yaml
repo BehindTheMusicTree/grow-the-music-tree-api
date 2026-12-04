@@ -4781,8 +4781,13 @@ paths:
                 items:
                   type: object
                   properties:
+                    itemId:
+                      type: string
+                      description: Genre item ID used by the region map index.
                     wikidataId:
                       type: string
+                      deprecated: true
+                      description: Compatibility alias for itemId.
                     uuid:
                       type: string
                       format: uuid
@@ -4800,6 +4805,7 @@ paths:
                     viewsCount:
                       type: integer
                   required:
+                  - itemId
                   - wikidataId
                   - uuid
                   - name

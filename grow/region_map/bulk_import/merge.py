@@ -14,6 +14,7 @@ from grow.model.region_map.RegionMapFile import RegionMapFile
 from grow.model.region_map.RegionMapSnapshot import RegionMapSnapshot
 from grow.region_map.bulk_import.part_loader import SHA256
 from grow.region_map.bulk_import.RegionMapFileStaging import RegionMapFileStaging
+from grow.region_map.genre_lexicon import genre_item_ids
 
 INDEX_PATH = "index.json"
 # Hidden regions are curation-only targets, so they ship beside the index instead of inflating the map's document.
@@ -28,7 +29,6 @@ SCHEMA_NAMES = {
     HIDDEN_REGIONS_PATH: "hidden_regions",
     OVERVIEW_ALERTS_PATH: "synthesized_overview_alerts",
 }
-UNRESOLVED_RELATION = "tradition"
 LISTED_MAX = 20
 _ALERT_PREFIX = "synthetic_overview_"
 
@@ -70,13 +70,8 @@ def _check_index(index: dict[str, Any], hidden: list[dict[str, Any]]) -> None:
     if errors := region_map_index_errors(index):
         raise ValueError(errors[0])
     _check_hidden_regions(index, hidden)
-    item_ids = {
-        genre["itemId"]
-        for region in index["regions"]
-        for genre in region["genres"]
-        if genre["relation"] != UNRESOLVED_RELATION
-    }
-    if unknown := item_ids - set(Genre.objects.filter(wikidata_id__in=item_ids).values_list("wikidata_id", flat=True)):
+    item_ids = genre_item_ids(index, include_traditions=False)
+    if unknown := item_ids - set(Genre.objects.region_map_genres(item_ids).values_list("item_id", flat=True)):
         raise ValueError(f"region genres missing from grow: {_listed(unknown)}")
 
 

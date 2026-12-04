@@ -10,8 +10,10 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset, GenreGraphNode
 
 from grow.bulk_import.BulkImportRun import BulkImportRun
+from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.region_map.RegionMapFile import RegionMapFile
@@ -25,6 +27,7 @@ from tests.utils.openapi import assert_response_matches_schema, committed_schema
 INDEX = reverse("region-map-index")
 RUNS = INDEX + "import-runs/"
 GENRE = "Q11399"
+LOCAL_OVERVIEW = "LOCAL:region-q10690"
 TRADITION = "Q1062400"
 TILESET = "a" * 64
 
@@ -88,6 +91,12 @@ def _parts(index: dict | None = None, hidden: list[dict] | None = None, alerts: 
 
 def _gzip_ndjson(lines: list[dict]) -> bytes:
     return gzip.compress("".join(json.dumps(line) + "\n" for line in lines).encode())
+
+
+def _bind_graph_genre(genre: Genre, item_id: str, *, active: bool = True) -> None:
+    dataset, _ = GenreGraphDataset.objects.get_or_create(key="grow", defaults={"payload": {}})
+    node = GenreGraphNode.objects.create(dataset=dataset, identity=item_id, is_active=active, is_umbrella=False)
+    Genre.objects.filter(pk=genre.pk).update(graph_node=node, genre_graph_id=item_id)
 
 
 def test_check_index_raises_the_first_semantic_error():
@@ -298,6 +307,7 @@ class TestRegionMapGenres(AppTestCase):
         assert response.status_code == status.HTTP_200_OK
         assert assert_response_matches_schema(response, self.URL) == [
             {
+                "itemId": "Q1",
                 "wikidataId": "Q1",
                 "uuid": str(chanson.uuid),
                 "name": "Chanson",
@@ -313,6 +323,17 @@ class TestRegionMapGenres(AppTestCase):
         self._index_with(genres=[], overview="Q9")
 
         assert [row["wikidataId"] for row in self.public.get(self.URL).json()] == ["Q9"]
+
+    def test_graph_identity_takes_precedence_over_legacy_wikidata_ids(self):
+        bound = self.model_fixture_factory.create_genre("Published regional genre", wikidata_id="Q3")
+        _bind_graph_genre(bound, "Q1")
+        retired = self.model_fixture_factory.create_genre("Retired regional genre", wikidata_id="Q4")
+        _bind_graph_genre(retired, "Q2", active=False)
+        self.model_fixture_factory.create_genre("Legacy Q1", wikidata_id="Q1")
+        self.model_fixture_factory.create_genre("Legacy Q2", wikidata_id="Q2")
+        self._index_with(genres=["Q1", "Q2", "Q3", "Q4"])
+
+        assert [(row["itemId"], row["uuid"]) for row in self.public.get(self.URL).json()] == [("Q1", str(bound.uuid))]
 
     def test_conditional_response_skips_cached_payload_and_serialization(self):
         self.model_fixture_factory.create_genre("Chanson", user=None, wikidata_id="Q1")
@@ -477,6 +498,26 @@ class TestRegionMapImportRun(AppTestCase):
         self._refused(_parts(_index([_region(genres=unknown)])))
         assert not RegionMapSnapshot.objects.exists()
         assert self._sync(_parts(_index([_region(genres=tradition)])))["imported"] == 1
+
+    def test_publishes_and_serves_a_graph_overview_without_a_wikidata_id(self):
+        genre = self.model_fixture_factory.create_genre("Music of the region", tree_name=CriteriaTreeName.REGIONAL)
+        _bind_graph_genre(genre, LOCAL_OVERVIEW)
+        index = _index(
+            [
+                _region(genres=[{"itemId": LOCAL_OVERVIEW, "relation": "regional"}], overviewItemId=LOCAL_OVERVIEW),
+                _region("Q2", genres=[], inheritedOverviewItemId=LOCAL_OVERVIEW),
+            ]
+        )
+
+        assert self._sync(_parts(index))["imported"] == 2
+        response = APIClient().get(reverse("region-map-genres"))
+        (row,) = assert_response_matches_schema(response, reverse("region-map-genres"))
+        assert (row["itemId"], row["wikidataId"], row["uuid"]) == (LOCAL_OVERVIEW, LOCAL_OVERVIEW, str(genre.uuid))
+
+        kept = RegionMapSnapshot.objects.get()
+        index["regions"][1]["inheritedOverviewItemId"] = "LOCAL:missing-overview"
+        self._refused(_parts(index))
+        assert list(RegionMapSnapshot.objects.all()) == [kept]
 
     def test_overview_item_id_must_be_a_listed_non_tradition_genre(self):
         self._refused(_parts(_index([_region(overviewItemId="Q404")])))

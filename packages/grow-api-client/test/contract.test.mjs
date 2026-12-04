@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import * as z from "zod";
 import {
   knownOrFallback,
   zGenreTreeImportNode,
@@ -8,6 +9,7 @@ import {
   zHiddenRegions,
   zSynthesizedOverviewAlerts,
   zHistoryAction,
+  zRegionMapGenresResponse,
   zRegionMapIndexResponse,
   zV1PipelineImportsUnresolvedGenreTagsCreateResponse,
   zV1CurationExportRetrieveResponse,
@@ -76,6 +78,31 @@ test("an archived index retains its world, region, genre and hidden-region field
   assert.deepEqual(zRegionMapIndexResponse.parse(map), map);
   delete region.inheritedOverviewItemId;
   assert.deepEqual(zRegionMapIndexResponse.parse(map), map);
+});
+
+test("the region map lexicon remains readable by clients that expect wikidataId", () => {
+  const legacySchema = z.array(z.object({
+    wikidataId: z.string(),
+    uuid: z.uuid(),
+    name: z.string(),
+    treeName: z.string(),
+    genrePlaylistUuid: z.uuid().nullable(),
+    isUmbrella: z.boolean(),
+    viewsCount: z.int(),
+  }));
+  const legacyRow = {
+    wikidataId: "LOCAL:region-q10690",
+    uuid: "52f36b7f-321c-430d-add9-8ee961d0f817",
+    name: "Music of the region",
+    treeName: "regional",
+    genrePlaylistUuid: null,
+    isUmbrella: false,
+    viewsCount: 0,
+  };
+  const response = [{ ...legacyRow, itemId: legacyRow.wikidataId }];
+
+  assert.deepEqual(legacySchema.parse(response), [legacyRow]);
+  assert.deepEqual(zRegionMapGenresResponse.parse(response), response);
 });
 
 test("nullable request enums accept null and reject unlisted strings", () => {
