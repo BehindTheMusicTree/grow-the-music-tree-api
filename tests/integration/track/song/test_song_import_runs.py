@@ -6,7 +6,7 @@ from unittest.mock import ANY, patch
 
 import pytest
 from django.conf import settings
-from django.db import connection
+from django.db import IntegrityError, connection, transaction
 from django.http import UnreadablePostError
 from django.urls import reverse
 from django.utils import timezone
@@ -445,9 +445,63 @@ class TestImportRunMerge(AppTestCase):
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_setting('grow.skip_views_count_song_update', true)")
             assert cursor.fetchone()[0] != "on"
+            cursor.execute("SELECT current_setting('grow.song_genre_unchanged', true)")
+            assert cursor.fetchone()[0] != "on"
         song = Song.objects.get(musicbrainz_recording_id=OTHER_MBID)
         Song.objects.update_instance(song, actor=None, youtube_view_count=100)
         assert CriteriaPlaylist.objects.get(criteria=rock).views_count == 125
+
+    def _song_update_triggers(self, unchanged: bool) -> set[str]:
+        song = Song.objects.get(musicbrainz_recording_id=MBID)
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SELECT set_config('grow.song_genre_unchanged', %s, true)", ["on" if unchanged else "off"])
+            cursor.execute(
+                "EXPLAIN (ANALYZE, FORMAT JSON) UPDATE grow_song SET youtube_view_count = 42 WHERE track_id = %s",
+                [song.pk],
+            )
+            plan = cursor.fetchone()[0]
+            transaction.set_rollback(True)
+        plan = json.loads(plan) if isinstance(plan, str) else plan
+        return {trigger["Trigger Name"] for trigger in plan[0].get("Triggers", [])}
+
+    def test_genre_statement_triggers_skip_song_updates_under_genre_unchanged_flag(self):
+        self.model_fixture_factory.create_genre("Rock")
+        self._sync([SONG])
+        gated = {"genre_catalogue_s_update", "genre_membership_s_update", "sync_rel_genre_from_track"}
+
+        assert gated <= self._song_update_triggers(unchanged=False)
+        assert not gated & self._song_update_triggers(unchanged=True)
+
+    def test_genre_change_under_genre_unchanged_flag_is_rejected(self):
+        self.model_fixture_factory.create_genre("Rock")
+        pop = self.model_fixture_factory.create_genre("Pop")
+        self._sync([SONG])
+        song = Song.objects.get(musicbrainz_recording_id=MBID)
+
+        def move_song_under_flag() -> None:
+            with transaction.atomic(), connection.cursor() as cursor:
+                cursor.execute("SELECT set_config('grow.song_genre_unchanged', 'on', true)")
+                cursor.execute("SELECT set_config('grow.membership_maintenance', 'on', true)")
+                cursor.execute("UPDATE grow_song SET genre_id = %s WHERE track_id = %s", [pop.pk, song.pk])
+
+        with pytest.raises(IntegrityError, match=r"grow\.song_genre_unchanged is on"):
+            move_song_under_flag()
+
+    def test_delta_moving_and_reviewing_songs_keeps_rels_and_counts_exact(self):
+        rock = self.model_fixture_factory.create_genre("Rock")
+        pop = self.model_fixture_factory.create_genre("Pop")
+        other = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other", "youtube_video_id": "othervideo1"}
+        self._sync([{**SONG, "youtube_view_count": 10}, {**other, "youtube_view_count": 5}])
+
+        self._sync(
+            [{**SONG, "genre_name": "Pop", "youtube_view_count": 20}, {**other, "youtube_view_count": 6}], mode="delta"
+        )
+
+        assert self._playlist_tracks(rock) == ["Other"]
+        assert self._playlist_tracks(pop) == [SONG["title"]]
+        assert self._assert_views_count_matches_rels() == {"Rock": 6, "Pop": 20}
+        counts = self._assert_catalogue_counts_exact()
+        assert (counts[rock.pk], counts[pop.pk]) == (1, 1)
 
     def test_playlist_views_count_follows_playability_and_video_change(self):
         rock = self.model_fixture_factory.create_genre("Rock")
