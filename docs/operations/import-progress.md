@@ -86,6 +86,33 @@ d’une tentative, si leur run temporaire a été supprimé. Les traces d’un r
 présent restent disponibles pour son diagnostic. `ImportRun.step_timings` conserve
 l’historique métier des succès du pipeline.
 
+## Échantillons SQL et budget par étape
+
+Le thread du reporter (sa propre connexion, mode PostgreSQL seulement) lit
+`pg_stat_activity` pour le backend du merge à chaque réveil de 30 s, tant qu’une
+étape tourne, et garde les 20 derniers échantillons dans `ImportAttempt.sql_samples`
+(clés : `at`, `step`, `step_elapsed_s`, `budget_s`, `session_present`, `state`,
+`wait_event_type`, `wait_event`, `query_age_s`, `blocker_pids`, `query` tronquée à
+200 caractères). Ils survivent à la mort du worker. L’API ne les expose pas (la
+requête peut contenir des valeurs) : lecture par `diag-vps`,
+`SELECT sql_samples FROM grow_import_attempt WHERE run_id = …`. Limite :
+`pg_stat_activity.query` est l’instruction de plus haut niveau ; une instruction
+imbriquée (trigger) ne se voit que par `wait_event` et la durée.
+
+Chaque étape du merge a un budget calculé sur l’historique, sans table à maintenir :
+`min(timeout django-q, max(600 s, 10 × max(durée_i × max(1, lignes / lignes_i))))`
+sur les 5 dernières tentatives réussies du même `(kind, mode)` ayant `input_rows`
+(lignes de parts + suppressions du run, enregistrées au claim). Une étape sans
+historique n’a pas de budget (seul le timeout django-q de 8 h s’applique) : premiers
+runs après déploiement, nouvelles étapes et bascule du graphe de genres. Le budget
+est posé en `statement_timeout` local à la transaction pendant l’étape (triggers et
+attentes de verrou inclus) puis restauré. Un dépassement échoue la tentative avec
+`StepBudgetExceeded: step=<étape> rows=<n> budget=<s>s`, visible dans `error`. Une
+annulation manuelle (`pg_cancel_backend`) n’est pas traduite.
+
+Le dernier échantillon est journalisé en WARNING (`last sql sample …`) à l’échec
+dans le process, ou par `reconcile()` quand le worker a été tué.
+
 ## Validation
 
 `uv run pytest` garde les tests SQLite. Les tests avec transaction externe utilisent

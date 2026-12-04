@@ -11,6 +11,7 @@ from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.merge_lock import hold_merge_lock
 from grow.bulk_import.progress import ProgressReporter, activate, committed, committing, deactivate, report_step
+from grow.bulk_import.step_budget import StepBudgetExceeded, input_rows, step_budgets
 from grow.workload.admission import admitted
 
 logger = logging.getLogger(__name__)
@@ -103,8 +104,9 @@ def execute_merge(
             raise ValueError(f"import run {run_id} attempt {attempt.attempt} is superseded")
         # Atomic claim: reconcile may have failed this queued attempt (no worker) since the task was enqueued.
         claimed_at = timezone.now()
+        rows = input_rows(run_id)
         if not ImportAttempt.objects.filter(pk=attempt.pk, state=ImportAttempt.State.QUEUED).update(
-            state=ImportAttempt.State.RUNNING, started_at=claimed_at, worker_absent_since=None
+            state=ImportAttempt.State.RUNNING, started_at=claimed_at, worker_absent_since=None, input_rows=rows
         ):
             attempt.refresh_from_db(fields=["state"])
             raise ValueError(f"import run {run_id} attempt {attempt.attempt} is already {attempt.state}")
@@ -121,13 +123,20 @@ def execute_merge(
                     cursor.execute("SELECT pid, backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()")
                     pid, backend_start = cursor.fetchone()
                 backend = {"backend_pid": pid, "backend_start": backend_start}
+            if backend:
+                reporter.watch_backend(pid, backend_start)
             reporter.publish(state=ImportAttempt.State.RUNNING, started_at=claimed_at, **backend)
             if receipt is not None:
                 reporter.publish(data_applied=True, result=result)
             else:
                 try:
                     with transaction.atomic():
-                        result = merge()
+                        if connection.vendor == "postgresql":
+                            reporter.arm_budgets(step_budgets(attempt.kind, attempt.mode, rows), rows)
+                        try:
+                            result = merge()
+                        finally:
+                            reporter.disarm_budgets()
                         ImportReceipt.objects.create(run_id=run_id, result=result)
                         committing()
                 except BaseException:
@@ -145,7 +154,7 @@ def execute_merge(
             # Do not expose database exceptions (which can include SQL and input values) through the status endpoint.
             logger.exception("import run %s attempt %s failed (data_applied=%s)", run_id, attempt.attempt, applied)
             # `public_errors` are validation errors whose message holds no SQL nor input values, which the caller needs.
-            if not applied and isinstance(exc, public_errors):
+            if not applied and isinstance(exc, (*public_errors, StepBudgetExceeded)):
                 error = f"{type(exc).__name__}: {exc}"
             else:
                 error = f"{type(exc).__name__}: import {'post-commit processing' if applied else 'merge'} failed; see worker logs"
@@ -156,6 +165,11 @@ def execute_merge(
                 error=error,
                 finished_at=timezone.now(),
             )
+            reporter.close()
+            if reporter.last_sample is not None:
+                logger.warning(
+                    "import run=%s attempt=%s last sql sample %s", run_id, attempt.attempt, reporter.last_sample
+                )
             raise
         finally:
             deactivate(token)

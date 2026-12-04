@@ -8,15 +8,17 @@ from time import perf_counter
 from typing import Any
 
 from django.conf import settings
-from django.db import connection
+from django.db import OperationalError, connection
 from django.utils import timezone
 from psycopg import connect
 from psycopg.types.json import Jsonb
 
 from grow.bulk_import.ImportAttempt import ImportAttempt
+from grow.bulk_import.step_budget import StepBudgetExceeded, is_statement_timeout
 
 logger = logging.getLogger(__name__)
 HEARTBEAT_SECONDS = 30
+SAMPLE_RING = 20
 TERMINAL_STATES = ("succeeded", "failed", "interrupted")
 _current: ContextVar[ProgressReporter | None] = ContextVar("import_progress", default=None)
 
@@ -36,6 +38,26 @@ class ProgressReporter:
             self.db_params["connect_timeout"] = 5
         self.db = None
         self.commit_started: float | None = None
+        self.watched: tuple[int, Any] | None = None
+        # Written by the merge thread, read by the reporter thread: plain attribute reads are enough for telemetry.
+        self.current_step: tuple[str, float, int | None] | None = None
+        self.budgets: dict[str, int] = {}
+        self.rows = 0
+        self.samples: list[dict[str, Any]] = []
+        self.last_sample_at = perf_counter()
+
+    @property
+    def last_sample(self) -> dict[str, Any] | None:
+        return self.samples[-1] if self.samples else None
+
+    def watch_backend(self, pid: int, backend_start) -> None:
+        self.watched = (pid, backend_start)
+
+    def arm_budgets(self, budgets: dict[str, int], rows: int) -> None:
+        self.budgets, self.rows = budgets, rows
+
+    def disarm_budgets(self) -> None:
+        self.budgets = {}
 
     def start(self):
         if not self.threaded:
@@ -54,7 +76,7 @@ class ProgressReporter:
         assignments, params = [], []
         for key, value in values.items():
             assignments.append(f'"{key}" = %s')
-            params.append(Jsonb(value) if key in {"completed_steps", "result"} else value)
+            params.append(Jsonb(value) if key in {"completed_steps", "result", "sql_samples"} else value)
         with self.db.cursor() as cursor:
             cursor.execute(
                 f"UPDATE grow_import_attempt SET {', '.join(assignments)}"
@@ -76,12 +98,15 @@ class ProgressReporter:
             self.ready.set()
             while True:
                 try:
-                    event = self.events.get(timeout=HEARTBEAT_SECONDS)
+                    event = self.events.get(timeout=self._interval())
                 except queue.Empty:
                     event = {}
                 if event is None:
                     break
-                self._write({**event, "heartbeat_at": timezone.now()})
+                values = {**event, "heartbeat_at": timezone.now()}
+                if self._sample(db):
+                    values["sql_samples"] = self.samples
+                self._write(values)
         except Exception as exc:
             self.error = exc
             logger.exception(
@@ -91,6 +116,59 @@ class ProgressReporter:
             self.ready.set()
             if db is not None:
                 db.close()
+
+    def _interval(self) -> float:
+        # A budgeted step is sampled several times before its budget fires, so a stall always leaves a sample.
+        current = self.current_step
+        if current is not None and current[2] is not None:
+            return min(HEARTBEAT_SECONDS, current[2] / 4000)
+        return HEARTBEAT_SECONDS
+
+    def _sample(self, db) -> bool:
+        """Records what the merge backend is doing, from the reporter's own connection so it survives a worker kill."""
+        current = self.current_step
+        if self.watched is None or current is None or perf_counter() - self.last_sample_at < self._interval():
+            return False
+        self.last_sample_at = perf_counter()
+        label, started, budget_ms = current
+        sample: dict[str, Any] = {
+            "at": timezone.now().isoformat(),
+            "step": label,
+            "step_elapsed_s": round(perf_counter() - started, 1),
+            "budget_s": budget_ms // 1000 if budget_ms is not None else None,
+            "session_present": False,
+            "state": None,
+            "wait_event_type": None,
+            "wait_event": None,
+            "query_age_s": None,
+            "blocker_pids": None,
+            "query": None,
+        }
+        try:
+            with db.cursor() as cursor:
+                cursor.execute(
+                    "SELECT state, wait_event_type, wait_event,"
+                    " EXTRACT(EPOCH FROM clock_timestamp() - query_start), pg_blocking_pids(pid), left(query, 200)"
+                    " FROM pg_stat_activity WHERE pid = %s AND backend_start = %s",
+                    self.watched,
+                )
+                row = cursor.fetchone()
+        except Exception:
+            logger.warning("import run %s SQL sample unavailable", self.attempt.run_id, exc_info=True)
+            return False
+        if row is not None:
+            state, wait_type, wait_event, age, blockers, query = row
+            sample.update(
+                session_present=True,
+                state=state,
+                wait_event_type=wait_type,
+                wait_event=wait_event,
+                query_age_s=round(float(age), 1) if age is not None else None,
+                blocker_pids=list(blockers),
+                query=query,
+            )
+        self.samples = [*self.samples, sample][-SAMPLE_RING:]
+        return True
 
     def publish(self, **values):
         if self.error is not None:
@@ -122,7 +200,22 @@ class ProgressReporter:
         logger.info("import run=%s kind=%s mode=%s attempt=%s step=%s started", *self.identity, label)
         started = perf_counter()
         timing: dict[str, Any] = {"label": label, "rowcount": None}
-        yield timing
+        budget_ms = self.budgets.get(label) if connection.vendor == "postgresql" else None
+        previous = None
+        if budget_ms is not None:
+            # Transaction-local, so it bounds every statement of the step (triggers and lock waits included).
+            previous = self._set_statement_timeout(str(budget_ms))
+        self.current_step = (label, started, budget_ms)
+        try:
+            yield timing
+        except OperationalError as exc:
+            if budget_ms is not None and is_statement_timeout(exc):
+                raise StepBudgetExceeded(f"step={label} rows={self.rows} budget={budget_ms // 1000}s") from exc
+            raise
+        finally:
+            self.current_step = None
+        if previous is not None:
+            self._set_statement_timeout(previous)
         timing["ms"] = int((perf_counter() - started) * 1000)
         self.attempt.completed_steps = [*self.attempt.completed_steps, timing]
         self.publish(completed_steps=self.attempt.completed_steps, last_progress_at=timezone.now())
@@ -133,6 +226,14 @@ class ProgressReporter:
             timing["rowcount"],
             timing["ms"],
         )
+
+    @staticmethod
+    def _set_statement_timeout(value: str) -> str:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT current_setting('statement_timeout'), set_config('statement_timeout', %s, true)", [value]
+            )
+            return cursor.fetchone()[0]
 
     @property
     def identity(self):

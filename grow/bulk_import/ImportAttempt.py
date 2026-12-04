@@ -30,6 +30,10 @@ class ImportAttempt(models.Model):
     completed_steps = models.JSONField(default=list)
     backend_pid = models.IntegerField(null=True)
     backend_start = models.DateTimeField(null=True)
+    # Rows the run carries (parts + deletions), the scale of its step durations; null before the claim.
+    input_rows = models.BigIntegerField(null=True)
+    # Ring of the last pg_stat_activity samples of the merge backend. Never exposed by the API (`query` may hold values).
+    sql_samples = models.JSONField(default=list)
     error = models.TextField(null=True)
     result = models.JSONField(null=True)
     data_applied = models.BooleanField(default=False)
