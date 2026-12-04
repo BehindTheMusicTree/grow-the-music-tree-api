@@ -96,7 +96,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
     songs = defaultdict(dict)
     for genre, attributed in assignments.items():
         node = dataset.nodes.get(identity=identity(genre))
-        Genre.objects.filter(pk=genre.pk).update(graph_node=node, semantic_identity=node.identity)
+        Genre.objects.filter(pk=genre.pk).update(graph_node=node, genre_graph_id=node.identity)
         for song in attributed:
             songs[song.pk][node.identity] = [provenance(f"song-{song.pk}-{node.identity}")]
     project_classification_parents(payload)

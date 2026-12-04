@@ -107,10 +107,10 @@ def _legacy_genres(identities) -> dict[str, UUID]:
     if not wanted:
         return {}
     found: dict[str, list[tuple[UUID, str | None]]] = {}
-    for pk, wikidata_id, semantic_identity in Genre.objects.filter(
-        user__isnull=True, wikidata_id__in=wanted
-    ).values_list("pk", "wikidata_id", "semantic_identity"):
-        found.setdefault(wikidata_id, []).append((pk, semantic_identity))
+    for pk, wikidata_id, genre_graph_id in Genre.objects.filter(user__isnull=True, wikidata_id__in=wanted).values_list(
+        "pk", "wikidata_id", "genre_graph_id"
+    ):
+        found.setdefault(wikidata_id, []).append((pk, genre_graph_id))
     result = {}
     for identity, rows in found.items():
         if len(rows) > 1:
@@ -303,9 +303,9 @@ def _publish_revision(
             if pk in genres:
                 genre = genres[pk]
                 genre.graph_node = nodes[identity]
-                genre.semantic_identity = identity
+                genre.genre_graph_id = identity
                 bound.append(genre)
-        Genre.objects.bulk_update(bound, ["graph_node", "semantic_identity"], batch_size=250)
+        Genre.objects.bulk_update(bound, ["graph_node", "genre_graph_id"], batch_size=250)
         metadata = []
         playlist_criteria = set(
             CriteriaPlaylist.objects.filter(criteria_id__in=bindings.values()).values_list("criteria_id", flat=True)
@@ -319,7 +319,7 @@ def _publish_revision(
                     uuid=pk,
                     criteria_ptr_id=pk,
                     graph_node=nodes[identity],
-                    semantic_identity=identity,
+                    genre_graph_id=identity,
                     user=None,
                     _name=data["name"],
                     tree_name=tree_name,
@@ -423,23 +423,23 @@ def import_reference_graph(
             raise GraphValidationError("Curation provenance must match the graph's curationExportedOn")
         _check_global_roots(graph, export)
     existing = dict(
-        Genre.objects.filter(user__isnull=True, semantic_identity__isnull=False).values_list("semantic_identity", "pk")
+        Genre.objects.filter(user__isnull=True, genre_graph_id__isnull=False).values_list("genre_graph_id", "pk")
     )
     bindings = _bindings(graph, mapping, existing)
     active = dict(
         Genre.objects.filter(graph_node__dataset_id=DATASET_KEY, graph_node__is_active=True).values_list(
-            "semantic_identity", "pk"
+            "genre_graph_id", "pk"
         )
     )
     retired = set(active) - graph.node_ids
     retirements = {} if retirements is None else retirements
     _validate_retirements(retirements, retired, graph.node_ids)
     genres = dict(Genre.objects.filter(user__isnull=True).in_bulk())
-    kept = frozenset({pk for pk, genre in genres.items() if genre.semantic_identity is None} - set(bindings.values()))
+    kept = frozenset({pk for pk, genre in genres.items() if genre.genre_graph_id is None} - set(bindings.values()))
     for identity, value in mapping.items():
         if value is not None and bindings[identity] not in genres:
             raise GraphValidationError(f"Mapping must reference an existing ownerless genre: {identity}")
-        if bindings[identity] in genres and genres[bindings[identity]].semantic_identity not in (None, identity):
+        if bindings[identity] in genres and genres[bindings[identity]].genre_graph_id not in (None, identity):
             raise GraphValidationError(f"Genre UUID already belongs to another semantic identity: {identity}")
     if current is not None and current.payload == graph.to_payload():
         if bindings != active:
@@ -485,7 +485,7 @@ def import_reference_graph(
 def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) -> GenreGraphDataset:
     """Absorb a concept into another as one graph revision: the kit moves relations and attributions through the
     retirement and the source's node turns inactive, so no genre binding is ever deleted."""
-    if source.semantic_identity is None or target.semantic_identity is None:
+    if source.genre_graph_id is None or target.genre_graph_id is None:
         raise GraphValidationError("Both genres must be bound to a reference graph node to be merged")
     _validate_provenance(provenance)
     with report_step("lock_graph_sources"):
@@ -497,13 +497,13 @@ def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) ->
     with report_step("lock_graph_curation"):
         state = _curation_state()
     materialization = SongMaterialization(dataset_key=DATASET_KEY, initial=False)
-    materialization.capture([source.semantic_identity])
+    materialization.capture([source.genre_graph_id])
     with membership_maintenance():
         with report_step("replace_graph"):
             dataset = merge_graph_nodes(
                 key=DATASET_KEY,
-                source=source.semantic_identity,
-                target=target.semantic_identity,
+                source=source.genre_graph_id,
+                target=target.genre_graph_id,
                 provenance=provenance,
                 expected_revision=current.revision,
             )
@@ -516,10 +516,10 @@ def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) ->
             identity: pk
             for identity, pk in Genre.objects.filter(
                 graph_node__dataset_id=DATASET_KEY, graph_node__is_active=True, user__isnull=True
-            ).values_list("semantic_identity", "pk")
+            ).values_list("genre_graph_id", "pk")
             if identity in graph.node_ids
         }
-        retirements = {source.semantic_identity: {"target": target.semantic_identity, "provenance": provenance}}
+        retirements = {source.genre_graph_id: {"target": target.genre_graph_id, "provenance": provenance}}
         # A merge is not a new export: the curation provenance stays the one of the last import, or of the graph itself
         # when it was installed without one.
         exported_on = state.applied_export_on or parse_datetime(dataset.payload["curationExportedOn"])
@@ -534,7 +534,7 @@ def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) ->
             state=state,
         )
         receipt = GenreGraphImport.objects.get(pk=dataset.revision)
-        receipt.mapping = {**receipt.mapping, source.semantic_identity: str(source.pk)}
+        receipt.mapping = {**receipt.mapping, source.genre_graph_id: str(source.pk)}
         receipt.save(update_fields=["mapping"])
         materialization.finish()
     dataset.refresh_from_db()

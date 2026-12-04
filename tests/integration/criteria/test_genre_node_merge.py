@@ -101,16 +101,16 @@ class TestCase(AppTestCase):
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
         assert dataset.revision != before.revision
         receipt = GenreGraphImport.objects.get(pk=dataset.revision)
-        assert receipt.mapping[source.semantic_identity] == str(self.source.pk)
+        assert receipt.mapping[source.genre_graph_id] == str(self.source.pk)
         self.target.refresh_from_db()
-        assert receipt.retirements[source.semantic_identity]["target"] == self.target.semantic_identity
+        assert receipt.retirements[source.genre_graph_id]["target"] == self.target.genre_graph_id
         assert GenreTreeVersion.objects.get(pk=1).token != token
         rule = CurationEntry.objects.get(list_name="genre_merges", user=None)
         assert {
             "decisionId": rule.values["decision_id"],
             "source": rule.values["decision_source"],
             "rationale": rule.reason,
-        } == receipt.retirements[source.semantic_identity]["provenance"]
+        } == receipt.retirements[source.genre_graph_id]["provenance"]
 
     def test_alias_of_then_counts_follow_source_attributions(self):
         self._install()
@@ -164,7 +164,7 @@ class TestCase(AppTestCase):
     def _alias_then_receipt(self):
         before = self._install()
         mapping = {
-            genre.semantic_identity: str(genre.pk)
+            genre.genre_graph_id: str(genre.pk)
             for genre in Genre.objects.filter(pk__in=[self.root.pk, self.target.pk, self.source.pk, self.child.pk])
         }
         # install_song_graph writes no import receipt, which a restore needs.
@@ -274,7 +274,7 @@ class TestCase(AppTestCase):
     def test_import_unchanged_graph_naming_merged_source_then_refused(self):
         before = self._install()
         mapping = {
-            genre.semantic_identity: str(genre.pk)
+            genre.genre_graph_id: str(genre.pk)
             for genre in Genre.objects.filter(pk__in=[self.root.pk, self.target.pk, self.source.pk, self.child.pk])
         }
         source_identity = f"LOCAL:{self.source.pk}"

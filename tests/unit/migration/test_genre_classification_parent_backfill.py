@@ -2,8 +2,8 @@ from importlib import import_module
 from types import SimpleNamespace
 
 import pytest
-from django.apps import apps
 from django.db import connection
+from django.db.migrations.loader import MigrationLoader
 
 from grow.genre_graph.models import GenreClassificationParent
 from grow.genre_graph.parents import classification_parents
@@ -25,6 +25,7 @@ def test_backfill_projects_the_published_payload_like_publication():
     assert published
 
     GenreClassificationParent.objects.all().delete()
+    apps = MigrationLoader(connection).project_state(("grow", "0178_genre_classification_parent")).apps
     migration.backfill(apps, SimpleNamespace(connection=connection))
 
     assert set(GenreClassificationParent.objects.values_list("child_id", "parent_id")) == published
