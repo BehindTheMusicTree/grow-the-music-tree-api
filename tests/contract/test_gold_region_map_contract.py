@@ -7,7 +7,7 @@ they are schema-valid, and grow stores them.
 
 import pytest
 from jsonschema import Draft7Validator
-from the_music_tree_grow_contracts import load_schema
+from the_music_tree_grow_contracts import load_schema, region_map_index_errors
 
 from tests.integration.region_map.test_region_map import ALERT, GENRE, HIDDEN, TRADITION, _index, _member, _region
 from tests.utils.json_schema import keys_used, property_names
@@ -52,6 +52,10 @@ def test_sample_is_schema_valid(name):
     Draft7Validator.check_schema(load_schema(name))
 
     assert Draft7Validator(load_schema(name)).is_valid(SAMPLES[name])
+
+
+def test_region_map_sample_passes_semantic_validation():
+    assert region_map_index_errors(SAMPLES["region_map"]) == []
 
 
 def _valid(regions: list[dict]) -> bool:
