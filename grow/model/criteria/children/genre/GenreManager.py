@@ -749,15 +749,15 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         """Resolve published graph identities, with a fallback for genres that have never been graph-bound."""
         canonical = self.filter(user__isnull=True)
         graph_match = canonical.filter(genre_graph_id=OuterRef("wikidata_id"))
-        active = Q(genre_graph_id__in=item_ids, graph_node__is_active=True)
+        active = Q(genre_graph_id__isnull=False, graph_node__is_active=True)
         # A retired or hidden graph identity still owns its key.
-        legacy = Q(
-            wikidata_id__in=item_ids, genre_graph_id__isnull=True, graph_node__isnull=True, has_graph_match=False
-        )
+        legacy = Q(genre_graph_id__isnull=True, graph_node__isnull=True, has_graph_match=False)
+        # item_id is the graph id when set, else the Wikidata id, so one IN list covers both branches: the map sends
+        # thousands of ids, and a second list doubled the query's compile and planning time.
         return (
-            canonical.alias(has_graph_match=Exists(graph_match))
-            .filter(active | legacy)
-            .annotate(item_id=Coalesce("genre_graph_id", "wikidata_id", output_field=CharField()))
+            canonical.annotate(item_id=Coalesce("genre_graph_id", "wikidata_id", output_field=CharField()))
+            .alias(has_graph_match=Exists(graph_match))
+            .filter(active | legacy, item_id__in=item_ids)
         )
 
     def region_lexicon(self, item_ids: set[str]) -> list[dict[str, Any]]:
