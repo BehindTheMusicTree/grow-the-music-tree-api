@@ -18,7 +18,7 @@ class PlaylistViewSet(RegionPlaylistTracksMixin, GrowModelViewSet[Playlist]):
             super()
             .get_queryset()
             .exclude(
-                criteria_playlist__criteria__semantic_identity__isnull=False,
+                criteria_playlist__criteria__genre_graph_id__isnull=False,
                 criteria_playlist__criteria__graph_node__is_active=False,
             )
         )

@@ -714,15 +714,15 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         from grow.genre_graph.service import DATASET_KEY, merge_reference_genres, set_song_genre
 
         provenance = admin_provenance(actor, "alias")
-        if GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists() and source.semantic_identity is not None:
+        if GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists() and source.genre_graph_id is not None:
             # The identity belongs to the graph: one revision moves relations and attributions, and the source's
             # row stays bound to its now inactive node.
             merge_reference_genres(source=source, target=target, provenance=provenance)
             upsert_admin_rule(
                 "genre_merges",
                 {
-                    "source_item_id": source.semantic_identity,
-                    "target_item_id": target.semantic_identity,
+                    "source_item_id": source.genre_graph_id,
+                    "target_item_id": target.genre_graph_id,
                 },
                 actor,
                 provenance=provenance,
@@ -740,7 +740,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         pks += [pk for pk in self._essential_track_pks(source) if pk not in pks]
         songs = self.model.essential_songs.field.related_model.objects.in_bulk(pks)
         self.update_instance(target, actor=actor, essential_songs=[songs[pk] for pk in pks])
-        if source.semantic_identity is None:
+        if source.genre_graph_id is None:
             self.delete_instance(source, actor=actor)
         self._lock(target)
         return target
@@ -772,7 +772,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             queryset = (
                 self.filter(user__isnull=True, folded_name__trigram_word_similar=folded_query)
                 .exclude(root__genre__is_unaccepted_root=True)
-                .exclude(semantic_identity__isnull=False, graph_node__is_active=False)
+                .exclude(genre_graph_id__isnull=False, graph_node__is_active=False)
             )
             if tree_name is not None:
                 queryset = queryset.filter(tree_name=tree_name)

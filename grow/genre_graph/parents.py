@@ -9,12 +9,10 @@ from grow.model.criteria.Criteria import Criteria
 def project_classification_parents(payload: dict) -> None:
     """Replace the parent table by the payload's classification relations between canonical genres.
 
-    Runs in the publication transaction, once the genres carry their `semantic_identity`.
+    Runs in the publication transaction, once the genres carry their `genre_graph_id`.
     """
     identities = dict(
-        Criteria.objects.filter(user__isnull=True, semantic_identity__isnull=False).values_list(
-            "semantic_identity", "pk"
-        )
+        Criteria.objects.filter(user__isnull=True, genre_graph_id__isnull=False).values_list("genre_graph_id", "pk")
     )
     pairs = {
         (identities[relation["childId"]], identities[relation["parentId"]])
