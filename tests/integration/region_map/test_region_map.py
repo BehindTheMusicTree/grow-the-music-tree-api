@@ -16,6 +16,7 @@ from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.region_map.RegionMapFile import RegionMapFile
 from grow.model.region_map.RegionMapSnapshot import RegionMapSnapshot
+from grow.region_map.bulk_import.merge import _check_index
 from grow.region_map.bulk_import.part_loader import canonical_bytes
 from grow.region_map.bulk_import.RegionMapFileStaging import RegionMapFileStaging
 from tests.utils.AppTestCase import AppTestCase
@@ -87,6 +88,12 @@ def _parts(index: dict | None = None, hidden: list[dict] | None = None, alerts: 
 
 def _gzip_ndjson(lines: list[dict]) -> bytes:
     return gzip.compress("".join(json.dumps(line) + "\n" for line in lines).encode())
+
+
+def test_check_index_raises_the_first_semantic_error():
+    head = _region("Q1009", startYear=1972, members=[_member("Q60023785", 1972, 1960), _member("Q1009", 1972)])
+    with pytest.raises(ValueError, match="world worldZoneIds name unknown regions: Q3"):
+        _check_index(_index([head], worldZoneIds=["Q3"]), [])
 
 
 def test_ndjson_wire_schema_matches_the_gzip_part_and_document_paths():
@@ -494,6 +501,16 @@ class TestRegionMapImportRun(AppTestCase):
         self._refused(_parts(_index([former, {**head, "startYear": 1923}])))
         self._refused(_parts(_index([{**former, "endYear": None}, head])))
         assert not RegionMapSnapshot.objects.exists()
+
+    def test_inverted_member_span_keeps_existing_snapshot(self):
+        self._sync(_parts())
+        kept = RegionMapSnapshot.objects.get()
+        head = _region("Q1009", startYear=1972, members=[_member("Q60023785", 1972, 1960), _member("Q1009", 1972)])
+
+        self._refused(_parts(_index([head])))
+
+        assert RegionMapSnapshot.objects.get() == kept
+        assert json.loads(APIClient().get(INDEX).content) == _index()
 
     def test_alerts_replace_the_synthetic_overview_review_items(self):
         self._sync(_parts(alerts=[ALERT]))

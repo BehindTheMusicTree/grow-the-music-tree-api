@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Share region map index validation with exporters so they can report date and lineage errors before import.
+
 - The songs merge no longer stalls in `update_songs` on a large playlist table (#709): Postgres cannot scope the genre statement triggers on `grow_song` (catalogue, membership, playlist rel sync) to `genre_id`, so every song update joined its transition tables against all playlist rels (8 h worker timeout on staging, 31M songs). The merge sets `grow.song_genre_unchanged` around the steps before the publication, a trigger `WHEN` skips the three triggers under it, and the `grow_song` guard rejects a genre change while it is on (migration `0183`).
 - Import run part uploads (songs, assignments, artists, region maps, deletions) no longer fail with a 500 when Django's debug cursor is active (`DEBUG=true`, as in the local dev seed): `COPY` runs on the underlying psycopg cursor, keeping the bounded chunk flush. Covered by a test in `tests/integration/artist/test_artist_import_runs.py`.
 - `genres/tree/` and `tags/tree/` are documented as an array of root nodes (operation ids `v1_genres_tree_list`, `v1_tags_tree_list`), each node with `side`, `id`, `primaryParents` and `secondaryParents`; the tag schema no longer leaks from the genre one because `graph_snapshot` gives each wrapped action its own kwargs (#685). Covered by tests in `tests/unit/openapi/test_schema.py`, `tests/unit/genre_graph/test_snapshot.py` and `tests/integration/openapi/test_wire_responses.py`.

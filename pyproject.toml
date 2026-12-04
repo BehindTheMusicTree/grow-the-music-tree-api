@@ -104,7 +104,7 @@ module = "pytest"
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "packages/grow-contracts/tests"]
 pythonpath = ["."]
 DJANGO_SETTINGS_MODULE = "tests.settings"
 addopts = "--cov=grow --cov=packages/grow-contracts/src --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=85 -m 'not postgres'"

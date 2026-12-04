@@ -37,3 +37,10 @@ without `--pre`. Consumers on staging pin it exactly (`the-music-tree-grow-contr
 consumers pin a stable release. The PyPI "Provenance" section of each file (PEP 740 attestation) names the commit it was
 built from. Once `X.Y.Z` is released (tag `contracts-vX.Y.Z`), a change to the package must bump `project.version`: CI fails
 otherwise.
+
+### Region map semantics
+
+Call `first_error("region_map", index)` to check the JSON Schema. If it returns
+`None`, call `region_map_index_errors(index)` to check references, dates and
+lineages. The semantic validator returns all diagnostic strings in validation
+order, or an empty list. It accepts schema-valid indexes and leaves them intact.
