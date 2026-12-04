@@ -79,3 +79,10 @@ def test_floor_is_patchable():
     attempt(1, [("tiny", 10)])
     with patch("grow.bulk_import.step_budget.FLOOR_S", 1):
         assert step_budgets("songs", "delta", 1) == {"tiny": 1000}
+
+
+def test_finalize_only_attempts_do_not_take_history_slots():
+    attempt(1000, [("merge", 100_000)], finished_offset=-100)
+    for i in range(HISTORY):
+        attempt(1000, [("cleanup", 10)], finished_offset=-i)
+    assert "merge" in step_budgets("songs", "delta", 1000)

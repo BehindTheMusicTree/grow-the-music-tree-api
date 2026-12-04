@@ -17,6 +17,9 @@ class StepBudgetExceeded(Exception):
     """The message holds only the step label and numbers, so it is safe to expose as the attempt error."""
 
 
+FINALIZE_ONLY_STEPS = {"invalidate_cache", "cleanup"}
+
+
 def input_rows(run_id: int) -> int:
     parts = ImportPart.objects.filter(run_id=run_id).aggregate(n=models.Sum("row_count"))["n"] or 0
     return parts + BulkImportDeletion.objects.filter(run_id=run_id).count()
@@ -28,8 +31,15 @@ def step_budgets(kind: str, mode: str, rows: int) -> dict[str, int]:
     worst_ms: dict[str, float] = {}
     history = ImportAttempt.objects.filter(
         kind=kind, mode=mode, state=ImportAttempt.State.SUCCEEDED, input_rows__isnull=False
-    ).order_by("-finished_at", "-pk")[:HISTORY]
+    ).order_by("-finished_at", "-pk")[: HISTORY * 4]
+    used = 0
     for past in history:
+        # A finalize-only attempt (resumed after the receipt) ran no merge step: it must not take a window slot.
+        if {step["label"] for step in past.completed_steps} <= FINALIZE_ONLY_STEPS:
+            continue
+        used += 1
+        if used > HISTORY:
+            break
         # Never scale a step below an observed absolute time: some costs follow table size, not input size.
         scale = max(1, rows / max(past.input_rows or 0, 1))
         for step in past.completed_steps:
