@@ -6,6 +6,7 @@ import * as z from 'zod';
  * Genres referenced by the latest map.
  */
 export const zRegionMapGenresResponse = z.array(z.object({
+    itemId: z.string(),
     wikidataId: z.string(),
     uuid: z.uuid(),
     name: z.string(),

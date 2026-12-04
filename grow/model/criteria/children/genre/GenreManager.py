@@ -8,7 +8,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.postgres.search import TrigramWordSimilarity
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
-from django.db.models import Count, F, QuerySet
+from django.db.models import CharField, Count, Exists, F, OuterRef, Q, QuerySet
 from django.db.models.functions import Coalesce
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_api_kit.exception.validation.FieldValidationErrorCode import FieldValidationErrorCode
@@ -745,22 +745,36 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         self._lock(target)
         return target
 
+    def region_map_genres(self, item_ids: set[str]) -> QuerySet[Genre]:
+        """Resolve published graph identities, with a fallback for genres that have never been graph-bound."""
+        canonical = self.filter(user__isnull=True)
+        graph_match = canonical.filter(genre_graph_id=OuterRef("wikidata_id"))
+        active = Q(genre_graph_id__in=item_ids, graph_node__is_active=True)
+        # A retired or hidden graph identity still owns its key.
+        legacy = Q(
+            wikidata_id__in=item_ids, genre_graph_id__isnull=True, graph_node__isnull=True, has_graph_match=False
+        )
+        return (
+            canonical.alias(has_graph_match=Exists(graph_match))
+            .filter(active | legacy)
+            .annotate(item_id=Coalesce("genre_graph_id", "wikidata_id", output_field=CharField()))
+        )
+
     def region_lexicon(self, item_ids: set[str]) -> list[dict[str, Any]]:
-        """The app-wide genres with these Wikidata ids, in one query, for clients that search them in memory. Genres
-        under an unaccepted root are left out, like they are from search."""
+        """The map's resolved genres for client-side search, excluding genres under an unaccepted root."""
         return list(
-            self.filter(user__isnull=True, wikidata_id__in=item_ids)
+            self.region_map_genres(item_ids)
             .exclude(root__genre__is_unaccepted_root=True)
             .values(
                 "uuid",
-                "wikidata_id",
+                "item_id",
                 "tree_name",
                 "is_umbrella",
                 name=F(Fields.NAME_INTERNAL),
                 genre_playlist_uuid=F("criteria_playlist__uuid"),
                 views_count=Coalesce(F("criteria_playlist__views_count"), 0),
             )
-            .order_by("wikidata_id", "uuid")
+            .order_by("item_id", "uuid")
         )
 
     def search(self, query: str, limit: int, tree_name: str | None = None) -> list[dict[str, Any]]:

@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Region map imports accept active graph genres with locally generated IDs (#716). The map lexicon uses the same lookup and exposes `itemId`, with `wikidataId` retained as a deprecated alias.
+
 - Share region map index validation with exporters so they can report date and lineage errors before import.
 
 - The songs merge no longer stalls in `update_songs` on a large playlist table (#709): Postgres cannot scope the genre statement triggers on `grow_song` (catalogue, membership, playlist rel sync) to `genre_id`, so every song update joined its transition tables against all playlist rels (8 h worker timeout on staging, 31M songs). The merge sets `grow.song_genre_unchanged` around the steps before the publication, a trigger `WHEN` skips the three triggers under it, and the `grow_song` guard rejects a genre change while it is on (migration `0183`).
