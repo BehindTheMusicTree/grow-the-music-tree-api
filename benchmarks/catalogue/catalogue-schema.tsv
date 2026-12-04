@@ -303,6 +303,8 @@ grow_import_attempt|result|jsonb|YES
 grow_import_attempt|data_applied|boolean|NO
 grow_import_attempt|worker_absent_since|timestamp with time zone|YES
 grow_import_attempt|pipeline_run_request_id|bigint|YES
+grow_import_attempt|input_rows|bigint|YES
+grow_import_attempt|sql_samples|jsonb|NO
 grow_import_part|id|bigint|NO
 grow_import_part|stream|text|NO
 grow_import_part|part|integer|NO

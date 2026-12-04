@@ -193,6 +193,21 @@ def reconcile(attempt: ImportAttempt) -> ImportAttempt | None:
                 current.error = "Worker session ended before a durable result was recorded"
             current.finished_at = timezone.now()
             current.save()
+            if (
+                receipt is None
+                and current.sql_samples
+                and current.state
+                in (
+                    ImportAttempt.State.FAILED,
+                    ImportAttempt.State.INTERRUPTED,
+                )
+            ):
+                logger.warning(
+                    "import run=%s attempt=%s last sql sample %s",
+                    current.run_id,
+                    current.attempt,
+                    current.sql_samples[-1],
+                )
             if run is not None and task is None and (receipt is None or finalize):
                 BulkImportRun.objects.filter(pk=run.pk).update(started_on=None)
                 return queue_attempt(run)
