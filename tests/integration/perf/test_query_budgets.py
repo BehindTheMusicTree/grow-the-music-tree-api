@@ -300,8 +300,9 @@ def test_search_query_count_is_constant_and_within_budget(route):
 
 
 # A songs list page with a genre filter: the query count is the same on the first and the third page,
-# whatever the pagination mode (numbered pages today, cursor next).
-SONG_LIST_BUDGET = 7
+# whatever the pagination mode (numbered pages today, cursor next). One query sizes the genre selection
+# (small ones page through an id array, #728).
+SONG_LIST_BUDGET = 8
 
 
 @pytest.mark.django_db(transaction=True)
