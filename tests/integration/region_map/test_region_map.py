@@ -308,7 +308,6 @@ class TestRegionMapGenres(AppTestCase):
         assert assert_response_matches_schema(response, self.URL) == [
             {
                 "itemId": "Q1",
-                "wikidataId": "Q1",
                 "uuid": str(chanson.uuid),
                 "name": "Chanson",
                 "treeName": CriteriaTreeName.GLOBAL,
@@ -322,7 +321,7 @@ class TestRegionMapGenres(AppTestCase):
         self.model_fixture_factory.create_genre("Music of France", user=None, wikidata_id="Q9")
         self._index_with(genres=[], overview="Q9")
 
-        assert [row["wikidataId"] for row in self.public.get(self.URL).json()] == ["Q9"]
+        assert [row["itemId"] for row in self.public.get(self.URL).json()] == ["Q9"]
 
     def test_graph_identity_takes_precedence_over_legacy_wikidata_ids(self):
         bound = self.model_fixture_factory.create_genre("Published regional genre", wikidata_id="Q3")
@@ -512,7 +511,8 @@ class TestRegionMapImportRun(AppTestCase):
         assert self._sync(_parts(index))["imported"] == 2
         response = APIClient().get(reverse("region-map-genres"))
         (row,) = assert_response_matches_schema(response, reverse("region-map-genres"))
-        assert (row["itemId"], row["wikidataId"], row["uuid"]) == (LOCAL_OVERVIEW, LOCAL_OVERVIEW, str(genre.uuid))
+        assert (row["itemId"], row["uuid"]) == (LOCAL_OVERVIEW, str(genre.uuid))
+        assert "wikidataId" not in row
 
         kept = RegionMapSnapshot.objects.get()
         index["regions"][1]["inheritedOverviewItemId"] = "LOCAL:missing-overview"

@@ -41,7 +41,6 @@ def region_map_paths() -> dict[str, Any]:
     lexicon_row = object_schema(
         {
             "itemId": {**_STRING, "description": "Genre item ID used by the region map index."},
-            "wikidataId": {**_STRING, "deprecated": True, "description": "Compatibility alias for itemId."},
             "uuid": {"type": "string", "format": "uuid"},
             "name": _STRING,
             "treeName": _STRING,

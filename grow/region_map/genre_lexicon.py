@@ -19,7 +19,6 @@ def serialize_lexicon(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return [
         {
             "itemId": row["item_id"],
-            "wikidataId": row["item_id"],
             "uuid": str(row["uuid"]),
             "name": row["name"],
             "treeName": row["tree_name"],
