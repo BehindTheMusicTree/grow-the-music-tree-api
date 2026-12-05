@@ -49,6 +49,14 @@ avec 2 secondes d’attente de verrou et une file de 128 événements. Une erreu
 connexion initiale empêche la fusion ; une panne ultérieure conserve la transaction
 métier et laisse le suivi devenir périmé. Le reporter est joint avant de quitter le worker.
 
+La requête de commit d’un run de chansons ne compte pas les lignes de staging (un run
+complet en compte environ 30 M par flux, au-delà du `statement_timeout` web de 30 s, #721).
+Elle vérifie les reçus d’upload (`ImportPart`) et, par partie non vide, qu’une ligne de staging
+existe encore (une sonde d’index) ; un reçu manquant ou une table de staging vidée par un crash
+répondent 400. Le décompte exact par partie tourne dans le worker, étape `validate_parts` : un écart
+fait échouer la tentative avec « Staged parts were lost or changed; upload the declared parts
+again » (lisible via le statut), n’applique rien et supprime le run, donc le pipeline renvoie les parties.
+
 `ImportReceipt` est écrit dans la transaction métier. Il rend le commit vérifiable
 même si le worker disparaît avant son résultat django-q ou pendant le nettoyage.
 Une livraison en double retrouve le reçu et ne fusionne pas une seconde fois.

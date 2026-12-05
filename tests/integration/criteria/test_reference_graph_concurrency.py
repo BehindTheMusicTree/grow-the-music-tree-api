@@ -229,7 +229,7 @@ def test_concurrent_assignment_api_edits_preserve_the_winners_complete_evidence(
 def test_direct_evidence_dml_takes_source_gate_before_dataset(operation):
     payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
     original = import_graph(payload)
-    genre = Genre.objects.get(semantic_identity="LOCAL:french-dub")
+    genre = Genre.objects.get(genre_graph_id="LOCAL:french-dub")
     song = ModelFixtureFactory(None).create_song("With evidence", None)
     assert set_song_genre(song, genre, provenance=_retirement(None)["provenance"])
     link = GenreGraphAttributionEvidence.objects.get(attribution__track_id=song.pk)

@@ -2,11 +2,13 @@ from collections.abc import Iterable
 from typing import Any
 
 
-def genre_item_ids(index: dict[str, Any]) -> set[str]:
-    """Every Wikidata id the index points at: a region's genres and the overviews standing for it."""
+def genre_item_ids(index: dict[str, Any], *, include_traditions: bool = True) -> set[str]:
+    """Collect map genre and overview IDs. Genealogy traditions need not exist in Grow's genre catalogue."""
     item_ids: set[str] = set()
     for region in index["regions"]:
-        item_ids.update(genre["itemId"] for genre in region["genres"])
+        item_ids.update(
+            genre["itemId"] for genre in region["genres"] if include_traditions or genre["relation"] != "tradition"
+        )
         for key in ("overviewItemId", "inheritedOverviewItemId"):
             if region.get(key):
                 item_ids.add(region[key])
@@ -16,7 +18,8 @@ def genre_item_ids(index: dict[str, Any]) -> set[str]:
 def serialize_lexicon(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return [
         {
-            "wikidataId": row["wikidata_id"],
+            "itemId": row["item_id"],
+            "wikidataId": row["item_id"],
             "uuid": str(row["uuid"]),
             "name": row["name"],
             "treeName": row["tree_name"],

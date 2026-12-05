@@ -20,6 +20,7 @@ from grow.artist_song.rebuild import queue_artist_song_build_if_needed
 from grow.bulk_import.analyze import analyze_steps
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.lifecycle import execute_merge
+from grow.bulk_import.manifests import StagedPartsChanged
 from grow.bulk_import.progress import report_step
 from grow.bulk_import.run_steps import run_steps
 from grow.genre_graph.service import DATASET_KEY
@@ -555,6 +556,7 @@ def merge_song_import_run(
         merge,
         after_commit,
         extra_staging_models=(SongAssignmentStaging,),
+        public_errors=(StagedPartsChanged,),
     )
 
 
@@ -564,7 +566,8 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
     with transaction.atomic(), ExitStack() as stack:
         # Serialize graph activation with publication, including runs uploaded before activation.
         lock_catalogue_sources()
-        require_complete_run(run)
+        with report_step("validate_parts"):
+            require_complete_run(run)
         if not CriteriaPlaylist.objects.filter(
             user_id=params["user"], criteria__isnull=True, type_id=params["genre_type"]
         ).exists():

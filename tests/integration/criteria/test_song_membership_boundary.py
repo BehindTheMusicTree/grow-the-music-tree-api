@@ -65,7 +65,7 @@ def test_assignment_evidence_does_not_duplicate_membership_and_clear_never_falls
     dataset = write_song_attributions(
         song_id=song.pk,
         attributions={
-            genre.semantic_identity or f"LOCAL:{genre.pk}": [
+            genre.genre_graph_id or f"LOCAL:{genre.pk}": [
                 {"decisionId": key, "source": "fixture", "rationale": "Independent decision"} for key in ("one", "two")
             ]
         },

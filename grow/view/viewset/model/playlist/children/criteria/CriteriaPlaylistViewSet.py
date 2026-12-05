@@ -17,7 +17,7 @@ class CriteriaPlaylistViewSet(RegionPlaylistTracksMixin, GrowModelViewSet[Criter
         return (
             super()
             .get_queryset()
-            .exclude(criteria__semantic_identity__isnull=False, criteria__graph_node__is_active=False)
+            .exclude(criteria__genre_graph_id__isnull=False, criteria__graph_node__is_active=False)
         )
 
     def __init__(

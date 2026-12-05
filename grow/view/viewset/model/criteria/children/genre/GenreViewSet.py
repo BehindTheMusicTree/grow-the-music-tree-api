@@ -155,7 +155,7 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
     overview = graph_snapshot(CriteriaViewSet.overview)
 
     def get_queryset(self):
-        return super().get_queryset().exclude(semantic_identity__isnull=False, graph_node__is_active=False)
+        return super().get_queryset().exclude(genre_graph_id__isnull=False, graph_node__is_active=False)
 
     def __init__(self, **kwargs):
         from grow.filtering.set.criteria.children.genre.GenreFilterSet import GenreFilterSet

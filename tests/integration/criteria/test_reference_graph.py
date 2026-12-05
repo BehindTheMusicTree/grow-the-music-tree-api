@@ -728,8 +728,8 @@ def _retirement(target):
 @pytest.mark.parametrize("target", [None, "LOCAL:dub", "LOCAL:reggae"])
 def test_retirement_snapshots_and_reactivation_preserve_duplicate_label_uuid(payload, target):
     original = import_graph(payload)
-    retired = Genre.objects.get(semantic_identity="LOCAL:french-dub")
-    retained = Genre.objects.get(semantic_identity="LOCAL:dub")
+    retired = Genre.objects.get(genre_graph_id="LOCAL:french-dub")
+    retained = Genre.objects.get(genre_graph_id="LOCAL:dub")
     song = ModelFixtureFactory(None).create_song("Retired expression", None)
     provenance = {"decisionId": "assign", "source": "fixture", "rationale": "Direct regional expression"}
     assigned = write_song_attributions(
@@ -754,7 +754,7 @@ def test_retirement_snapshots_and_reactivation_preserve_duplicate_label_uuid(pay
     retired.refresh_from_db()
     assert retired.graph_node_id is not None
     assert not retired.graph_node.is_active
-    assert retired.semantic_identity == "LOCAL:french-dub"
+    assert retired.genre_graph_id == "LOCAL:french-dub"
     assert Genre.objects.get(pk=retained.pk).name == retired.name == "Dub"
     expected = {target} if target else set()
     assert set(song.graph_attributions.values_list("node__identity", flat=True)) == expected
@@ -775,7 +775,7 @@ def test_retirement_snapshots_and_reactivation_preserve_duplicate_label_uuid(pay
     restored = restore_reference_graph(revision=original.revision, expected_revision=updated.revision)
     retired.refresh_from_db()
     assert retired.graph_node.identity == "LOCAL:french-dub"
-    assert Genre.objects.get(semantic_identity="LOCAL:french-dub").pk == retired.pk
+    assert Genre.objects.get(genre_graph_id="LOCAL:french-dub").pk == retired.pk
     restore_song_attributions(
         song_id=song.pk,
         revision=snapshot.revision,
@@ -805,7 +805,7 @@ def test_retirement_requires_complete_valid_decisions_atomically(payload, decisi
             retirements=decisions,
         )
     assert reference_dataset().revision == original.revision
-    assert Genre.objects.get(semantic_identity="LOCAL:french-dub").graph_node_id is not None
+    assert Genre.objects.get(genre_graph_id="LOCAL:french-dub").graph_node_id is not None
     assert GenreGraphImport.objects.count() == 1
 
 
@@ -817,7 +817,7 @@ def test_restore_older_graph_requires_decision_for_added_concept(payload):
     _with_own_export(changed)
     mapping = {**GenreGraphImport.objects.get(pk=original.revision).mapping, "LOCAL:added": None}
     updated = import_graph(changed, mapping, original.revision)
-    added = Genre.objects.get(semantic_identity="LOCAL:added")
+    added = Genre.objects.get(genre_graph_id="LOCAL:added")
     with pytest.raises(GraphValidationError, match="Retirements"):
         restore_reference_graph(revision=original.revision, expected_revision=updated.revision)
     restored = restore_reference_graph(
@@ -831,7 +831,7 @@ def test_restore_older_graph_requires_decision_for_added_concept(payload):
     assert restored.payload == original.payload
     reactivated = restore_reference_graph(revision=updated.revision, expected_revision=restored.revision)
     assert reactivated.payload == updated.payload
-    assert Genre.objects.get(semantic_identity="LOCAL:added").pk == added.pk
+    assert Genre.objects.get(genre_graph_id="LOCAL:added").pk == added.pk
 
 
 def test_initial_assignment_restore_uses_backup_and_semantic_bindings(payload):
@@ -912,7 +912,7 @@ def test_retirement_failure_rolls_back_attributions_history_and_bindings(payload
     assert reference_dataset().membership_revision == current.membership_revision
     assert GenreGraphAttributionRevision.objects.count() == history_count
     assert assignment_snapshot(dataset=reference_dataset(), track_id=song.pk) == {"LOCAL:french-dub": [provenance]}
-    assert Genre.objects.get(semantic_identity="LOCAL:french-dub").graph_node_id is not None
+    assert Genre.objects.get(genre_graph_id="LOCAL:french-dub").graph_node_id is not None
 
 
 def test_reference_graph_identity_binding_at_global_tree_scale(payload):
@@ -936,12 +936,12 @@ def test_reference_graph_identity_binding_at_global_tree_scale(payload):
     )
     restored = restore_reference_graph(revision=original.revision, expected_revision=updated.revision)
     assert len(restored.payload["nodes"]) == 1710
-    assert str(Genre.objects.get(semantic_identity="LOCAL:scale-0").pk) == retired_uuid
+    assert str(Genre.objects.get(genre_graph_id="LOCAL:scale-0").pk) == retired_uuid
 
 
 def test_retirement_api_hides_archived_genres_and_playlists(payload):
     original = import_graph(payload)
-    retired = Genre.objects.get(semantic_identity="LOCAL:french-dub")
+    retired = Genre.objects.get(genre_graph_id="LOCAL:french-dub")
     playlist_id = retired.criteria_playlist.pk
     changed = _without_identity(payload, "LOCAL:french-dub")
     mapping = dict(GenreGraphImport.objects.get(pk=original.revision).mapping)
@@ -1045,8 +1045,8 @@ def test_initial_restore_requires_reactivation_and_preserves_later_songs(payload
 )
 def test_database_preserves_permanent_graph_bindings(payload, mutation):
     import_graph(payload)
-    genre = Genre.objects.get(semantic_identity="LOCAL:dub")
-    other = Genre.objects.get(semantic_identity="LOCAL:french-dub")
+    genre = Genre.objects.get(genre_graph_id="LOCAL:dub")
+    other = Genre.objects.get(genre_graph_id="LOCAL:french-dub")
     quote = connection.ops.quote_name
     criteria_table = quote(Genre._meta.get_field("graph_node").model._meta.db_table)
     genre_table = quote(Genre._meta.db_table)
@@ -1090,22 +1090,22 @@ def test_database_preserves_permanent_graph_bindings(payload, mutation):
     with pytest.raises(IntegrityError, match=message), transaction.atomic():
         corrupt()
     genre.refresh_from_db()
-    assert genre.semantic_identity == "LOCAL:dub"
+    assert genre.genre_graph_id == "LOCAL:dub"
     assert genre.graph_node.identity == "LOCAL:dub"
 
 
 def test_permanent_binding_migration_rejects_invalid_existing_rows(payload):
     migration = import_module("grow.migrations.0132_permanent_graph_bindings")
     import_graph(payload)
-    genre = Genre.objects.get(semantic_identity="LOCAL:dub")
+    genre = Genre.objects.get(genre_graph_id="LOCAL:dub")
     editor = connection.schema_editor(atomic=False)
     migration.remove_guards(apps, editor)
     try:
-        Genre.objects.filter(pk=genre.pk).update(semantic_identity="LOCAL:invalid")
+        Genre.objects.filter(pk=genre.pk).update(genre_graph_id="LOCAL:invalid")
         with pytest.raises(RuntimeError, match="Existing graph binding"):
             migration.install_guards(apps, editor)
     finally:
-        Genre.objects.filter(pk=genre.pk).update(semantic_identity="LOCAL:dub")
+        Genre.objects.filter(pk=genre.pk).update(genre_graph_id="LOCAL:dub")
         migration.install_guards(apps, editor)
     with pytest.raises(IntegrityError, match="Permanent graph"), transaction.atomic():
         Genre.objects.filter(pk=genre.pk).update(graph_node=None)
@@ -1117,10 +1117,10 @@ def test_unbound_genre_cannot_claim_incompatible_free_node(dataset_key, identity
     node = GenreGraphNode.objects.create(dataset=dataset, identity=identity, is_umbrella=False)
     genre = ModelFixtureFactory(None).create_genre("Unbound")
     with pytest.raises(IntegrityError, match="Graph binding must match"), transaction.atomic():
-        Genre.objects.filter(pk=genre.pk).update(graph_node=node, semantic_identity="LOCAL:free")
+        Genre.objects.filter(pk=genre.pk).update(graph_node=node, genre_graph_id="LOCAL:free")
     genre.refresh_from_db()
     assert genre.graph_node_id is None
-    assert genre.semantic_identity is None
+    assert genre.genre_graph_id is None
 
 
 def test_graph_retirement_invalidates_genre_tree_token(payload):
@@ -1242,7 +1242,7 @@ def test_managed_graph_cutover_uses_final_projection_and_restores_setting(payloa
                 curation_exported_on=changed["curationExportedOn"],
                 retirements={"LOCAL:french-dub": _retirement("LOCAL:reggae")},
             )
-            target = Genre.objects.get(semantic_identity="LOCAL:reggae")
+            target = Genre.objects.get(genre_graph_id="LOCAL:reggae")
             cursor.execute("SELECT * FROM song_genre_trace")
             assert cursor.fetchall() == [(canonical.pk, genre.pk, target.pk)]
         assert (replay.revision, replay.membership_revision) == (current.revision, current.membership_revision)
@@ -1264,7 +1264,7 @@ def test_managed_graph_cutover_uses_final_projection_and_restores_setting(payloa
 @pytest.mark.postgres
 def test_error_after_final_projection_rolls_back_and_restores_setting(payload, monkeypatch):
     original = import_graph(payload)
-    genre = Genre.objects.get(semantic_identity="LOCAL:french-dub")
+    genre = Genre.objects.get(genre_graph_id="LOCAL:french-dub")
     song = ModelFixtureFactory(None).create_song("Affected", genre)
     write_song_attributions(
         song_id=song.pk,

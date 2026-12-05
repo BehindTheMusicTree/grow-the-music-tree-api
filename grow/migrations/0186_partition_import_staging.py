@@ -66,7 +66,7 @@ def unpartition(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0184_import_attempt_sql_samples"),
+        ("grow", "0185_rename_genre_graph_id"),
     ]
 
     operations = [migrations.RunPython(partition, unpartition)]

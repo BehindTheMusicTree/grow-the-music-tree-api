@@ -6,7 +6,12 @@ from rest_framework.exceptions import ValidationError
 
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportPart import ImportPart
-from grow.bulk_import.manifests import record_part, require_complete_parts
+from grow.bulk_import.manifests import (
+    StagedPartsChanged,
+    record_part,
+    require_complete_parts,
+    require_staged_parts_present,
+)
 from grow.model.import_run.ImportRun import ImportRun
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 
@@ -95,3 +100,26 @@ def test_large_missing_manifest_is_rejected_without_enumerating_declared_parts(r
     receipt(run, 0, 0)
     with pytest.raises(ValidationError, match="incomplete"):
         require_complete_parts(run, {"assignments": (SongAssignmentStaging, 10**30)})
+
+
+def test_presence_check_is_cheap_and_leaves_the_exact_count_to_the_worker(run):
+    streams = {"assignments": (SongAssignmentStaging, 2)}
+    receipt(run, 0, 2)
+    with pytest.raises(ValidationError, match="incomplete"):
+        require_staged_parts_present(run, streams)
+    receipt(run, 1, 0)
+    with pytest.raises(ValidationError, match="lost or changed"):
+        require_staged_parts_present(run, streams)
+    for index in range(2):
+        SongAssignmentStaging.objects.create(
+            run_id=run.pk,
+            part=0,
+            musicbrainz_recording_id=f"b1a9c0e9-d987-4042-ae91-78d6a326700{index}",
+            assignments={},
+        )
+    require_staged_parts_present(run, streams)
+    require_complete_parts(run, streams)
+    SongAssignmentStaging.objects.filter(run_id=run.pk).first().delete()
+    require_staged_parts_present(run, streams)
+    with pytest.raises(StagedPartsChanged, match="lost or changed"):
+        require_complete_parts(run, streams)
