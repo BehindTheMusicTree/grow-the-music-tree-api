@@ -91,6 +91,7 @@ test("the region map lexicon keys genres by itemId only", () => {
   }];
 
   assert.deepEqual(zRegionMapGenresResponse.parse(response), response);
+  assert.equal("wikidataId" in zRegionMapGenresResponse.element.shape, false);
 });
 
 test("nullable request enums accept null and reject unlisted strings", () => {
