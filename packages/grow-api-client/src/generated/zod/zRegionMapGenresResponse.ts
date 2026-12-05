@@ -7,7 +7,6 @@ import * as z from 'zod';
  */
 export const zRegionMapGenresResponse = z.array(z.object({
     itemId: z.string(),
-    wikidataId: z.string(),
     uuid: z.uuid(),
     name: z.string(),
     treeName: z.string(),

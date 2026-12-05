@@ -10424,12 +10424,6 @@ export type RegionMapGenresResponses = {
          * Genre item ID used by the region map index.
          */
         itemId: string;
-        /**
-         * Compatibility alias for itemId.
-         *
-         * @deprecated
-         */
-        wikidataId: string;
         uuid: string;
         name: string;
         treeName: string;
