@@ -130,8 +130,9 @@ graph and assignments.
 Legacy song runs are removed. Every songs run declares `graph_revision`,
 `membership_revision` and `expected_parts` (`songs`, `assignments`), uploads both
 kinds of parts (`PUT …/import-runs/<runId>/parts/<n>/` and
-`…/assignments/parts/<n>/`) and commits only when both are complete (incomplete
-commit: 400). Each imported song needs exactly one assignment row (`{}` when it
+`…/assignments/parts/<n>/`) and commits only when both are complete (missing
+receipt or wiped staging part: 400; a row count that drifted from the receipts is
+checked by the worker, which fails the attempt and deletes the run). Each imported song needs exactly one assignment row (`{}` when it
 has no genre). A pipelines import without assignments is refused (400); the
 pipelines producer must export the Gold graph and the assignments.
 

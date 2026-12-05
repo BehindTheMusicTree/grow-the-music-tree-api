@@ -55,7 +55,7 @@ from grow.serializer.schema.import_status import IMPORT_RUN_STATUS_SERIALIZERS
 from grow.serializer.schema.song import SongImportRunCreateRequestSerializer
 from grow.track.bulk_import.assignment_part_loader import load_part as load_assignment_part
 from grow.track.bulk_import.contract import (
-    require_complete_run,
+    require_committable_run,
     require_declared_part,
     require_reviewed_contract,
     run_metadata,
@@ -407,7 +407,7 @@ def bulk_import_run_actions(
                     linked = recovery_import_request(request, linked.source_run_id)
                 guard_catalogue_import(kind, linked, mode=run.mode)
                 run.pipeline_run_request = linked
-            require_complete_run(run)
+            require_committable_run(run)
             if kind == ARTISTS and linked is not None and linked.kind == Kind.SYNC_ARTISTS:
                 if run.expected_parts is None:
                     raise ValidationError("Artists recovery requires declared import parts")

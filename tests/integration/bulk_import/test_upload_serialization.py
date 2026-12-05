@@ -101,7 +101,7 @@ def test_inflight_part_is_serialized_with_commit_abandonment_and_replacement(ope
     with (
         patch(f"{MODULE}.spooled_body", side_effect=lambda req: io.BytesIO(req.body)),
         patch(f"{MODULE}.require_reviewed_contract"),
-        patch(f"{MODULE}.require_complete_run"),
+        patch(f"{MODULE}.require_committable_run"),
         patch(f"{MODULE}.enqueue_merge"),
         ThreadPoolExecutor(max_workers=2) as pool,
     ):
@@ -247,7 +247,7 @@ def test_assignment_upload_rechecks_run_after_spooling(operation):
 
     with (
         patch(f"{MODULE}.spooled_body", side_effect=spool),
-        patch(f"{MODULE}.require_complete_run"),
+        patch(f"{MODULE}.require_committable_run"),
         patch(f"{MODULE}.require_reviewed_contract"),
         patch(f"{MODULE}.enqueue_merge"),
         patch(f"{MODULE}.load_assignment_part", side_effect=lambda *args: pytest.fail("Late assignments loaded")),
