@@ -37,6 +37,7 @@ from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import install_song_graph
+from tests.utils.staging import ensure_staging_partitions
 
 pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
 
@@ -126,6 +127,7 @@ def reviewed_import(catalogue, mode, target):
         membership_revision=dataset.membership_revision,
         expected_parts={"songs": 1, "assignments": 1, **({"deletions": 0} if mode == BulkImportRun.Mode.DELTA else {})},
     )
+    ensure_staging_partitions(run.pk)
     SongImportStaging.objects.create(
         run_id=run.pk, part=0, musicbrainz_recording_id=mbid, title="Imported", artist="Artist"
     )

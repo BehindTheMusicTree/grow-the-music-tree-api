@@ -28,6 +28,7 @@ from grow.bulk_import.ImportAttempt import ImportAttempt
 from grow.bulk_import.lifecycle import queue_attempt
 from grow.bulk_import.manifests import record_part, require_complete_parts
 from grow.bulk_import.merge_lock import claim_lost_merge
+from grow.bulk_import.staging_partitions import delete_run_rows, enqueue_purge
 from grow.bulk_import.status import progress_payload, reconcile
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.import_run.ImportRun import ImportRun
@@ -302,10 +303,13 @@ def bulk_import_run_actions(
             # Uploads and commit hold the same row lock. Evaluate the population once after waiting,
             # so cleanup cannot miss an upload committed while this request was waiting.
             abandoned_ids = list(abandoned.select_for_update().order_by("pk").values_list("pk", flat=True))
-            for model in (staging_model, *extra_staging_models):
-                model._default_manager.filter(run_id__in=abandoned_ids).delete()
+            # Only the run rows go in the request: a full run stages ~30M rows per table, whose delete exceeds the web
+            # statement_timeout. Their partitions are orphans once the runs are gone, dropped by the worker after commit.
+            delete_run_rows((staging_model, *extra_staging_models), abandoned_ids)
             BulkImportDeletion.objects.filter(run_id__in=abandoned_ids).delete()
             BulkImportRun.objects.filter(pk__in=abandoned_ids).delete()
+            # Always: it also sweeps the partitions a killed cleanup left behind.
+            transaction.on_commit(enqueue_purge)
             run = BulkImportRun.objects.create(kind=kind, mode=mode, pipeline_run_request=pipeline_run, **metadata)
         return Response({"run_id": run.pk}, status=status.HTTP_201_CREATED)
 

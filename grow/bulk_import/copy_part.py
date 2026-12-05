@@ -8,6 +8,8 @@ from psycopg.abc import Buffer
 from psycopg.copy import LibpqWriter
 from rest_framework.exceptions import ValidationError
 
+from grow.bulk_import.staging_partitions import ensure_partition
+
 # psycopg's own cap on one `put_copy_data` call (larger ones can loop forever in libpq).
 CHUNK_SIZE = 128 * 1024
 
@@ -37,6 +39,7 @@ def copy_part(
 ) -> int:
     """Replaces part `part` of run `run_id` with the gzip NDJSON `body`, each line validated by `row` and streamed
     into `staging_model`'s `columns` with `COPY`."""
+    ensure_partition(staging_model, run_id)
     staging_model._default_manager.filter(run_id=run_id, part=part).delete()
     count = 0
     with (

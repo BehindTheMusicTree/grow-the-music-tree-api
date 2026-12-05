@@ -100,8 +100,9 @@ first failure, logging a timestamped line per step:
 3. `rebuild_song_search --if-stale`, `rebuild_artist_song --if-stale`: a stale fingerprint rebuilds, there is no
    fallback for an image without `--if-stale`;
 4. `verify_genre_membership_counts --repair`, then `verify_genre_catalogue_counts --repair`;
-5. `VACUUM (ANALYZE)` of every `public` table, then a check that none lacks `last_analyze`. PostgreSQL 16 restores
-   neither planner statistics nor the visibility map, and without them plans and index-only scans differ from prod.
+5. `VACUUM (ANALYZE)` of every `public` table, then a check that none lacks `last_analyze` (partitioned parents excluded:
+   PostgreSQL never sets it on them). PostgreSQL 16 restores neither planner statistics nor the visibility map, and
+   without them plans and index-only scans differ from prod.
 
 The job timeout is the time left before the manifest deadline, so a long rebuild ends as an
 `infrastructure_failure` with cause `deadline`; a failing script is cause `preparation`. Two restores plus a song

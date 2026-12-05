@@ -190,10 +190,18 @@ REFERENCES = (
 )
 
 
+# The per-run partitions of the import staging tables (EMPTY ones, `grow.bulk_import.staging_partitions`) come and go
+# with the runs: only their partitioned parent is inventoried.
+NOT_A_PARTITION = (
+    "table_name NOT IN (SELECT c.relname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n "
+    "ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relispartition)"
+)
+
+
 def inventory_sql() -> str:
     return (
         "SELECT table_name || '|' || column_name || '|' || data_type || '|' || is_nullable "
-        "FROM information_schema.columns WHERE table_schema='public' "
+        f"FROM information_schema.columns WHERE table_schema='public' AND {NOT_A_PARTITION} "
         'ORDER BY table_name COLLATE "C", ordinal_position;'
     )
 
@@ -277,12 +285,12 @@ def relation_inventory_sql() -> str:
     return (
         "DO $$ DECLARE observed text; BEGIN SELECT string_agg(c.relname, ',' ORDER BY c.relname COLLATE \"C\") "
         "INTO observed FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
-        "WHERE n.nspname='public' AND c.relkind='r' AND (c.relpersistence='p' "
+        "WHERE n.nspname='public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition AND (c.relpersistence='p' "
         f"OR (c.relpersistence='u' AND c.relname IN ({unlogged_ok}))); "
         f"IF observed IS DISTINCT FROM '{expected_tables}' OR EXISTS "
         "(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
-        "WHERE n.nspname='public' AND (c.relkind NOT IN ('r', 'i', 'S') "
-        "OR (c.relkind='r' AND (c.relpersistence='t' "
+        "WHERE n.nspname='public' AND NOT c.relispartition AND (c.relkind NOT IN ('r', 'p', 'i', 'I', 'S') "
+        "OR (c.relkind IN ('r', 'p') AND (c.relpersistence='t' "
         f"OR (c.relpersistence='u' AND c.relname NOT IN ({unlogged_ok})))))) THEN "
         "RAISE EXCEPTION 'catalogue relation inventory drift'; END IF; END $$;"
     )
@@ -303,7 +311,7 @@ def projection_sql(tsv: str) -> str:
         "DO $$ DECLARE observed text; BEGIN SELECT string_agg("
         "table_name || '|' || column_name || '|' || data_type || '|' || is_nullable, "
         'chr(10) ORDER BY table_name COLLATE "C", ordinal_position) INTO observed '
-        "FROM information_schema.columns WHERE table_schema='public'; "
+        f"FROM information_schema.columns WHERE table_schema='public' AND {NOT_A_PARTITION}; "
         f"IF observed IS DISTINCT FROM '{expected}' THEN "
         "RAISE EXCEPTION 'catalogue schema drift on restore connection'; END IF; END $$;"
     )

@@ -26,6 +26,7 @@ from grow.track.bulk_import.assignment_publication import assignment_write_trans
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from tests.integration.criteria.test_reference_graph import import_graph
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
+from tests.utils.staging import ensure_staging_partitions
 
 pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
 EVIDENCE = {"decisionId": "import-test", "source": "fixture", "rationale": "Reviewed complete set"}
@@ -44,6 +45,7 @@ def population():
 
 
 def stage(songs, assignments):
+    ensure_staging_partitions(1)
     SongAssignmentStaging.objects.bulk_create(
         [
             SongAssignmentStaging(run_id=1, part=i, musicbrainz_recording_id=s.musicbrainz_recording_id, assignments=a)

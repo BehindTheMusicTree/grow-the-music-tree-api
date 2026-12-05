@@ -11,6 +11,12 @@ from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.merge_lock import hold_merge_lock
 from grow.bulk_import.progress import ProgressReporter, activate, committed, committing, deactivate, report_step
+from grow.bulk_import.staging_partitions import (
+    PARTITIONED_STAGING,
+    analyze_run_partitions,
+    delete_run_rows,
+    purge_orphan_staging,
+)
 from grow.bulk_import.step_budget import StepBudgetExceeded, input_rows, step_budgets
 from grow.workload.admission import admitted
 
@@ -63,11 +69,15 @@ def _finalize(
                 invalidate()
     finally:
         reporter.publish(state=ImportAttempt.State.CLEANING_UP)
+        # The run goes first, in a short transaction: its staged rows are dropped after, so a worker killed in between
+        # leaves only orphaned partitions, which the next purge drops, and never a run that blocks the next one.
         with report_step("cleanup"), transaction.atomic():
-            for staging_model in staging_models:
-                staging_model._default_manager.filter(run_id=run_id).delete()
+            delete_run_rows(staging_models, run_id)
             BulkImportDeletion.objects.filter(run_id=run_id).delete()
             BulkImportRun.objects.filter(pk=run_id).delete()
+        if any(model in PARTITIONED_STAGING for model in staging_models):
+            with report_step("drop_staging") as timing:
+                timing["rowcount"] = purge_orphan_staging()
 
 
 @admitted
@@ -134,6 +144,12 @@ def execute_merge(
                         if connection.vendor == "postgresql":
                             reporter.arm_budgets(step_budgets(attempt.kind, attempt.mode, rows), rows)
                         try:
+                            if connection.vendor == "postgresql" and any(
+                                model in PARTITIONED_STAGING for model in staging_models
+                            ):
+                                # A run's partitions are new tables with no statistics: plan on their real size.
+                                with report_step("analyze_staging") as timing:
+                                    timing["rowcount"] = analyze_run_partitions(run_id, staging_models)
                             result = merge()
                         finally:
                             reporter.disarm_budgets()
