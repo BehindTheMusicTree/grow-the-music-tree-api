@@ -1,3 +1,5 @@
+import io
+from contextlib import contextmanager
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -8,6 +10,7 @@ from rest_framework.exceptions import ValidationError
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.lifecycle import queue_attempt
+from grow.bulk_import.manifests import StagedPartsChanged, record_part
 from grow.model.import_run.ImportRun import ImportRun
 from grow.track.bulk_import.contract import require_complete_run, require_declared_part
 from grow.track.bulk_import.merge import merge_song_import_run
@@ -102,3 +105,30 @@ def test_stored_delta_manifest_rejects_multiple_deletion_parts(run):
     for validate in (lambda: require_complete_run(run), lambda: require_declared_part(run, "assignments", 0)):
         with pytest.raises(ValidationError, match="at most one deletions part"):
             validate()
+
+
+def test_worker_fails_readably_when_staged_rows_drifted_from_receipts(run):
+    BulkImportRun.objects.filter(pk=run.pk).update(expected_parts={"songs": 0, "assignments": 1, "deletions": 0})
+    record_part(run=run, stream="assignments", part=0, count=1, body=io.BytesIO(b"payload"))
+    attempt = queue_attempt(run)
+    steps = []
+
+    @contextmanager
+    def spy(label):
+        steps.append(label)
+        yield {}
+
+    with (
+        patch("grow.track.bulk_import.merge.report_step", spy),
+        patch("grow.track.bulk_import.merge.projection.lock_if_live") as projection,
+        pytest.raises(StagedPartsChanged, match="lost or changed"),
+    ):
+        merge_song_import_run(run.pk, None, False, attempt.pk)
+    projection.assert_not_called()
+    assert steps == ["validate_parts"]
+    attempt.refresh_from_db()
+    assert attempt.state == ImportAttempt.State.FAILED
+    assert not attempt.data_applied
+    assert "Staged parts were lost or changed" in attempt.error
+    assert not ImportReceipt.objects.filter(pk=run.pk).exists()
+    assert not BulkImportRun.objects.filter(pk=run.pk).exists()

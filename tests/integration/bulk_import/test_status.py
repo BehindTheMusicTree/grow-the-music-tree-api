@@ -60,7 +60,7 @@ class TestProgressStatus(AppTestCase):
 
     def test_enqueue_failure_is_durable(self):
         with (
-            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_complete_run"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_committable_run"),
             patch("grow.view.viewset.mixin.BulkImportRunMixin.require_reviewed_contract"),
             patch("grow.view.viewset.mixin.BulkImportRunMixin.async_task", side_effect=RuntimeError("broker down")),
         ):
@@ -90,7 +90,7 @@ class TestProgressStatus(AppTestCase):
             raise RuntimeError("broker acknowledgement lost")
 
         with (
-            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_complete_run"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_committable_run"),
             patch("grow.view.viewset.mixin.BulkImportRunMixin.require_reviewed_contract"),
             patch("grow.view.viewset.mixin.BulkImportRunMixin.async_task", side_effect=claim_then_lose_ack),
         ):
