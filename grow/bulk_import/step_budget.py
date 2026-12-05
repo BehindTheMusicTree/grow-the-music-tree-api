@@ -17,7 +17,7 @@ class StepBudgetExceeded(Exception):
     """The message holds only the step label and numbers, so it is safe to expose as the attempt error."""
 
 
-FINALIZE_ONLY_STEPS = {"invalidate_cache", "cleanup"}
+FINALIZE_ONLY_STEPS = {"invalidate_cache", "cleanup", "drop_staging"}
 
 
 def input_rows(run_id: int) -> int:

@@ -46,7 +46,9 @@ def vacuum_analyze() -> None:
         for table in tables:
             cursor.execute(f"VACUUM (ANALYZE) public.{table}")
         cursor.execute(
-            "SELECT relname FROM pg_stat_user_tables WHERE schemaname = 'public' AND last_analyze IS NULL ORDER BY 1"
+            # A partitioned parent never gets last_analyze, even though ANALYZE samples its partitions into it.
+            "SELECT s.relname FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid "
+            "WHERE s.schemaname = 'public' AND s.last_analyze IS NULL AND c.relkind <> 'p' ORDER BY 1"
         )
         missing = [row[0] for row in cursor.fetchall()]
     if missing:

@@ -69,5 +69,6 @@ def test_prepare_migrates_fingerprints_projections_and_analyzes_every_table(scra
     assert query(scratch_database, "SELECT count(*) FROM grow_genre_tree_version") == [(1,)]
     assert query(
         scratch_database,
-        "SELECT count(*) FROM pg_stat_user_tables WHERE schemaname = 'public' AND last_analyze IS NULL",
+        "SELECT count(*) FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid "
+        "WHERE s.schemaname = 'public' AND s.last_analyze IS NULL AND c.relkind <> 'p'",
     ) == [(0,)]

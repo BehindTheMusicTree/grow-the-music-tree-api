@@ -34,5 +34,7 @@ def test_copy_replaces_part_atomically_and_preserves_other_parts():
     assert load_part(1, 0, body(second)) == 1
     assert list(SongAssignmentStaging.objects.order_by("part").values_list("assignments", flat=True)) == [{}, {}]
     with connection.cursor() as cursor:
-        cursor.execute("SELECT relpersistence FROM pg_class WHERE oid = %s::regclass", ["grow_song_assignment_staging"])
-        assert cursor.fetchone()[0] == "u"
+        cursor.execute(
+            "SELECT relkind, relpersistence FROM pg_class WHERE oid = %s::regclass", ["grow_song_assignment_staging_r1"]
+        )
+        assert cursor.fetchone() == ("r", "u")
