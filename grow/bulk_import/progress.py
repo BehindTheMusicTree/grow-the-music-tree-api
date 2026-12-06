@@ -32,7 +32,7 @@ class ProgressReporter:
         self.ready = threading.Event()
         self.error: Exception | None = None
         self.thread: threading.Thread | None = None
-        self.threaded = settings.IMPORT_PROGRESS_THREADED and connection.vendor == "postgresql"
+        self.threaded = settings.IMPORT_PROGRESS_THREADED
         self.db_params = connection.get_connection_params() if self.threaded else {}
         if self.threaded:
             self.db_params["connect_timeout"] = 5
@@ -202,7 +202,7 @@ class ProgressReporter:
         logger.info("import run=%s kind=%s mode=%s attempt=%s step=%s started", *self.identity, label)
         started = perf_counter()
         timing: dict[str, Any] = {"label": label, "rowcount": None}
-        budget_ms = self.budgets.get(label) if connection.vendor == "postgresql" else None
+        budget_ms = self.budgets.get(label)
         previous = None
         if budget_ms is not None:
             # Transaction-local, so it bounds every statement of the step (triggers and lock waits included).

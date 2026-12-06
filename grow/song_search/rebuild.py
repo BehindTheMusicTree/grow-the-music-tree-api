@@ -28,8 +28,6 @@ def rebuild_song_search(*, only_if_not_ready: bool = False) -> int | None:
     concurrent builds, so duplicate queued builds are no-ops). Searches keep reading the old table until the swap;
     merges and ORM writes wait for it, then land in the new table, so no change made during the rebuild is lost.
     """
-    if connection.vendor != "postgresql":
-        raise RuntimeError("The song search projection is Postgres-only")
     with transaction.atomic(), connection.cursor() as cursor:
         # EXCLUSIVE still admits searches (ACCESS SHARE) but blocks every writer until the swap commits.
         cursor.execute(f"LOCK TABLE {TABLE} IN EXCLUSIVE MODE")
@@ -108,8 +106,6 @@ def _retarget(definition: str, name: str) -> str:
 
 def queue_song_search_build() -> None:
     """Queues the bulk build in its own task, so it gets a full task timeout apart from the merge that asked for it."""
-    if connection.vendor != "postgresql":
-        return
     if settings.GROW_BACKGROUND_BACKEND == "postgres":
         request_maintenance(WorkerJob.Kind.SONG_SEARCH)
         return

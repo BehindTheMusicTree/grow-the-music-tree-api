@@ -113,9 +113,6 @@ class SongSearchManager(models.Manager["SongSearch"]):
         if not ids:
             return
         transaction.on_commit(lambda: invalidate_search_cache(SearchCache.SONGS))
-        if connection.vendor != "postgresql":
-            # The projection is Postgres-only (tsvector, unaccent); SQLite tests never search.
-            return
         with connection.cursor() as cursor:
             cursor.execute(upsert("SELECT unnest(%(ids)s::uuid[])"), {"ids": ids})
             cursor.execute(

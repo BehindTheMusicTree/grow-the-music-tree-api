@@ -86,7 +86,7 @@ To time a migration on prod-sized data without touching the local DB, see [Migra
 | `GOOGLE_OAUTH_CLIENT_ID` | yes      | —         | Google OAuth client ID; the expected `aud` of Google ID tokens                                             |
 | `YOUTUBE_API_KEY`        | yes      | —         | YouTube Data API key checking a manually set song video (`PATCH library/songs/{uuid}/`); startup fails without it |
 | `ADMIN_GOOGLE_SUB`       | yes      | —         | Google account `sub` that gets the `admin` role; any other verified Google account is a read-only `viewer` |
-| `DATABASE_URL`           | yes      | —         | Postgres connection string, parsed via `dj-database-url`                                                   |
+| `DATABASE_URL`           | yes      | —         | PostgreSQL connection string; other database backends are rejected at startup                                                   |
 | `DEBUG`                  | no       | `false`   |                                                                                                            |
 | `ALLOWED_HOSTS`          | no       | `""`      | Comma-separated                                                                                            |
 | `GIT_COMMIT`             | no       | —         | Surfaced as `commit` in `/health/`; baked into the image by the build workflow                             |

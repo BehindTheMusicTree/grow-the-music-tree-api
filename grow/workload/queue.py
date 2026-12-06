@@ -14,8 +14,7 @@ def without_durable_work(runs: models.QuerySet[BulkImportRun]) -> models.QuerySe
 
 
 def request_maintenance(kind: WorkerJob.Kind) -> None:
-    if connection.vendor == "postgresql":
-        WorkerJob.objects.get_or_create(kind=kind, state=WorkerJob.State.PENDING, import_attempt=None)
+    WorkerJob.objects.get_or_create(kind=kind, state=WorkerJob.State.PENDING, import_attempt=None)
 
 
 def check_import_dispatch(run_id: int, attempt_id: int | None) -> bool:

@@ -23,8 +23,6 @@ class Command(BaseCommand):
     def handle(self, *args, plan: bool = False, **options) -> None:
         if not plan:
             raise CommandError("--plan is required")
-        if connection.vendor != "postgresql":
-            raise CommandError("The export plan reads the PostgreSQL catalogue")
         with connection.cursor() as cursor:
             cursor.execute(inventory_sql())
             inventory = "\n".join(row[0] for row in cursor.fetchall()) + "\n"

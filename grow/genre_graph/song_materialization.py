@@ -14,9 +14,6 @@ MAINTENANCE = "grow.membership_maintenance"
 
 @contextmanager
 def membership_maintenance() -> Iterator[None]:
-    if connection.vendor != "postgresql":
-        yield
-        return
     if not connection.in_atomic_block:
         raise RuntimeError("Song membership maintenance requires an outer transaction")
     # Rolling back to this savepoint also restores SET LOCAL on failure.
@@ -44,7 +41,7 @@ class SongMaterialization:
         )
 
     def capture(self, retired: Iterable[str]) -> None:
-        if connection.vendor != "postgresql" or self.initial:
+        if self.initial:
             return
         with report_step("capture_retired_song_candidates") as step:
             self.before = self._bindings()
@@ -74,8 +71,6 @@ class SongMaterialization:
             self.candidate_count += cursor.rowcount
 
     def finish(self) -> int:
-        if connection.vendor != "postgresql":
-            return 0
         if not self.initial:
             with report_step("capture_changed_binding_song_candidates") as step:
                 after = self._bindings()

@@ -1,5 +1,4 @@
 import json
-from unittest.mock import Mock, patch
 
 import pytest
 from django.core.management import call_command
@@ -47,11 +46,3 @@ def test_plan_refuses_unstamped_projections(fingerprints):
 def test_command_requires_the_plan_flag():
     with pytest.raises(CommandError, match="--plan"):
         call_command("export_perf_catalogue")
-
-
-def test_command_refuses_a_non_postgres_database():
-    with (
-        patch("grow.management.commands.export_perf_catalogue.connection", Mock(vendor="sqlite")),
-        pytest.raises(CommandError, match="PostgreSQL"),
-    ):
-        call_command("export_perf_catalogue", plan=True)

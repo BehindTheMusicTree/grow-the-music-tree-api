@@ -73,19 +73,8 @@ class RegionBlocked(Func):
 
     def as_sql(self, compiler, connection, **extra_context):
         policy, params = compiler.compile(self.source_expressions[0])
-        if connection.vendor == "postgresql":
-            predicate, country_params = _blocked_sql(policy, self.country)
-            return f"coalesce(({predicate}), false)", [*params, *country_params]
-        if connection.vendor != "sqlite":
-            raise NotImplementedError("regional policies require PostgreSQL or SQLite")
-        mode = f"json_extract({policy}, '$.mode')"
-        countries = f"json_extract({policy}, '$.countries')"
-        predicate = f"({mode} = 'allowed' AND json_array_length({countries}) = 0)"
-        if self.country is not None:
-            contains = f"EXISTS (SELECT 1 FROM json_each({countries}) WHERE value = %s)"
-            predicate += f" OR ({mode} = 'allowed' AND NOT {contains}) OR ({mode} = 'blocked' AND {contains})"
-            params = [*params, self.country, self.country]
-        return f"coalesce(({predicate}), false)", params
+        predicate, country_params = _blocked_sql(policy, self.country)
+        return f"coalesce(({predicate}), false)", [*params, *country_params]
 
 
 def _blocked_sql(policy, country):

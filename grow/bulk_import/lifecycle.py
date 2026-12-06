@@ -148,26 +148,21 @@ def execute_merge(
         applied = receipt is not None
         result = receipt.result if receipt is not None else None
         try:
-            backend = {}
-            if connection.vendor == "postgresql":
-                with connection.cursor() as cursor:
-                    cursor.execute("SELECT pid, backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()")
-                    pid, backend_start = cursor.fetchone()
-                backend = {"backend_pid": pid, "backend_start": backend_start}
-            if backend:
-                reporter.watch_backend(pid, backend_start)
-            reporter.publish(state=ImportAttempt.State.RUNNING, started_at=claimed_at, **backend)
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pid, backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()")
+                pid, backend_start = cursor.fetchone()
+            reporter.watch_backend(pid, backend_start)
+            reporter.publish(
+                state=ImportAttempt.State.RUNNING, started_at=claimed_at, backend_pid=pid, backend_start=backend_start
+            )
             if receipt is not None:
                 reporter.publish(data_applied=True, result=result)
             else:
                 try:
                     with transaction.atomic():
-                        if connection.vendor == "postgresql":
-                            reporter.arm_budgets(step_budgets(attempt.kind, attempt.mode, rows), rows)
+                        reporter.arm_budgets(step_budgets(attempt.kind, attempt.mode, rows), rows)
                         try:
-                            if connection.vendor == "postgresql" and any(
-                                model in PARTITIONED_STAGING for model in staging_models
-                            ):
+                            if any(model in PARTITIONED_STAGING for model in staging_models):
                                 # A run's partitions are new tables with no statistics: plan on their real size.
                                 with report_step("analyze_staging") as timing:
                                     timing["rowcount"] = analyze_run_partitions(run_id, staging_models)

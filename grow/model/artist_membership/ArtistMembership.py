@@ -12,7 +12,6 @@ class ArtistMembership(models.Model):
     begin_year = models.SmallIntegerField(null=True, blank=True)
     end_year = models.SmallIntegerField(null=True, blank=True)
     ended = models.BooleanField(default=False)
-    # A JSON list rather than an ArrayField so the SQLite test settings can create the table.
     roles = models.JSONField(default=list, blank=True)
 
     class Meta:

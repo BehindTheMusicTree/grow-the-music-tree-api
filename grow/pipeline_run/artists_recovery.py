@@ -25,9 +25,8 @@ class RecoveryConflict(APIException):
 
 def lock_recovery_admission() -> None:
     """Serialize requests and import admission without waiting for a catalogue merge."""
-    if connection.vendor == "postgresql":
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(716731928418)")
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(716731928418)")
 
 
 def _latest_attempts():
