@@ -1,92 +1,138 @@
 import json
+from datetime import timedelta
 from io import StringIO
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.core.management import call_command
+from django.core.signing import dumps
 from django.test import SimpleTestCase
 from django.utils import timezone
+from django_q.signing import PickleSerializer, SignedPackage
+from django_q.status import Stat
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 COMMAND = "grow.management.commands.queue_status"
+TOP_KEYS = {"schema", "generated_at", "broker", "clusters", "clusters_unreadable", "clusters_error"}
+CLUSTER_KEYS = {
+    "id",
+    "host",
+    "status",
+    "age_s",
+    "uptime_s",
+    "workers",
+    "monitor",
+    "pusher",
+    "task_q",
+    "done_q",
+    "reincarnations",
+}
 
 
-def run() -> tuple[dict, str]:
+def run(broker: MagicMock) -> tuple[dict, str]:
     out = StringIO()
-    call_command("queue_status", stdout=out)
+    with patch(f"{COMMAND}.get_broker", return_value=broker):
+        call_command("queue_status", stdout=out)
     raw = out.getvalue()
     assert raw.count("\n") == 1
-    return json.loads(raw), raw
+    data = json.loads(raw)
+    assert set(data) == TOP_KEYS
+    assert data["schema"] == "grow-queue-status/1"
+    return data, raw
 
 
-def broker(queued: int) -> MagicMock:
-    return MagicMock(queue_size=MagicMock(return_value=queued))
+def fake_broker(queued: int, packs: list | None = None) -> MagicMock:
+    return MagicMock(queue_size=MagicMock(return_value=queued), get_stats=MagicMock(return_value=packs))
 
 
-def stat() -> SimpleNamespace:
-    return SimpleNamespace(
+def signed_stat(monitor: int = 12, pusher: int = 13, workers: tuple = (11,), **extra) -> bytes:
+    """A cluster report as the sentinel saves it: a pickled Stat, signed with the project key."""
+    stat = Stat.__new__(Stat)
+    now = timezone.now()
+    stat.__dict__.update(
+        broker=None,
         cluster_id="abc",
         host="web",
-        status="Working",
-        timestamp=timezone.now(),
-        uptime=lambda: 42.0,
-        workers=[11],
-        monitor=12,
-        pusher=13,
+        status="Idle",
+        timestamp=now - timedelta(seconds=1),
+        tob=now - timedelta(seconds=42),
+        workers=list(workers),
+        monitor=monitor,
+        pusher=pusher,
         task_q_size=0,
         done_q_size=1,
         reincarnations=2,
+        pid=10,
+        sentinel=10,
     )
+    stat.__dict__.update(extra)
+    return SignedPackage.dumps(stat, True).encode()
 
 
 class TestQueueStatus(SimpleTestCase):
     def test_idle(self):
-        with patch(f"{COMMAND}.get_broker", return_value=broker(0)), patch(f"{COMMAND}.Stat.get_all", return_value=[]):
-            data, _ = run()
-        assert data["schema"] == "grow-queue-status/1"
+        broker = fake_broker(0, [signed_stat()])
+        data, _ = run(broker)
         assert data["broker"] == {"queued": 0, "error": None}
-        assert data["clusters"] == []
+        assert data["clusters_unreadable"] == 0
         assert data["clusters_error"] is None
-
-    def test_running_cluster(self):
-        with (
-            patch(f"{COMMAND}.get_broker", return_value=broker(1)),
-            patch(f"{COMMAND}.Stat.get_all", return_value=[stat()]),
-        ):
-            data, _ = run()
-        cluster = data["clusters"][0]
+        (cluster,) = data["clusters"]
+        assert set(cluster) == CLUSTER_KEYS
         assert cluster["id"] == "abc"
-        assert cluster["status"] == "Working"
-        assert cluster["uptime_s"] == 42.0
-        assert cluster["workers"] == 1
-        assert cluster["monitor"] is True
-        assert cluster["pusher"] is True
-        assert cluster["reincarnations"] == 2
-        assert cluster["age_s"] >= 0
+        assert cluster["host"] == "web"
+        assert cluster["status"] == "Idle"
+        assert 1.0 <= cluster["age_s"] < 5
+        assert cluster["uptime_s"] >= 42
+        assert (cluster["workers"], cluster["monitor"], cluster["pusher"]) == (1, True, True)
+        assert (cluster["task_q"], cluster["done_q"], cluster["reincarnations"]) == (0, 1, 2)
+        broker.dequeue.assert_not_called()
+        broker.purge_queue.assert_not_called()
+
+    def test_cluster_without_monitor_pusher_or_workers(self):
+        data, _ = run(fake_broker(0, [signed_stat(monitor=0, pusher=0, workers=())]))
+        (cluster,) = data["clusters"]
+        assert (cluster["workers"], cluster["monitor"], cluster["pusher"]) == (0, False, False)
+
+    def test_report_newer_than_command_clock_has_zero_age(self):
+        future = signed_stat(timestamp=timezone.now() + timedelta(seconds=5))
+        data, _ = run(fake_broker(0, [future]))
+        assert data["clusters"][0]["age_s"] == 0.0
 
     def test_unmeasured_internal_queues_are_null(self):
-        with (
-            patch(f"{COMMAND}.get_broker", return_value=broker(0)),
-            patch(f"{COMMAND}.Stat.get_all", return_value=[stat()]),
-            patch(f"{COMMAND}.Conf.QSIZE", False),
-        ):
-            data, _ = run()
+        with patch(f"{COMMAND}.Conf.QSIZE", False):
+            data, _ = run(fake_broker(0, [signed_stat()]))
         assert data["clusters"][0]["task_q"] is None
         assert data["clusters"][0]["done_q"] is None
 
     def test_backlog_without_cluster(self):
-        with patch(f"{COMMAND}.get_broker", return_value=broker(3)), patch(f"{COMMAND}.Stat.get_all", return_value=[]):
-            data, _ = run()
-        assert data["broker"]["queued"] == 3
+        data, _ = run(fake_broker(3, None))  # the Redis broker returns None when no stat key matches
+        assert data["broker"] == {"queued": 3, "error": None}
         assert data["clusters"] == []
+        assert data["clusters_unreadable"] == 0
+        assert data["clusters_error"] is None
+
+    def test_expired_report_is_absent_and_foreign_report_is_counted(self):
+        foreign = dumps(b"x", key="another-secret", salt="gtmt_api", serializer=PickleSerializer).encode()
+        data, _ = run(fake_broker(0, [None, foreign]))
+        assert data["clusters"] == []
+        assert data["clusters_unreadable"] == 1
 
     def test_redis_down_reports_class_names_only(self):
         # The Redis client connects lazily: an outage surfaces on the first command, not in get_broker().
         error = RedisConnectionError("redis://:secret@host:6379/0 refused")
-        down = MagicMock(queue_size=MagicMock(side_effect=error))
-        with patch(f"{COMMAND}.get_broker", return_value=down), patch(f"{COMMAND}.Stat.get_all", side_effect=error):
-            data, raw = run()
+        down = MagicMock(queue_size=MagicMock(side_effect=error), get_stats=MagicMock(side_effect=error))
+        data, raw = run(down)
         assert data["broker"] == {"queued": None, "error": "ConnectionError"}
         assert data["clusters"] is None
+        assert data["clusters_unreadable"] is None
         assert data["clusters_error"] == "ConnectionError"
         assert "secret" not in raw
+
+    def test_broker_construction_failure_is_reported_for_both(self):
+        out = StringIO()
+        with patch(f"{COMMAND}.get_broker", side_effect=ValueError("redis://:secret@host")):
+            call_command("queue_status", stdout=out)
+        data = json.loads(out.getvalue())
+        assert data["broker"] == {"queued": None, "error": "ValueError"}
+        assert data["clusters"] is None
+        assert data["clusters_error"] == "ValueError"
+        assert "secret" not in out.getvalue()
