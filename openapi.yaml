@@ -6668,7 +6668,6 @@ components:
       - genre_precedence
       - entity_additions
       - entity_exclusions
-      - entity_membership_overrides
       - entity_lineage_overrides
       - federated_state_overrides
       - place_relation_overrides
@@ -6714,7 +6713,6 @@ components:
         * `genre_precedence` - genre_precedence
         * `entity_additions` - entity_additions
         * `entity_exclusions` - entity_exclusions
-        * `entity_membership_overrides` - entity_membership_overrides
         * `entity_lineage_overrides` - entity_lineage_overrides
         * `federated_state_overrides` - federated_state_overrides
         * `place_relation_overrides` - place_relation_overrides
@@ -11634,29 +11632,6 @@ components:
             - entity_id
             - reason
             additionalProperties: false
-        entity_membership_overrides:
-          type: array
-          items:
-            type: object
-            properties:
-              child_entity_id:
-                type: string
-                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$
-              parent_entity_id:
-                type: string
-                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$
-              action:
-                type: string
-                minLength: 1
-              reason:
-                type: string
-                minLength: 1
-            required:
-            - child_entity_id
-            - parent_entity_id
-            - action
-            - reason
-            additionalProperties: false
         entity_lineage_overrides:
           type: array
           items:
@@ -11973,7 +11948,6 @@ components:
       - genre_precedence
       - entity_additions
       - entity_exclusions
-      - entity_membership_overrides
       - entity_lineage_overrides
       - federated_state_overrides
       - place_relation_overrides
