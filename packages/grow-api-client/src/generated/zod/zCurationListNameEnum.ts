@@ -32,8 +32,6 @@ import * as z from 'zod';
  * * `essential_songs` - essential_songs
  * * `summary_overrides` - summary_overrides
  * * `genre_precedence` - genre_precedence
- * * `entity_cultural_roles` - entity_cultural_roles
- * * `cultural_membership_overrides` - cultural_membership_overrides
  * * `entity_additions` - entity_additions
  * * `entity_exclusions` - entity_exclusions
  * * `entity_membership_overrides` - entity_membership_overrides
@@ -80,8 +78,6 @@ export const zCurationListNameEnum = z.enum([
     'essential_songs',
     'summary_overrides',
     'genre_precedence',
-    'entity_cultural_roles',
-    'cultural_membership_overrides',
     'entity_additions',
     'entity_exclusions',
     'entity_membership_overrides',

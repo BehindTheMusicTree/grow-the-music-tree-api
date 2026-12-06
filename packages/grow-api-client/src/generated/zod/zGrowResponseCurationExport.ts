@@ -158,17 +158,6 @@ export const zGrowResponseCurationExport = z.object({
         over_item_id: z.string().regex(/^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$/),
         reason: z.string().min(1)
     })),
-    entity_cultural_roles: z.array(z.object({
-        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
-        is_cultural: z.string(),
-        reason: z.string().min(1)
-    })),
-    cultural_membership_overrides: z.array(z.object({
-        child_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
-        parent_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
-        action: z.string(),
-        reason: z.string().min(1)
-    })),
     entity_additions: z.array(z.object({
         entity_id: z.string().regex(/^(?:Q[0-9]+)$/),
         entity_kind: z.string(),
