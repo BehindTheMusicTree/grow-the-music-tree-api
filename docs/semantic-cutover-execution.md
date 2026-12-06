@@ -82,7 +82,7 @@ PostgreSQL concurrency tests must exercise the common lock order and consistent
 response snapshots. Compare returned songs, playable songs and exact/aggregate
 counts across catalogue, playlists, search and artist endpoints.
 
-Run the documented SQLite and PostgreSQL suites, Ruff, mypy and migration checks.
+Run the test suite (PostgreSQL, migration check included), Ruff and mypy.
 Use CI Perf, including its same-runner comparison; never waive red Perf or raise
 budgets. Production-scale investigation is staging read-only through diag-vps.
 Obtain independent review through create-pr-and-fix-ci before pushing nontrivial

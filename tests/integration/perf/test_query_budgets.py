@@ -189,14 +189,16 @@ def test_query_count_is_constant_and_within_budget(endpoint):
 GENRE_DETAIL_BUDGET = 11
 
 
-def _count_excluding_isolation(queries) -> int:
-    """Total statements minus the ones only PostgreSQL issues (isolation setup, advisory lock), so a budget is the
-    same on every vendor."""
-    vendor_only = (SNAPSHOT_ISOLATION, "SHOW TRANSACTION_ISOLATION")
-    return sum(
-        " ".join(q["sql"].upper().split()) not in vendor_only and "PG_ADVISORY_XACT_LOCK" not in q["sql"].upper()
-        for q in queries.captured_queries
-    )
+# Calibrated when these tests ran on SQLite: the snapshot isolation and the catalogue source gate
+# (grow/genre_music/source_gate.py) issue these statements on PostgreSQL only. Any other statement, another advisory
+# lock included, still counts.
+SQLITE_CALIBRATION_EXCLUDED = frozenset(
+    {SNAPSHOT_ISOLATION, "SHOW TRANSACTION_ISOLATION", "SELECT PG_ADVISORY_XACT_LOCK(716731928417)"}
+)
+
+
+def _count_calibrated(queries) -> int:
+    return sum(" ".join(q["sql"].upper().split()) not in SQLITE_CALIBRATION_EXCLUDED for q in queries.captured_queries)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -212,7 +214,7 @@ def test_genre_detail_query_count_ignores_graph_cache_and_writes():
         with CaptureQueriesContext(connection) as queries:
             response = AppApiClient().get(path)
         assert response.status_code == status.HTTP_200_OK
-        return _count_excluding_isolation(queries)
+        return _count_calibrated(queries)
 
     count()
     warm = count()
@@ -268,7 +270,7 @@ def _count_reparent_queries(track_count: int) -> int:
         factory.create_song(title=f"Parent track {track_count}-{index}", genre=new_parent)
     with CaptureQueriesContext(connection) as queries:
         Genre.objects.update_instance(moved, parent=new_parent)
-    return _count_excluding_isolation(queries)
+    return _count_calibrated(queries)
 
 
 @pytest.mark.django_db(transaction=True)
