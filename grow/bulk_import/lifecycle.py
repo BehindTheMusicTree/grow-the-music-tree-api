@@ -147,6 +147,7 @@ def execute_merge(
         token = activate(reporter)
         applied = receipt is not None
         result = receipt.result if receipt is not None else None
+        failure_sample = None
         try:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pid, backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()")
@@ -171,12 +172,13 @@ def execute_merge(
                             reporter.disarm_budgets()
                         ImportReceipt.objects.create(run_id=run_id, result=result)
                         committing()
-                except DatabaseError, InterfaceError:
-                    if settings.GROW_BACKGROUND_BACKEND == "legacy":
-                        _finalize(run_id, staging_models, None, reporter)
-                    raise
                 except BaseException as exc:
-                    if not durable or isinstance(exc, Exception):
+                    # Cleanup can publish new samples before the failure is logged.
+                    failure_sample = reporter.last_sample
+                    if isinstance(exc, (DatabaseError, InterfaceError)):
+                        if settings.GROW_BACKGROUND_BACKEND == "legacy":
+                            _finalize(run_id, staging_models, None, reporter)
+                    elif not durable or isinstance(exc, Exception):
                         _finalize(run_id, staging_models, None, reporter)
                     raise
                 applied = True
@@ -209,10 +211,9 @@ def execute_merge(
                 finished_at=timezone.now(),
             )
             reporter.close()
-            if reporter.last_sample is not None:
-                logger.warning(
-                    "import run=%s attempt=%s last sql sample %s", run_id, attempt.attempt, reporter.last_sample
-                )
+            sample = failure_sample or reporter.last_sample
+            if sample is not None:
+                logger.warning("import run=%s attempt=%s last sql sample %s", run_id, attempt.attempt, sample)
             raise
         finally:
             deactivate(token)

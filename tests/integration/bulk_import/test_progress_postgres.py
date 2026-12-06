@@ -16,6 +16,7 @@ from django.test import override_settings
 from django.utils import timezone
 from django_q.models import Task
 
+from grow.bulk_import import lifecycle
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.lifecycle import execute_merge, queue_attempt
@@ -403,7 +404,16 @@ def test_stalled_step_fails_early_with_a_sample(settings, caplog):
     settings.IMPORT_PROGRESS_THREADED = True
     seed_history()
     caplog.set_level(logging.WARNING)
-    with patch("grow.bulk_import.step_budget.FLOOR_S", 1):
+    finalize = lifecycle._finalize
+
+    def finalize_with_cleanup_sample(run_id, staging_models, invalidate, reporter):
+        finalize(run_id, staging_models, invalidate, reporter)
+        reporter.samples = [*reporter.samples, {"step": "cleanup"}][-SAMPLE_RING:]
+
+    with (
+        patch("grow.bulk_import.step_budget.FLOOR_S", 1),
+        patch.object(lifecycle, "_finalize", finalize_with_cleanup_sample),
+    ):
         attempt, errors = run_merge(locked_write_merge, hold_lock=True)
     assert len(errors) == 1
     assert attempt.state == "failed"
