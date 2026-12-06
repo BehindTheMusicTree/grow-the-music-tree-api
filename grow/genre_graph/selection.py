@@ -1,11 +1,14 @@
+import operator
+from functools import reduce
+
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db import connection
-from django.db.models import BooleanField, F, Func, QuerySet, Sum
+from django.db.models import BigIntegerField, BooleanField, Case, F, Func, OuterRef, QuerySet, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
-from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GraphScope
+from the_music_tree_genre_kit.genre_graph.models import GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions, select_tracks, selected_attributions
 
 from grow.genre_graph.service import DATASET_KEY, reference_dataset
@@ -32,26 +35,74 @@ class _InIdArray(Func):
     output_field = BooleanField()
 
 
-def _selection_size(node, scope: GraphScope, include_descendants: bool) -> int:
-    """Songs counted on the canonical genres of the selected nodes (one query)."""
+def _zero() -> Value:
+    return Value(0, output_field=BigIntegerField())
+
+
+def _selection_size(scope: GraphScope, include_descendants: bool):
+    """Songs counted on the canonical genres a selection reaches from the outer genre's node, as a subquery.
+
+    It annotates the genre lookup of ``select_songs``, so sizing a selection costs no query of its own.
+    """
     if not include_descendants and scope == GraphScope.EXPRESSIONS:
-        return 0
+        return _zero()
+    genres = Genre.objects.filter(user__isnull=True, graph_node__is_active=True)
     if include_descendants:
-        nodes = GenreGraphAccess.objects.filter(dataset_id=node.dataset_id, ancestor_id=node.pk, scope=scope).values(
-            "descendant_id"
+        genres = genres.filter(
+            graph_node__inclusive_ancestors__dataset_id=DATASET_KEY,
+            graph_node__inclusive_ancestors__ancestor_id=OuterRef(OuterRef("graph_node_id")),
+            graph_node__inclusive_ancestors__scope=scope,
         )
-        genres = Genre.objects.filter(user__isnull=True, graph_node__is_active=True, graph_node_id__in=nodes)
     else:
-        genres = Genre.objects.filter(user__isnull=True, graph_node__is_active=True, graph_node_id=node.pk)
-    total = GenreCatalogueCount.objects.filter(genre_id__in=genres.values("pk")).aggregate(
-        total=Coalesce(Sum("tracks_count"), 0)
-    )["total"]
-    return total
+        genres = genres.filter(graph_node_id=OuterRef(OuterRef("graph_node_id")))
+    total = (
+        GenreCatalogueCount.objects.filter(genre_id__in=genres.values("pk"))
+        .order_by()
+        .annotate(total=Func(F("tracks_count"), function="SUM", output_field=BigIntegerField()))
+        .values("total")
+    )
+    return Coalesce(Subquery(total), _zero())
 
 
-def _select(songs: QuerySet, *, node, scope=GraphScope.EXTENDED, include_descendants=True) -> QuerySet:
-    size = _selection_size(node, GraphScope(scope), include_descendants)
-    if connection.vendor != "postgresql" or size > SMALL_SELECTION_MAX_SONGS:
+def _selection_parts(coverage: CriteriaCoverage, subgenres, tree: str) -> list[tuple[GraphScope, bool]]:
+    """The ``(scope, include_descendants)`` selections whose union a genre filter selects."""
+    if coverage == CriteriaCoverage.ONLY:
+        parse_subgenres(subgenres, coverage, "global")
+        return [(GraphScope.EXTENDED, False)]
+    if subgenres in GraphScope:
+        return [(GraphScope(subgenres), True)]
+    legacy_scope = parse_subgenres(subgenres, coverage, tree)
+    parts = [(_LEGACY_SCOPES[legacy_scope], True)]
+    if legacy_scope == SubgenreScope.REGIONAL:
+        # The legacy regional selection also includes songs assigned directly to the selected genre.
+        parts.append((GraphScope.EXTENDED, False))
+    return parts
+
+
+def _parts_size(coverage: CriteriaCoverage, subgenres):
+    """Upper bound of the union selected from the outer genre, whichever tree its node is in."""
+    by_tree = {}
+    for tree in ("global", "regional"):
+        try:
+            by_tree[tree] = _selection_parts(coverage, subgenres, tree)
+        except ValidationError:
+            # select_songs raises it again once the genre is read.
+            by_tree[tree] = []
+    sizes = {
+        tree: reduce(operator.add, (_selection_size(*part) for part in parts)) if parts else _zero()
+        for tree, parts in by_tree.items()
+    }
+    if by_tree["global"] == by_tree["regional"]:
+        return sizes["global"]
+    return Case(
+        When(graph_node__state="global", then=sizes["global"]),
+        default=sizes["regional"],
+        output_field=BigIntegerField(),
+    )
+
+
+def _select(songs: QuerySet, *, node, scope: GraphScope, include_descendants: bool, small: bool) -> QuerySet:
+    if not small:
         return select_tracks(songs, node=node, scope=scope, include_descendants=include_descendants)
     attributions = selected_attributions(node=node, scope=scope, include_descendants=include_descendants)
     return songs.filter(_InIdArray(F("pk"), ArraySubquery(attributions.values("track_id"))))
@@ -72,7 +123,11 @@ def attributed_songs(songs: QuerySet) -> QuerySet:
 def select_songs(songs: QuerySet, *, genre_id, coverage: CriteriaCoverage, subgenres=None) -> QuerySet:
     require_reference_graph()
     try:
-        genre = Genre.objects.select_related("graph_node").get(pk=genre_id, user__isnull=True)
+        genre = (
+            Genre.objects.select_related("graph_node")
+            .annotate(selection_size=_parts_size(coverage, subgenres))
+            .get(pk=genre_id, user__isnull=True)
+        )
     except Genre.DoesNotExist:
         return songs.none()
     node = genre.graph_node
@@ -80,16 +135,11 @@ def select_songs(songs: QuerySet, *, genre_id, coverage: CriteriaCoverage, subge
         raise ValidationError({"genre": "Genre has no reference graph identity mapping."})
     if not node.is_active:
         return songs.none()
-    if coverage == CriteriaCoverage.ONLY:
-        parse_subgenres(subgenres, coverage, "global")
-        return _select(songs, node=node, include_descendants=False)
-    if subgenres in GraphScope:
-        return _select(songs, node=node, scope=GraphScope(subgenres))
-
     tree = "global" if node.state == "global" else "regional"
-    legacy_scope = parse_subgenres(subgenres, coverage, tree)
-    selected = _select(songs, node=node, scope=_LEGACY_SCOPES[legacy_scope])
-    if legacy_scope == SubgenreScope.REGIONAL:
-        # The legacy regional selection also includes songs assigned directly to the selected genre.
-        selected |= _select(songs, node=node, include_descendants=False)
+    parts = _selection_parts(coverage, subgenres, tree)
+    small = connection.vendor == "postgresql" and genre.selection_size <= SMALL_SELECTION_MAX_SONGS
+    selections = [_select(songs, node=node, scope=scope, include_descendants=inc, small=small) for scope, inc in parts]
+    selected = selections[0]
+    for other in selections[1:]:
+        selected |= other
     return selected

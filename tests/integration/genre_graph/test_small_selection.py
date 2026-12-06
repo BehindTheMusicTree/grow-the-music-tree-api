@@ -56,12 +56,20 @@ def _genre(identity):
     return Genre.objects.get(graph_node__identity=identity)
 
 
+def _size(node, scope, include_descendants):
+    """The selection size as select_songs reads it: annotated on the genre lookup."""
+    genres = Genre.objects.filter(graph_node=node).annotate(size=_selection_size(scope, include_descendants))
+    return genres.values_list("size", flat=True).get()
+
+
 @pytest.mark.parametrize(
     "params,expected",
     [
         ({"coverage": "genre_and_subgenres", "subgenres": "all"}, set(ASSIGNMENTS)),
         ({"coverage": "genre_only"}, set()),
         ({"coverage": "genre_and_subgenres", "subgenres": "regional"}, {"french dub", "french reggae"}),
+        # No scope: sized for the tree the genre is in (a CASE on its node's state).
+        ({"coverage": "genre_and_subgenres"}, {"dub"}),
     ],
 )
 def test_small_selection_pages_through_an_id_array(songs, params, expected):
@@ -71,9 +79,16 @@ def test_small_selection_pages_through_an_id_array(songs, params, expected):
     assert "= ANY(ARRAY(SELECT" in _page_sql(statements)
 
 
-def test_large_selection_keeps_the_subquery(songs, monkeypatch):
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"coverage": "genre_and_subgenres", "subgenres": "all"},
+        {"coverage": "genre_and_subgenres", "subgenres": "regional"},
+        {"coverage": "genre_and_subgenres"},
+    ],
+)
+def test_large_selection_keeps_the_subquery(songs, monkeypatch, params):
     reggae = _genre("LOCAL:reggae")
-    params = {"coverage": "genre_and_subgenres", "subgenres": "all"}
     small_titles, _ = _song_list(reggae, **params)
     monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
     titles, statements = _song_list(reggae, **params)
@@ -86,14 +101,14 @@ def test_large_selection_keeps_the_subquery(songs, monkeypatch):
 @pytest.mark.parametrize("scope", list(GraphScope))
 @pytest.mark.parametrize("include_descendants", [True, False])
 def test_selection_size_matches_selected_attributions(songs, scope, include_descendants):
-    for node in GenreGraphNode.objects.filter(is_active=True):
+    for node in GenreGraphNode.objects.filter(is_active=True, grow_criteria__isnull=False):
         expected = selected_attributions(node=node, scope=scope, include_descendants=include_descendants).count()
-        assert _selection_size(node, scope, include_descendants) == expected, node.identity
+        assert _size(node, scope, include_descendants) == expected, node.identity
 
 
 def test_selection_size_follows_a_moved_song(songs):
     reggae = GenreGraphNode.objects.get(identity="LOCAL:reggae")
-    before = _selection_size(reggae, GraphScope.EXTENDED, True)
+    before = _size(reggae, GraphScope.EXTENDED, True)
     current = reference_dataset()
     write_song_attributions(
         song_id=songs["dub"].pk,
@@ -102,4 +117,4 @@ def test_selection_size_follows_a_moved_song(songs):
         expected_membership_revision=current.membership_revision,
         expected_assignment_revision=assignment_revision(songs["dub"].pk),
     )
-    assert _selection_size(reggae, GraphScope.EXTENDED, True) == before - 1
+    assert _size(reggae, GraphScope.EXTENDED, True) == before - 1
