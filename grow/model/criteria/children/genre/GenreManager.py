@@ -685,7 +685,9 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             raise self._invalid("genre", "Only a genre without a wikidata id can be an alias")
         if target.wikidata_id is None:
             raise self._invalid("target", "The alias target must have a wikidata id")
-        if source.descendants_rels.filter(descendant=target).exists():
+        from grow.genre_graph.lineage import genre_ascendants
+
+        if any(uuid == source.pk for uuid, _, _ in genre_ascendants(target.pk, using=self.db)):
             raise self._invalid("target", "The alias target can't be a descendant of the alias; it would loop the tree")
         return {
             "songs": self._attributed_songs_count(source),

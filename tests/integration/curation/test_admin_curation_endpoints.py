@@ -5,6 +5,7 @@ from django.urls import reverse
 from rest_framework import status
 
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.criteria.lineage_rel.CriteriaLineageRel import CriteriaLineageRel
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.history.HistoryAction import HistoryAction
@@ -15,6 +16,7 @@ from tests.integration.permission.test_google_id_token_auth import VERIFY, VIEWE
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.essential_songs import add_essential_song
 from tests.utils.openapi import assert_response_matches_schema
+from tests.utils.song_graph import install_song_graph
 
 FETCH = "grow.model.song.SongCurationManager.fetch_video_metadata"
 MB_ID = "11111111-1111-4111-8111-111111111111"
@@ -293,6 +295,32 @@ class TestCase(AppTestCase):
     def test_link_suggestions_then_401_and_403(self):
         self._forbidden_and_unauthorized("get", reverse("genre-link-suggestions", kwargs={"pk": uuid_lib.uuid4()}))
 
+    def test_link_suggestions_then_read_graph_subtree_not_legacy_lineage(self):
+        overview = self.model_fixture_factory.create_genre("Overview", tree_name="regional")
+        style = self.model_fixture_factory.create_genre("Style", tree_name="regional")
+        # Display parent elsewhere, the overview is only a graph parent.
+        child = self.model_fixture_factory.create_genre("Child", parent=style, tree_name="regional")
+        legacy_child = self.model_fixture_factory.create_genre("Legacy child", tree_name="regional")
+        graph_artist = self.model_fixture_factory.create_artist("Graph artist")
+        legacy_artist = self.model_fixture_factory.create_artist("Legacy artist")
+        known = self._song("Known", child)
+        known.artists.add(graph_artist)
+        legacy_known = self._song("Legacy known", legacy_child, "77777777-7777-4777-8777-777777777777")
+        legacy_known.artists.add(legacy_artist)
+        install_song_graph(
+            {overview: [], style: [], child: [known], legacy_child: [legacy_known]},
+            classifications=[(child, style), (child, overview)],
+        )
+        CriteriaLineageRel.objects.create(user=None, descendant=legacy_child, ascendant=overview, degree=1)
+        suggested = self._song("Suggested", None, "44444444-4444-4444-8444-444444444444")
+        suggested.artists.add(graph_artist)
+        self._song("Legacy suggested", None, "55555555-5555-4555-8555-555555555555").artists.add(legacy_artist)
+
+        response = self.api_client.get(reverse("genre-link-suggestions", kwargs={"pk": overview.uuid}))
+
+        assert response.status_code == status.HTTP_200_OK
+        assert [r["uuid"] for r in response.json()] == [str(suggested.uuid)]
+
     def _secondary(self, method: str, genre: Genre, parent: Genre):
         url = reverse("genre-secondary-parent", kwargs={"pk": genre.uuid, "parent_uuid": parent.uuid})
         return getattr(self.api_client, method)(url)
@@ -374,6 +402,21 @@ class TestCase(AppTestCase):
         assert response.status_code == preview.status_code == status.HTTP_400_BAD_REQUEST
         assert Genre.objects.filter(pk=source.pk).exists()
         assert not CurationEntry.objects.filter(list_name="genre_alias").exists()
+
+    def test_alias_of_graph_only_descendant_then_400(self):
+        root = self.model_fixture_factory.create_genre("Music", wikidata_id="Q638")
+        source = self.model_fixture_factory.create_genre("alt rock", parent=root)
+        descendant = self.model_fixture_factory.create_genre("Sub", wikidata_id="Q1", parent=root)
+        install_song_graph(
+            {root: [], source: [], descendant: []}, classifications=[(descendant, root), (descendant, source)]
+        )
+        CriteriaLineageRel.objects.filter(descendant=descendant, ascendant=source).delete()
+
+        response = self.api_client.get(
+            reverse("genre-alias-of-preview", kwargs={"pk": source.uuid}), {"target": str(descendant.uuid)}
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_alias_of_not_allowed_then_400(self):
         wikidata = self.model_fixture_factory.create_genre("Rock", wikidata_id="Q11399")
