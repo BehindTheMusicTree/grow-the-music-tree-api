@@ -1,7 +1,7 @@
 import json
 from datetime import datetime
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, no_translations
 from django.utils import timezone
 from django_q.brokers import Broker, get_broker
 from django_q.conf import Conf
@@ -15,7 +15,8 @@ def _cluster(stat: Stat, now: datetime) -> dict:
     # Without a working Queue.qsize (Conf.QSIZE false), django-q reports 0 for both sizes: unknown, not empty.
     measured = bool(Conf.QSIZE)
     return {
-        # A live sentinel stores a UUID id and a lazy translation status, which json.dumps rejects.
+        # A live sentinel stores a UUID id and a lazy translation status, which json.dumps rejects. `handle` runs
+        # without translations, so the status is django-q's English name whatever the locale.
         "id": str(stat.cluster_id),
         "host": str(stat.host),
         "status": str(stat.status),
@@ -49,6 +50,7 @@ def _read_clusters(broker: Broker, now: datetime) -> tuple[list[dict], int]:
 class Command(BaseCommand):
     help = "Print one JSON line with the django-q queue depth and live clusters (read-only)."
 
+    @no_translations
     def handle(self, *args, **options):
         now = timezone.now()
         # Only class names are reported: an exception message can contain the Redis URL.

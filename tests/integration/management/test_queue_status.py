@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 from django.core.management import call_command
 from django.core.signing import dumps
 from django.test import SimpleTestCase
-from django.utils import timezone
+from django.utils import timezone, translation
 from django_q.conf import Conf
 from django_q.signing import PickleSerializer, SignedPackage
 from django_q.status import Stat
@@ -90,6 +90,11 @@ class TestQueueStatus(SimpleTestCase):
         assert (cluster["task_q"], cluster["done_q"], cluster["reincarnations"]) == (0, 1, 2)
         broker.dequeue.assert_not_called()
         broker.purge_queue.assert_not_called()
+
+    def test_status_is_the_english_name_whatever_the_locale(self):
+        with translation.override("fr"):
+            data, _ = run(fake_broker(0, [signed_stat(status=Conf.STOPPING)]))
+        assert data["clusters"][0]["status"] == "Stopping"
 
     def test_cluster_without_monitor_pusher_or_workers(self):
         data, _ = run(fake_broker(0, [signed_stat(monitor=0, pusher=0, workers=())]))
