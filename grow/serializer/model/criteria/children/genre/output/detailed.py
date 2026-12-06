@@ -42,7 +42,9 @@ class GenreDetailedSerializer(CriteriaDetailedSerializer):
 
     @extend_schema_field(CriteriaMinimumSerializer(many=True))
     def get_children(self, instance):
-        return CriteriaMinimumSerializer(genre_children(instance.pk), many=True, context=self.context).data
+        return CriteriaMinimumSerializer(
+            genre_children(instance.pk, using=instance._state.db or "default"), many=True, context=self.context
+        ).data
 
     @extend_schema_field(GenreTreeCatalogueSerializer)
     def get_catalogue(self, instance):

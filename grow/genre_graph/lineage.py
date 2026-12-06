@@ -10,7 +10,8 @@ hence the union.
 from uuid import UUID
 
 from django.db import connections
-from django.db.models import Q, QuerySet
+from django.db.models import QuerySet
+from django.db.models.expressions import RawSQL
 
 from grow.genre_graph.models import GenreClassificationParent
 from grow.model.criteria.Criteria import Criteria
@@ -19,13 +20,34 @@ from grow.model.criteria.Criteria import Criteria
 MAX_DEGREE = 64
 
 
-def genre_children(genre_id) -> QuerySet[Criteria]:
-    """The canonical genres directly under `genre_id` in the graph or the display tree, sorted by (name, pk)."""
-    graph_children = GenreClassificationParent.objects.filter(parent_id=genre_id).values("child_id")
-    unbound_children = Q(genre_graph_id__isnull=True, additional_primary_parents=genre_id)
+def _tables(connection) -> dict[str, str]:
+    quote = connection.ops.quote_name
+    additional = Criteria._meta.get_field("additional_primary_parents").remote_field.through
+    return {
+        "criteria": quote(Criteria._meta.db_table),
+        "parents": quote(GenreClassificationParent._meta.db_table),
+        "additional": quote(additional._meta.db_table),
+        "graph_identity": quote(Criteria._meta.get_field("genre_graph_id").column),
+    }
+
+
+def genre_children(genre_id, *, using: str = "default") -> QuerySet[Criteria]:
+    """The canonical genres directly under `genre_id` in the graph or the display tree, sorted by (name, pk).
+
+    Each branch of the id union reads one index (graph parent, display parent, additional parent), so the cost does
+    not grow with the catalogue."""
+    connection = connections[using]
+    pk = Criteria._meta.pk.get_db_prep_value(genre_id, connection)
+    ids = """
+        SELECT child_id FROM {parents} WHERE parent_id = %s
+        UNION ALL SELECT uuid FROM {criteria} WHERE parent_id = %s
+        UNION ALL SELECT a.from_criteria_id FROM {additional} a
+        JOIN {criteria} unbound ON unbound.uuid = a.from_criteria_id
+        WHERE a.to_criteria_id = %s AND unbound.{graph_identity} IS NULL
+    """.format(**_tables(connection))
     return (
-        Criteria.objects.filter(Q(parent_id=genre_id) | Q(pk__in=graph_children) | unbound_children, user__isnull=True)
-        .distinct()
+        Criteria.objects.using(using)
+        .filter(pk__in=RawSQL(ids, [pk, pk, pk]), user__isnull=True)
         .exclude(genre_graph_id__isnull=False, graph_node__is_active=False)
         .order_by("_name", "pk")
     )
@@ -33,31 +55,28 @@ def genre_children(genre_id) -> QuerySet[Criteria]:
 
 def genre_ascendants(genre_id, *, using: str = "default") -> list[tuple[UUID, str, int]]:
     """Every ascendant of `genre_id` as `(uuid, name, degree)`, degree being its shortest distance, sorted by
-    (degree, name, uuid). One statement, whatever the depth."""
+    (degree, name, uuid). One statement, whatever the depth.
+
+    Each recursion step joins the genres it reached to their parents by index, one edge kind per `kind.n`: graph
+    parents, the display parent, and the additional primary parents of a genre the graph does not know."""
     connection = connections[using]
-    quote = connection.ops.quote_name
-    criteria = quote(Criteria._meta.db_table)
-    parents = quote(GenreClassificationParent._meta.db_table)
-    graph_identity = quote(Criteria._meta.get_field("genre_graph_id").column)
-    additional = quote(Criteria._meta.get_field("additional_primary_parents").remote_field.through._meta.db_table)
     pk = Criteria._meta.pk.get_db_prep_value(genre_id, connection)
-    sql = f"""
-        WITH RECURSIVE edge (child, parent) AS (
-            SELECT child_id, parent_id FROM {parents}
-            UNION SELECT uuid, parent_id FROM {criteria} WHERE parent_id IS NOT NULL AND user_id IS NULL
-            UNION SELECT a.from_criteria_id, a.to_criteria_id FROM {additional} a
-            JOIN {criteria} child ON child.uuid = a.from_criteria_id
-            WHERE child.user_id IS NULL AND child.{graph_identity} IS NULL
-        ),
-        up (genre, degree) AS (
-            SELECT parent, 1 FROM edge WHERE child = %s
-            UNION SELECT edge.parent, up.degree + 1 FROM up JOIN edge ON edge.child = up.genre
-            WHERE up.degree < %s
+    parent = "COALESCE(p.parent_id, CASE WHEN kind.n = 2 THEN c.parent_id END, a.to_criteria_id)"
+    sql = """
+        WITH RECURSIVE up (genre, degree) AS (
+            SELECT uuid, 0 FROM {criteria} WHERE uuid = %s
+            UNION SELECT {parent}, up.degree + 1
+            FROM up
+            JOIN {criteria} c ON c.uuid = up.genre
+            CROSS JOIN (SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3) kind
+            LEFT JOIN {parents} p ON kind.n = 1 AND p.child_id = c.uuid
+            LEFT JOIN {additional} a ON kind.n = 3 AND c.{graph_identity} IS NULL AND a.from_criteria_id = c.uuid
+            WHERE up.degree < %s AND c.user_id IS NULL AND {parent} IS NOT NULL
         )
         SELECT c.uuid, c.name, MIN(up.degree) FROM up JOIN {criteria} c ON c.uuid = up.genre
-        WHERE c.uuid <> %s
+        WHERE up.degree > 0 AND c.uuid <> %s
         GROUP BY c.uuid, c.name
-    """
+    """.format(parent=parent, **_tables(connection))
     field = Criteria._meta.pk
     with connection.cursor() as cursor:
         cursor.execute(sql, [pk, MAX_DEGREE, pk])
