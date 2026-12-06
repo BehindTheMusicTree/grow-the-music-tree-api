@@ -37,10 +37,6 @@ def _provenance(decision: str, rationale: str) -> dict:
     return {"decisionId": decision, "source": SOURCE, "rationale": rationale}
 
 
-def _provenance(decision: str, rationale: str) -> dict:
-    return {"decisionId": decision, "source": SOURCE, "rationale": rationale}
-
-
 def import_body(graph: dict) -> dict:
     """Every identity maps to null: the importer adopts or creates the genre of each node."""
     return {
