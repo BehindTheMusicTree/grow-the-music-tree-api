@@ -15,9 +15,10 @@ def _cluster(stat: Stat, now: datetime) -> dict:
     # Without a working Queue.qsize (Conf.QSIZE false), django-q reports 0 for both sizes: unknown, not empty.
     measured = bool(Conf.QSIZE)
     return {
-        "id": stat.cluster_id,
-        "host": stat.host,
-        "status": stat.status,
+        # A live sentinel stores a UUID id and a lazy translation status, which json.dumps rejects.
+        "id": str(stat.cluster_id),
+        "host": str(stat.host),
+        "status": str(stat.status),
         # The report comes from another process clock and may land after `now`.
         "age_s": max(0.0, round((now - stat.timestamp).total_seconds(), 1)),
         "uptime_s": round(stat.uptime(), 1),
