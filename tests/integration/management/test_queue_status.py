@@ -1,4 +1,5 @@
 import json
+import uuid
 from datetime import timedelta
 from io import StringIO
 from unittest.mock import MagicMock, patch
@@ -6,13 +7,15 @@ from unittest.mock import MagicMock, patch
 from django.core.management import call_command
 from django.core.signing import dumps
 from django.test import SimpleTestCase
-from django.utils import timezone
+from django.utils import timezone, translation
 from django_q.conf import Conf
 from django_q.signing import PickleSerializer, SignedPackage
 from django_q.status import Stat
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 COMMAND = "grow.management.commands.queue_status"
+# The types a live sentinel stores: a UUID id and a lazy translation status, neither JSON serializable as is.
+CLUSTER_ID = uuid.UUID("0f8e4b4e-5c1d-4f39-9a51-2d7c1e6b9a10")
 TOP_KEYS = {"schema", "generated_at", "broker", "clusters", "clusters_unreadable", "clusters_error"}
 CLUSTER_KEYS = {
     "id",
@@ -51,9 +54,9 @@ def signed_stat(monitor: int = 12, pusher: int = 13, workers: tuple = (11,), **e
     now = timezone.now()
     stat.__dict__.update(
         broker=None,
-        cluster_id="abc",
+        cluster_id=CLUSTER_ID,
         host="web",
-        status="Idle",
+        status=Conf.IDLE,
         timestamp=now - timedelta(seconds=1),
         tob=now - timedelta(seconds=42),
         workers=list(workers),
@@ -78,7 +81,7 @@ class TestQueueStatus(SimpleTestCase):
         assert data["clusters_error"] is None
         (cluster,) = data["clusters"]
         assert set(cluster) == CLUSTER_KEYS
-        assert cluster["id"] == "abc"
+        assert cluster["id"] == str(CLUSTER_ID)
         assert cluster["host"] == "web"
         assert cluster["status"] == "Idle"
         assert 1.0 <= cluster["age_s"] < 5
@@ -87,6 +90,11 @@ class TestQueueStatus(SimpleTestCase):
         assert (cluster["task_q"], cluster["done_q"], cluster["reincarnations"]) == (0, 1, 2)
         broker.dequeue.assert_not_called()
         broker.purge_queue.assert_not_called()
+
+    def test_status_is_the_english_name_whatever_the_locale(self):
+        with translation.override("fr"):
+            data, _ = run(fake_broker(0, [signed_stat(status=Conf.STOPPING)]))
+        assert data["clusters"][0]["status"] == "Stopping"
 
     def test_cluster_without_monitor_pusher_or_workers(self):
         data, _ = run(fake_broker(0, [signed_stat(monitor=0, pusher=0, workers=())]))
@@ -115,14 +123,14 @@ class TestQueueStatus(SimpleTestCase):
         other_key = dumps(b"x", key="another-secret", salt=Conf.PREFIX, serializer=PickleSerializer).encode()
         other_prefix = dumps(b"x", key=Conf.SECRET_KEY, salt="another-prefix", serializer=PickleSerializer).encode()
         data, _ = run(fake_broker(0, [None, other_key, other_prefix, signed_stat()]))
-        assert [cluster["id"] for cluster in data["clusters"]] == ["abc"]
+        assert [cluster["id"] for cluster in data["clusters"]] == [str(CLUSTER_ID)]
         assert data["clusters_unreadable"] == 2
 
     def test_report_lacking_a_field_is_counted_without_hiding_others(self):
         old = Stat.__new__(Stat)
         old.__dict__.update(broker=None, cluster_id="old")
         data, _ = run(fake_broker(0, [SignedPackage.dumps(old, True).encode(), signed_stat()]))
-        assert [cluster["id"] for cluster in data["clusters"]] == ["abc"]
+        assert [cluster["id"] for cluster in data["clusters"]] == [str(CLUSTER_ID)]
         assert data["clusters_unreadable"] == 1
         assert data["clusters_error"] is None
 
