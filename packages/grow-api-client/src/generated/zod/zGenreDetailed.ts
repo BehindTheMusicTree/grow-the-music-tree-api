@@ -6,6 +6,7 @@ import { zCriteriaLineageRelWithoutDescendant } from './zCriteriaLineageRelWitho
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaRoot } from './zCriteriaRoot.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
+import { zGenreAncestorEdge } from './zGenreAncestorEdge.js';
 import { zGenreCataloguePlaylist } from './zGenreCataloguePlaylist.js';
 import { zGenreTreeCatalogue } from './zGenreTreeCatalogue.js';
 import { zNullEnum } from './zNullEnum.js';
@@ -33,5 +34,6 @@ export const zGenreDetailed = z.object({
     essentialSongs: z.array(zTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
+    ancestorEdges: z.array(zGenreAncestorEdge).readonly(),
     catalogue: zGenreTreeCatalogue.readonly()
 });

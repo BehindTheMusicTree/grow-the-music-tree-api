@@ -6,6 +6,7 @@ import { zGrowResponseCriteriaLineageRelWithoutDescendant } from './zGrowRespons
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 import { zGrowResponseCriteriaRoot } from './zGrowResponseCriteriaRoot.js';
 import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
+import { zGrowResponseGenreAncestorEdge } from './zGrowResponseGenreAncestorEdge.js';
 import { zGrowResponseGenreCataloguePlaylist } from './zGrowResponseGenreCataloguePlaylist.js';
 import { zGrowResponseGenreTreeCatalogue } from './zGrowResponseGenreTreeCatalogue.js';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
@@ -33,5 +34,6 @@ export const zGrowResponseGenreDetailed = z.object({
     essentialSongs: z.array(zGrowResponseTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
+    ancestorEdges: z.array(zGrowResponseGenreAncestorEdge).readonly(),
     catalogue: zGrowResponseGenreTreeCatalogue.readonly()
 });

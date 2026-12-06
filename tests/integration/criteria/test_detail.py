@@ -64,12 +64,30 @@ class TestCriteriaDetail(GenreTestCase):
             assert response.status_code == 200
             return response.json()
 
-        assert [child["name"] for child in get(overview)["children"]] == ["Gascon folk"]
-        assert [(rel["ascendant"]["name"], rel["degree"]) for rel in get(folk)["ascendants"]] == [
+        with CaptureQueriesContext(connection) as chain_queries:
+            chain = get(overview)
+        with CaptureQueriesContext(connection) as diamond_queries:
+            detail = get(folk)
+        assert len(chain_queries) == len(diamond_queries)
+        for queries in (chain_queries, diamond_queries):
+            assert sum("WITH RECURSIVE up" in query["sql"] for query in queries) == 1
+        assert [child["name"] for child in chain["children"]] == ["Gascon folk"]
+        assert chain["ancestorEdges"] == [{"parentUuid": str(france.uuid), "childUuid": str(overview.uuid)}]
+        assert detail["parent"]["uuid"] == str(occitan.uuid)
+        assert [(rel["ascendant"]["name"], rel["degree"]) for rel in detail["ascendants"]] == [
             ("Gascony", 1),
             ("Occitan folk", 1),
             ("France", 2),
         ]
+        edges = [(edge["parentUuid"], edge["childUuid"]) for edge in detail["ancestorEdges"]]
+        assert len(edges) == 4
+        assert set(edges) == {
+            (str(france.uuid), str(occitan.uuid)),
+            (str(france.uuid), str(overview.uuid)),
+            (str(occitan.uuid), str(folk.uuid)),
+            (str(overview.uuid), str(folk.uuid)),
+        }
+        assert get(france)["ancestorEdges"] == []
 
     def test_detail_children_include_display_children_unknown_to_the_graph(self):
         parent = self.model_fixture_factory.create_genre("Parent")
@@ -97,6 +115,10 @@ class TestCriteriaDetail(GenreTestCase):
             ("Other", 1),
             ("Parent", 1),
         ]
+        assert {(edge["parentUuid"], edge["childUuid"]) for edge in detail["ancestorEdges"]} == {
+            (str(parent.uuid), str(created.uuid)),
+            (str(other.uuid), str(created.uuid)),
+        }
         assert [child["name"] for child in other_detail["children"]] == ["Created since the import"]
 
     def test_catalogue_pair_includes_primary_descendants(self):
