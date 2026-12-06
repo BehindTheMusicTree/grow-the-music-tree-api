@@ -180,8 +180,9 @@ def execute_merge(
                     if settings.GROW_BACKGROUND_BACKEND == "legacy":
                         _finalize(run_id, staging_models, None, reporter)
                     raise
-                except Exception:
-                    _finalize(run_id, staging_models, None, reporter)
+                except BaseException as exc:
+                    if not durable or isinstance(exc, Exception):
+                        _finalize(run_id, staging_models, None, reporter)
                     raise
                 applied = True
                 committed()
@@ -192,8 +193,11 @@ def execute_merge(
                     state=ImportAttempt.State.SUCCEEDED, result=result, data_applied=True, finished_at=timezone.now()
                 )
             return result
-        except Exception as exc:
-            if isinstance(exc, (DatabaseError, InterfaceError)) and durable and not known_sql_failure(exc, session):
+        except BaseException as exc:
+            if durable and (
+                not isinstance(exc, Exception)
+                or (isinstance(exc, (DatabaseError, InterfaceError)) and not known_sql_failure(exc, session))
+            ):
                 raise
             # Do not expose database exceptions (which can include SQL and input values) through the status endpoint.
             logger.exception("import run %s attempt %s failed (data_applied=%s)", run_id, attempt.attempt, applied)

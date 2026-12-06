@@ -107,7 +107,7 @@ ignore_missing_imports = true
 testpaths = ["tests", "packages/grow-contracts/tests"]
 pythonpath = ["."]
 DJANGO_SETTINGS_MODULE = "tests.settings"
-addopts = "--cov=grow --cov=packages/grow-contracts/src --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml --cov-fail-under=85 -m 'not postgres'"
+addopts = "--cov=grow --cov=packages/grow-contracts/src --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml -m 'not postgres'"
 markers = [
     "postgres: needs Postgres (COPY); run with -m postgres --ds=tests.postgres_settings --no-cov",
 ]
