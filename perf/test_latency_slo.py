@@ -123,7 +123,7 @@ def _songs_genre_panel_small_genre() -> tuple[str, dict]:
         .first()
     )
     assert genre, "fixture has no genre with songs"
-    params = {"genre": str(genre), "coverage": "genre_and_subgenres", "subgenres": "all"}
+    params = {"genre": str(genre), "coverage": "genre_and_subgenres", "subgenres": "extended"}
     return reverse("song-list"), {**params, "with_total": "false", "page_size": SONGS_PAGE_SIZE}
 
 
