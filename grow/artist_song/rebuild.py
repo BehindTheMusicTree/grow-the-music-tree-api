@@ -26,8 +26,6 @@ def rebuild_artist_song(*, only_if_not_ready: bool = False) -> int | None:
     Returns the row count, or None when `only_if_not_ready` is set and the projection was already built. Reads keep
     using the old table until the swap; merges and ORM writes wait for it, then land in the new table.
     """
-    if connection.vendor != "postgresql":
-        raise RuntimeError("The artist song projection is Postgres-only")
     with transaction.atomic(), connection.cursor() as cursor:
         cursor.execute(f"LOCK TABLE {TABLE} IN EXCLUSIVE MODE")
         if only_if_not_ready and ArtistSongState.load().ready:
@@ -110,8 +108,6 @@ def _retarget(definition: str, name: str) -> str:
 
 def queue_artist_song_build() -> None:
     """Queues the bulk build in its own task, so it gets a full task timeout apart from the merge that asked for it."""
-    if connection.vendor != "postgresql":
-        return
     if settings.GROW_BACKGROUND_BACKEND == "postgres":
         request_maintenance(WorkerJob.Kind.ARTIST_SONG)
         return
@@ -125,5 +121,5 @@ def queue_artist_song_build() -> None:
 
 def queue_artist_song_build_if_needed() -> None:
     """After a merge: queues the build unless the projection is ready (the merge skipped its sync steps if not)."""
-    if connection.vendor == "postgresql" and not ArtistSongState.load().ready:
+    if not ArtistSongState.load().ready:
         queue_artist_song_build()

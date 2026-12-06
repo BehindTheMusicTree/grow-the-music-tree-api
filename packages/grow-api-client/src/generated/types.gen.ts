@@ -981,6 +981,11 @@ export type GenreAliasTargets = {
     results: Array<GenreAliasTargetItem>;
 };
 
+export type GenreAncestorEdge = {
+    parentUuid: string;
+    childUuid: string;
+};
+
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
@@ -1031,6 +1036,10 @@ export type GenreDetailed = {
     readonly essentialSongs: Array<TrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn: string | null;
+    /**
+     * Unique direct links in the ancestry, from parent to child. Empty for a root; order is not significant.
+     */
+    readonly ancestorEdges: Array<GenreAncestorEdge>;
     readonly catalogue: GenreTreeCatalogue;
 };
 
@@ -4474,6 +4483,10 @@ export type GrowResponseGenreDetailed = {
     readonly essentialSongs: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn: string | null;
+    /**
+     * Unique direct links in the ancestry, from parent to child. Empty for a root; order is not significant.
+     */
+    readonly ancestorEdges: Array<GrowResponseGenreAncestorEdge>;
     readonly catalogue: GrowResponseGenreTreeCatalogue;
 };
 
@@ -4545,6 +4558,11 @@ export type GrowResponseTrackWithoutAlbumPlaylistGenre = {
     rating: number | null;
     language: string | null;
     playCount: number;
+};
+
+export type GrowResponseGenreAncestorEdge = {
+    parentUuid: string;
+    childUuid: string;
 };
 
 export type GrowResponseGenreAliasConflict = {

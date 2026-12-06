@@ -147,27 +147,23 @@ def execute_merge(
         token = activate(reporter)
         applied = receipt is not None
         result = receipt.result if receipt is not None else None
+        failure_sample = None
         try:
-            backend = {}
-            if connection.vendor == "postgresql":
-                with connection.cursor() as cursor:
-                    cursor.execute("SELECT pid, backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()")
-                    pid, backend_start = cursor.fetchone()
-                backend = {"backend_pid": pid, "backend_start": backend_start}
-            if backend:
-                reporter.watch_backend(pid, backend_start)
-            reporter.publish(state=ImportAttempt.State.RUNNING, started_at=claimed_at, **backend)
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pid, backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()")
+                pid, backend_start = cursor.fetchone()
+            reporter.watch_backend(pid, backend_start)
+            reporter.publish(
+                state=ImportAttempt.State.RUNNING, started_at=claimed_at, backend_pid=pid, backend_start=backend_start
+            )
             if receipt is not None:
                 reporter.publish(data_applied=True, result=result)
             else:
                 try:
                     with transaction.atomic():
-                        if connection.vendor == "postgresql":
-                            reporter.arm_budgets(step_budgets(attempt.kind, attempt.mode, rows), rows)
+                        reporter.arm_budgets(step_budgets(attempt.kind, attempt.mode, rows), rows)
                         try:
-                            if connection.vendor == "postgresql" and any(
-                                model in PARTITIONED_STAGING for model in staging_models
-                            ):
+                            if any(model in PARTITIONED_STAGING for model in staging_models):
                                 # A run's partitions are new tables with no statistics: plan on their real size.
                                 with report_step("analyze_staging") as timing:
                                     timing["rowcount"] = analyze_run_partitions(run_id, staging_models)
@@ -176,12 +172,13 @@ def execute_merge(
                             reporter.disarm_budgets()
                         ImportReceipt.objects.create(run_id=run_id, result=result)
                         committing()
-                except DatabaseError, InterfaceError:
-                    if settings.GROW_BACKGROUND_BACKEND == "legacy":
-                        _finalize(run_id, staging_models, None, reporter)
-                    raise
                 except BaseException as exc:
-                    if not durable or isinstance(exc, Exception):
+                    # Cleanup can publish new samples before the failure is logged.
+                    failure_sample = reporter.last_sample
+                    if isinstance(exc, (DatabaseError, InterfaceError)):
+                        if settings.GROW_BACKGROUND_BACKEND == "legacy":
+                            _finalize(run_id, staging_models, None, reporter)
+                    elif not durable or isinstance(exc, Exception):
                         _finalize(run_id, staging_models, None, reporter)
                     raise
                 applied = True
@@ -214,10 +211,9 @@ def execute_merge(
                 finished_at=timezone.now(),
             )
             reporter.close()
-            if reporter.last_sample is not None:
-                logger.warning(
-                    "import run=%s attempt=%s last sql sample %s", run_id, attempt.attempt, reporter.last_sample
-                )
+            sample = failure_sample or reporter.last_sample
+            if sample is not None:
+                logger.warning("import run=%s attempt=%s last sql sample %s", run_id, attempt.attempt, sample)
             raise
         finally:
             deactivate(token)

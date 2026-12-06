@@ -203,10 +203,9 @@ class ReferenceGraphImportRunsView(GraphView):
             "retirements": data.get("retirements"),
         }
         with transaction.atomic():
-            if connection.vendor == "postgresql":
-                # Serialize concurrent POSTs: the exists() check below takes no row lock.
-                with connection.cursor() as cursor:
-                    cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [GENRE_GRAPH_KIND])
+            # Serialize concurrent POSTs: the exists() check below takes no row lock.
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [GENRE_GRAPH_KIND])
             if settings.GROW_BACKGROUND_BACKEND == "legacy":
                 stale = without_durable_work(
                     BulkImportRun.objects.filter(

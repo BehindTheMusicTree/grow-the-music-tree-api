@@ -86,7 +86,7 @@ To time a migration on prod-sized data without touching the local DB, see [Migra
 | `GOOGLE_OAUTH_CLIENT_ID` | yes      | —         | Google OAuth client ID; the expected `aud` of Google ID tokens                                             |
 | `YOUTUBE_API_KEY`        | yes      | —         | YouTube Data API key checking a manually set song video (`PATCH library/songs/{uuid}/`); startup fails without it |
 | `ADMIN_GOOGLE_SUB`       | yes      | —         | Google account `sub` that gets the `admin` role; any other verified Google account is a read-only `viewer` |
-| `DATABASE_URL`           | yes      | —         | Postgres connection string, parsed via `dj-database-url`                                                   |
+| `DATABASE_URL`           | yes      | —         | PostgreSQL connection string; other database backends are rejected at startup                                                   |
 | `DEBUG`                  | no       | `false`   |                                                                                                            |
 | `ALLOWED_HOSTS`          | no       | `""`      | Comma-separated                                                                                            |
 | `GIT_COMMIT`             | no       | —         | Surfaced as `commit` in `/health/`; baked into the image by the build workflow                             |
@@ -149,6 +149,10 @@ OpenAPI 3.1 embeds the published document contracts with their original property
 decompression. The media type's main schema describes the uploaded byte stream.
 
 An admin can queue an artists-only recovery with `POST /v1/pipeline/runs/` and `{"kind":"sync_artists","sourceRunUuid":"…"}`. History exposes `artistsRecovery` on source requests with a linked songs import, including the reason when recovery is unavailable. A repeated request for the same active source returns 200 with its UUID. Claim and latest include `sourceRunUuid`, `manifestSha256` and `songsSnapshotSha256` for a recovery. Use its `X-Pipeline-Run-Request` header to create the full artists import, upload parts and commit. On creation, declare `expectedParts: {artists: N}` and use the same count when reusing staging. Upload parts numbered from 0 through N−1 before committing. A repeated commit returns the existing task id. After an interruption, inspect the recovery endpoint to reuse staging, follow an existing task, or finalize already applied data. The pipeline reports recovery success after validating both published snapshots. The source request keeps its original outcome.
+
+### Genre detail ancestry
+
+`GET /v1/genres/{uuid}/` includes `ancestorEdges`: unique direct links `{parentUuid, childUuid}` in the ancestry of the requested genre. Both UUIDs refer to the current genre or an entry in `ascendants`. A root has no edges, and edge order has no meaning. `parent` still gives the display parent, and `ascendants[].degree` still gives the shortest distance, not a path.
 
 ### Genre alias targets
 

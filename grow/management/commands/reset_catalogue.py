@@ -76,8 +76,6 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, confirm, dry_run, include_user_data, **options):
-        if connection.vendor != "postgresql":
-            raise CommandError("reset_catalogue needs PostgreSQL")
         name = connection.settings_dict["NAME"]
         if confirm != name:
             raise CommandError(f"--confirm must be the database name ({name!r}), got {confirm!r}")

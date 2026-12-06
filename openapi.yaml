@@ -7006,6 +7006,18 @@ components:
       - curationExportedOn
       - publishedOn
       - results
+    GenreAncestorEdge:
+      type: object
+      properties:
+        parentUuid:
+          type: string
+          format: uuid
+        childUuid:
+          type: string
+          format: uuid
+      required:
+      - childUuid
+      - parentUuid
     GenreCataloguePlaylist:
       type: object
       description: |-
@@ -7115,11 +7127,19 @@ components:
           - string
           - 'null'
           format: date-time
+        ancestorEdges:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreAncestorEdge'
+          readOnly: true
+          description: Unique direct links in the ancestry, from parent to child.
+            Empty for a root; order is not significant.
         catalogue:
           allOf:
           - $ref: '#/components/schemas/GenreTreeCatalogue'
           readOnly: true
       required:
+      - ancestorEdges
       - ascendants
       - catalogue
       - children

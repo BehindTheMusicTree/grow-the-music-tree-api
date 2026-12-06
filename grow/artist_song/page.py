@@ -6,7 +6,6 @@ the artist's size or the page's depth, because the sort keys live in the table a
 
 import uuid
 
-from django.db import connection
 from django.db.models import F, QuerySet
 
 from grow.model.artist_song.ArtistSong import ArtistSong
@@ -19,18 +18,13 @@ DEFAULT_ORDERING = ARTIST_DEFAULT_ORDERING
 _TABLE = ArtistSong._meta.db_table
 
 
-def _song_id_param(song_id: uuid.UUID) -> object:
-    """Raw SQL bypasses the ORM's UUID adaptation: SQLite stores UUIDs as hex text."""
-    return ArtistSong._meta.get_field("song").get_db_prep_value(song_id, connection)
-
-
 def _title_rows(rows: QuerySet, cursor: SongCursor | None, inclusive: bool) -> QuerySet:
     if cursor is None:
         return rows
     after = ">=" if inclusive else ">"
     return rows.extra(
         where=[f"({_TABLE}.title, {_TABLE}.song_id) {after} (%s, %s)"],
-        params=[cursor.key, _song_id_param(cursor.song_id)],
+        params=[cursor.key, cursor.song_id],
     )
 
 
@@ -44,7 +38,7 @@ def _dated_rows(rows: QuerySet, cursor: SongCursor | None, inclusive: bool) -> Q
     after = "<=" if inclusive else "<"
     return dated.extra(
         where=[f"({_TABLE}.album_year, {_TABLE}.song_id) {after} (%s, %s)"],
-        params=[cursor.key, _song_id_param(cursor.song_id)],
+        params=[cursor.key, cursor.song_id],
     )
 
 

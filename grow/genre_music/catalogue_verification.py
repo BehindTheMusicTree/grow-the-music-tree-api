@@ -131,12 +131,11 @@ def _compare(using):
 def verify_catalogue_counts(*, repair: bool = False, using: str = "default") -> dict[str, CatalogueReport]:
     """Return pre-repair findings; a successful repair is independently rechecked before commit."""
     with transaction.atomic(using=using):
-        if connections[using].vendor == "postgresql":
-            with connections[using].cursor() as cursor:
-                cursor.execute("SHOW transaction_isolation")
-                if cursor.fetchone()[0] != "read committed":
-                    raise ValueError("Genre catalogue verification requires READ COMMITTED isolation")
-                cursor.execute("SELECT pg_advisory_xact_lock(716731928417)")
+        with connections[using].cursor() as cursor:
+            cursor.execute("SHOW transaction_isolation")
+            if cursor.fetchone()[0] != "read committed":
+                raise ValueError("Genre catalogue verification requires READ COMMITTED isolation")
+            cursor.execute("SELECT pg_advisory_xact_lock(716731928417)")
         # Same gate -> version-row order as membership verification and source triggers.
         GenreTreeVersion.objects.using(using).select_for_update().get(pk=1)
         reports = _compare(using)

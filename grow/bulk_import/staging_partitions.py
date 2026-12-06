@@ -4,7 +4,7 @@ Per-run partitions of the large staging tables.
 A full songs run stages about 30M rows per table. Deleting them with one `DELETE` takes minutes, bloats the table and,
 in a request, exceeds the web `statement_timeout`. On PostgreSQL each run therefore stages into its own UNLOGGED
 partition `<table>_r<run_id>` of a table partitioned by `run_id`, and cleanup drops the partition, in milliseconds
-whatever its size. SQLite (unit tests) keeps plain tables and deletes rows.
+whatever its size.
 
 A partition outlives its `BulkImportRun` only when a worker died between deleting the run and dropping the partition,
 or when `create_import_run` abandoned the run. Run ids are never reused, so a partition whose run is gone is an
@@ -34,7 +34,7 @@ DROP_LOCK_TIMEOUT = "5s"
 
 
 def is_partitioned(model: type[Model]) -> bool:
-    return connection.vendor == "postgresql" and model in PARTITIONED_STAGING
+    return model in PARTITIONED_STAGING
 
 
 def partition_name(model: type[Model], run_id: int) -> str:
@@ -43,7 +43,7 @@ def partition_name(model: type[Model], run_id: int) -> str:
 
 def ensure_partition(model: type[Model], run_id: int) -> None:
     """
-    Creates and attaches `run_id`'s partition of `model`'s table unless it exists. A no-op for other models and on SQLite.
+    Creates and attaches `run_id`'s partition of `model`'s table unless it exists. A no-op for other models.
     CREATE TABLE ... PARTITION OF locks the parent ACCESS EXCLUSIVE, which would wait behind a merge reading it for
     hours: ATTACH only takes SHARE UPDATE EXCLUSIVE. Runs inside the caller's transaction, so a rolled-back upload
     leaves no partition.
@@ -63,9 +63,7 @@ def ensure_partition(model: type[Model], run_id: int) -> None:
 
 
 def run_partitions(run_id: int, models_: tuple[type[Model], ...] = PARTITIONED_STAGING) -> list[str]:
-    """The names of `run_id`'s existing partitions (PostgreSQL only)."""
-    if connection.vendor != "postgresql":
-        return []
+    """The names of `run_id`'s existing partitions."""
     names = [partition_name(model, run_id) for model in models_ if is_partitioned(model)]
     if not names:
         return []
@@ -109,13 +107,9 @@ def _orphan_partitions() -> list[tuple[str, int]]:
 
 def purge_orphan_staging() -> int:
     """
-    Removes the staged rows of the runs that no longer exist and returns how many partitions (PostgreSQL) or rows
-    (SQLite) it removed. Idempotent and resumable: a killed purge leaves the rest for the next one. A partition whose
-    drop waits too long for a lock is skipped and logged.
+    Drops partitions of runs that no longer exist and returns the number dropped. Idempotent and resumable: a killed
+    purge leaves the rest for the next one. A partition whose drop waits too long for a lock is skipped and logged.
     """
-    if connection.vendor != "postgresql":
-        alive = BulkImportRun.objects.values("pk")
-        return sum(model._default_manager.exclude(run_id__in=alive).delete()[0] for model in PARTITIONED_STAGING)
     dropped = 0
     quote = connection.ops.quote_name
     for name, run_id in _orphan_partitions():

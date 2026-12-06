@@ -31,8 +31,7 @@ class ArtistSongManager(models.Manager["ArtistSong"]):
     def refresh_songs(self, song_ids: Iterable[uuid.UUID]) -> None:
         """Re-derives the given songs' rows after an ORM write; credits and songs that no longer exist lose theirs."""
         ids = list(song_ids)
-        if not ids or connection.vendor != "postgresql":
-            # The projection is Postgres-only (the song list never reads it elsewhere).
+        if not ids:
             return
         ids_sql = "SELECT unnest(%(ids)s::uuid[])"
         with connection.cursor() as cursor:
@@ -41,7 +40,7 @@ class ArtistSongManager(models.Manager["ArtistSong"]):
 
     def delete_songs(self, song_ids: Iterable[uuid.UUID]) -> None:
         ids = list(song_ids)
-        if not ids or connection.vendor != "postgresql":
+        if not ids:
             return
         with connection.cursor() as cursor:
             cursor.execute(delete_songs("SELECT unnest(%(ids)s::uuid[])"), {"ids": ids})
