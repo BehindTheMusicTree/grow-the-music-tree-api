@@ -50,6 +50,7 @@ from grow.model.user.UserProfile import UserProfile
 from grow.region_map.bulk_import.RegionMapFileStaging import RegionMapFileStaging
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
+from grow.workload.WorkerJob import WorkerJob
 
 __all__ = [
     "Album",
@@ -105,4 +106,5 @@ __all__ = [
     "TrackPlaylistRel",
     "UserProfile",
     "WikidataItem",
+    "WorkerJob",
 ]

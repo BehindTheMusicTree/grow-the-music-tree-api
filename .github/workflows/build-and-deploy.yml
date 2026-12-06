@@ -1,6 +1,6 @@
 # Builds the image on GitHub-hosted runners (this repo is public, so minutes are free) and pushes it
 # to GHCR, keeping Docker builds off the CPU-bound VPS. One image serves both Coolify apps: gtmt-api
-# and its django-q2 worker (same image, qcluster entrypoint override set in the infrastructure repo).
+# and its worker (same image, worker entrypoint override set in the infrastructure repo).
 # Coolify deploys the moving `staging` / `prod` tag. Requires org-level vars COOLIFY_API_SUBDOMAIN,
 # DOMAIN_NAME, DEPLOY_SSH_HOST, APP_ORIGIN_IP and org-level secret COOLIFY_API_TOKEN. The api health check passes
 # health_check_origin_ip (APP_ORIGIN_IP) to curl --resolve straight to the origin, bypassing

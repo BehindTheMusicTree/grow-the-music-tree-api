@@ -20,6 +20,8 @@ INSTALLED_APPS = [
     "grow",
 ]
 
+GROW_BACKGROUND_BACKEND = "legacy"
+
 Q_CLUSTER = {
     "name": "gtmt_api_test",
     "sync": True,

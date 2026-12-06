@@ -70,8 +70,18 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "loggers": {"grow.bulk_import": {"handlers": ["console"], "level": "INFO"}},
+    "loggers": {
+        name: {"handlers": ["console"], "level": "INFO"}
+        for name in ("grow.bulk_import", "grow.workload", "grow.management.commands.run_grow_worker")
+    },
 }
+
+# Durable dispatch stays opt-in until both producers and workers have been migrated.
+GROW_BACKGROUND_BACKEND = os.environ.get("GROW_BACKGROUND_BACKEND", "legacy")
+if GROW_BACKGROUND_BACKEND not in {"legacy", "postgres"}:
+    raise ValueError("GROW_BACKGROUND_BACKEND must be legacy or postgres")
+if GROW_BACKGROUND_BACKEND == "postgres" and DATABASES["default"]["ENGINE"] != "django.db.backends.postgresql":
+    raise ValueError("GROW_BACKGROUND_BACKEND=postgres requires a PostgreSQL DATABASE_URL")
 
 Q_CLUSTER = {
     "name": "gtmt_api",

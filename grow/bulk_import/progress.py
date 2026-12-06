@@ -156,6 +156,8 @@ class ProgressReporter:
         except Exception:
             logger.warning("import run %s SQL sample unavailable", self.attempt.run_id, exc_info=True)
             return False
+        if self.current_step is not current:
+            return False  # The query may have observed rollback or the next step after this one ended.
         if row is not None:
             state, wait_type, wait_event, age, blockers, query = row
             sample.update(

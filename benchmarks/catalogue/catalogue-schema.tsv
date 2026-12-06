@@ -411,6 +411,17 @@ grow_user_profile|pseudo|character varying|NO
 grow_user_profile|user_id|integer|NO
 grow_wikidata_item|item_id|character varying|NO
 grow_wikidata_item|label|text|NO
+grow_worker_job|id|bigint|NO
+grow_worker_job|kind|character varying|NO
+grow_worker_job|state|character varying|NO
+grow_worker_job|phase|character varying|YES
+grow_worker_job|queued_at|timestamp with time zone|NO
+grow_worker_job|original_job_id|bigint|YES
+grow_worker_job|dispatch_count|integer|NO
+grow_worker_job|dispatched_at|timestamp with time zone|YES
+grow_worker_job|finished_at|timestamp with time zone|YES
+grow_worker_job|reason|character varying|NO
+grow_worker_job|import_attempt_id|bigint|YES
 the_music_tree_genre_kit_criteriatype|id|bigint|NO
 the_music_tree_genre_kit_criteriatype|label|character varying|NO
 the_music_tree_genre_kit_genregraphaccess|id|bigint|NO

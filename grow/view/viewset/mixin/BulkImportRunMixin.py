@@ -25,7 +25,7 @@ from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.copy_part import copy_part
 from grow.bulk_import.ImportAttempt import ImportAttempt
-from grow.bulk_import.lifecycle import queue_attempt
+from grow.bulk_import.lifecycle import accept_attempt, queue_attempt
 from grow.bulk_import.manifests import record_part, require_complete_parts
 from grow.bulk_import.merge_lock import claim_lost_merge
 from grow.bulk_import.staging_partitions import delete_run_rows, enqueue_purge
@@ -62,6 +62,8 @@ from grow.track.bulk_import.contract import (
     run_metadata,
 )
 from grow.view.permission.IsPipelineOrAdmin import IsPipelineOrAdmin
+from grow.workload.queue import without_durable_work
+from grow.workload.WorkerJob import WorkerJob
 
 GROUP_PREFIX = "import-run-"
 SPOOL_MEMORY_BYTES = 8 * 1024 * 1024
@@ -166,7 +168,11 @@ def import_run_status_action(
                 if attempt.state in {ImportAttempt.State.FAILED, ImportAttempt.State.INTERRUPTED}:
                     return Response({"status": "failed", "error": "Import failed"})
                 return Response({"status": "pending"})
-            retry = reconcile(attempt)
+            legacy = (
+                settings.GROW_BACKGROUND_BACKEND == "legacy"
+                and not WorkerJob.objects.filter(import_attempt__run_id=attempt.run_id).exists()
+            )
+            retry = reconcile(attempt) if legacy else None
             if retry is not None:
                 run = BulkImportRun.objects.get(pk=retry.run_id)
                 enqueue_merge(merge, run, retry)
@@ -185,7 +191,12 @@ def import_run_status_action(
         if task is not None and task.func != f"{merge.__module__}.{merge.__name__}":
             task = None
         if task is None:
-            if privileged and task_id.startswith(GROUP_PREFIX) and task_id[len(GROUP_PREFIX) :].isdigit():
+            if (
+                privileged
+                and settings.GROW_BACKGROUND_BACKEND == "legacy"
+                and task_id.startswith(GROUP_PREFIX)
+                and task_id[len(GROUP_PREFIX) :].isdigit()
+            ):
                 lost = claim_lost_merge(int(task_id[len(GROUP_PREFIX) :]), kind)
                 if lost is not None:
                     attempt = queue_attempt(lost)
@@ -297,9 +308,10 @@ def bulk_import_run_actions(
             # because committed_on is the enqueue time and a run can wait one full merge in the single-worker queue
             # before its own starts; a younger committed run's rows stay until its queued merge drops them.
             merge_deadline = timezone.now() - timedelta(seconds=2 * settings.Q_CLUSTER["timeout"])
-            abandoned = BulkImportRun.objects.filter(kind=kind).filter(
-                models.Q(committed_on__isnull=True) | models.Q(committed_on__lt=merge_deadline)
-            )
+            abandoned_filter = models.Q(committed_on__isnull=True)
+            if settings.GROW_BACKGROUND_BACKEND == "legacy":
+                abandoned_filter |= models.Q(committed_on__lt=merge_deadline)
+            abandoned = without_durable_work(BulkImportRun.objects.filter(kind=kind).filter(abandoned_filter))
             # Uploads and commit hold the same row lock. Evaluate the population once after waiting,
             # so cleanup cannot miss an upload committed while this request was waiting.
             abandoned_ids = list(abandoned.select_for_update().order_by("pk").values_list("pk", flat=True))
@@ -309,7 +321,10 @@ def bulk_import_run_actions(
             BulkImportDeletion.objects.filter(run_id__in=abandoned_ids).delete()
             BulkImportRun.objects.filter(pk__in=abandoned_ids).delete()
             # Always: it also sweeps the partitions a killed cleanup left behind.
-            transaction.on_commit(enqueue_purge)
+            if settings.GROW_BACKGROUND_BACKEND == "postgres":
+                enqueue_purge()
+            else:
+                transaction.on_commit(enqueue_purge)
             run = BulkImportRun.objects.create(kind=kind, mode=mode, pipeline_run_request=pipeline_run, **metadata)
         return Response({"run_id": run.pk}, status=status.HTTP_201_CREATED)
 
@@ -428,8 +443,9 @@ def bulk_import_run_actions(
             ):
                 raise ValidationError("import run is already committed")
             run.user_id, run.record = user_id, record
-            attempt = queue_attempt(run)
-        enqueue_merge(merge, run, attempt)
+            attempt = accept_attempt(run)
+        if settings.GROW_BACKGROUND_BACKEND == "legacy":
+            enqueue_merge(merge, run, attempt)
         return Response({"task_id": attempt.task_id}, status=status.HTTP_202_ACCEPTED)
 
     return (

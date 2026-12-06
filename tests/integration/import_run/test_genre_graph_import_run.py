@@ -2,6 +2,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from datetime import timedelta
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
@@ -11,6 +12,7 @@ import pytest
 from django.db import connection, connections
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 from the_music_tree_genre_graph import GraphValidationError
@@ -35,6 +37,8 @@ from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
+from grow.workload.consumer import WORKER_LOCK, consume_once, try_lock
+from grow.workload.WorkerJob import WorkerJob
 from tests.integration.criteria.test_reference_graph import _retirement, _without_identity
 from tests.utils.curation_export import record_graph_export
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
@@ -183,6 +187,39 @@ def test_second_post_while_one_is_queued_then_409(payload):
 
     assert second.status_code == status.HTTP_409_CONFLICT
     assert BulkImportRun.objects.filter(kind=GENRE_GRAPH_KIND).count() == 1
+
+
+@pytest.mark.parametrize("applied", [False, True])
+def test_retained_graph_run_blocks_new_submission(payload, settings, applied):
+    settings.GROW_BACKGROUND_BACKEND = "postgres"
+    api = client("pipeline")
+    response = api.post(runs_url(), body(payload), format="json")
+    assert response.status_code == status.HTTP_202_ACCEPTED
+    attempt = ImportAttempt.objects.get(task_id=response.json()["taskId"])
+    BulkImportRun.objects.filter(pk=attempt.run_id).update(committed_on=timezone.now() - timedelta(days=10))
+    ImportAttempt.objects.filter(pk=attempt.pk).update(state=ImportAttempt.State.FAILED)
+    WorkerJob.objects.filter(import_attempt=attempt).update(state=WorkerJob.State.FAILED)
+    if applied:
+        ImportReceipt.objects.create(run_id=attempt.run_id, result={})
+
+    conflict = api.post(runs_url(), body(payload), format="json")
+    assert conflict.status_code == status.HTTP_409_CONFLICT
+    assert ("still needs cleanup" if applied else "discard_failed_import") in conflict.json()["detail"]
+    assert GenreGraphImportPayload.objects.filter(run_id=attempt.run_id).exists()
+
+
+@pytest.mark.postgres
+def test_durable_worker_publishes_graph_without_django_q(payload, settings):
+    settings.GROW_BACKGROUND_BACKEND = "postgres"
+    api = client("pipeline")
+    first = api.post(runs_url(), body(payload), format="json")
+    assert first.status_code == status.HTTP_202_ACCEPTED
+    task_id = first.json()["taskId"]
+    with try_lock(WORKER_LOCK, 0) as held:
+        assert held
+        assert consume_once(lambda job: None)
+    assert status_of(api, task_id)["status"] == "success"
+    assert WorkerJob.objects.get(import_attempt__task_id=task_id).state == WorkerJob.State.SUCCEEDED
 
 
 @pytest.mark.postgres

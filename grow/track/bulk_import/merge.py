@@ -2,6 +2,7 @@ from contextlib import ExitStack
 from time import perf_counter
 from typing import Any
 
+from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection, transaction
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
@@ -541,13 +542,18 @@ def merge_song_import_run(
     def merge() -> dict[str, Any]:
         nonlocal live
         result, live = _merge(run_id, params, record)
+        if settings.GROW_BACKGROUND_BACKEND == "postgres":
+            if not live:
+                queue_song_search_build()
+            queue_artist_song_build_if_needed()
         return result
 
     def after_commit() -> None:
         invalidate_search_cache()
-        if not live:
-            queue_song_search_build()
-        queue_artist_song_build_if_needed()
+        if settings.GROW_BACKGROUND_BACKEND == "legacy":
+            if not live:
+                queue_song_search_build()
+            queue_artist_song_build_if_needed()
 
     return execute_merge(
         run_id,

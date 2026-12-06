@@ -1,5 +1,6 @@
 from typing import Any
 
+from django.conf import settings
 from django.db import connection, transaction
 
 from grow.artist.bulk_import.ArtistImportStaging import ArtistImportStaging
@@ -372,13 +373,18 @@ def merge_artist_import_run(
     def merge() -> dict[str, Any]:
         nonlocal live
         result, live = _merge(run_id, {"run": run_id, "user": user_id}, record)
+        if settings.GROW_BACKGROUND_BACKEND == "postgres":
+            if not live:
+                queue_song_search_build()
+            queue_artist_song_build_if_needed()
         return result
 
     def after_commit() -> None:
         invalidate_search_cache()
-        if not live:
-            queue_song_search_build()
-        queue_artist_song_build_if_needed()
+        if settings.GROW_BACKGROUND_BACKEND == "legacy":
+            if not live:
+                queue_song_search_build()
+            queue_artist_song_build_if_needed()
 
     return execute_merge(run_id, attempt_id, ArtistImportStaging, merge, after_commit)
 

@@ -23,16 +23,20 @@ def hold_merge_lock(run_id: int) -> Iterator[None]:
         yield
         return
     with connection.cursor() as cursor:
+        session = connection.connection
         # Postgres otherwise notices a killed worker only when it next writes to the socket, so a long statement keeps
         # running, and the lock stays held, after django-q killed the merge on its timeout.
+        cursor.execute("SHOW client_connection_check_interval")
+        (previous_interval,) = cursor.fetchone()
         cursor.execute(f"SET client_connection_check_interval = '{CLIENT_CONNECTION_CHECK_INTERVAL}'")
         cursor.execute("SELECT pg_advisory_lock(%s, %s)", [IMPORT_LOCK_KEY, run_id])
     try:
         yield
     finally:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_unlock(%s, %s)", [IMPORT_LOCK_KEY, run_id])
-            cursor.execute("RESET client_connection_check_interval")  # the worker connection outlives the merge
+        if connection.connection is session and connection.is_usable():
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_unlock(%s, %s)", [IMPORT_LOCK_KEY, run_id])
+                cursor.execute("SELECT set_config('client_connection_check_interval', %s, false)", [previous_interval])
 
 
 def merge_is_live(run_id: int) -> bool:

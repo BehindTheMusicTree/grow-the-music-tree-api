@@ -410,8 +410,8 @@ def test_stalled_step_fails_early_with_a_sample(settings, caplog):
     assert attempt.error.startswith("StepBudgetExceeded: step=locked_write rows=")
     assert "budget=1s" in attempt.error
     assert attempt.input_rows == 0
-    sample = attempt.sql_samples[-1]
-    assert sample["step"] == "locked_write"
+    # The failure cleanup runs under the same heartbeat, so a slow runner can append a later "cleanup" sample.
+    sample = next(s for s in reversed(attempt.sql_samples) if s["step"] == "locked_write")
     assert sample["wait_event_type"] == "Lock"
     assert sample["query_age_s"] > 0
     assert sample["blocker_pids"]
