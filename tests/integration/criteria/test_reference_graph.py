@@ -328,7 +328,7 @@ def test_e01_graph_endpoint_round_trip_permissions_and_conflict(payload):
     assert loaded.status_code == 200
     result = assert_response_matches_schema(loaded, url)
     assert result["revision"] == assert_response_matches_schema(response, url, "put")["revision"]
-    assert result["graph"]["contractVersion"] == 6
+    assert result["graph"]["contractVersion"] == 7
     assert {node["id"] for node in result["graph"]["nodes"]} == set(body["mapping"])
     assert all(result["mapping"].values())
     assert graph_client("pipeline").put(url, body, format="json").status_code == 409

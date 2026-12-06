@@ -27,7 +27,7 @@ class GenreGraphAssignmentBackup(models.Model):
 
 
 class GenreClassificationParent(models.Model):
-    """A classification edge of the published graph between two canonical genres, projected at publication.
+    """A classification or succession edge of the published graph between two canonical genres, projected at publication.
 
     The graph payload is the source of truth; reading these parents per request would reparse it.
     """

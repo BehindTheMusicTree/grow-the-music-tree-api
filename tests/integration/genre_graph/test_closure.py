@@ -249,3 +249,19 @@ def test_closure_caches_survive_song_writes_and_reload_on_rename_and_republicati
     assert genre_selections() is not renamed
     genre_playlist_summaries({playlist})
     assert selected_closure_cache()[0] != selected[0]
+
+
+@pytest.mark.django_db
+def test_succession_parents_are_projected_and_selected_through():
+    factory = ModelFixtureFactory(default_user=None)
+    successor = factory.create_genre("Music of Russia")
+    predecessor = factory.create_genre("Music of the Soviet Union")
+    overview = {"isOverview": True}
+    install_song_graph(
+        {successor: [], predecessor: []},
+        relations=[(predecessor, successor, "succession")],
+        node_overrides={successor: overview, predecessor: overview},
+    )
+
+    assert classification_parents() == {predecessor.pk: [{"uuid": successor.pk, "name": "Music of Russia"}]}
+    assert successor.pk in genre_selections().ancestors[predecessor.pk]

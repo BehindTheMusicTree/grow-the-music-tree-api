@@ -99,7 +99,7 @@ def build_graph(trees: list[dict]) -> dict:
         if not accepted and tree_of[child] != "global"
     ]
     return {
-        "contractVersion": 6,
+        "contractVersion": 7,
         "curationExportedOn": trees[0]["curationExportedOn"],
         "nodes": [
             {

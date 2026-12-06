@@ -86,8 +86,8 @@ def reference_dataset() -> GenreGraphDataset:
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
     except GenreGraphDataset.DoesNotExist as error:
         raise GraphValidationError("Import the reference graph with an explicit identity mapping first") from error
-    if dataset.payload.get("contractVersion") != 6:
-        raise GraphValidationError("Stored reference graph is not in contract 6: re-import required")
+    if dataset.payload.get("contractVersion") != 7:
+        raise GraphValidationError("Stored reference graph is not in contract 7: re-import required")
     return dataset
 
 

@@ -387,7 +387,7 @@ def _store_contract_6_graph() -> None:
         }
 
     payload = {
-        "contractVersion": 6,
+        "contractVersion": 7,
         "curationExportedOn": "2026-11-14T00:00:00Z",
         "nodes": [
             overview(OVERVIEW_A),
