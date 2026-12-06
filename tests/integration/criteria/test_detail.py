@@ -7,7 +7,7 @@ from grow.model.criteria.lineage_rel.CriteriaLineageRel import CriteriaLineageRe
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.integration.criteria.GenreTestCase import GenreTestCase
 from tests.utils.essential_songs import add_essential_song
-from tests.utils.song_graph import install_graph_from_legacy_links
+from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
 
 
 class TestCriteriaDetail(GenreTestCase):
@@ -43,6 +43,42 @@ class TestCriteriaDetail(GenreTestCase):
         assert {rel["ascendant"]["name"] for rel in body["ascendants"]} == {"Root", "Parent"}
         assert {child["name"] for child in body["children"]} == {f"Child {index}" for index in range(4)}
         assert len(body["essentialSongs"]) == 4
+
+    def test_detail_lineage_reads_graph_parents_beyond_the_display_tree(self):
+        # Gascony: the folk genre's display parent is Occitan folk, the overview is only a graph parent.
+        france = self.model_fixture_factory.create_genre("France")
+        occitan = self.model_fixture_factory.create_genre("Occitan folk", parent=france)
+        overview = self.model_fixture_factory.create_genre("Gascony", parent=france)
+        folk = self.model_fixture_factory.create_genre("Gascon folk", parent=occitan)
+        install_song_graph(
+            {france: [], occitan: [], overview: [], folk: []},
+            classifications=[(occitan, france), (overview, france), (folk, occitan), (folk, overview)],
+        )
+        # The graph import no longer maintains the legacy lineage table: stale rows must not leak into the detail.
+        CriteriaLineageRel.objects.filter(descendant=folk).delete()
+        legacy_only = self.model_fixture_factory.create_genre("Legacy only")
+        CriteriaLineageRel.objects.create(user=None, descendant=folk, ascendant=legacy_only, degree=1)
+
+        def get(genre):
+            response = self.api_client.get(reverse("genre-detail", kwargs={"pk": genre.uuid}))
+            assert response.status_code == 200
+            return response.json()
+
+        assert [child["name"] for child in get(overview)["children"]] == ["Gascon folk"]
+        assert [(rel["ascendant"]["name"], rel["degree"]) for rel in get(folk)["ascendants"]] == [
+            ("Gascony", 1),
+            ("Occitan folk", 1),
+            ("France", 2),
+        ]
+
+    def test_detail_children_include_display_children_unknown_to_the_graph(self):
+        parent = self.model_fixture_factory.create_genre("Parent")
+        install_song_graph({parent: []})
+        self.model_fixture_factory.create_genre("Created since the import", parent=parent)
+
+        response = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid}))
+
+        assert [child["name"] for child in response.json()["children"]] == ["Created since the import"]
 
     def test_catalogue_pair_includes_primary_descendants(self):
         parent = self.model_fixture_factory.create_genre("Parent")

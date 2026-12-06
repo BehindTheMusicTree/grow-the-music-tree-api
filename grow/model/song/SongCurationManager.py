@@ -13,7 +13,6 @@ from grow.curation.rows import InvalidRow, lock_writes
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.children.genre.Genre import Genre
-from grow.model.criteria.lineage_rel.CriteriaLineageRel import CriteriaLineageRel
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
@@ -197,9 +196,15 @@ class SongCurationManager:
 
     @staticmethod
     def link_suggestions(genre: Genre) -> QuerySet[Song]:
-        """Genreless songs by artists who already have songs in the genre's subtree, most shared first."""
-        descendants = CriteriaLineageRel.objects.filter(ascendant=genre).values_list("descendant", flat=True)
-        in_subtree = Song.objects.filter(membership_genre__in=[genre, *descendants]).values("pk")
+        """Genreless songs by artists who already have songs in the genre's subtree, most shared first.
+
+        The subtree is the graph closure the genre's song list reads by default."""
+        from grow.genre_graph.closure import selected_genres_query
+        from grow.genre_music.selection import parse_subgenres
+
+        scope = parse_subgenres(None, None, genre.tree_name)
+        subtree = selected_genres_query(genre.pk, scope, using=Song.objects.db)
+        in_subtree = Song.objects.filter(membership_genre__in=subtree).values("pk")
         assigned = Song.objects.filter(membership_genre__isnull=False).values("pk")
         artist_ids = list(
             Song.objects.filter(pk__in=in_subtree, artists__isnull=False).values_list("artists", flat=True).distinct()

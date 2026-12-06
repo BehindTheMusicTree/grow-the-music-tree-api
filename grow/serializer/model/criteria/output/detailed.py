@@ -62,13 +62,19 @@ class CriteriaDetailedSerializer(
             queryset, prefix=f"{prefix}{ModelFields.CRITERIA_PLAYLIST}__"
         )
         return queryset.prefetch_related(
+            *cls.lineage_prefetches(prefix),
+            essential_song_rows_prefetch(f"{prefix}{TrackFields.GENRE}"),
+        )
+
+    @classmethod
+    def lineage_prefetches(cls, prefix=""):
+        return [
             Prefetch(
                 f"{prefix}{ModelFields.ASCENDANTS_RELS}",
                 CriteriaLineageRel.objects.select_related(LineageFields.ASCENDANT),
             ),
             f"{prefix}{ModelFields.CHILDREN}",
-            essential_song_rows_prefetch(f"{prefix}{TrackFields.GENRE}"),
-        )
+        ]
 
     class Meta:
         model = Criteria
