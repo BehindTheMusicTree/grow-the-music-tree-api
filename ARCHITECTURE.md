@@ -94,7 +94,7 @@ ALBUM_MODEL = "grow.Album"
 
 There's no `PLAYLIST_MODEL` or `TAG_MODEL`/`GENRE_MODEL` — Tag/Genre are proxy models of `Criteria` (see above), and Playlist variants resolve through `CRITERIA_MODEL`'s FK graph rather than their own setting.
 
-`tests/settings.py` is independently maintained, not inherited from `grow/settings.py` (see `CLAUDE.md` for the general warning about this). Concrete divergences: in-memory SQLite instead of Postgres, no CORS/Host-validation/CamelCase middleware, hardcoded dummy secrets (`SECRET_KEY`, `PIPELINE_API_KEY`, `CURATION_API_KEY`), and no `GIT_COMMIT` build arg.
+`tests/settings.py` is independently maintained, not inherited from `grow/settings.py` (see `CLAUDE.md` for the general warning about this). Concrete divergences: a fixed test database (the host and port come from the testcontainers fixture) instead of `DATABASE_URL`, no CORS/Host-validation/CamelCase middleware, hardcoded dummy secrets (`SECRET_KEY`, `PIPELINE_API_KEY`, `CURATION_API_KEY`), and no `GIT_COMMIT` build arg.
 
 ## Exception handling
 
@@ -111,4 +111,4 @@ Consequences for migration authors:
 
 ## Testing & CI
 
-Pytest config (`pyproject.toml`): `DJANGO_SETTINGS_MODULE = "tests.settings"`, `--cov-fail-under=85`. CI (`.github/workflows/ci.yml`) runs `lint / check` (pre-commit: ruff and mypy), `migration-check`, `api-schema`, `pytest / check` and `pytest-postgres`, aggregated with `coverage` by `Tests success`.
+Pytest config (`pyproject.toml`): `DJANGO_SETTINGS_MODULE = "tests.settings"`, `--cov-fail-under=85`. CI (`.github/workflows/ci.yml`) runs `lint / check` (pre-commit: ruff and mypy), `api-schema` and `pytest / check` (PostgreSQL, includes the migration check), aggregated with `coverage` by `Tests success`.

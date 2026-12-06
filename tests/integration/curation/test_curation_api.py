@@ -1036,7 +1036,7 @@ class TestCase(AppTestCase):
             finally:
                 connection.close()
 
-        self._precedence("test a", "test b")
+        self._precedence("Q101", "Q102")
 
         with ThreadPoolExecutor(max_workers=1) as executor:
             assert executor.submit(try_lock_from_other_connection).result() is False

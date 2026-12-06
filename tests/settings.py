@@ -49,8 +49,9 @@ API_ROOT_BASE = f"{API_VERSION}/"
 
 DATABASES = {
     "default": {
-        "ENGINE": "tests.sqlite_backend",
-        "NAME": ":memory:",
+        # The session fixture in tests/conftest.py fills in HOST, PORT, USER and PASSWORD from its container.
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": "grow_test",
     }
 }
 

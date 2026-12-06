@@ -11,7 +11,6 @@ from grow.search.cache import invalidate_search_cache
 from tests.utils.AppTestCase import AppTestCase
 
 
-@pytest.mark.postgres
 class TestArtistSearch(AppTestCase):
     def setUp(self):
         super().setUp()

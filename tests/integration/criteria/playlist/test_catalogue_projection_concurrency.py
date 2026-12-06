@@ -39,7 +39,7 @@ from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import install_song_graph
 from tests.utils.staging import ensure_staging_partitions
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 
 MIGRATION_0115 = "grow.migrations.0115_maintain_genre_catalogue_counts"
 # Later migrations attach their own triggers to 0115's functions; they are reversed (newest first) so the 0115 tests

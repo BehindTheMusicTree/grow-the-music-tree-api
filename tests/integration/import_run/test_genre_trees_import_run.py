@@ -171,7 +171,6 @@ class TestGenreTreesImportRun(AppTestCase):
         assert APIClient().post(self.url, data={"trees": []}, format="json").status_code == 401
 
 
-@pytest.mark.postgres
 class TestGenreTreesImportRunPostgres(TestGenreTreesImportRun):
     """Same contract on Postgres, where the merge also analyzes the rewritten tables, plus the data-preservation cases."""
 

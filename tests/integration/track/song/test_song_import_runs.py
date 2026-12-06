@@ -20,6 +20,7 @@ from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt
 from grow.bulk_import.run_steps import run_steps
+from grow.bulk_import.staging_partitions import purge_orphan_staging
 from grow.genre_music.catalogue_verification import stored_catalogue_bucket_counts, verify_catalogue_counts
 from grow.genre_music.membership import membership_bucket_counts, stored_membership_bucket_counts
 from grow.model.artist.Artist import Artist
@@ -40,6 +41,7 @@ from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.essential_songs import add_essential_song
 from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
+from tests.utils.staging import ensure_staging_partitions
 
 MBID = "b1a9c0e9-d987-4042-ae91-78d6a3267d69"
 OTHER_MBID = "0c4b2a83-6a5c-4c1d-9f43-3b9d8f0b2e11"
@@ -89,16 +91,19 @@ class TestImportRunProtocol(AppTestCase):
 
     def test_create_run_abandons_earlier_runs(self):
         first = self._create_run()
+        ensure_staging_partitions(first)
         SongImportStaging.objects.create(
             run_id=first, part=0, musicbrainz_recording_id=MBID, title="t", artist="a", genre_name=None
         )
 
         committed = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS, committed_on=timezone.now())
+        ensure_staging_partitions(committed.pk)
         SongImportStaging.objects.create(
             run_id=committed.pk, part=0, musicbrainz_recording_id=MBID, title="t", artist="a", genre_name=None
         )
 
         second = self._create_run()
+        purge_orphan_staging()  # queued by the request for the worker
 
         assert sorted(BulkImportRun.objects.values_list("pk", flat=True)) == [committed.pk, second]
         assert list(SongImportStaging.objects.values_list("run_id", flat=True)) == [committed.pk]
@@ -115,7 +120,6 @@ class TestImportRunProtocol(AppTestCase):
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
-    @pytest.mark.postgres
     def test_invalid_deletion_then_400_and_nothing_staged(self):
         run_id = self._create_run("delta")
 
@@ -191,7 +195,6 @@ class TestImportRunProtocol(AppTestCase):
         assert sorted(track["title"] for track in response.json()["results"]) == ["Kept", "No genre", "No video"]
 
 
-@pytest.mark.postgres
 class TestImportRunMerge(AppTestCase):
     def setUp(self):
         super().setUp()

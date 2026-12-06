@@ -22,7 +22,6 @@ EVIDENCE = {"decisionId": "merge-test", "source": "fixture", "rationale": "Revie
 NO_GENRE = {k: v for k, v in SONG.items() if k not in {"genre_name", "genre_wikidata_id"}}
 
 
-@pytest.mark.postgres
 class TestSemanticImportMerge(AppTestCase):
     def setUp(self):
         super().setUp()

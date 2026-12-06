@@ -28,6 +28,5 @@ class TestCase(TransactionTestCase):
         assert _index_columns() == {NEW_INDEX: ["content_type_id", "object_pk", "created_on"]}
 
 
-@pytest.mark.postgres
 class TestCasePostgres(TestCase):
     """Runs the `CONCURRENTLY` path, outside any transaction as the migration requires."""

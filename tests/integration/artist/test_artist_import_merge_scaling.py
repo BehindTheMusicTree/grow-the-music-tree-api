@@ -45,7 +45,6 @@ FROM generate_series(1, %(count)s) i
 """
 
 
-@pytest.mark.postgres
 class TestArtistMergeScaling(AppTestCase):
     def _timed_merge(self, run_id: int, count: int) -> float:
         BulkImportRun.objects.create(pk=run_id, kind=ImportRun.Kind.ARTISTS)

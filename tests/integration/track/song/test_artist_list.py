@@ -16,14 +16,14 @@ class TestCase(AppTestCase):
     list_endpoint = "song-list"
 
     def _artist_with_songs(self, rows):
-        """rows: (title, album_year). The projection is Postgres-maintained, so the rows are written directly."""
+        """rows: (title, album_year). Triggers create the projection rows; the test sets their year directly."""
         genre = self.model_fixture_factory.create_genre("Rock")
         artist = self.model_fixture_factory.create_artist("Handel")
         songs = []
         for title, year in rows:
             song = self.model_fixture_factory.create_song(title=title, genre=genre)
             song.artists.add(artist)
-            ArtistSong.objects.create(artist=artist, song=song, title=title, album_year=year)
+            ArtistSong.objects.update_or_create(artist=artist, song=song, defaults={"title": title, "album_year": year})
             songs.append(song)
         install_song_graph({genre: songs})
         return artist, songs

@@ -208,7 +208,6 @@ def test_retained_graph_run_blocks_new_submission(payload, settings, applied):
     assert GenreGraphImportPayload.objects.filter(run_id=attempt.run_id).exists()
 
 
-@pytest.mark.postgres
 def test_durable_worker_publishes_graph_without_django_q(payload, settings):
     settings.GROW_BACKGROUND_BACKEND = "postgres"
     api = client("pipeline")
@@ -222,7 +221,6 @@ def test_durable_worker_publishes_graph_without_django_q(payload, settings):
     assert WorkerJob.objects.get(import_attempt__task_id=task_id).state == WorkerJob.State.SUCCEEDED
 
 
-@pytest.mark.postgres
 def test_concurrent_posts_queue_only_one_attempt(payload):
     barrier = Barrier(2)
 
@@ -305,7 +303,6 @@ def test_unlisted_merge_error_then_failed_with_the_generic_message(payload):
     assert failed["error"].startswith("RuntimeError: import merge failed")
 
 
-@pytest.mark.postgres
 def test_tables_written_by_the_import_are_all_analyzed(payload):
     factory = ModelFixtureFactory(None)
     source = factory.create_genre("Existing genre")

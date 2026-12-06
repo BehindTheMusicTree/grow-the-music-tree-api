@@ -15,6 +15,7 @@ from grow.bulk_import.status import progress_payload
 from grow.model.import_run.ImportRun import ImportRun
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
+from tests.utils.staging import ensure_staging_partitions
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -39,7 +40,7 @@ def test_success_survives_run_cleanup_and_duplicate_delivery():
     assert attempt.state == "succeeded"
     assert attempt.data_applied
     assert attempt.result == result
-    assert attempt.completed_steps[0]["label"] == "test_write"
+    assert [step["label"] for step in attempt.completed_steps][:2] == ["analyze_staging", "test_write"]
     assert execute_merge(run.pk, attempt.pk, SongImportStaging, write_data) == result
     assert ImportRun.objects.count() == 1
 
@@ -59,7 +60,7 @@ def test_sql_failure_rolls_back_data_and_retains_trace():
     assert not ImportRun.objects.exists()
     assert not ImportReceipt.objects.exists()
     assert "sensitive" not in attempt.error
-    assert attempt.completed_steps[0]["rowcount"] == 3
+    assert {step["label"]: step for step in attempt.completed_steps}["test_write"]["rowcount"] == 3
 
 
 def test_commit_failure_does_not_claim_data_applied():
@@ -168,6 +169,7 @@ def test_all_song_staging_is_cleaned_on_completion_failure_and_receipt_recovery(
     run, attempt = make_attempt()
     other = BulkImportRun.objects.create(kind="songs")
     for run_id in (run.pk, other.pk):
+        ensure_staging_partitions(run_id)
         SongAssignmentStaging.objects.create(
             run_id=run_id, part=0, musicbrainz_recording_id="b1a9c0e9-d987-4042-ae91-78d6a3267d69", assignments={}
         )

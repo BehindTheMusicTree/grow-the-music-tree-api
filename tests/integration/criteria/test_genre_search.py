@@ -19,7 +19,6 @@ from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.restore_kit_seeded_data import restore_kit_seeded_data, snapshot_kit_seeded_data
 
 
-@pytest.mark.postgres
 class TestGenreSearch(TransactionTestCase):
     @classmethod
     def setUpClass(cls):

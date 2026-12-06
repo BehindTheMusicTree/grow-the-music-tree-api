@@ -25,7 +25,7 @@ from tests.utils.AppApiClient import AppApiClient
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import install_song_graph
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 
 STAGING_TABLES = [model._meta.db_table for model in PARTITIONED_STAGING]
 RUNS = reverse("song-list") + "songs/import-runs/"

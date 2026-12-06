@@ -22,8 +22,6 @@ from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlayl
 from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
-pytestmark = pytest.mark.postgres
-
 A = "Q1"
 B = "Q2"
 

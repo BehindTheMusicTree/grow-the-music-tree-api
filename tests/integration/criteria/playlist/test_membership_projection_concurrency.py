@@ -80,7 +80,6 @@ def exercise_race(second_write):
         assert stored_membership_bucket_counts()[(playlist.pk, new.pk)] == 1
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_genre_move_serializes_with_membership_insert_and_repair():
     # Earlier transaction tests flush migration seed rows. This test commits writes

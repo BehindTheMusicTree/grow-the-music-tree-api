@@ -50,7 +50,6 @@ class TestSongSearchValidation(AppTestCase):
         assert codes == [status.HTTP_400_BAD_REQUEST, status.HTTP_400_BAD_REQUEST, status.HTTP_429_TOO_MANY_REQUESTS]
 
 
-@pytest.mark.postgres
 class TestSongSearch(AppTestCase):
     def setUp(self):
         super().setUp()
@@ -325,7 +324,6 @@ class TestSongSearch(AppTestCase):
             call_command("rebuild_song_search", "--check")
 
 
-@pytest.mark.postgres
 class TestQueueSongSearchBuild(AppTestCase):
     def test_queueing_failure_is_logged_not_raised(self):
         with (
@@ -335,7 +333,6 @@ class TestQueueSongSearchBuild(AppTestCase):
             queue_song_search_build()
 
 
-@pytest.mark.postgres
 class TestSongSearchFingerprint(AppTestCase):
     def setUp(self):
         super().setUp()

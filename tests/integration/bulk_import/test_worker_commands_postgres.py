@@ -19,7 +19,7 @@ from grow.workload.consumer import WORKER_LOCK, import_handlers
 from grow.workload.WorkerJob import WorkerJob
 from tests.integration.bulk_import.test_worker_recovery_postgres import child_env
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 
 
 @pytest.fixture(autouse=True)

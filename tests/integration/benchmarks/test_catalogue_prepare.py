@@ -11,15 +11,14 @@ import psycopg
 import pytest
 from psycopg import sql
 
-pytestmark = pytest.mark.postgres
-
 ROOT = Path(__file__).resolve().parents[3]
 APPROVED = ROOT / "benchmarks" / "catalogue"
 
 
 @pytest.fixture
-def scratch_database():
+def scratch_database(django_db_modify_db_settings):
     admin = dj_database_url.parse(os.environ["POSTGRES_TEST_DATABASE_URL"])
+    admin["NAME"] = "postgres"
     name = f"prepare_{uuid.uuid4().hex[:12]}"
     connection = psycopg.connect(
         dbname=admin["NAME"],
