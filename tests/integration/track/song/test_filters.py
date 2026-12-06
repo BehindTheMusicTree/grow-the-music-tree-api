@@ -344,14 +344,15 @@ class TestCase(AppTestCase):
         genre = str(self.rock.uuid)
         direct = str(self.matching_track.uuid)
         assert self._list_uuids(genre=genre) == {direct}
-        assert self._list_uuids(genre=genre, subgenres="regional") == {direct, str(regional_song.uuid)}
-        assert self._list_uuids(genre=genre, subgenres="all") == {direct, str(regional_song.uuid)}
         assert self._list_uuids(genre=genre, subgenres="restricted") == {direct}
         assert self._list_uuids(genre=genre, subgenres="expressions") == {str(regional_song.uuid)}
         assert self._list_uuids(genre=genre, subgenres="extended") == {direct, str(regional_song.uuid)}
         assert self._list_uuids(genre=str(regional.uuid)) == {str(regional_song.uuid)}
         for params in (
-            {"subgenres": "all"},
+            {"subgenres": "extended"},
+            {"genre": genre, "subgenres": "global"},
+            {"genre": genre, "subgenres": "regional"},
+            {"genre": genre, "subgenres": "all"},
             {"genre": genre, "coverage": "genre_only", "subgenres": "all"},
             {"genre": genre, "coverage": "genre_only", "subgenres": "expressions"},
             {"genre": genre, "subgenres": "invalid"},

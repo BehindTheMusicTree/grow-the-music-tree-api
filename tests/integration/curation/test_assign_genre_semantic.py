@@ -1,8 +1,10 @@
+import pytest
 from django.urls import reverse
 from rest_framework import status
+from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphEvidence
 
-from grow.genre_graph.service import song_attribution_state, song_genre
+from grow.genre_graph.service import set_song_genre, song_attribution_state, song_genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
@@ -32,7 +34,7 @@ class TestCase(AppTestCase):
         response = self._assign([song], rock)
 
         assert response.status_code == status.HTTP_200_OK
-        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": None, "undoable": False}]
+        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": None}]
         assert song_genre(Song.objects.get(pk=song.pk)) == rock
         assert Song.objects.get(pk=song.pk).genre_id is None
 
@@ -67,7 +69,7 @@ class TestCase(AppTestCase):
 
         response = self._assign([song], jazz)
 
-        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": str(rock.uuid), "undoable": False}]
+        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": str(rock.uuid)}]
         assert song_genre(song) == jazz
         assert GenreGraphAttribution.objects.filter(track_id=song.pk).count() == 1
 
@@ -92,12 +94,16 @@ class TestCase(AppTestCase):
         assert song_genre(song) is None
         assert not GenreGraphAttribution.objects.filter(track_id=song.pk).exists()
 
-    def test_without_dataset_then_legacy_column_is_written(self):
+    def test_without_dataset_assignments_are_rejected(self):
         rock, _, song = self._setup()
 
-        assert self._assign([song], rock).status_code == status.HTTP_200_OK
-        assert Song.objects.get(pk=song.pk).genre_id == rock.pk
-        assert song_genre(song) == rock
+        assert self._assign([song], rock).status_code == status.HTTP_400_BAD_REQUEST
+        with pytest.raises(GraphValidationError, match="Reference dataset missing"):
+            set_song_genre(song, rock, provenance={})
+        with pytest.raises(GraphValidationError, match="Reference dataset missing"):
+            song_attribution_state(song)
+        assert song_genre(song) is None
+        assert not CurationEntry.objects.filter(list_name="song_genre").exists()
 
     def test_with_dataset_then_undo_restores_original_attribution_and_provenance(self):
         rock, jazz, song = self._setup()

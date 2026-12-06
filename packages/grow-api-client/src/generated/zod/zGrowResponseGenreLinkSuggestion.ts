@@ -4,11 +4,8 @@ import * as z from 'zod';
 
 import { zGrowResponseAlbumMinimum } from './zGrowResponseAlbumMinimum.js';
 import { zGrowResponseArtistMinimum } from './zGrowResponseArtistMinimum.js';
-import { zGrowResponseBlankEnum } from './zGrowResponseBlankEnum.js';
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
-import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponseSongYoutubeVideo } from './zGrowResponseSongYoutubeVideo.js';
-import { zGrowResponseYoutubeUnplayableReason } from './zGrowResponseYoutubeUnplayableReason.js';
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -37,13 +34,7 @@ export const zGrowResponseGenreLinkSuggestion = z.object({
     language: z.string().max(3).nullable(),
     playCount: z.int().gte(0).lte(2147483647),
     youtubeVideo: zGrowResponseSongYoutubeVideo.nullable(),
-    youtubeVideoId: z.string().max(11).nullable(),
     musicbrainzRecordingId: z.uuid().nullable(),
-    youtubeUnplayableReason: z.union([
-        zGrowResponseYoutubeUnplayableReason,
-        zGrowResponseBlankEnum,
-        zGrowResponseNullEnum
-    ]),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
     sharedArtists: z.int()

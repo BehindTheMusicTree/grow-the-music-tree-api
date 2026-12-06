@@ -32,7 +32,7 @@ class SongCursor:
     def decode(cls, raw: str, ordering: str) -> SongCursor:
         try:
             text = base64.urlsafe_b64decode(raw.encode()).decode()
-            cursor = cls._parse(text, ordering)
+            cursor = cls._parse(text)
         except (ValueError, TypeError, AttributeError, binascii.Error, UnicodeDecodeError) as error:
             raise ParseError("Invalid cursor.") from error
         if cursor.ordering != ordering:
@@ -42,17 +42,12 @@ class SongCursor:
         return cursor
 
     @classmethod
-    def _parse(cls, text: str, ordering: str) -> SongCursor:
-        # Legacy cursors (bare uuid for genre panels, [key, id] for artists), so a scroll in progress survives the
-        # deploy: drop once released clients have re-fetched.
-        if not text.startswith("["):
-            return cls(PK_ORDERING, None, UUID(text))
+    def _parse(cls, text: str) -> SongCursor:
         payload = json.loads(text)
-        if len(payload) == 2 and ordering != PK_ORDERING:
-            key, song_id = payload
-            return cls(ordering, key, UUID(song_id))
+        if not isinstance(payload, list) or len(payload) != 4:
+            raise ValueError("Expected a versioned song cursor.")
         version, cursor_ordering, key, song_id = payload
-        if version != CURSOR_VERSION:
+        if type(version) is not int or version != CURSOR_VERSION:
             raise ValueError(f"Unknown cursor version {version!r}.")
         return cls(cursor_ordering, key, UUID(song_id))
 

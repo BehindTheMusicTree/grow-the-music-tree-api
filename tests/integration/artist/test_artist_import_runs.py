@@ -32,6 +32,7 @@ from grow.model.song_search.SongSearch import SongSearch
 from grow.model.song_search.SongSearchState import SongSearchState
 from grow.song_search.rebuild import rebuild_song_search
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_import_run import create_reviewed_song_run
 from tests.utils.staging import ensure_staging_partitions
 
 BAND = "83d91898-7763-47d7-b03b-b92132375c47"
@@ -105,7 +106,7 @@ def _gzip_ndjson(artists: list[dict]) -> bytes:
 
 class TestImportRunProtocol(AppTestCase):
     def test_create_run_abandons_only_uncommitted_artist_runs(self):
-        songs_run = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS)
+        songs_run = create_reviewed_song_run()
         first = self.api_client.post(path=RUNS).data["run_id"]
 
         second = self.api_client.post(path=RUNS)
@@ -134,14 +135,14 @@ class TestImportRunProtocol(AppTestCase):
         assert list(ArtistImportStaging.objects.values_list("run_id", flat=True)) == [young.pk]
 
     def test_commit_other_kind_run_then_404(self):
-        songs_run = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS)
+        songs_run = create_reviewed_song_run()
 
         assert self.api_client.post(path=f"{RUNS}{songs_run.pk}/commit/").status_code == status.HTTP_404_NOT_FOUND
 
-    def test_status_reports_pending_for_unknown_task(self):
+    def test_status_of_an_unknown_task_is_404(self):
         response = self.api_client.get(path=reverse("artist-list") + "import/does-not-exist/status/")
 
-        assert response.data["status"] == "pending"
+        assert response.status_code == status.HTTP_404_NOT_FOUND
 
     def test_viewer_cannot_create_run(self):
         self.api_client.credentials()

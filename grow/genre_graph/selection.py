@@ -12,15 +12,8 @@ from the_music_tree_genre_kit.genre_graph.models import GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions, select_tracks, selected_attributions
 
 from grow.genre_graph.service import DATASET_KEY, reference_dataset
-from grow.genre_music.selection import SubgenreScope, parse_subgenres
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
-
-_LEGACY_SCOPES = {
-    SubgenreScope.GLOBAL: GraphScope.RESTRICTED,
-    SubgenreScope.REGIONAL: GraphScope.EXPRESSIONS,
-    SubgenreScope.ALL: GraphScope.EXTENDED,
-}
 
 # Below this many songs, a selection is cheaper as a materialized id array than as a semi-join:
 # the planner otherwise scans the whole song table for a small genre (#728).
@@ -67,16 +60,15 @@ def _selection_size(scope: GraphScope, include_descendants: bool):
 def _selection_parts(coverage: CriteriaCoverage, subgenres, tree: str) -> list[tuple[GraphScope, bool]]:
     """The ``(scope, include_descendants)`` selections whose union a genre filter selects."""
     if coverage == CriteriaCoverage.ONLY:
-        parse_subgenres(subgenres, coverage, "global")
+        if subgenres is not None:
+            raise ValidationError({"subgenres": "Subgenre scope requires inclusive coverage."})
         return [(GraphScope.EXTENDED, False)]
-    if subgenres in GraphScope:
+    if subgenres is None:
+        return [(GraphScope.RESTRICTED if tree == "global" else GraphScope.EXTENDED, True)]
+    try:
         return [(GraphScope(subgenres), True)]
-    legacy_scope = parse_subgenres(subgenres, coverage, tree)
-    parts = [(_LEGACY_SCOPES[legacy_scope], True)]
-    if legacy_scope == SubgenreScope.REGIONAL:
-        # The legacy regional selection also includes songs assigned directly to the selected genre.
-        parts.append((GraphScope.EXTENDED, False))
-    return parts
+    except ValueError:
+        raise ValidationError({"subgenres": "Invalid subgenre scope."}) from None
 
 
 def _parts_size(coverage: CriteriaCoverage, subgenres):

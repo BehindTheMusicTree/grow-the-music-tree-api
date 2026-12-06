@@ -24,6 +24,7 @@ from grow.bulk_import.progress import SAMPLE_RING, ProgressReporter, report_step
 from grow.bulk_import.status import MAX_ATTEMPTS, reconcile, sql_activity
 from grow.model.import_run.ImportRun import ImportRun
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
+from tests.utils.song_import_run import create_reviewed_song_run
 
 pytestmark = [pytest.mark.django_db(transaction=True)]
 
@@ -43,7 +44,7 @@ def attempt_step(attempt_id):
 
 def test_reporter_visible_before_commit_and_heartbeat_continues_during_sql_lock(settings):
     settings.IMPORT_PROGRESS_THREADED = True
-    run = BulkImportRun.objects.create(kind="songs", committed_on=timezone.now())
+    run = create_reviewed_song_run(committed_on=timezone.now())
     attempt = queue_attempt(run)
     errors = []
 
@@ -93,7 +94,7 @@ def test_reporter_visible_before_commit_and_heartbeat_continues_during_sql_lock(
 
 
 def test_lost_worker_recovers_once_and_fences_old_reporter():
-    run = BulkImportRun.objects.create(kind="songs", started_on=timezone.now(), committed_on=timezone.now())
+    run = create_reviewed_song_run(started_on=timezone.now(), committed_on=timezone.now())
     attempt = queue_attempt(run)
     attempt.state = "running"
     attempt.save()
@@ -108,7 +109,7 @@ def test_lost_worker_recovers_once_and_fences_old_reporter():
 
 
 def test_commit_receipt_prevents_retry_during_result_persistence_gap():
-    run = BulkImportRun.objects.create(kind="songs", started_on=timezone.now(), committed_on=timezone.now())
+    run = create_reviewed_song_run(started_on=timezone.now(), committed_on=timezone.now())
     attempt = queue_attempt(run)
     attempt.state = "committing"
     attempt.save()
@@ -124,7 +125,7 @@ def test_commit_receipt_prevents_retry_during_result_persistence_gap():
 
 def test_reporter_outage_does_not_rollback_business_transaction(settings):
     settings.IMPORT_PROGRESS_THREADED = True
-    run = BulkImportRun.objects.create(kind="songs", committed_on=timezone.now())
+    run = create_reviewed_song_run(committed_on=timezone.now())
     attempt = queue_attempt(run)
 
     def merge():
@@ -140,7 +141,7 @@ def test_reporter_outage_does_not_rollback_business_transaction(settings):
 
 
 def test_sql_diagnostic_unavailable_does_not_imply_worker_dead():
-    run = BulkImportRun.objects.create(kind="songs")
+    run = create_reviewed_song_run()
     attempt = queue_attempt(run)
     attempt.backend_pid = 999999999
     attempt.backend_start = timezone.now()
@@ -151,7 +152,7 @@ def test_sql_diagnostic_unavailable_does_not_imply_worker_dead():
 
 @pytest.mark.parametrize("after_commit", [False, True])
 def test_sigkill_reconciles_transaction_and_never_replays_applied_data(after_commit):
-    run = BulkImportRun.objects.create(kind="songs", committed_on=timezone.now())
+    run = create_reviewed_song_run(committed_on=timezone.now())
     attempt = queue_attempt(run)
     database_url = urlsplit(os.environ["POSTGRES_TEST_DATABASE_URL"])
     database_url = database_url._replace(path="/" + connection.settings_dict["NAME"]).geturl()
@@ -225,7 +226,7 @@ execute_merge(int(sys.argv[1]), int(sys.argv[2]), SongImportStaging, merge, paus
 
 
 def applied_run(state="running", error=None):
-    run = BulkImportRun.objects.create(kind="songs", started_on=timezone.now(), committed_on=timezone.now())
+    run = create_reviewed_song_run(started_on=timezone.now(), committed_on=timezone.now())
     attempt = queue_attempt(run)
     attempt.state = state
     attempt.error = error
@@ -330,7 +331,7 @@ def test_drain_waits_for_a_queued_finalization():
 
 
 def test_drain_ignores_a_queued_attempt_without_receipt():
-    run = BulkImportRun.objects.create(kind="songs", started_on=timezone.now(), committed_on=timezone.now())
+    run = create_reviewed_song_run(started_on=timezone.now(), committed_on=timezone.now())
     queue_attempt(run)
     call_command("wait_for_import_drain", timeout=1, interval=1)
 
@@ -364,7 +365,7 @@ def seed_history(**extra):
 
 def run_merge(merge, *, hold_lock=False):
     """Runs execute_merge in a worker thread; returns (attempt, errors) once it finished."""
-    run = BulkImportRun.objects.create(kind="songs", committed_on=timezone.now())
+    run = create_reviewed_song_run(committed_on=timezone.now())
     attempt = queue_attempt(run)
     errors = []
 
@@ -410,12 +411,13 @@ def test_stalled_step_fails_early_with_a_sample(settings, caplog):
     assert attempt.error.startswith("StepBudgetExceeded: step=locked_write rows=")
     assert "budget=1s" in attempt.error
     assert attempt.input_rows == 0
-    # The failure cleanup runs under the same heartbeat, so a slow runner can append a later "cleanup" sample.
+    # The failure cleanup runs under the same heartbeat, so a slow runner can append a later cleanup sample
+    # (e.g. "drop_staging"), which then is the logged last sample too.
     sample = next(s for s in reversed(attempt.sql_samples) if s["step"] == "locked_write")
     assert sample["wait_event_type"] == "Lock"
     assert sample["query_age_s"] > 0
     assert sample["blocker_pids"]
-    assert any("last sql sample" in r.getMessage() and "locked_write" in r.getMessage() for r in caplog.records)
+    assert any("last sql sample" in r.getMessage() for r in caplog.records)
 
 
 def test_statement_timeout_is_restored_after_a_step_within_budget(settings):
@@ -472,7 +474,7 @@ def test_a_user_cancel_is_not_a_budget_failure(settings):
 
 def test_sample_ring_is_capped(settings):
     settings.IMPORT_PROGRESS_THREADED = True
-    run = BulkImportRun.objects.create(kind="songs", committed_on=timezone.now())
+    run = create_reviewed_song_run(committed_on=timezone.now())
     attempt = queue_attempt(run)
     reporter = ProgressReporter(attempt)
     with patch("grow.bulk_import.progress.HEARTBEAT_SECONDS", 0):
@@ -495,7 +497,7 @@ def test_sample_ring_is_capped(settings):
 
 
 def test_reconcile_logs_the_last_sample_of_a_killed_attempt(caplog):
-    run = BulkImportRun.objects.create(kind="songs", started_on=timezone.now(), committed_on=timezone.now())
+    run = create_reviewed_song_run(started_on=timezone.now(), committed_on=timezone.now())
     attempt = queue_attempt(run)
     attempt.state = "running"
     attempt.sql_samples = [{"step": "update_songs", "wait_event_type": "Lock"}]

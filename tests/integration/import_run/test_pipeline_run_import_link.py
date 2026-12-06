@@ -16,6 +16,7 @@ from grow.genre_graph.bulk_import.GenreGraphImportPayload import GenreGraphImpor
 from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
 from grow.pipeline_run.link import HEADER
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_import_run import create_reviewed_song_run
 
 POP = {Fields.ID: "Q373342", Fields.NAME_PUBLIC: "Mainstream Pop", Fields.CHILDREN: []}
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
@@ -81,7 +82,7 @@ class TestPipelineRunImportLink(AppTestCase):
 
     def test_queue_attempt_copies_the_link_to_each_attempt(self):
         run = self._run()
-        import_run = BulkImportRun.objects.create(kind="songs", pipeline_run_request=run)
+        import_run = create_reviewed_song_run(pipeline_run_request=run)
 
         first = queue_attempt(import_run)
         second = queue_attempt(import_run)
@@ -99,7 +100,7 @@ class TestPipelineRunImportLink(AppTestCase):
 
     def test_latest_exposes_the_newest_attempt_and_survives_run_cleanup(self):
         run = self._run()
-        import_run = BulkImportRun.objects.create(kind="songs", pipeline_run_request=run)
+        import_run = create_reviewed_song_run(pipeline_run_request=run)
         queue_attempt(import_run)
         ImportAttempt.objects.update(queued_at=timezone.now() - timedelta(minutes=5))
         retry = queue_attempt(import_run)
@@ -125,7 +126,7 @@ class TestPipelineRunImportLink(AppTestCase):
 
     def test_latest_query_count_does_not_grow_with_attempts(self):
         run = self._run()
-        import_run = BulkImportRun.objects.create(kind="songs", pipeline_run_request=run)
+        import_run = create_reviewed_song_run(pipeline_run_request=run)
         queue_attempt(import_run)
         with CaptureQueriesContext(connection) as one:
             self._latest()

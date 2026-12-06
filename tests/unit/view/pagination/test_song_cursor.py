@@ -48,10 +48,10 @@ def test_ordering_mismatch_is_rejected():
         SongCursor.decode(SongCursor("title", "a", SONG_ID).encode(), "-albumYear")
 
 
-def test_legacy_genre_and_artist_cursors_are_decoded():
+def test_legacy_genre_and_artist_cursors_are_rejected():
     genre_cursor = base64.urlsafe_b64encode(str(SONG_ID).encode()).decode()
 
-    assert SongCursor.decode(genre_cursor, PK_ORDERING) == SongCursor(PK_ORDERING, None, SONG_ID)
-    assert SongCursor.decode(_raw(["a", str(SONG_ID)]), "title") == SongCursor("title", "a", SONG_ID)
-    with pytest.raises(ParseError):
-        SongCursor.decode(genre_cursor, "title")
+    with pytest.raises(ParseError, match="Invalid cursor"):
+        SongCursor.decode(genre_cursor, PK_ORDERING)
+    with pytest.raises(ParseError, match="Invalid cursor"):
+        SongCursor.decode(_raw(["a", str(SONG_ID)]), "title")

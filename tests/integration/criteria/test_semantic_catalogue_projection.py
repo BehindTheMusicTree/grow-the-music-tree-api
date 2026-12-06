@@ -21,13 +21,12 @@ def assert_counts(expected):
 
 def test_catalogue_follows_raw_assignment_and_clear_without_legacy_fallback():
     factory = ModelFixtureFactory(None)
-    legacy = factory.create_genre("Legacy")
     first = factory.create_genre("First")
     second = factory.create_genre("Second")
-    song = factory.create_song("Song", legacy, youtube_video_id=None)
-    empty = factory.create_song("Empty", legacy)
-    assert_counts({legacy.pk: 2})
-    dataset = install_song_graph({legacy: [], first: [song], second: []})
+    song = factory.create_song("Song", None, youtube_video_id=None)
+    empty = factory.create_song("Empty", None)
+    assert_counts({None: 2})
+    dataset = install_song_graph({first: [song], second: []})
     assert_counts({first.pk: 1, None: 1})
     assignment = GenreGraphAttribution.objects.get(track_id=song.pk)
     assignment.node = dataset.nodes.get(identity=f"LOCAL:{second.pk}")

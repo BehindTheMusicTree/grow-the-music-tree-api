@@ -9,6 +9,7 @@ from grow.model.song.SongCurationManager import SongCurationManager
 from grow.model.user.UserProfile import UserProfile
 from tests.integration.criteria.playlist.test_catalogue_projection_concurrency import in_connection
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
+from tests.utils.song_graph import install_song_graph
 
 pytestmark = [pytest.mark.django_db(transaction=True)]
 
@@ -26,6 +27,8 @@ def test_curation_and_song_assignment_take_locks_in_one_order():
         )
         for i in range(6)
     ]
+    install_song_graph({genre: songs, other: []})
+    genre, other = Genre.objects.get(pk=genre.pk), Genre.objects.get(pk=other.pk)
 
     def assign(i: int):
         song = Song.objects.get(pk=songs[i].pk)

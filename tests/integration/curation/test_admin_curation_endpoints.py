@@ -1,4 +1,5 @@
 import uuid as uuid_lib
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from django.urls import reverse
@@ -8,12 +9,14 @@ from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.lineage_rel.CriteriaLineageRel import CriteriaLineageRel
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
+from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.model.song.Song import Song
 from grow.youtube import YoutubeLookupError
 from tests.integration.permission.test_google_id_token_auth import VERIFY, VIEWER_CLAIMS
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.curation_export import declare_local_addition, record_export
 from tests.utils.essential_songs import add_essential_song
 from tests.utils.openapi import assert_response_matches_schema
 from tests.utils.song_graph import install_song_graph
@@ -57,13 +60,14 @@ class TestCase(AppTestCase):
     def test_assign_genre_then_rule_row_and_undo(self):
         rock = self._rock()
         song = self._song()
+        install_song_graph({rock: []})
 
         response = self._assign([song], rock)
 
         assert response.status_code == status.HTTP_200_OK
-        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": None, "undoable": False}]
+        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": None}]
         song.refresh_from_db()
-        assert song.genre.pk == rock.pk
+        assert song.membership_genre.pk == rock.pk
         assert song.is_manually_edited
         [rule] = self._rule("song_genre")
         assert rule["genre_item_id"] == "Q11399"
@@ -73,13 +77,14 @@ class TestCase(AppTestCase):
 
         assert undo.status_code == status.HTTP_204_NO_CONTENT
         song.refresh_from_db()
-        assert song.genre is None
+        assert song.membership_genre is None
         assert not song.is_manually_edited
         assert self._rule("song_genre") == []
 
     def test_assign_then_unlink_then_rule_carries_admin_provenance(self):
         rock = self._rock()
         song = self._song()
+        install_song_graph({rock: []})
 
         self._assign([song], rock)
         assigned = CurationEntry.objects.get(list_name="song_genre", key=MB_ID, user=None)
@@ -96,13 +101,14 @@ class TestCase(AppTestCase):
     def test_undo_restores_previous_rule_row(self):
         rock, jazz = self._rock(), self.model_fixture_factory.create_genre("Jazz", wikidata_id="Q8341")
         song = self._song()
+        install_song_graph({rock: [], jazz: []})
         self._assign([song], rock)
 
         undo = self._undo(self._assign([song], jazz))
 
         assert undo.status_code == status.HTTP_204_NO_CONTENT
         song.refresh_from_db()
-        assert song.genre.pk == rock.pk
+        assert song.membership_genre.pk == rock.pk
         [rule] = self._rule("song_genre")
         assert rule["genre_item_id"] == "Q11399"
 
@@ -111,32 +117,36 @@ class TestCase(AppTestCase):
         a = self._song("A", rock)
         b = self._song("B", None, "22222222-2222-4222-8222-222222222222")
 
+        install_song_graph({rock: [a], jazz: []})
         response = self._assign([a, b], jazz)
 
         assert response.json()["previous"] == [
-            {"uuid": str(a.uuid), "genre": str(rock.uuid), "undoable": False},
-            {"uuid": str(b.uuid), "genre": None, "undoable": False},
+            {"uuid": str(a.uuid), "genre": str(rock.uuid)},
+            {"uuid": str(b.uuid), "genre": None},
         ]
         assert self._undo(response).status_code == status.HTTP_204_NO_CONTENT
         a.refresh_from_db()
         b.refresh_from_db()
-        assert a.genre.pk == rock.pk
-        assert b.genre is None
+        assert a.membership_genre.pk == rock.pk
+        assert b.membership_genre is None
 
     def test_undo_from_genre_without_wikidata_id_restores_it(self):
         local = self.model_fixture_factory.create_genre("Local")
         song = self._song("A", local)
 
-        response = self._assign([song], self._rock())
+        rock = self._rock()
+        install_song_graph({local: [song], rock: []})
+        response = self._assign([song], rock)
 
-        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": str(local.uuid), "undoable": False}]
+        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": str(local.uuid)}]
         assert self._undo(response).status_code == status.HTTP_204_NO_CONTENT
         song.refresh_from_db()
-        assert song.genre.pk == local.pk
+        assert song.membership_genre.pk == local.pk
 
     def test_undo_when_song_changed_since_then_409_and_nothing_restored(self):
         rock, jazz = self._rock(), self.model_fixture_factory.create_genre("Jazz", wikidata_id="Q8341")
         song = self._song()
+        install_song_graph({rock: [], jazz: []})
         first = self._assign([song], rock)
         self._assign([song], jazz)
 
@@ -144,11 +154,13 @@ class TestCase(AppTestCase):
 
         assert undo.status_code == status.HTTP_409_CONFLICT
         song.refresh_from_db()
-        assert song.genre.pk == jazz.pk
+        assert song.membership_genre.pk == jazz.pk
 
     def test_undo_token_is_single_use_and_unknown_token_is_404(self):
         song = self._song()
-        response = self._assign([song], self._rock())
+        rock = self._rock()
+        install_song_graph({rock: []})
+        response = self._assign([song], rock)
 
         assert self._undo(response).status_code == status.HTTP_204_NO_CONTENT
         assert self._undo(response).status_code == status.HTTP_404_NOT_FOUND
@@ -162,12 +174,13 @@ class TestCase(AppTestCase):
         rock = self._rock()
         ok, bad = self._song(), self._song("Bad", None, None)
 
+        install_song_graph({rock: []})
         response = self._assign([ok, bad], rock)
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert not CurationEntry.objects.filter(list_name="song_genre").exists()
         ok.refresh_from_db()
-        assert ok.genre is None
+        assert ok.membership_genre is None
 
     def test_assign_genre_then_401_and_403(self):
         self._forbidden_and_unauthorized("post", reverse("song-assign-genre"), {"songs": [], "genre": None})
@@ -363,6 +376,22 @@ class TestCase(AppTestCase):
         source = self.model_fixture_factory.create_genre("alt rock", parent=root)
         child = self.model_fixture_factory.create_genre("Child", parent=source)
         song = self._song("Song", source)
+        # A graph revision needs the tree-version and curation-export singletons a real tree import leaves.
+        GenreTreeVersion.objects.get_or_create(
+            pk=1, defaults={"token": uuid_lib.uuid4(), "closure_token": uuid_lib.uuid4()}
+        )
+        record_export(datetime(2026, 11, 14, tzinfo=UTC), ["Q638"])
+        declare_local_addition(source)
+        install_song_graph(
+            {root: [], target: [], source: [song], child: []},
+            classifications=[(target, root), (source, root), (child, source)],
+            node_overrides={
+                target: {"displayParentId": "Q638"},
+                source: {"displayParentId": "Q638"},
+                child: {"displayParentId": f"LOCAL:{source.pk}"},
+            },
+            use_wikidata_ids=True,
+        )
         add_essential_song(source, song)
         url = reverse("genre-alias-of", kwargs={"pk": source.uuid})
 
@@ -372,11 +401,12 @@ class TestCase(AppTestCase):
         response = self.api_client.post(url, {"target": str(target.uuid)}, format="json")
 
         assert preview.json() == {"songs": 1, "essentialSongs": 1, "children": 1}
-        assert response.status_code == status.HTTP_200_OK
-        assert not Genre.objects.filter(pk=source.pk).exists()
+        assert response.status_code == status.HTTP_200_OK, response.json()
+        source.refresh_from_db()
+        assert not source.graph_node.is_active
         song.refresh_from_db()
         child.refresh_from_db()
-        assert song.genre.pk == target.pk
+        assert song.membership_genre.pk == target.pk
         assert child.parent.pk == target.pk
         assert list(target.essential_songs.all()) == [Song.objects.get(pk=song.pk)]
         [rule] = self._rule("genre_alias")

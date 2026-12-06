@@ -11,6 +11,7 @@ from grow.model.history.HistoryEntry import HistoryEntry
 from tests.integration.criteria.GenreTestCase import GenreTestCase
 from tests.integration.permission.test_google_id_token_auth import VERIFY, VIEWER_CLAIMS
 from tests.utils.openapi import assert_response_matches_schema
+from tests.utils.song_graph import install_graph_from_legacy_links
 
 PALA = {Fields.ID: "Q15724583", Fields.NAME_PUBLIC: "Pala", Fields.IS_UNACCEPTED_ROOT: True, Fields.CHILDREN: []}
 MAINSTREAM_POP = {Fields.ID: "Q373342", Fields.NAME_PUBLIC: "Mainstream Pop", Fields.CHILDREN: []}
@@ -82,6 +83,7 @@ class TestUnacceptedRoot(GenreTestCase):
 
     def test_admin_reparent_clears_flag(self):
         parent = Genre.objects.get(user=None, wikidata_id="Q373342")
+        install_graph_from_legacy_links()
 
         response = self._put_genre(self.pala.uuid, data={"parent": str(parent.uuid)})
 

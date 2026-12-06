@@ -4,6 +4,5 @@ import * as z from 'zod';
 
 export const zGrowResponseSongPreviousGenre = z.object({
     uuid: z.uuid(),
-    genre: z.uuid().nullable(),
-    undoable: z.boolean()
+    genre: z.uuid().nullable()
 });

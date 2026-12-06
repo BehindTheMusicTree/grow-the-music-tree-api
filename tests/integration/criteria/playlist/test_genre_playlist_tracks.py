@@ -35,7 +35,7 @@ class TestCase(AppTestCase):
         response = self.api_client.get(path=reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid}))
 
         assert response.status_code == status.HTTP_200_OK
-        assert response.json()["results"][0]["track"]["youtubeVideoId"] == "abc123defgh"
+        assert response.json()["results"][0]["track"]["youtubeVideo"]["id"] == "abc123defgh"
 
     def test_tracks_page_nests_youtube_video_and_skips_unplayable(self):
         rock_criteria = self.model_fixture_factory.create_genre(name="rock")

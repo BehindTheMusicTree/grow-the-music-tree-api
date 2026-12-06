@@ -27,25 +27,6 @@ class TestRelGenreDenormalization(AppTestCase):
         self.assert_in_sync()
         assert TrackPlaylistRel.objects.get(playlist=playlist, track=song).genre_id == genre.pk
 
-    def test_track_genre_change_updates_memberships(self):
-        factory = self.model_fixture_factory
-        parent = factory.create_genre("Parent")
-        child = factory.create_genre("Child", parent=parent)
-        song = factory.create_song("Song", genre=child)
-        for genre in (parent.pk, None, child.pk):
-            Track.objects.filter(pk=song.pk).update(genre_id=genre)
-            self.assert_in_sync()
-        with connection.cursor() as cursor:
-            cursor.execute(
-                f"UPDATE {connection.ops.quote_name(Track._meta.db_table)} SET genre_id = %s WHERE uuid = %s",
-                [
-                    parent.pk,
-                    song.pk,
-                ],
-            )
-        self.assert_in_sync()
-        assert TrackPlaylistRel.objects.filter(track=song).exclude(genre_id=parent.pk).count() == 0
-
     def test_backfill_fills_null_genres(self):
         genre = self.model_fixture_factory.create_genre("Genre")
         song = self.model_fixture_factory.create_song("Song", genre=genre)

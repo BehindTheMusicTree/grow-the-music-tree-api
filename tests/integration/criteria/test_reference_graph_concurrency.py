@@ -12,14 +12,12 @@ import pytest
 from django.core.cache import cache
 from django.db import connections, transaction
 from django.urls import reverse
-from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.genre_graph.assignments import register_evidence
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttributionEvidence, GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
 
-from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportReceipt
 from grow.genre_graph.models import GenreGraphImport
 from grow.genre_graph.service import DATASET_KEY, import_reference_graph, reference_dataset, set_song_genre
@@ -28,12 +26,12 @@ from grow.genre_music.membership import verify_membership_counts
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
-from grow.model.import_run.ImportRun import ImportRun
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from grow.track.bulk_import.merge import _merge
 from tests.integration.criteria.test_reference_graph import _retirement, _without_identity, graph_client, import_graph
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
+from tests.utils.song_import_run import create_reviewed_song_run
 
 
 @pytest.fixture(autouse=True)
@@ -84,11 +82,11 @@ def test_concurrent_retirements_cannot_overwrite_reviewed_graph():
 @pytest.mark.django_db(transaction=True)
 def test_song_import_waits_for_graph_activation_then_rejects_unreviewed_publication():
     payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
-    genre = ModelFixtureFactory(None).create_genre("Legacy genre")
-    song = ModelFixtureFactory(None).create_song("Legacy song", genre)
+    genre = ModelFixtureFactory(None).create_genre("Bound genre")
+    song = ModelFixtureFactory(None).create_song("Unassigned song", None)
     mapping = {node["id"]: None for node in payload["nodes"]}
     mapping["LOCAL:dub"] = str(genre.pk)
-    run = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS)
+    run = create_reviewed_song_run(mode="delta", expected_parts={"songs": 0, "assignments": 0, "deletions": 0})
     backend = Queue()
 
     def publish():
@@ -96,8 +94,8 @@ def test_song_import_waits_for_graph_activation_then_rejects_unreviewed_publicat
             with connections["default"].cursor() as cursor:
                 cursor.execute("SELECT pg_backend_pid()")
                 backend.put(cursor.fetchone()[0])
-            with pytest.raises(ValidationError, match="Song imports require"):
-                _merge(run.pk, {}, False)
+            with pytest.raises(GraphRevisionConflict, match="revision"):
+                _merge(run.pk, {"user": None, "genre_type": 0}, False)
         finally:
             connections.close_all()
 
@@ -130,10 +128,10 @@ def test_song_import_waits_for_graph_activation_then_rejects_unreviewed_publicat
                     if future.done() or monotonic() >= deadline:
                         pytest.fail("Song publication did not wait for graph activation")
                     sleep(0.01)
-            assert pool.submit(read_committed_sources).result(timeout=10) == (False, genre.pk, None)
+            assert pool.submit(read_committed_sources).result(timeout=10) == (False, None, None)
         future.result(timeout=10)
     assert reference_dataset().revision == published.revision
-    assert dict(Song.objects.values_list("pk", "membership_genre_id")) == derived_song_genres() == {song.pk: genre.pk}
+    assert dict(Song.objects.values_list("pk", "membership_genre_id")) == derived_song_genres() == {song.pk: None}
     assert verify_catalogue_counts()["catalogue"].valid
     expected_counts, stored_counts = verify_membership_counts()
     assert expected_counts == stored_counts
@@ -226,7 +224,7 @@ def test_direct_evidence_dml_takes_source_gate_before_dataset(operation):
     original = import_graph(payload)
     genre = Genre.objects.get(genre_graph_id="LOCAL:french-dub")
     song = ModelFixtureFactory(None).create_song("With evidence", None)
-    assert set_song_genre(song, genre, provenance=_retirement(None)["provenance"])
+    set_song_genre(song, genre, provenance=_retirement(None)["provenance"])
     link = GenreGraphAttributionEvidence.objects.get(attribution__track_id=song.pk)
     extra = register_evidence(
         original, [{"decisionId": "extra", "source": "test", "rationale": "Concurrent evidence"}]
@@ -284,15 +282,3 @@ def test_direct_evidence_dml_takes_source_gate_before_dataset(operation):
     links = GenreGraphAttributionEvidence.objects.filter(attribution__track_id=song.pk)
     expected = {"insert": {link.evidence_id, extra.pk}, "update": {extra.pk}, "delete": set()}
     assert set(links.values_list("evidence_id", flat=True)) == expected[operation]
-
-
-@pytest.mark.django_db
-def test_first_publication_raises_session_limits_for_its_transaction():
-    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
-    import_graph(payload)
-    with connections["default"].cursor() as cursor:
-        cursor.execute(
-            "SELECT current_setting('work_mem'), current_setting('maintenance_work_mem'),"
-            " current_setting('temp_file_limit')"
-        )
-        assert cursor.fetchone() == ("256MB", "512MB", "60GB")

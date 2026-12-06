@@ -72,7 +72,7 @@ def seed() -> None:
         "taskId"
     ]
     # The graph maps onto the imported genres, so wait for the merge.
-    while (polled := call("GET", f"genres/trees/import/{task_id}/status/"))["status"] not in ("success", "failure"):
+    while (polled := call("GET", f"genres/trees/import/{task_id}/status/"))["status"] not in ("success", "failed"):
         time.sleep(2)
     if polled["status"] != "success":
         raise SystemExit(f"genre trees import failed: {polled}")

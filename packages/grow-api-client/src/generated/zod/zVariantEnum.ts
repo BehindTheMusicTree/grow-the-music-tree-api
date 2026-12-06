@@ -4,11 +4,6 @@ import * as z from 'zod';
 
 /**
  * * `bronze_only` - bronze_only
- * * `legacy_silver` - legacy_silver
  * * `split_silver` - split_silver
  */
-export const zVariantEnum = z.enum([
-    'bronze_only',
-    'legacy_silver',
-    'split_silver'
-]);
+export const zVariantEnum = z.enum(['bronze_only', 'split_silver']);

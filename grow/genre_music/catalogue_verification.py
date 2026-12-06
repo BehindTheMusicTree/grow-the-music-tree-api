@@ -4,9 +4,9 @@ from uuid import UUID, uuid4
 from django.db import connections, transaction
 from django.db.models import Count
 from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
-from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphDataset, GenreGraphNode
-from the_music_tree_genre_kit.track.Track import Track as KitTrack
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphNode
 
+from grow.genre_graph.service import DATASET_KEY, reference_dataset
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
@@ -27,18 +27,23 @@ def catalogue_bucket_counts(*, using: str = "default") -> dict[Bucket, int]:
     )
 
 
+def require_reference_graph(*, using: str = "default") -> None:
+    """Songs derive their genre from the reference graph only; an empty catalogue needs none (as in migration 0189)."""
+    if Song.objects.using(using).exists():
+        reference_dataset(using=using)
+
+
 def derived_song_genres(*, using: str = "default") -> dict[UUID, UUID | None]:
     """Effective genre of every song, derived from its sources in Python, never from the stored column."""
-    songs = Song.objects.using(using).order_by().values_list("track_id", "genre_id")
-    if not GenreGraphDataset.objects.using(using).filter(key="grow").exists():
-        return dict(songs)
+    require_reference_graph(using=using)
+    songs = Song.objects.using(using).order_by().values_list("track_id", flat=True)
     attributed = dict(
         GenreGraphAttribution.objects.using(using)
-        .filter(node__dataset_id="grow", node__is_active=True)
+        .filter(node__dataset_id=DATASET_KEY, node__is_active=True)
         .values_list("track_id", "node__id")
     )
     genre_by_node = dict(Genre.objects.using(using).filter(graph_node__isnull=False).values_list("graph_node_id", "pk"))
-    return {track: genre_by_node.get(attributed.get(track)) for track, _ in songs}
+    return {track: genre_by_node.get(attributed.get(track)) for track in songs}
 
 
 def song_membership_drift(*, using: str = "default") -> dict[UUID, tuple[UUID | None, UUID | None]]:
@@ -57,23 +62,19 @@ def song_membership_drift_summary(*, using: str = "default", sample: int = 20) -
     The Python oracle loads about 32 M songs into dicts, which does not fit the memory of a benchmark container.
     The two must agree (parity tests): change the derivation in both.
     """
-    song, track, node = Song._meta.db_table, KitTrack._meta.db_table, GenreGraphNode._meta.db_table
+    require_reference_graph(using=using)
+    song, node = Song._meta.db_table, GenreGraphNode._meta.db_table
     attribution, genre = GenreGraphAttribution._meta.db_table, Genre._meta.db_table
     criteria = Genre._meta.get_field("graph_node").model._meta.db_table
     with connections[using].cursor() as cursor:
-        cursor.execute(f'SELECT EXISTS (SELECT 1 FROM "{GenreGraphDataset._meta.db_table}" WHERE "key" = %s)', ["grow"])
-        graph = cursor.fetchone()[0]
-        derived = "g.criteria_ptr_id" if graph else "t.genre_id"
         joins = (
             f'LEFT JOIN "{attribution}" a ON a.track_id = s.track_id AND a.dataset_id = %s '
             f'LEFT JOIN "{node}" n ON n.id = a.node_id AND n.is_active '
             f'LEFT JOIN "{criteria}" c ON c.graph_node_id = n.id '
             f'LEFT JOIN "{genre}" g ON g.criteria_ptr_id = c.uuid'
-            if graph
-            else f'JOIN "{track}" t ON t.uuid = s.track_id'
         )
-        params = ["grow"] if graph else []
-        body = f'FROM "{song}" s {joins} WHERE s.genre_id IS DISTINCT FROM {derived}'
+        params = [DATASET_KEY]
+        body = f'FROM "{song}" s {joins} WHERE s.genre_id IS DISTINCT FROM g.criteria_ptr_id'
         cursor.execute(f"SELECT count(*) {body}", params)
         count = cursor.fetchone()[0]
         cursor.execute(f"SELECT s.track_id {body} ORDER BY s.track_id LIMIT %s", [*params, sample])

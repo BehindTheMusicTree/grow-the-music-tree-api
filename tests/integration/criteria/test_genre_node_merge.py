@@ -24,7 +24,7 @@ from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.curation_export import record_export
+from tests.utils.curation_export import declare_local_addition, record_export
 from tests.utils.essential_songs import add_essential_song
 from tests.utils.song_graph import install_song_graph, reject_scalar_genre_projection
 
@@ -44,26 +44,9 @@ class TestCase(AppTestCase):
         self.song = factory.create_song("Song", None, musicbrainz_recording_id=MB_ID)
         add_essential_song(self.source, self.song)
 
-    def _declare_local(self, genre):
-        # A merge naming a `LOCAL:` node needs it declared by an addition list, as the pipeline drops it otherwise.
-        item_id = f"LOCAL:{genre.pk}"
-        CurationEntry.objects.create(
-            user=None,
-            list_name="genre_additions",
-            key=item_id,
-            values={
-                "item_id": item_id,
-                "is_overview": False,
-                "label": genre.name,
-                "decision_id": f"add-{item_id}",
-                "decision_source": "gold",
-                "reason": "test",
-            },
-        )
-
     def _install(self):
-        self._declare_local(self.source)
-        self._declare_local(self.target)
+        declare_local_addition(self.source)
+        declare_local_addition(self.target)
         return install_song_graph(
             {self.root: [], self.target: [], self.source: [self.song], self.child: []},
             classifications=[(self.target, self.root), (self.source, self.root), (self.child, self.source)],
@@ -311,17 +294,15 @@ class TestCase(AppTestCase):
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is True
         assert not CurationEntry.objects.filter(list_name="genre_merges", user=None).exists()
 
-    def test_alias_of_without_dataset_then_everything_moved_and_source_deleted(self):
-        Song.objects.update_instance(self.song, actor=None, genre=self.source)
-
+    def test_alias_of_without_graph_identity_then_400_and_nothing_moved(self):
         response = self._alias()
 
-        assert response.status_code == status.HTTP_200_OK, response.content
-        assert not Genre.objects.filter(pk=self.source.pk).exists()
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        assert b"The alias needs a reference graph identity" in response.content
         self.child.refresh_from_db()
-        assert self.child.parent.pk == self.target.pk
-        assert Song.objects.get(pk=self.song.pk).genre.pk == self.target.pk
-        assert [s.pk for s in self.target.essential_songs.all()] == [self.song.pk]
+        assert self.child.parent.pk == self.source.pk
+        assert [s.pk for s in self.source.essential_songs.all()] == [self.song.pk]
+        assert not CurationEntry.objects.filter(user=None, list_name__in=["genre_alias", "genre_merges"]).exists()
 
     def test_alias_of_merge_rule_write_fails_then_graph_rolled_back(self):
         before = self._install()

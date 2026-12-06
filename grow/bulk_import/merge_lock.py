@@ -1,12 +1,7 @@
-import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 from django.db import connection
-
-from grow.bulk_import.BulkImportRun import BulkImportRun
-
-logger = logging.getLogger(__name__)
 
 IMPORT_LOCK_KEY = 0x696D7072  # pg advisory lock namespace, "impr"; the run id is the second key
 CLIENT_CONNECTION_CHECK_INTERVAL = "10s"
@@ -49,27 +44,3 @@ def merge_is_live(run_id: int) -> bool:
         if free:
             cursor.execute("SELECT pg_advisory_unlock(%s, %s)", [IMPORT_LOCK_KEY, run_id])
     return not free
-
-
-def claim_lost_merge(run_id: int, kind: str) -> BulkImportRun | None:
-    """
-    The run if its merge started, holds no lock (its worker died) and this caller won the right to enqueue it again,
-    else None. Resets `started_on`, so concurrent pollers enqueue it once.
-    """
-    if connection.vendor != "postgresql":
-        return None
-    run = BulkImportRun.objects.filter(pk=run_id, kind=kind, started_on__isnull=False).first()
-    if run is None:
-        return None
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_try_advisory_lock(%s, %s)", [IMPORT_LOCK_KEY, run_id])
-        (free,) = cursor.fetchone()
-        if not free:
-            return None
-        try:
-            if not BulkImportRun.objects.filter(pk=run_id, started_on=run.started_on).update(started_on=None):
-                return None
-        finally:
-            cursor.execute("SELECT pg_advisory_unlock(%s, %s)", [IMPORT_LOCK_KEY, run_id])
-    logger.warning("import run %s: merge lost to a worker restart, enqueueing it again", run_id)
-    return run

@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from django.contrib.auth.models import User
+from django.db import connection, transaction
 from django.utils import timezone
 
 from grow.model.album.Album import Album
@@ -12,6 +13,7 @@ from grow.model.criteria.children.tag.Tag import Tag
 from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.Fields import Fields as CriteriaFields
 from grow.model.song.Song import Song
+from grow.model.song_search.SongSearch import SongSearch
 
 
 class ModelFixtureFactory:
@@ -50,6 +52,22 @@ class ModelFixtureFactory:
     def create_album(self, name: str, user: User | None = None, **kwargs) -> Album:
         return Album.objects.create(user=user or self.default_user, name=name, **kwargs)
 
-    def create_song(self, title: str, genre: Genre, user: User | None = None, **kwargs) -> Song:
+    def create_song(
+        self, title: str, genre: Genre | None, user: User | None = None, *, seed_membership: bool = True, **kwargs
+    ) -> Song:
         kwargs.setdefault("youtube_video_id", "dQw4w9WgXcQ")
-        return Song.objects.create(user=user or self.default_user, title=title, genre=genre, **kwargs)
+        song = Song.objects.create(user=user or self.default_user, title=title, genre=genre, **kwargs)
+        if seed_membership and genre is not None:
+            # Reader fixtures can seed the projection independently of graph publication.
+            with transaction.atomic(), connection.cursor() as cursor:
+                if connection.vendor == "postgresql":
+                    cursor.execute("SELECT current_setting('grow.membership_maintenance', true)")
+                    previous = cursor.fetchone()[0]
+                    cursor.execute("SELECT set_config('grow.membership_maintenance', 'on', true)")
+                Song.objects.filter(pk=song.pk).update(membership_genre_id=genre.pk)
+                if connection.vendor == "postgresql":
+                    cursor.execute("SELECT set_config('grow.membership_maintenance', %s, true)", [previous or ""])
+            song.membership_genre_id = genre.pk
+            # Song.objects.create refreshed the search projection before the seed: has_genre reads genre_id.
+            SongSearch.objects.refresh([song.pk])
+        return song

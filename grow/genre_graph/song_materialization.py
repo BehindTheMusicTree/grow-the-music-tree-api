@@ -29,9 +29,8 @@ def membership_maintenance() -> Iterator[None]:
 
 
 class SongMaterialization:
-    def __init__(self, *, dataset_key: str, initial: bool):
+    def __init__(self, *, dataset_key: str):
         self.dataset_key = dataset_key
-        self.initial = initial
         self.candidate_table = connection.ops.quote_name(f"grow_affected_song_{uuid4().hex}")
         self.candidate_count = 0
         self.table_created = False
@@ -44,7 +43,7 @@ class SongMaterialization:
         )
 
     def capture(self, retired: Iterable[str]) -> None:
-        if connection.vendor != "postgresql" or self.initial:
+        if connection.vendor != "postgresql":
             return
         with report_step("capture_retired_song_candidates") as step:
             self.before = self._bindings()
@@ -76,15 +75,14 @@ class SongMaterialization:
     def finish(self) -> int:
         if connection.vendor != "postgresql":
             return 0
-        if not self.initial:
-            with report_step("capture_changed_binding_song_candidates") as step:
-                after = self._bindings()
-                self._add_candidates(
-                    node for node in self.before.keys() | after.keys() if self.before.get(node) != after.get(node)
-                )
-                step["rowcount"] = self.candidate_count
+        with report_step("capture_changed_binding_song_candidates") as step:
+            after = self._bindings()
+            self._add_candidates(
+                node for node in self.before.keys() | after.keys() if self.before.get(node) != after.get(node)
+            )
+            step["rowcount"] = self.candidate_count
         with report_step("materialize_song_genres") as step:
-            changed = self._update() if self.initial or self.candidate_count else 0
+            changed = self._update() if self.candidate_count else 0
             step["rowcount"] = changed
         self.discard()
         return changed
@@ -100,18 +98,15 @@ class SongMaterialization:
         attribution = GenreGraphAttribution._meta.db_table
         node = GenreGraphNode._meta.db_table
         criteria = Criteria._meta.db_table
-        population = song if self.initial else self.candidate_table
-        candidate_join = "" if self.initial else f"JOIN {population} AS scope ON scope.track_id = a.track_id"
         with connection.cursor() as cursor:
-            if not self.initial:
-                cursor.execute(f"ANALYZE {population}")
+            cursor.execute(f"ANALYZE {self.candidate_table}")
             cursor.execute(
                 f"""UPDATE {song} AS s SET genre_id = effective.genre_uuid
-                FROM {population} AS candidate
+                FROM {self.candidate_table} AS candidate
                 LEFT JOIN (
                     SELECT a.track_id, c.uuid AS genre_uuid
                     FROM {attribution} AS a
-                    {candidate_join}
+                    JOIN {self.candidate_table} AS scope ON scope.track_id = a.track_id
                     JOIN {node} AS n ON n.id = a.node_id AND n.dataset_id = %s AND n.is_active
                     JOIN {criteria} AS c ON c.graph_node_id = n.id
                     WHERE a.dataset_id = %s

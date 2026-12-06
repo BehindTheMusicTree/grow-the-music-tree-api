@@ -8,6 +8,7 @@ from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from tests.integration.criteria.GenreTestCase import GenreTestCase
+from tests.utils.song_graph import install_graph_from_legacy_links
 
 REASON = "grow admin edit by admin"
 
@@ -35,6 +36,7 @@ class TestCase(GenreTestCase):
         super().setUp()
         self.rock = self.model_fixture_factory.create_genre("Rock", wikidata_id="Q888001")
         self.punk = self.model_fixture_factory.create_genre("Punk", wikidata_id="Q888002")
+        install_graph_from_legacy_links()
         # The migrations seed curated `LOCAL:` nodes: the assertions only look at the ones a test adds.
         self.seeded_locals = set(
             CurationEntry.objects.filter(user=None, key__startswith="LOCAL:").values_list("key", flat=True)

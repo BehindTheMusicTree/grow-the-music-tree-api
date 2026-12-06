@@ -24,6 +24,7 @@ from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import install_song_graph
+from tests.utils.song_import_run import create_reviewed_song_run
 
 pytestmark = [pytest.mark.django_db(transaction=True)]
 
@@ -79,7 +80,7 @@ def test_rolled_back_upload_leaves_no_partition():
 
 
 def test_finalize_drops_the_run_partitions_without_deleting_rows():
-    run = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS, committed_on=timezone.now())
+    run = create_reviewed_song_run(committed_on=timezone.now())
     stage_songs(run.pk, 200_000)
     attempt = queue_attempt(run)
 
@@ -97,7 +98,7 @@ def test_finalize_drops_the_run_partitions_without_deleting_rows():
 
 
 def test_worker_killed_before_the_drop_leaves_an_orphan_the_next_purge_drops():
-    run = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS, committed_on=timezone.now())
+    run = create_reviewed_song_run(committed_on=timezone.now())
     stage_songs(run.pk, 10)
     attempt = queue_attempt(run)
 
@@ -115,7 +116,7 @@ def test_worker_killed_before_the_drop_leaves_an_orphan_the_next_purge_drops():
 
 def test_purge_keeps_live_runs_and_skips_a_locked_orphan_until_released(monkeypatch):
     monkeypatch.setattr(staging_partitions, "DROP_LOCK_TIMEOUT", "100ms")
-    live = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS)
+    live = create_reviewed_song_run()
     stage_songs(live.pk, 1)
     stage_songs(live.pk + 1000, 1)  # no run: an orphan
     orphan = partition_name(SongImportStaging, live.pk + 1000)
@@ -150,7 +151,7 @@ def test_create_run_abandons_a_large_run_without_deleting_its_rows():
         "membership_revision": str(dataset.membership_revision),
         "expected_parts": {"songs": 1, "assignments": 1},
     }
-    abandoned = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS)
+    abandoned = create_reviewed_song_run()
     stage_songs(abandoned.pk, 50_000)
 
     with (
@@ -176,7 +177,7 @@ def test_create_run_abandons_a_large_run_without_deleting_its_rows():
 
 
 def test_concurrent_partition_creation_for_two_runs():
-    runs = [BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS) for _ in range(2)]
+    runs = [create_reviewed_song_run() for _ in range(2)]
     errors = []
 
     def create(run_id):

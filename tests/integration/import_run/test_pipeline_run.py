@@ -463,6 +463,7 @@ class TestPipelineRun(AppTestCase):
         }
         for patch in (
             {"wikidata": [step]},
+            {"variant": "legacy_silver"},
             {"variant": "bronze_only", "wikidata": [step, step]},
             {"variant": "bronze_only", "wikidata": [step, {**step, "stage": "ingesting_geohistory"}]},
             {"variant": "bronze_only", "foreground": [{**step, "stage": "unknown"}]},

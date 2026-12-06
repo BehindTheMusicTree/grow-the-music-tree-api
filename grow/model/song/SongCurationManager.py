@@ -5,12 +5,11 @@ from django.db import transaction
 from django.db.models import Count, Q, QuerySet
 from rest_framework.exceptions import APIException, NotFound
 from the_music_tree_genre_graph import GraphValidationError
-from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
 
 from grow.curation.admin_rules import admin_provenance, invalid, upsert_admin_rule
 from grow.curation.rows import InvalidRow, lock_writes
-from grow.genre_graph.service import DATASET_KEY
+from grow.genre_graph.service import reference_dataset
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
@@ -51,6 +50,7 @@ class SongCurationManager:
         """Links, moves or (genre None) unlinks songs. Returns each one's previous genre uuid and an undo token whose
         snapshot (previous attributions, assignment revision, curation rule) `undo_assign_genre` restores exactly."""
         lock_catalogue_sources()
+        reference_dataset(lock=True)
         lock_writes(CurationEntry.objects.all())
         if genre is not None and genre.wikidata_id is None:
             raise invalid("genre", "Only a wikidata-backed genre can be assigned; no curation list names the others")
@@ -63,15 +63,13 @@ class SongCurationManager:
         entries = []
         for song, key in zip(songs, keys, strict=True):
             old = song_genre(song)
-            # Older clients replay the assignment to undo; only the token restores the full snapshot.
-            previous.append({"uuid": song.uuid, "genre": old.uuid if old else None, "undoable": False})
-            before = song_attribution_state(song)
+            previous.append({"uuid": song.uuid, "genre": old.uuid if old else None})
+            before, _ = song_attribution_state(song)
             rule = CurationEntry.objects.filter(user=None, list_name=SONG_GENRE_LIST, key=key).first()
             entry: dict[str, Any] = {
                 "song": str(song.uuid),
                 "key": key,
-                "old_genre": str(old.uuid) if old else None,
-                "new_genre": str(genre.uuid) if genre else None,
+                "attributions": before,
                 "rule": rule.row if rule else None,
                 "was_manually_edited": song.is_manually_edited,
             }
@@ -85,15 +83,10 @@ class SongCurationManager:
                 actor,
                 provenance=provenance,
             )
-            if set_song_genre(song, genre, provenance=provenance):
-                Song.objects.record_semantic_genre_change(song, old_genre=old, actor=actor)
-                after = song_attribution_state(song)
-                if before is None or after is None:
-                    raise RuntimeError("The reference dataset disappeared during an assignment")
-                entry["attributions"] = before[0]
-                entry["assignment_revision"] = str(after[1])
-            else:
-                Song.objects.update_instance(song, actor=actor, genre=genre)
+            set_song_genre(song, genre, provenance=provenance)
+            Song.objects.record_semantic_genre_change(song, old_genre=old, actor=actor)
+            _, revision = song_attribution_state(song)
+            entry["assignment_revision"] = str(revision) if revision is not None else None
             entries.append(entry)
         return previous, SongGenreUndo.objects.create(actor=actor, entries=entries).token
 
@@ -103,34 +96,31 @@ class SongCurationManager:
         changed since (import, another admin). The token is single-use and only its creator can spend it."""
         lock_catalogue_sources()
         # Documented order: gate, dataset, curation rows, then track rows (a merge holds the dataset before tracks).
-        GenreGraphDataset.objects.select_for_update().filter(pk=DATASET_KEY).first()
+        try:
+            reference_dataset(lock=True)
+        except GraphValidationError as error:
+            raise UndoConflict from error
         lock_writes(CurationEntry.objects.all())
         undo = SongGenreUndo.objects.select_for_update().filter(token=token, actor=actor).first()
         if undo is None:
             raise NotFound("No such undo token")
-        from grow.genre_graph.service import restore_song_snapshot, song_attribution_state, song_genre
+        from grow.genre_graph.service import restore_song_snapshot, song_genre
 
         for entry in undo.entries:
             song = Song.objects.select_for_update().filter(pk=entry["song"]).first()
             if song is None:
                 raise UndoConflict
             current = song_genre(song)
-            if "assignment_revision" in entry:
-                try:
-                    restore_song_snapshot(
-                        song, entry["attributions"], expected_assignment_revision=UUID(entry["assignment_revision"])
-                    )
-                except (GraphRevisionConflict, GraphValidationError, GenreGraphDataset.DoesNotExist) as e:
-                    raise UndoConflict from e
-                Song.objects.record_semantic_genre_change(song, old_genre=current, actor=actor)
-            else:
-                current_uuid = str(current.uuid) if current else None
-                if song_attribution_state(song) is not None or current_uuid != entry["new_genre"]:
-                    raise UndoConflict
-                old = Genre.objects.filter(uuid=entry["old_genre"]).first() if entry["old_genre"] else None
-                if entry["old_genre"] and old is None:
-                    raise UndoConflict
-                Song.objects.update_instance(song, actor=actor, genre=old)
+            if "assignment_revision" not in entry:
+                raise UndoConflict
+            revision = entry["assignment_revision"]
+            try:
+                restore_song_snapshot(
+                    song, entry["attributions"], expected_assignment_revision=UUID(revision) if revision else None
+                )
+            except (GraphRevisionConflict, GraphValidationError) as error:
+                raise UndoConflict from error
+            Song.objects.record_semantic_genre_change(song, old_genre=current, actor=actor)
             rule = CurationEntry.objects.filter(user=None, list_name=SONG_GENRE_LIST, key=entry["key"]).first()
             if entry["rule"] is not None:
                 try:

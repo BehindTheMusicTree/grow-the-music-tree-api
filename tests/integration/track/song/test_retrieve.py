@@ -27,7 +27,7 @@ class TestCase(AppTestCase):
         assert response.status_code == status.HTTP_200_OK
         assert response.data["uuid"] == str(song.uuid)
         assert response.data["title"] == "Track Title"
-        assert response.data["youtube_video_id"] == "abc123defgh"
+        assert response.data["youtube_video"]["id"] == "abc123defgh"
         assert response.data["musicbrainz_recording_id"] == "b1a9c0e9-d987-4042-ae91-78d6a3267d69"
         assert response.data["relative_url"] == song.relative_url
         assert response.data["artists"][0]["name"] == "Pink Floyd"

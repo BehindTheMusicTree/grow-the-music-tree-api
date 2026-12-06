@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from importlib import import_module
 from io import StringIO
 from unittest.mock import patch
@@ -24,6 +25,8 @@ from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlayl
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.curation_export import declare_local_addition, record_export
+from tests.utils.song_graph import install_song_graph
 
 
 class TestCatalogueProjection(AppTestCase):
@@ -69,7 +72,8 @@ class TestCatalogueProjection(AppTestCase):
 
     def test_parent_without_child_and_raw_child_lifecycle(self):
         genre = self.model_fixture_factory.create_genre("Genre")
-        song = self.model_fixture_factory.create_song("Song", genre=genre)
+        song = self.model_fixture_factory.create_song("Song", genre=None)
+        install_song_graph({genre: [song]})
         quote = connection.ops.quote_name
         pk = song.pk
         # keep_parents exercises Django's actual child-only collector order.
@@ -142,10 +146,7 @@ class TestCatalogueProjection(AppTestCase):
         self.assert_projection()
 
     def test_read_only_report_and_explicit_verified_repair(self):
-        genre = self.model_fixture_factory.create_genre("Genre")
-        song = self.model_fixture_factory.create_song("Song", genre=genre)
-        song.genre = None
-        song.save(update_fields=["genre"])
+        self.model_fixture_factory.create_song("Song", genre=None)
         report = verify_catalogue_counts()
         assert report["catalogue"].valid
         GenreCatalogueCount.objects.filter(genre_id=None).update(tracks_count=99)
@@ -187,9 +188,9 @@ class TestCatalogueProjection(AppTestCase):
             GenreCatalogueCount.objects.filter(genre_id=None).update(tracks_count=-1)
         GenreCatalogueCount.objects.filter(genre_id=genre.pk).delete()
         with self.assertRaises(DatabaseError) as error, transaction.atomic():
-            Track.objects.filter(pk=song.pk).update(genre=None)
+            Song.objects.filter(pk=song.pk).delete()
         assert "underflow" in str(error.exception)
-        assert Track.objects.get(pk=song.pk).genre_id == genre.pk
+        assert Song.objects.get(pk=song.pk).membership_genre_id == genre.pk
         verify_catalogue_counts(repair=True)
         self.assert_projection()
 
@@ -212,22 +213,28 @@ class TestCatalogueProjection(AppTestCase):
         semantic = import_module("grow.migrations.0141_semantic_catalogue_projection")
         semantic.backwards(apps, editor)
         migration.drop(apps, editor)
-        Track.objects.filter(pk=song.pk).update(genre=None)
+        Song.objects.filter(pk=song.pk).delete()
         assert stored_catalogue_bucket_counts() != catalogue_bucket_counts()
         GenreCatalogueCount.objects.all().delete()
         migration.create(apps, editor)
         semantic.forwards(apps, editor)
         self.assert_projection()
 
-    def test_genre_delete_and_alias_preserve_source_counts(self):
+    def test_alias_preserves_source_counts(self):
         parent = self.model_fixture_factory.create_genre("Parent", wikidata_id="Q1")
         child = self.model_fixture_factory.create_genre("Child", parent=parent)
-        self.model_fixture_factory.create_song("One", genre=child)
-        Genre.objects.alias_instance(child, parent, actor=self.admin)
+        song = self.model_fixture_factory.create_song("One", genre=None)
+        record_export(datetime(2026, 11, 14, tzinfo=UTC), ["Q1"])
+        declare_local_addition(child)
+        install_song_graph(
+            {parent: [], child: [song]},
+            classifications=[(child, parent)],
+            node_overrides={child: {"displayParentId": "Q1"}},
+            use_wikidata_ids=True,
+        )
+        Genre.objects.alias_instance(Genre.objects.get(pk=child.pk), Genre.objects.get(pk=parent.pk), actor=self.admin)
         self.assert_projection()
-        assert all(report.valid for report in verify_catalogue_counts().values())
-        Genre.objects.delete_instance(parent)
-        self.assert_projection()
+        assert catalogue_bucket_counts() == {parent.pk: 1}
         assert all(report.valid for report in verify_catalogue_counts().values())
 
     def test_genre_delete_preserves_catalogue_counts(self):

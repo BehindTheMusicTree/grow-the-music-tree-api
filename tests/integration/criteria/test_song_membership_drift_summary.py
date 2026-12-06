@@ -4,6 +4,7 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
+from the_music_tree_genre_graph import GraphValidationError
 
 from grow.genre_music.catalogue_verification import song_membership_drift, song_membership_drift_summary
 from grow.model.song.Song import Song
@@ -28,14 +29,14 @@ def drift(song, genre=None):
     Song.objects.filter(pk=song.pk).update(membership_genre=genre)
 
 
-def test_without_dataset_the_track_genre_is_derived():
-    factory = ModelFixtureFactory(None)
-    genre = factory.create_genre("Legacy")
-    song = factory.create_song("Song", genre)
-    factory.create_song("Genreless", None)
-    assert assert_parity() == {}
-    drift(song, None)
-    assert assert_parity() == {song.pk: (genre.pk, None)}
+def test_without_dataset_membership_verification_fails_fast_on_a_non_empty_catalogue():
+    assert song_membership_drift() == {}
+    assert song_membership_drift_summary() == (0, [])
+    ModelFixtureFactory(None).create_song("Song", None)
+    with pytest.raises(GraphValidationError, match="Reference dataset missing"):
+        song_membership_drift()
+    with pytest.raises(GraphValidationError, match="Reference dataset missing"):
+        song_membership_drift_summary()
 
 
 def test_with_dataset_the_attributed_genre_is_derived():
@@ -77,7 +78,8 @@ def test_inactive_node_derives_no_genre():
 def test_sample_is_bounded():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Legacy")
-    songs = [factory.create_song(f"Song {number}", genre) for number in range(3)]
+    songs = [factory.create_song(f"Song {number}", None) for number in range(3)]
+    install_song_graph({genre: songs})
     for song in songs:
         drift(song, None)
     count, sample = song_membership_drift_summary(sample=2)
@@ -88,7 +90,8 @@ def test_sample_is_bounded():
 def test_command_fails_on_drift_and_passes_when_clean():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Legacy")
-    song = factory.create_song("Song", genre)
+    song = factory.create_song("Song", None)
+    install_song_graph({genre: [song]})
     call_command("verify_song_membership", stdout=StringIO())
     drift(song, None)
     with pytest.raises(CommandError, match="1 songs"):

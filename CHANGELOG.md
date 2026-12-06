@@ -109,10 +109,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Deprecated
 
-- On `GET library/songs/`: numbered pages (`page`), `pagination=cursor` (now without effect) and the cursors issued before the versioned format, still accepted until clients have moved to the default cursor.
+- On `GET library/songs/`: numbered pages (`page`), `pagination=cursor` (now without effect).
 
 ### Removed
 
+- **Breaking:** song responses expose YouTube metadata under `youtubeVideo`. The flat `youtubeVideoId` and `youtubeUnplayableReason` response fields are gone. Song cursors require the versioned format, and `subgenres` accepts only semantic graph scopes. Song assignment responses always include an undo token and omit `previous[].undoable`.
+- **Breaking:** pipeline telemetry no longer accepts `legacy_silver`, and import status requires a persisted attempt. Migration 0189 removes the pre-graph genre fallback, the initial assignment backups (`grow_genre_graph_assignment_backup`) and their restore endpoint `POST genres/graph/assignments/restore/`. Song imports require reviewed graph and membership revisions and a part manifest.
+- **Breaking:** admin genre writes need the reference graph: `genre-alias-of` on a genre without a graph identity answers 400 instead of moving its songs and children, and a global reparent before the first graph import answers 400.
 - **Breaking:** the `genre_alias_version` negotiation (closes #582). `GET curation/export/` and `GET curation/review/` always return the id-based alias format: `genre_alias` rows carry a required `target_item_id`, the `genre_alias_version` marker, the `overview_status_overrides` projection, the legacy alias columns, label-based alias resolution, the `alias_legacy_unmigrated` review reason, the `backfill_genre_alias_targets` command and the legacy alias report evidence are gone. `the-music-tree-grow-contracts` 0.2.0 matches; pipelines must be on a release that no longer sends the parameter. Migration 0166 fills the `target_item_id` of the five aliases that had none (it refuses any other alias without one) and deletes `alias_legacy_unmigrated` review items. Covered by `tests/unit/migration/test_genre_alias_target_ids.py` and `tests/integration/curation/test_genre_alias_targets.py`.
 
 ### Added
@@ -140,7 +143,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - **Songs**: `library/songs/?from=<uuid>&withTotal=false` returned rows out of order (anchor computed on `created_on` while rows were sorted by pk); the default ordering is now decided once in `SongFilterSet`. Artist song pages with `withTotal=false` and no `ordering` now also sort by uuid instead of creation date. Covered by `tests/integration/track/song/test_filters.py`.
-- Keep artist song browsing and playback compatible with existing numbered-page clients. Genre assignment responses retain `previous[].undoable=false` for those clients while the new frontend restores edits through the server's undo token.
+- Keep artist song browsing and playback compatible with existing numbered-page clients.
+- An import run committed by a signed-in admin is canonical: its status poll answered 404 because the commit recorded the admin as the run's owner.
+- `verify_song_membership` and the catalogue drift checks accept an empty catalogue without a reference graph, as migration 0189 does.
 
 - Paginated lists reject `page_size` of 0, below 1 or non-integer with 400 (`page_size=0` used to return the whole table unpaginated), cap it at `PAGINATION_PAGE_SIZE_MAX`, and no longer read the `pageSize` query alias (api-kit v0.12.4 via genre-kit v0.72.5). `openapi.yaml` now documents the real list envelope (`overallTotal`, `page`, `pageSize`, `totalPages`) instead of DRF's `count`. Covered by `tests/integration/artist/test_artists.py`
 - `GET /v1/albums/{uuid}/` no longer answers 500: `AlbumDetailedSerializer` read fields the viewset does not annotate. Covered by `tests/integration/album/test_albums.py`.

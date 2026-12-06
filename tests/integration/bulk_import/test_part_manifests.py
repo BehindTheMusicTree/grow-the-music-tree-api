@@ -14,6 +14,7 @@ from grow.bulk_import.manifests import (
 )
 from grow.model.import_run.ImportRun import ImportRun
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
+from tests.utils.song_import_run import create_reviewed_song_run
 from tests.utils.staging import ensure_staging_partitions
 
 pytestmark = pytest.mark.django_db
@@ -21,7 +22,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def run():
-    run = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS)
+    run = create_reviewed_song_run()
     ensure_staging_partitions(run.pk)
     return run
 
@@ -83,6 +84,7 @@ def test_undeclared_staging_parts_are_rejected(run):
 @pytest.mark.parametrize(
     "metadata",
     [
+        {},
         {"graph_revision": "b1a9c0e9-d987-4042-ae91-78d6a3267d69"},
         {"membership_revision": "b1a9c0e9-d987-4042-ae91-78d6a3267d69"},
         {"expected_parts": {}},
@@ -94,7 +96,7 @@ def test_undeclared_staging_parts_are_rejected(run):
         },
     ],
 )
-def test_database_rejects_partial_or_non_song_review_metadata(metadata):
+def test_database_requires_complete_review_metadata_for_songs_only(metadata):
     with pytest.raises(IntegrityError), transaction.atomic():
         BulkImportRun.objects.create(**{"kind": ImportRun.Kind.SONGS, **metadata})
 

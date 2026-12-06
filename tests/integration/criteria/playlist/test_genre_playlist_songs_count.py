@@ -3,10 +3,12 @@ from io import StringIO
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.management import call_command
+from django.db import IntegrityError, transaction
 from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.criteria.playlist.CriterialessPlaylistNames import CriterialessPlaylistNames
 
+from grow.genre_graph.service import set_song_genre
 from grow.genre_music.catalogue_verification import verify_catalogue_counts
 from grow.model.artist.Artist import Artist
 from grow.model.criteria.children.genre.Genre import Genre
@@ -17,6 +19,7 @@ from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_graph_from_legacy_links
 
 TREE_PATH = reverse("genre-playlist-list") + "tree/"
+PROVENANCE = {"decisionId": "test", "source": "fixture:test", "rationale": "Test assignment."}
 
 
 class TestCase(AppTestCase):
@@ -112,15 +115,17 @@ class TestCase(AppTestCase):
         assert self.stored()["Jazz"] == 0
 
     def test_create_assign_genre_and_delete_keep_counts_exact(self):
-        song = self.factory.create_song(title="Song", genre=self.punk)
+        song = self.factory.create_song(title="Song", genre=None)
+        install_graph_from_legacy_links()
+        set_song_genre(song, Genre.objects.get(pk=self.punk.pk), provenance=PROVENANCE)
         assert self.stored()["Punk"] == 1
         self.assert_exact()
 
-        Song.objects.update_instance(song, genre=self.jazz)
+        set_song_genre(song, Genre.objects.get(pk=self.jazz.pk), provenance=PROVENANCE)
         assert (self.stored()["Punk"], self.stored()["Jazz"]) == (0, 1)
         self.assert_exact()
 
-        Song.objects.update_instance(song, genre=None)
+        set_song_genre(song, None, provenance=PROVENANCE)
         assert self.stored()[CriterialessPlaylistNames.GENRE] == 1
         self.assert_exact()
 
@@ -156,12 +161,16 @@ class TestCase(AppTestCase):
         assert self.stored()["Punk"] == 0
         self.assert_exact()
 
-    def test_genre_delete_moves_its_songs_to_the_parent(self):
-        self.factory.create_song(title="Punk song", genre=self.punk)
+    def test_graph_genre_delete_is_refused_and_counts_stay(self):
+        # Songs are attributed only through graph nodes, and a genre bound to one is permanent.
+        song = self.factory.create_song(title="Punk song", genre=None)
+        install_graph_from_legacy_links()
+        set_song_genre(song, Genre.objects.get(pk=self.punk.pk), provenance=PROVENANCE)
 
-        Genre.objects.delete_instance(self.punk)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Genre.objects.delete_instance(Genre.objects.get(pk=self.punk.pk))
 
-        assert self.stored()["Rock"] == 1
+        assert self.stored()["Punk"] == 1
         self.assert_exact()
 
     def test_root_genre_delete_moves_its_songs_to_genreless(self):

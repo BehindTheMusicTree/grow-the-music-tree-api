@@ -3,10 +3,7 @@
 import * as z from 'zod';
 
 import { zGrowResponseAlbumMinimumWritable } from './zGrowResponseAlbumMinimumWritable.js';
-import { zGrowResponseBlankEnumWritable } from './zGrowResponseBlankEnumWritable.js';
-import { zGrowResponseNullEnumWritable } from './zGrowResponseNullEnumWritable.js';
 import { zGrowResponseSongYoutubeVideoWritable } from './zGrowResponseSongYoutubeVideoWritable.js';
-import { zGrowResponseYoutubeUnplayableReasonWritable } from './zGrowResponseYoutubeUnplayableReasonWritable.js';
 
 /**
  * A single song's page: the list item plus what only the detail view needs.
@@ -22,13 +19,7 @@ export const zGrowResponseSongFullWritable = z.object({
     playlists: z.array(z.unknown()),
     playCount: z.int().gte(0).lte(2147483647),
     youtubeVideo: zGrowResponseSongYoutubeVideoWritable.nullable(),
-    youtubeVideoId: z.string().max(11).nullable(),
     musicbrainzRecordingId: z.uuid().nullable(),
-    youtubeUnplayableReason: z.union([
-        zGrowResponseYoutubeUnplayableReasonWritable,
-        zGrowResponseBlankEnumWritable,
-        zGrowResponseNullEnumWritable
-    ]),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
     firstReleaseYear: z.int().gte(0).lte(32767).nullable(),
     essentialGenres: z.array(z.unknown())

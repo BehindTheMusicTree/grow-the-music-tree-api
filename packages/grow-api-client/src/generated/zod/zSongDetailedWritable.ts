@@ -3,10 +3,7 @@
 import * as z from 'zod';
 
 import { zAlbumMinimumWritable } from './zAlbumMinimumWritable.js';
-import { zBlankEnumWritable } from './zBlankEnumWritable.js';
-import { zNullEnumWritable } from './zNullEnumWritable.js';
 import { zSongYoutubeVideoWritable } from './zSongYoutubeVideoWritable.js';
-import { zYoutubeUnplayableReasonWritable } from './zYoutubeUnplayableReasonWritable.js';
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -34,12 +31,6 @@ export const zSongDetailedWritable = z.object({
     playlists: z.array(z.unknown()),
     playCount: z.int().gte(0).lte(2147483647),
     youtubeVideo: zSongYoutubeVideoWritable.nullable(),
-    youtubeVideoId: z.string().max(11).nullable(),
     musicbrainzRecordingId: z.uuid().nullable(),
-    youtubeUnplayableReason: z.union([
-        zYoutubeUnplayableReasonWritable,
-        zBlankEnumWritable,
-        zNullEnumWritable
-    ]),
     updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

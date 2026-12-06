@@ -28,13 +28,13 @@ from tests.utils.song_graph import install_song_graph
 pytestmark = pytest.mark.django_db
 
 
-def test_legacy_membership_includes_unassigned_and_unplayable_songs():
+def test_legacy_genre_is_ignored_even_before_graph_publication():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Direct")
-    song = factory.create_song("Assigned", genre, youtube_video_id=None)
+    song = factory.create_song("Assigned", genre, youtube_video_id=None, seed_membership=False)
     empty = factory.create_song("Empty", None)
     assert dict(Song.objects.values_list("track_id", "membership_genre_id")) == {
-        song.pk: genre.pk,
+        song.pk: None,
         empty.pk: None,
     }
 
@@ -44,7 +44,7 @@ def test_semantic_membership_ignores_legacy_genre_and_display_parent():
     display = factory.create_genre("Display")
     semantic = factory.create_genre("Semantic")
     song = factory.create_song("Song", display)
-    empty = factory.create_song("Unassigned", display)
+    empty = factory.create_song("Unassigned", display, seed_membership=False)
     install_song_graph({display: [], semantic: [song]})
     assert dict(Song.objects.values_list("track_id", "membership_genre_id")) == {
         song.pk: semantic.pk,
@@ -144,20 +144,20 @@ def test_assigned_node_identity_cannot_change_across_membership_boundary(field):
     assert Song.objects.get(pk=song.pk).membership_genre_id == genre.pk
 
 
-def test_membership_observes_activation_rollback_without_process_state():
+def test_membership_observes_assignment_rollback_without_process_state():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Direct")
-    song = factory.create_song("Song", genre)
+    song = factory.create_song("Song", None)
 
     def activate_and_abort():
         with transaction.atomic():
-            install_song_graph({genre: []})
-            assert Song.objects.get(pk=song.pk).membership_genre_id is None
+            install_song_graph({genre: [song]})
+            assert Song.objects.get(pk=song.pk).membership_genre_id == genre.pk
             raise RuntimeError("rollback")
 
     with pytest.raises(RuntimeError, match="rollback"):
         activate_and_abort()
-    assert Song.objects.get(pk=song.pk).membership_genre_id == genre.pk
+    assert Song.objects.get(pk=song.pk).membership_genre_id is None
 
 
 def test_retired_assignment_never_reuses_legacy_genre():

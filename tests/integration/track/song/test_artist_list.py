@@ -253,7 +253,7 @@ class TestCase(AppTestCase):
             second = self.api_client.get(response.data["next"])
             assert [r["title"] for r in response.data["results"] + second.data["results"]] == expected
 
-    def test_artist_index_pages_count_on_request_and_accept_legacy_cursors(self):
+    def test_artist_index_pages_count_on_request_and_reject_legacy_cursors(self):
         artist, songs = self._artist_with_songs([("B", 2000), ("A", 2000)])
         ArtistSongState.objects.update_or_create(pk=1, defaults={"ready": True})
         legacy = base64.urlsafe_b64encode(json.dumps(["A", str(songs[1].pk)]).encode()).decode()
@@ -266,7 +266,7 @@ class TestCase(AppTestCase):
         )
 
         assert counted.data["overallTotal"] == 2
-        assert [r["title"] for r in resumed.data["results"]] == ["B"]
+        assert resumed.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_invalid_cursor_is_rejected(self):
         ArtistSongState.objects.update_or_create(pk=1, defaults={"ready": True})

@@ -52,20 +52,6 @@ def test_permanent_graph_binding_cannot_be_rebound_so_membership_cannot_follow_a
     assert stored(song) == first.pk
 
 
-def test_dataset_creation_switches_to_semantic_genre_and_deletion_is_protected():
-    factory = ModelFixtureFactory(None)
-    legacy = factory.create_genre("Legacy")
-    semantic = factory.create_genre("Semantic")
-    song = factory.create_song("Song", legacy)
-    assert stored(song) == legacy.pk
-    dataset = install_song_graph({legacy: [], semantic: [song]})
-    assert stored(song) == semantic.pk
-    with pytest.raises(ProtectedError):
-        dataset.delete()
-    assert stored(song) == semantic.pk
-    assert song_membership_drift() == {}
-
-
 def test_drift_check_ignores_genres_outside_the_graph_for_unattributed_songs():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Semantic")

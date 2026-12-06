@@ -8,18 +8,22 @@ import pytest
 from django.db import close_old_connections, connection, transaction
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
-from the_music_tree_genre_kit.track.Track import Track
 
+from grow.genre_graph.service import set_song_genre
 from grow.genre_music.membership import (
     membership_bucket_counts,
     stored_membership_bucket_counts,
     verify_membership_counts,
 )
+from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
+from tests.utils.song_graph import install_song_graph
+
+EVIDENCE = {"decisionId": "membership-race", "source": "fixture", "rationale": "Synthetic test decision."}
 
 
 def in_connection(operation):
@@ -30,13 +34,16 @@ def in_connection(operation):
         close_old_connections()
 
 
-def exercise_race(second_write):
+def exercise_race(second_write, installed=()):
     if connection.vendor != "postgresql":
         pytest.skip("PostgreSQL writer-lock semantics")
     factory = ModelFixtureFactory(default_user=None)
     old = factory.create_genre(f"Old {second_write}")
     new = factory.create_genre(f"New {second_write}")
     song = factory.create_song("Song", genre=old)
+    # Keep the earlier race's nodes: removing a node from the graph needs a retirement.
+    install_song_graph({**{genre: [] for genre in installed}, old: [song], new: []})
+    new = Genre.objects.get(pk=new.pk)
     playlist = GenrePlaylist.objects.get(criteria=old)
     TrackPlaylistRel.objects.filter(playlist=playlist, track=song).delete()
     gate_held = Event()
@@ -48,7 +55,7 @@ def exercise_race(second_write):
         with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute("SET LOCAL lock_timeout = '5s'")
-            Track.objects.filter(pk=song.pk).update(genre=new)
+            set_song_genre(song, new, provenance=EVIDENCE)
             gate_held.set()
             if not release.wait(5):
                 raise TimeoutError("Concurrent writer did not release the test gate")
@@ -78,6 +85,7 @@ def exercise_race(second_write):
     assert stored_membership_bucket_counts() == membership_bucket_counts()
     if second_write == "insert":
         assert stored_membership_bucket_counts()[(playlist.pk, new.pk)] == 1
+    return old, new
 
 
 @pytest.mark.django_db(transaction=True)
@@ -86,5 +94,5 @@ def test_genre_move_serializes_with_membership_insert_and_repair():
     # across connections, so establish its own reference configuration explicitly.
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    exercise_race("insert")
-    exercise_race("repair")
+    installed = exercise_race("insert")
+    exercise_race("repair", installed)

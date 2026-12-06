@@ -1,10 +1,13 @@
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
+from grow.genre_graph.service import set_song_genre
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.song_graph import install_graph_from_legacy_links
+from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
+
+PROVENANCE = {"decisionId": "test", "source": "fixture", "rationale": "Test."}
 
 
 class TestCase(AppTestCase):
@@ -13,9 +16,12 @@ class TestCase(AppTestCase):
         pop = self.model_fixture_factory.create_genre(name="Pop")
         track = self.model_fixture_factory.create_song(title="wech", genre=rock)
 
-        updated = Song.objects.update_instance(track, genre=pop)
+        install_song_graph({rock: [track], pop: []})
+        pop.refresh_from_db()
+        set_song_genre(track, pop, provenance=PROVENANCE)
+        Song.objects.record_semantic_genre_change(track, old_genre=rock)
 
-        assert updated.is_manually_edited is False
+        assert Song.objects.get(pk=track.pk).is_manually_edited is False
         entry = HistoryEntry.objects.get(content_uuid=track.uuid, action=HistoryAction.GENRE_CHANGED)
         assert entry.actor is None
         assert entry.old_value == "Rock"

@@ -128,14 +128,13 @@ def build_graph(trees: list[dict]) -> dict:
     }
 
 
-def identity_mapping(graph: dict, genres: list[dict]) -> dict[str, None]:
-    """Every identity maps to null: the importer adopts the genre whose wikidata_id (the Gold id) matches, and
-    creates one for a node with none, like an overview. Fails when a Gold node lacks its imported genre."""
-    imported = {genre["wikidata_id"] for genre in genres if genre.get("wikidata_id")}
+def identity_mapping(graph: dict, genres: list[dict]) -> dict[str, str | None]:
+    """Bind existing Gold genres by UUID and create missing synthetic overview nodes."""
+    imported = {genre["wikidata_id"]: genre["uuid"] for genre in genres if genre.get("wikidata_id")}
     missing = [node["id"] for node in graph["nodes"] if node["id"] not in imported and node["id"] != OVERVIEW_ID]
     if missing:
         raise ValueError(f"{len(missing)} Gold nodes have no imported genre, e.g. {missing[:5]}")
-    return {node["id"]: None for node in graph["nodes"]}
+    return {node["id"]: imported.get(node["id"]) for node in graph["nodes"]}
 
 
 def resolve_songs(trees: list[dict], songs: list[dict]) -> dict[str, str | None]:

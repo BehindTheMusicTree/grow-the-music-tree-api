@@ -25,6 +25,7 @@ from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from grow.workload.consumer import WORKER_LOCK, consume_once, recover_dispatch, try_lock
 from grow.workload.queue import request_maintenance
 from grow.workload.WorkerJob import WorkerJob
+from tests.utils.song_import_run import create_import_run, create_reviewed_song_run
 
 pytestmark = [pytest.mark.django_db(transaction=True)]
 
@@ -36,7 +37,7 @@ def durable_mode(settings):
 
 def accepted_run():
     with transaction.atomic():
-        run = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS, committed_on=timezone.now())
+        run = create_reviewed_song_run(committed_on=timezone.now())
         attempt = accept_attempt(run)
     return run, attempt
 
@@ -149,7 +150,7 @@ def test_maintenance_successor_survives_abandoned_dispatch(kind):
 )
 def test_registered_import_receives_only_persisted_metadata(kind, handler):
     with transaction.atomic():
-        run = BulkImportRun.objects.create(kind=kind, user_id=456, record=True, committed_on=timezone.now())
+        run = create_import_run(kind, user_id=456, record=True, committed_on=timezone.now())
         attempt = accept_attempt(run)
 
     def apply(*args, **kwargs):

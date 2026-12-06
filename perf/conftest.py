@@ -67,7 +67,7 @@ def _seed() -> None:
     task_id = started.json()["taskId"]
     status_url = reverse("genre-list") + f"trees/import/{task_id}/status/"
     start = time.perf_counter()
-    while (polled := client.get(status_url).json())["status"] not in ("success", "failure"):
+    while (polled := client.get(status_url).json())["status"] not in ("success", "failed"):
         assert time.perf_counter() - start < 1800, polled
         time.sleep(1)
     assert polled["status"] == "success", polled

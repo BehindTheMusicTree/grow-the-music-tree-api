@@ -1089,9 +1089,7 @@ export type GenreLinkSuggestion = {
     language: string | null;
     playCount: number;
     youtubeVideo: SongYoutubeVideo | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
     updatedOn: string | null;
     /**
@@ -1545,17 +1543,6 @@ export type ImportStep = {
     label: string;
     rowcount: number | null;
     ms: number;
-};
-
-export type InitialAssignmentsRestoreInput = {
-    revision: string;
-    provenance: {
-        decisionId: string;
-        source: string;
-        rationale: string;
-    };
-    expectedRevision: string;
-    expectedMembershipRevision: string;
 };
 
 export type ManualPlaylistDetailed = {
@@ -2158,9 +2145,7 @@ export type SongDetailed = {
     playlists: Array<PlaylistMinimum>;
     playCount: number;
     youtubeVideo: SongYoutubeVideo | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
     updatedOn: string | null;
 };
@@ -2181,9 +2166,7 @@ export type SongFull = {
     playlists: Array<PlaylistMinimum>;
     playCount: number;
     youtubeVideo: SongYoutubeVideo | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
     updatedOn: string | null;
     firstReleaseYear: number | null;
@@ -2224,10 +2207,6 @@ export type SongImportRunCreateRequest = {
 export type SongPreviousGenre = {
     uuid: string;
     genre: string | null;
-    /**
-     * Always false. Use the response's undo token to restore the edit.
-     */
-    undoable: boolean;
 };
 
 export type SongSearchResult = {
@@ -2266,9 +2245,7 @@ export type SongWithoutPlaylists = {
     language: string | null;
     playCount: number;
     youtubeVideo: SongYoutubeVideo | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: YoutubeUnplayableReason | BlankEnum | NullEnum;
     readonly createdOn: string;
     updatedOn: string | null;
 };
@@ -2412,10 +2389,9 @@ export type UnresolvedGenreTagsReport = {
 
 /**
  * * `bronze_only` - bronze_only
- * * `legacy_silver` - legacy_silver
  * * `split_silver` - split_silver
  */
-export type VariantEnum = 'bronze_only' | 'legacy_silver' | 'split_silver';
+export type VariantEnum = 'bronze_only' | 'split_silver';
 
 export type WikidataItemsResult = {
     itemCount: number;
@@ -4356,9 +4332,7 @@ export type GrowResponseSongWithoutPlaylists = {
     language: string | null;
     playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideo | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
     updatedOn: string | null;
 };
@@ -4624,9 +4598,7 @@ export type GrowResponseGenreLinkSuggestion = {
     language: string | null;
     playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideo | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
     updatedOn: string | null;
     /**
@@ -4873,9 +4845,7 @@ export type GrowResponseSongDetailed = {
     playlists: Array<GrowResponsePlaylistMinimum>;
     playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideo | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
     updatedOn: string | null;
 };
@@ -4916,9 +4886,7 @@ export type GrowResponseSongFull = {
     playlists: Array<GrowResponsePlaylistMinimum>;
     playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideo | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
     readonly createdOn: string;
     updatedOn: string | null;
     firstReleaseYear: number | null;
@@ -4957,10 +4925,6 @@ export type GrowResponseSongAssignGenreResult = {
 export type GrowResponseSongPreviousGenre = {
     uuid: string;
     genre: string | null;
-    /**
-     * Always false. Use the response's undo token to restore the edit.
-     */
-    undoable: boolean;
 };
 
 export type GrowResponseSongSearchResult = {
@@ -6055,9 +6019,7 @@ export type GenreLinkSuggestionWritable = {
     language: string | null;
     playCount: number;
     youtubeVideo: SongYoutubeVideoWritable | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
     updatedOn: string | null;
     /**
      * Artists the song shares with the genre's songs.
@@ -6502,9 +6464,7 @@ export type SongDetailedWritable = {
     playlists: Array<unknown>;
     playCount: number;
     youtubeVideo: SongYoutubeVideoWritable | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
     updatedOn: string | null;
 };
 
@@ -6522,9 +6482,7 @@ export type SongFullWritable = {
     playlists: Array<unknown>;
     playCount: number;
     youtubeVideo: SongYoutubeVideoWritable | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
     updatedOn: string | null;
     firstReleaseYear: number | null;
     essentialGenres: Array<unknown>;
@@ -6563,9 +6521,7 @@ export type SongWithoutPlaylistsWritable = {
     language: string | null;
     playCount: number;
     youtubeVideo: SongYoutubeVideoWritable | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
     updatedOn: string | null;
 };
 
@@ -6683,10 +6639,9 @@ export type TypeEnumWritable = 'person' | 'group' | 'orchestra' | 'choir' | 'cha
 
 /**
  * * `bronze_only` - bronze_only
- * * `legacy_silver` - legacy_silver
  * * `split_silver` - split_silver
  */
-export type VariantEnumWritable = 'bronze_only' | 'legacy_silver' | 'split_silver';
+export type VariantEnumWritable = 'bronze_only' | 'split_silver';
 
 /**
  * * `http` - http
@@ -7141,9 +7096,7 @@ export type GrowResponseSongWithoutPlaylistsWritable = {
     language: string | null;
     playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
     updatedOn: string | null;
 };
 
@@ -7323,9 +7276,7 @@ export type GrowResponseGenreLinkSuggestionWritable = {
     language: string | null;
     playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
     updatedOn: string | null;
     /**
      * Artists the song shares with the genre's songs.
@@ -7411,9 +7362,7 @@ export type GrowResponseSongDetailedWritable = {
     playlists: Array<unknown>;
     playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
     updatedOn: string | null;
 };
 
@@ -7431,9 +7380,7 @@ export type GrowResponseSongFullWritable = {
     playlists: Array<unknown>;
     playCount: number;
     youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
-    youtubeVideoId: string | null;
     musicbrainzRecordingId: string | null;
-    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
     updatedOn: string | null;
     firstReleaseYear: number | null;
     essentialGenres: Array<unknown>;
@@ -8850,19 +8797,6 @@ export type V1GenresGraphUpdateResponses = {
 };
 
 export type V1GenresGraphUpdateResponse = V1GenresGraphUpdateResponses[keyof V1GenresGraphUpdateResponses];
-
-export type V1GenresGraphAssignmentsRestoreCreateData = {
-    body: InitialAssignmentsRestoreInput;
-    path?: never;
-    query?: never;
-    url: '/v1/genres/graph/assignments/restore/';
-};
-
-export type V1GenresGraphAssignmentsRestoreCreateResponses = {
-    200: GrowResponseGraphTokens;
-};
-
-export type V1GenresGraphAssignmentsRestoreCreateResponse = V1GenresGraphAssignmentsRestoreCreateResponses[keyof V1GenresGraphAssignmentsRestoreCreateResponses];
 
 export type V1GenresGraphImportRunsCreateData = {
     body: GraphImportInput;

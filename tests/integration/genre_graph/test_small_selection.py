@@ -67,9 +67,9 @@ def _size(node, scope, include_descendants):
 @pytest.mark.parametrize(
     "params,expected",
     [
-        ({"coverage": "genre_and_subgenres", "subgenres": "all"}, set(ASSIGNMENTS)),
+        ({"coverage": "genre_and_subgenres", "subgenres": "extended"}, set(ASSIGNMENTS)),
         ({"coverage": "genre_only"}, set()),
-        ({"coverage": "genre_and_subgenres", "subgenres": "regional"}, {"french dub", "french reggae"}),
+        ({"coverage": "genre_and_subgenres", "subgenres": "expressions"}, {"french dub", "french reggae"}),
         # No scope: sized for the tree the genre is in (a CASE on its node's state).
         ({"coverage": "genre_and_subgenres"}, {"dub"}),
     ],
@@ -84,8 +84,8 @@ def test_small_selection_pages_through_an_id_array(songs, params, expected):
 @pytest.mark.parametrize(
     "params",
     [
-        {"coverage": "genre_and_subgenres", "subgenres": "all"},
-        {"coverage": "genre_and_subgenres", "subgenres": "regional"},
+        {"coverage": "genre_and_subgenres", "subgenres": "extended"},
+        {"coverage": "genre_and_subgenres", "subgenres": "expressions"},
         {"coverage": "genre_and_subgenres"},
     ],
 )
@@ -126,9 +126,9 @@ def test_selection_size_follows_a_moved_song(songs):
     "coverage,subgenres",
     [
         (CriteriaCoverage.AND_DESCENDANTS, None),
-        (CriteriaCoverage.AND_DESCENDANTS, "global"),
-        (CriteriaCoverage.AND_DESCENDANTS, "regional"),
-        (CriteriaCoverage.AND_DESCENDANTS, "all"),
+        (CriteriaCoverage.AND_DESCENDANTS, "restricted"),
+        (CriteriaCoverage.AND_DESCENDANTS, "expressions"),
+        (CriteriaCoverage.AND_DESCENDANTS, "extended"),
         (CriteriaCoverage.ONLY, None),
     ],
 )
@@ -162,7 +162,7 @@ def _plan_nodes(node):
 
 def test_small_selection_reads_attributions_from_an_index_only_scan(songs):
     """Cold, each attribution heap page is a random read: a mid-size genre took 17 s on staging (#732)."""
-    _, statements = _song_list(_genre("LOCAL:reggae"), coverage="genre_and_subgenres", subgenres="all")
+    _, statements = _song_list(_genre("LOCAL:reggae"), coverage="genre_and_subgenres", subgenres="extended")
     sql = _page_sql(statements)
     with connection.cursor() as cursor:
         # Autocommit (transaction=True): VACUUM sets the visibility map an index-only scan relies on.

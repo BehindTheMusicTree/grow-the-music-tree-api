@@ -1,5 +1,6 @@
 from datetime import timedelta
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.urls import reverse
 from django.utils import timezone
@@ -19,7 +20,12 @@ PREFIX = reverse("song-list") + "songs/"
 class TestProgressStatus(AppTestCase):
     def setUp(self):
         super().setUp()
-        self.run = BulkImportRun.objects.create(kind="songs")
+        self.run = BulkImportRun.objects.create(
+            kind="songs",
+            graph_revision=uuid4(),
+            membership_revision=uuid4(),
+            expected_parts={"songs": 1, "assignments": 1},
+        )
         self.attempt = queue_attempt(self.run)
         self.path = f"{PREFIX}import/{self.attempt.task_id}/status/"
 
@@ -41,7 +47,7 @@ class TestProgressStatus(AppTestCase):
     def test_other_kind_cannot_read_attempt(self):
         self.attempt.kind = "artists"
         self.attempt.save()
-        assert self.api_client.get(self.path).json() == {"status": "pending"}
+        assert self.api_client.get(self.path).status_code == 404
 
     def test_terminal_attempt_survives_missing_django_q_result(self):
         ImportAttempt.objects.filter(pk=self.attempt.pk).update(state="succeeded", result={"imported": 2})
@@ -130,23 +136,21 @@ class TestProgressStatus(AppTestCase):
         assert attempt.state == ImportAttempt.State.RUNNING
         assert attempt.finished_at is None
 
-    def test_legacy_recovery_enqueue_failure_is_durable(self):
-        ImportAttempt.objects.all().delete()
-        with (
-            patch("grow.view.viewset.mixin.BulkImportRunMixin.claim_lost_merge", return_value=self.run),
-            patch("grow.view.viewset.mixin.BulkImportRunMixin.async_task", side_effect=RuntimeError("broker down")),
-        ):
-            response = self.api_client.get(self.path)
-        assert response.status_code == 500
-        attempt = ImportAttempt.objects.get(run_id=self.run.pk)
-        assert attempt.state == "failed"
-        assert self.api_client.get(self.path).json()["status"] == "failed"
+    def test_missing_attempt_returns_404_to_public_and_admin(self):
+        self.attempt.delete()
+        assert self.api_client.get(self.path).status_code == 404
+        assert APIClient().get(self.path).status_code == 404
 
 
 class TestWorkerAbsence(AppTestCase):
     def setUp(self):
         super().setUp()
-        self.run = BulkImportRun.objects.create(kind="songs")
+        self.run = BulkImportRun.objects.create(
+            kind="songs",
+            graph_revision=uuid4(),
+            membership_revision=uuid4(),
+            expected_parts={"songs": 1, "assignments": 1},
+        )
         self.attempt = queue_attempt(self.run)
         self.path = f"{PREFIX}import/{self.attempt.task_id}/status/"
 

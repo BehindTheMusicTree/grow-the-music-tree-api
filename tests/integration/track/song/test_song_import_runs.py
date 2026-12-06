@@ -41,6 +41,7 @@ from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.essential_songs import add_essential_song
 from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
+from tests.utils.song_import_run import create_reviewed_song_run
 from tests.utils.staging import ensure_staging_partitions
 
 MBID = "b1a9c0e9-d987-4042-ae91-78d6a3267d69"
@@ -96,7 +97,7 @@ class TestImportRunProtocol(AppTestCase):
             run_id=first, part=0, musicbrainz_recording_id=MBID, title="t", artist="a", genre_name=None
         )
 
-        committed = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS, committed_on=timezone.now())
+        committed = create_reviewed_song_run(committed_on=timezone.now())
         ensure_staging_partitions(committed.pk)
         SongImportStaging.objects.create(
             run_id=committed.pk, part=0, musicbrainz_recording_id=MBID, title="t", artist="a", genre_name=None
@@ -177,10 +178,10 @@ class TestImportRunProtocol(AppTestCase):
 
         assert (part.status_code, commit.status_code) == (status.HTTP_400_BAD_REQUEST, status.HTTP_400_BAD_REQUEST)
 
-    def test_status_reports_pending_for_unknown_task(self):
+    def test_status_of_an_unknown_task_is_404(self):
         response = self.api_client.get(path=reverse("song-list") + "songs/import/does-not-exist/status/")
 
-        assert response.data["status"] == "pending"
+        assert response.status_code == status.HTTP_404_NOT_FOUND
 
     def test_list_includes_tracks_without_video_and_unassigned_songs(self):
         genre = self.model_fixture_factory.create_genre("Rock")
@@ -926,18 +927,6 @@ class TestImportRunMerge(AppTestCase):
         assert self._sync([], mode="delta") == {"imported": 0, "skipped": 0, "stepTimings": ANY}
         assert Song.objects.count() == 1
 
-    def test_legacy_track_adopted_by_video_id(self):
-        rock = self.model_fixture_factory.create_genre("Rock")
-        legacy = self.model_fixture_factory.create_song(
-            title="Comfortably Numb", genre=rock, youtube_video_id="abc123defgh"
-        )
-
-        self._sync([SONG])
-        self._sync([{**SONG, "youtube_video_id": "xyz789uvwab"}])
-
-        track = Song.objects.get()
-        assert (track.uuid, track.youtube_video_id) == (legacy.uuid, "xyz789uvwab")
-
     def test_reuploaded_part_replaces_its_rows(self):
         self.model_fixture_factory.create_genre("Rock")
         run_id = self._open_run()
@@ -1018,25 +1007,6 @@ class TestImportRunMerge(AppTestCase):
         assert not Song.objects.filter(pk=stale.pk).exists()
         assert not rock.essential_songs.exists()
 
-    def test_artist_upserted_on_mbid_adopting_legacy_name_match_and_links_resynced(self):
-        self.model_fixture_factory.create_genre("Rock")
-        legacy = self.model_fixture_factory.create_artist("Pink Floyd")
-        song = {**SONG, "artist_musicbrainz_id": ARTIST_MBID}
-
-        self._sync([song])
-        track = Song.objects.get()
-        assert [(a.pk, a.musicbrainz_artist_id) for a in track.artists.all()] == [(legacy.pk, uuid.UUID(ARTIST_MBID))]
-
-        self._sync([{**song, "artist": "The Pink Floyd"}, {**SONG, "musicbrainz_recording_id": OTHER_MBID}])
-
-        # Same MBID: the song keeps its artist whatever the credited name; no MBID: matched on name, MBID-less only.
-        assert [a.pk for a in Song.objects.get(pk=track.pk).artists.all()] == [legacy.pk]
-        namesake = Song.objects.exclude(pk=track.pk).get().artists.get()
-        assert (namesake.name, namesake.musicbrainz_artist_id) == ("Pink Floyd", None)
-        self._sync([{**song, "artist_musicbrainz_id": None, "artist": "Syd Barrett"}])
-        assert [a.name for a in Song.objects.get().artists.all()] == ["Syd Barrett"]
-        assert Artist.objects.filter(pk=legacy.pk).exists()
-
     def test_artist_recording_count_tracks_all_songs(self):
         self.model_fixture_factory.create_genre("Rock")
         playable = {**SONG, "artist_musicbrainz_id": ARTIST_MBID}
@@ -1108,16 +1078,6 @@ class TestImportRunMerge(AppTestCase):
 
         counts = self._assert_catalogue_counts_exact()
         assert (counts[rock.pk], counts[pop.pk]) == (0, 1)
-
-    def test_catalogue_count_counts_an_adopted_legacy_song_once(self):
-        rock = self.model_fixture_factory.create_genre("Rock")
-        self.model_fixture_factory.create_song(
-            title="Legacy", genre=rock, youtube_video_id=SONG["youtube_video_id"], musicbrainz_recording_id=None
-        )
-
-        self._sync([SONG])
-
-        assert self._assert_catalogue_counts_exact()[rock.pk] == 1
 
     def test_membership_buckets_follow_full_and_delta_sql_imports(self):
         self.model_fixture_factory.create_genre("Rock")

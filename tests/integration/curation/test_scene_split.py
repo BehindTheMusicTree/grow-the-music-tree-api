@@ -4,6 +4,7 @@ from grow.curation.rows import InvalidRow, RowConflict, check_edit
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from tests.integration.criteria.GenreTestCase import GenreTestCase
+from tests.utils.song_graph import install_graph_from_legacy_links
 
 SPLIT = "LOCAL:split-node"
 COMMERCIAL = "Q777001"
@@ -89,8 +90,10 @@ class TestCase(GenreTestCase):
     def test_admin_reparent_onto_split_then_400_and_no_rule(self):
         split = self.model_fixture_factory.create_genre("Split", wikidata_id=SPLIT)
         genre = self.model_fixture_factory.create_genre("Rave", wikidata_id="Q777005")
+        install_graph_from_legacy_links()
 
         response = self._put_genre(genre.uuid, data={"name": "Rave", "parent": str(split.uuid)})
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert b"place it under one of the two scenes" in response.content
         assert not GenreEdgeRule.objects.filter(user=None, item_id="Q777005").exists()

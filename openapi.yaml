@@ -1920,27 +1920,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/GraphTokens'
           description: ''
-  /v1/genres/graph/assignments/restore/:
-    post:
-      operationId: v1_genres_graph_assignments_restore_create
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/InitialAssignmentsRestoreInput'
-        required: true
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GraphTokens'
-          description: ''
   /v1/genres/graph/import-runs/:
     post:
       operationId: v1_genres_graph_import_runs_create
@@ -7265,21 +7244,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/SongYoutubeVideo'
           - type: 'null'
-        youtubeVideoId:
-          type:
-          - string
-          - 'null'
-          maxLength: 11
         musicbrainzRecordingId:
           type:
           - string
           - 'null'
           format: uuid
-        youtubeUnplayableReason:
-          oneOf:
-          - $ref: '#/components/schemas/YoutubeUnplayableReason'
-          - $ref: '#/components/schemas/BlankEnum'
-          - $ref: '#/components/schemas/NullEnum'
         createdOn:
           type: string
           format: date-time
@@ -7307,9 +7276,7 @@ components:
       - trackNumber
       - updatedOn
       - uuid
-      - youtubeUnplayableReason
       - youtubeVideo
-      - youtubeVideoId
     GenreNameConflictGroup:
       type: object
       properties:
@@ -8444,40 +8411,6 @@ components:
       - label
       - ms
       - rowcount
-    InitialAssignmentsRestoreInput:
-      type: object
-      properties:
-        revision:
-          type: string
-          format: uuid
-        provenance:
-          type: object
-          properties:
-            decisionId:
-              type: string
-              pattern: \S
-            source:
-              type: string
-              pattern: \S
-            rationale:
-              type: string
-              pattern: \S
-          required:
-          - decisionId
-          - source
-          - rationale
-          additionalProperties: false
-        expectedRevision:
-          type: string
-          format: uuid
-        expectedMembershipRevision:
-          type: string
-          format: uuid
-      required:
-      - expectedMembershipRevision
-      - expectedRevision
-      - provenance
-      - revision
     ManualPlaylistDetailed:
       type: object
       properties:
@@ -9842,21 +9775,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/SongYoutubeVideo'
           - type: 'null'
-        youtubeVideoId:
-          type:
-          - string
-          - 'null'
-          maxLength: 11
         musicbrainzRecordingId:
           type:
           - string
           - 'null'
           format: uuid
-        youtubeUnplayableReason:
-          oneOf:
-          - $ref: '#/components/schemas/YoutubeUnplayableReason'
-          - $ref: '#/components/schemas/BlankEnum'
-          - $ref: '#/components/schemas/NullEnum'
         createdOn:
           type: string
           format: date-time
@@ -9881,9 +9804,7 @@ components:
       - trackNumber
       - updatedOn
       - uuid
-      - youtubeUnplayableReason
       - youtubeVideo
-      - youtubeVideoId
     SongFull:
       type: object
       description: 'A single song''s page: the list item plus what only the detail
@@ -9940,21 +9861,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/SongYoutubeVideo'
           - type: 'null'
-        youtubeVideoId:
-          type:
-          - string
-          - 'null'
-          maxLength: 11
         musicbrainzRecordingId:
           type:
           - string
           - 'null'
           format: uuid
-        youtubeUnplayableReason:
-          oneOf:
-          - $ref: '#/components/schemas/YoutubeUnplayableReason'
-          - $ref: '#/components/schemas/BlankEnum'
-          - $ref: '#/components/schemas/NullEnum'
         createdOn:
           type: string
           format: date-time
@@ -9991,9 +9902,7 @@ components:
       - trackNumber
       - updatedOn
       - uuid
-      - youtubeUnplayableReason
       - youtubeVideo
-      - youtubeVideoId
     SongImportExpectedParts:
       type: object
       properties:
@@ -10051,13 +9960,8 @@ components:
           - string
           - 'null'
           format: uuid
-        undoable:
-          type: boolean
-          description: Always false. Use the response's undo token to restore the
-            edit.
       required:
       - genre
-      - undoable
       - uuid
     SongSearchResult:
       type: object
@@ -10158,21 +10062,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/SongYoutubeVideo'
           - type: 'null'
-        youtubeVideoId:
-          type:
-          - string
-          - 'null'
-          maxLength: 11
         musicbrainzRecordingId:
           type:
           - string
           - 'null'
           format: uuid
-        youtubeUnplayableReason:
-          oneOf:
-          - $ref: '#/components/schemas/YoutubeUnplayableReason'
-          - $ref: '#/components/schemas/BlankEnum'
-          - $ref: '#/components/schemas/NullEnum'
         createdOn:
           type: string
           format: date-time
@@ -10196,9 +10090,7 @@ components:
       - trackNumber
       - updatedOn
       - uuid
-      - youtubeUnplayableReason
       - youtubeVideo
-      - youtubeVideoId
     SongYoutubeAvailability:
       type: object
       properties:
@@ -10480,12 +10372,10 @@ components:
     VariantEnum:
       enum:
       - bronze_only
-      - legacy_silver
       - split_silver
       type: string
       description: |-
         * `bronze_only` - bronze_only
-        * `legacy_silver` - legacy_silver
         * `split_silver` - split_silver
     WikidataItemsResult:
       type: object

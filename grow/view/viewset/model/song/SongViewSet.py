@@ -10,6 +10,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.utils.urls import replace_query_param
 from the_music_tree_api_kit.serializer.SerializerType import SerializerType
 from the_music_tree_api_kit.view.pagination.PaginatedResponseFields import PaginatedResponseFields
+from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import graph_read_transaction
 
@@ -235,9 +236,12 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
     def assign_genre(self, request):
         serializer = SongAssignGenreSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        previous, undo_token = SongCurationManager().assign_genre(
-            serializer.validated_data["songs"], serializer.validated_data["genre"], request.user
-        )
+        try:
+            previous, undo_token = SongCurationManager().assign_genre(
+                serializer.validated_data["songs"], serializer.validated_data["genre"], request.user
+            )
+        except GraphValidationError as error:
+            raise ValidationError({"graph": str(error)}) from error
         return Response({"previous": previous, "undo_token": undo_token})
 
     @action(detail=False, methods=["post"], url_path="assign-genre/undo", permission_classes=[IsAdmin])

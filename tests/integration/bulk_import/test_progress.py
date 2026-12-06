@@ -15,13 +15,14 @@ from grow.bulk_import.status import progress_payload
 from grow.model.import_run.ImportRun import ImportRun
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
+from tests.utils.song_import_run import create_reviewed_song_run
 from tests.utils.staging import ensure_staging_partitions
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
 def make_attempt():
-    run = BulkImportRun.objects.create(kind="songs", committed_on=timezone.now())
+    run = create_reviewed_song_run(committed_on=timezone.now())
     return run, queue_attempt(run)
 
 
@@ -120,7 +121,7 @@ def test_retention_keeps_active_attempts_and_recent_results():
     run, attempt = make_attempt()
     ImportAttempt.objects.filter(pk=attempt.pk).update(finished_at=timezone.now() - timedelta(days=31), state="failed")
     run.delete()
-    recent = queue_attempt(BulkImportRun.objects.create(kind="songs"))
+    recent = queue_attempt(create_reviewed_song_run())
     assert not ImportAttempt.objects.filter(pk=attempt.pk).exists()
     queue_attempt(BulkImportRun.objects.create(kind="artists"))
     assert ImportAttempt.objects.filter(pk=recent.pk).exists()
@@ -167,7 +168,7 @@ def test_receipt_path_marks_run_started_before_reporting():
 @pytest.mark.parametrize("outcome", ["success", "failure", "receipt"])
 def test_all_song_staging_is_cleaned_on_completion_failure_and_receipt_recovery(outcome):
     run, attempt = make_attempt()
-    other = BulkImportRun.objects.create(kind="songs")
+    other = create_reviewed_song_run()
     for run_id in (run.pk, other.pk):
         ensure_staging_partitions(run_id)
         SongAssignmentStaging.objects.create(

@@ -18,7 +18,15 @@ or an admin token.
 `GET {base}{uuid}/`
 
 The list fields plus `firstReleaseYear` (null when unknown) and `essentialGenres` (`[{uuid, name}]`). A `PATCH`
-answers with the same shape.
+answers with the same shape. Song output includes `musicbrainzRecordingId` and `youtubeVideo`.
+The YouTube object exposes `id`, `unplayableReason`, `viewCount` and `availability`, or is null when there is
+no video. The PATCH body accepts `youtubeVideoId` and `youtubeUnplayableReason`.
+
+#### Assign genre
+
+Admin `POST {base}assign-genre/` takes `songs` (song UUIDs) and `genre` (a genre UUID or null to clear).
+The response contains `undoToken` and `previous`, an array of `{uuid, genre}` entries. Admin
+`POST {base}assign-genre/undo/` takes the token and returns 204 after restoring the batch.
 
 #### Search
 
@@ -79,13 +87,10 @@ fails if any of them is non-zero.
 
 `GET {base}?genre=<uuid>&coverage=genre_and_subgenres&subgenres=<scope>`
 
-With inclusive coverage, contract 4 supports `restricted` (direct songs plus restricted descendants),
-`extended` (direct songs plus all accessible descendants), and `expressions` (the additional descendants reached
-by extended coverage). The exact `coverage=genre_only` selects only directly assigned songs and rejects `subgenres`.
-
-For existing clients, `global` aliases `restricted`, `all` aliases `extended`, and `regional` selects
-`expressions` plus direct songs. The default is `global` for global genres and `all` for regional genres.
-Regional genres only accept `all` among the legacy values. Contract 4 scopes work for either tree.
+With inclusive coverage, `restricted` includes direct songs and restricted descendants, `extended`
+includes direct songs and all accessible descendants, and `expressions` includes songs from the additional
+descendants reached by extended coverage. The default is `restricted` for global genres and `extended` elsewhere.
+Use `coverage=genre_only` for directly assigned songs. This coverage accepts no `subgenres` parameter.
 
 #### Pagination modes
 

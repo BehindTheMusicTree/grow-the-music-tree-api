@@ -11,15 +11,13 @@ from django.db import models, transaction
 from django.http import UnreadablePostError
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django_q.models import Task
 from django_q.tasks import async_task
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import ParseError, PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, ParseError, PermissionDenied, ValidationError
 from rest_framework.response import Response
-from the_music_tree_api_kit.private.get_request_owner import get_request_owner
 
 from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
 from grow.bulk_import.BulkImportRun import BulkImportRun
@@ -27,7 +25,6 @@ from grow.bulk_import.copy_part import copy_part
 from grow.bulk_import.ImportAttempt import ImportAttempt
 from grow.bulk_import.lifecycle import accept_attempt, queue_attempt
 from grow.bulk_import.manifests import record_part, require_complete_parts
-from grow.bulk_import.merge_lock import claim_lost_merge
 from grow.bulk_import.staging_partitions import delete_run_rows, enqueue_purge
 from grow.bulk_import.status import progress_payload, reconcile
 from grow.genre_music.source_gate import lock_catalogue_sources
@@ -65,7 +62,6 @@ from grow.view.permission.IsPipelineOrAdmin import IsPipelineOrAdmin
 from grow.workload.queue import without_durable_work
 from grow.workload.WorkerJob import WorkerJob
 
-GROUP_PREFIX = "import-run-"
 SPOOL_MEMORY_BYTES = 8 * 1024 * 1024
 
 _RUN_ID_PARAM = OpenApiParameter("run_id", int, OpenApiParameter.PATH)
@@ -154,57 +150,39 @@ def import_run_status_action(
     url_prefix: str, kind: str, merge: Callable[..., dict[str, int]], name: str = "import_run_status"
 ) -> Callable:
     """
-    The poll action of a `kind`'s import runs: the latest attempt's state, or the legacy django-q task of `merge`.
+    The poll action of a `kind`'s import runs returns the latest attempt's state.
     `name` must be the attribute it is bound to on the viewset: DRF reads the handler name when `@action` runs.
     """
 
     def import_run_status(self, request, task_id=None):
         privileged = request.auth is not None and request.auth.role in {"admin", "pipeline"}
         attempt = ImportAttempt.objects.filter(task_id=task_id, kind=kind, user_id=None).order_by("-attempt").first()
-        if attempt is not None:
-            if not privileged:
-                if attempt.state == ImportAttempt.State.SUCCEEDED:
-                    return Response({"status": "success", "result": attempt.result})
-                if attempt.state in {ImportAttempt.State.FAILED, ImportAttempt.State.INTERRUPTED}:
-                    return Response({"status": "failed", "error": "Import failed"})
-                return Response({"status": "pending"})
-            legacy = (
-                settings.GROW_BACKGROUND_BACKEND == "legacy"
-                and not WorkerJob.objects.filter(import_attempt__run_id=attempt.run_id).exists()
-            )
-            retry = reconcile(attempt) if legacy else None
-            if retry is not None:
-                run = BulkImportRun.objects.get(pk=retry.run_id)
-                enqueue_merge(merge, run, retry)
-                return Response({"status": "pending", "progress": progress_payload(retry)})
-            attempt = (
-                ImportAttempt.objects.filter(task_id=task_id, kind=kind, user_id=None).order_by("-attempt").first()
-            )
-            payload = {"status": "pending", "progress": progress_payload(attempt)}
+        if attempt is None:
+            raise NotFound("No such import attempt")
+        if not privileged:
             if attempt.state == ImportAttempt.State.SUCCEEDED:
-                payload.update(status="success", result=attempt.result)
-            elif attempt.state in {ImportAttempt.State.FAILED, ImportAttempt.State.INTERRUPTED}:
-                payload.update(status="failed", error=attempt.error)
-            return Response(payload)
-        # Retain the legacy task contract, scoped to this endpoint's merge function.
-        task = Task.objects.filter(group=task_id).order_by("-stopped").first()
-        if task is not None and task.func != f"{merge.__module__}.{merge.__name__}":
-            task = None
-        if task is None:
-            if (
-                privileged
-                and settings.GROW_BACKGROUND_BACKEND == "legacy"
-                and task_id.startswith(GROUP_PREFIX)
-                and task_id[len(GROUP_PREFIX) :].isdigit()
-            ):
-                lost = claim_lost_merge(int(task_id[len(GROUP_PREFIX) :]), kind)
-                if lost is not None:
-                    attempt = queue_attempt(lost)
-                    enqueue_merge(merge, lost, attempt)
+                return Response({"status": "success", "result": attempt.result})
+            if attempt.state in {ImportAttempt.State.FAILED, ImportAttempt.State.INTERRUPTED}:
+                return Response({"status": "failed", "error": "Import failed"})
             return Response({"status": "pending"})
-        if task.success:
-            return Response({"status": "success", "result": task.result})
-        return Response({"status": "failed", "error": str(task.result) if privileged else "Import failed"})
+        legacy = (
+            settings.GROW_BACKGROUND_BACKEND == "legacy"
+            and not WorkerJob.objects.filter(import_attempt__run_id=attempt.run_id).exists()
+        )
+        retry = reconcile(attempt) if legacy else None
+        if retry is not None:
+            run = BulkImportRun.objects.get(pk=retry.run_id)
+            enqueue_merge(merge, run, retry)
+            return Response({"status": "pending", "progress": progress_payload(retry)})
+        attempt = ImportAttempt.objects.filter(task_id=task_id, kind=kind, user_id=None).order_by("-attempt").first()
+        if attempt is None:
+            raise NotFound("No such import attempt")
+        payload = {"status": "pending", "progress": progress_payload(attempt)}
+        if attempt.state == ImportAttempt.State.SUCCEEDED:
+            payload.update(status="success", result=attempt.result)
+        elif attempt.state in {ImportAttempt.State.FAILED, ImportAttempt.State.INTERRUPTED}:
+            payload.update(status="failed", error=attempt.error)
+        return Response(payload)
 
     import_run_status.__name__ = name
     bound = action(
@@ -399,8 +377,8 @@ def bulk_import_run_actions(
         permission_classes=[IsPipelineOrAdmin],
     )
     def commit_import_run(self, request, run_id: str):
-        owner = get_request_owner(request)
-        user_id, record = owner and owner.pk, request.auth.role == "pipeline"
+        # Imports write canonical rows (`user IS NULL`) whoever commits; the status poll looks attempts up the same way.
+        user_id, record = None, request.auth.role == "pipeline"
         with transaction.atomic():
             if kind == SONGS:
                 lock_catalogue_sources()

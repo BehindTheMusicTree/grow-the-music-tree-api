@@ -38,9 +38,7 @@ class SongWithoutPlaylistsSerializer(EagerLoadingMixin, AppInputSerializer, seri
             SongOutputFieldKey.PLAY_COUNT.value,
             SongOutputFieldKey.YOUTUBE_VIDEO.value,
             # Legacy flat YouTube fields, removed once consumers read youtube_video.
-            SongOutputFieldKey.YOUTUBE_VIDEO_ID.value,
             SongOutputFieldKey.MUSICBRAINZ_RECORDING_ID.value,
-            SongOutputFieldKey.YOUTUBE_UNPLAYABLE_REASON.value,
             SongOutputFieldKey.CREATED_ON.value,
             SongOutputFieldKey.UPDATED_ON.value,
         ]

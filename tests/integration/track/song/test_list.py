@@ -43,7 +43,7 @@ class TestCase(AppTestCase):
 
         response = self.api_client.get(path=reverse(self.list_endpoint))
 
-        assert response.data["results"][0]["youtube_video_id"] == "abc123defgh"
+        assert response.data["results"][0]["youtube_video"]["id"] == "abc123defgh"
 
     def test_list_includes_musicbrainz_recording_id(self):
         genre = self.model_fixture_factory.create_genre("Rock")
@@ -65,7 +65,7 @@ class TestCase(AppTestCase):
 
         response = self.api_client.get(path=reverse(self.list_endpoint))
 
-        assert response.json()["results"][0]["youtubeUnplayableReason"] is None
+        assert response.json()["results"][0]["youtubeVideo"]["unplayableReason"] is None
 
     def test_list_includes_song_without_video_with_null_youtube_video(self):
         genre = self.model_fixture_factory.create_genre("Rock")

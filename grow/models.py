@@ -8,7 +8,7 @@ from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.ImportPart import ImportPart
 from grow.genre_graph.bulk_import.GenreGraphImportPayload import GenreGraphImportPayload
-from grow.genre_graph.models import GenreGraphAssignmentBackup, GenreGraphImport
+from grow.genre_graph.models import GenreGraphImport
 from grow.genre_tree.bulk_import.GenreTreeImportPayload import GenreTreeImportPayload
 from grow.model.album.Album import Album
 from grow.model.artist.Artist import Artist
@@ -75,7 +75,6 @@ __all__ = [
     "GenreCatalogueCount",
     "GenreEdgeRule",
     "GenreEssentialSong",
-    "GenreGraphAssignmentBackup",
     "GenreGraphImport",
     "GenreGraphImportPayload",
     "GenreMembershipCount",

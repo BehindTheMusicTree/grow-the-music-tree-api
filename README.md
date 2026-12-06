@@ -156,7 +156,7 @@ An admin can queue an artists-only recovery with `POST /v1/pipeline/runs/` and `
 
 `GET /v1/curation/export/` always carries the `target_item_id` column of the genre aliases. After the trees and graph are imported, `POST /v1/pipeline/imports/unresolved-genre-tags/` accepts the Gold file with optional `genreAliasReview`. Its `curationExportedOn` must match the applied export. A replay of the same report returns 200. The API only queues issues for aliases whose saved revision matches the export. `GET /v1/curation/review/` includes these issues alongside the other review items.
 
-Run responses include nullable `stepTelemetry`. For a full run, the launcher may send it in a heartbeat or terminal PATCH. The first update supplies a `variant` (`bronze_only`, `legacy_silver` or `split_silver`). Each supplied `foreground` or `wikidata` array replaces that chain with its current snapshot. Entries hold `stage`, `startedAt`, `finishedAt` (null while running) and `state` (`running`, `succeeded`, `failed` or `cancelled`). A supplied `wikidataRetry` describes the last WDQS retry with `attempt`, `reason` and nullable `httpStatus`. Send null to clear it. Omitted telemetry keys retain their last value.
+Run responses include nullable `stepTelemetry`. For a full run, the launcher may send it in a heartbeat or terminal PATCH. The first update supplies a `variant` (`bronze_only` or `split_silver`). Each supplied `foreground` or `wikidata` array replaces that chain with its current snapshot. Entries hold `stage`, `startedAt`, `finishedAt` (null while running) and `state` (`running`, `succeeded`, `failed` or `cancelled`). A supplied `wikidataRetry` describes the last WDQS retry with `attempt`, `reason` and nullable `httpStatus`. Send null to clear it. Omitted telemetry keys retain their last value.
 
 An admin edit of a wikidata-backed genre also upserts the curation rule that makes the pipeline reproduce it, with reason `grow admin edit by <pseudo>`: a rename goes to `label_overrides`, a global reparent to a `classification` `assert` edge (the replaced curated parent's edge is deleted and the parents the reference graph gives it are prohibited), a root acceptance to the `global_roots` list, and an exclusion to `<category>_genres`. Edits no list expresses return 400: a reparent to a root, under an app-created genre, or in the regional tree (grow can't tell whether the new parent is a regional overview or a regional genre). Genres without a `wikidataId` are app-created, absent from the pipeline's output, so their edits only lock the row.
 
@@ -382,8 +382,8 @@ several independent decisions for the same identity are preserved. A successful
 PUT returns all three current tokens. A song has at most one directly assigned
 genre; it inherits all semantic parents through deduplicated graph paths. Writes
 and restores containing several direct genres are rejected. Graph-only songs
-are included in song lists. Song cursors now contain a UUID alone; previous
-cursors must be restarted. Graph import is required before listing songs.
+are included in song lists. Follow the versioned cursor returned in `next`.
+Graph import is required before listing songs.
 Song-list name and umbrella filters use normalized graph attributions. Each list
 holds a consistent graph through counts, pagination and serialization, returning
 `X-Genre-Graph-Revision` and `X-Genre-Membership-Revision` response headers.
@@ -392,7 +392,7 @@ one read-only REPEATABLE READ snapshot after authentication. Readers can overlap
 publication; response bodies and cache validators describe the same committed
 state. Lazy querysets must be evaluated before leaving the snapshot.
 
-Graph/membership archives and initial assignment backups are retained. Imports
+Graph and membership archives are retained. Imports
 and graph restores require `retirements` for every removed identity, each with
 `{"target": "<retained identity>"}` (or an explicit `null` to unassign) and
 `provenance: {decisionId, source, rationale}`. Complete direct assignments are
@@ -401,9 +401,8 @@ reserved; reintroducing an identity reuses its original UUID, including when
 several concepts share a display label.
 
 Graph publication updates stored song genres in the same transaction as the
-graph. The first publication reconciles the full catalogue. Subsequent imports,
-merges and restores reconcile only songs affected by changed assignments or
-bindings. A graph restore reuses the archived UUID bindings for identities in
+graph. Publish the reference graph before importing songs. Graph imports, merges
+and restores reconcile songs affected by changed assignments or bindings. A graph restore reuses the archived UUID bindings for identities in
 that revision. It preserves the assignments already moved by a merge unless a
 new retirement remaps them.
 
@@ -413,13 +412,6 @@ Keep graph-dependent traffic gated until the import has rebuilt the access index
 recovery with its compatible runtime and database backup. To use its contents on the new runtime, validate a converted
 contract 4 payload and publish it as a new import. Reverting the migration alone leaves the old access index empty.
 
-Curator/admin `POST /v1/genres/graph/assignments/restore/` accepts the initial
-import `revision`, `expectedRevision`, `expectedMembershipRevision` and explicit
-`provenance`. It restores surviving songs' initial assignments through the
-archived genre UUIDs' semantic bindings; required identities must be active.
-It snapshots current assignments first and preserves songs added after cutover.
-An identical retry with current revision tokens makes no changes.
-
-Catalogue/playlist counts, search,
-legacy writes and bulk imports still require migration to semantic memberships.
-Do not mix the old write APIs with graph attribution writes.
+Migration 0172 requires the reference graph when songs already exist and complete
+review metadata on every staged song import run. It removes the initial
+assignment backup and its restore endpoint.

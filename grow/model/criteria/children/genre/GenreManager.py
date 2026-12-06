@@ -111,7 +111,8 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         genre.wikidata_id = item_id
         genre.save(update_fields=["wikidata_id"])
         self._lock(genre)
-        self._place_global(genre, parent_item_id, actor)
+        # A freshly minted item has no published parent to replace, so the graph is not consulted.
+        self._place_global_by_id(item_id, parent_item_id, actor)
         HistoryEntry.objects.record(
             genre, action=HistoryAction.UPDATED, actor=actor, new_value=f"adopted into curation as {item_id}"
         )
@@ -166,16 +167,18 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
     @staticmethod
     def _graph_parents(item_id: str) -> frozenset[str]:
-        """The item's parents in the reference graph; none before the first import or for an item it doesn't hold."""
-        from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
+        """The item's parents in the reference graph."""
+        from the_music_tree_genre_graph import GraphValidationError
 
-        from grow.genre_graph.service import DATASET_KEY, reference_dataset
+        from grow.genre_graph.service import reference_dataset
 
-        if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
-            return frozenset()
+        try:
+            dataset = reference_dataset()
+        except GraphValidationError as error:
+            raise invalid("parent", str(error)) from error
         # Read straight from the payload: building a `GenreGraph` validates and copies the whole ~1,700-node graph,
         # which made a reparent several times slower.
-        payload = reference_dataset().payload
+        payload = dataset.payload
         is_overview = {node["id"]: node["isOverview"] for node in payload["nodes"]}
         if is_overview.get(item_id) is not False:
             return frozenset()
@@ -667,18 +670,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
         return Song.objects.filter(membership_genre__in=genre_pks)
 
-    @staticmethod
-    def _songs_of(genre: Genre):
-        from grow.model.song.Song import Song
-
-        return Song.objects.filter(membership_genre=genre)
-
-    def _attributed_songs_count(self, source: Genre) -> int:
-        """The songs a merge moves: the source node's attributions once the genre is bound to the graph."""
-        if source.graph_node_id is None:
-            return self._songs_of(source).count()
-        return source.graph_node.attributions.count()
-
     def alias_counts(self, source: Genre, target: Genre) -> dict[str, int]:
         """What aliasing `source` onto `target` moves; a 400 when the pair isn't an allowed alias."""
         if source.wikidata_id is not None:
@@ -689,8 +680,12 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
         if any(uuid == source.pk for uuid, _, _ in genre_ascendants(target.pk, using=self.db)):
             raise self._invalid("target", "The alias target can't be a descendant of the alias; it would loop the tree")
+        if source.genre_graph_id is None or source.graph_node is None:
+            raise self._invalid("genre", "The alias needs a reference graph identity")
+        if target.genre_graph_id is None or target.graph_node is None:
+            raise self._invalid("target", "The alias target needs a reference graph identity")
         return {
-            "songs": self._attributed_songs_count(source),
+            "songs": source.graph_node.attributions.count(),
             "essential_songs": source.essential_songs.count(),
             "children": self.filter(parent=source).count(),
         }
@@ -698,7 +693,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     @transaction.atomic
     def alias_instance(self, source: Genre, target: Genre, actor: Any) -> Genre:
         """Merges a MusicBrainz-only genre into the wikidata genre it names: the rule lets the next import match
-        them, and the source's songs, essential songs and children move to the target before it is deleted."""
+        them, and moves the source's assignments and relations to the target."""
         lock_catalogue_sources(using=self.db)
         self._lock_curation_writes(actor)
         self.alias_counts(source, target)
@@ -711,39 +706,22 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             },
             actor,
         )
-        from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
-
-        from grow.genre_graph.service import DATASET_KEY, merge_reference_genres, set_song_genre
+        from grow.genre_graph.service import merge_reference_genres
 
         provenance = admin_provenance(actor, "alias")
-        if GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists() and source.genre_graph_id is not None:
-            # The identity belongs to the graph: one revision moves relations and attributions, and the source's
-            # row stays bound to its now inactive node.
-            merge_reference_genres(source=source, target=target, provenance=provenance)
-            upsert_admin_rule(
-                "genre_merges",
-                {
-                    "source_item_id": source.genre_graph_id,
-                    "target_item_id": target.genre_graph_id,
-                },
-                actor,
-                provenance=provenance,
-            )
-        else:
-            for song in list(self._songs_of(source)):
-                if set_song_genre(song, target, provenance=provenance):
-                    type(song).objects.record_semantic_genre_change(song, old_genre=source, actor=actor)
-                else:
-                    type(song).objects.update_instance(song, actor=actor, genre=target)
-            for child in list(self.filter(parent=source)):
-                self.update_instance(child, actor=actor, parent=target)
+        # The source keeps its binding to the archived node after its relations and attributions move.
+        merge_reference_genres(source=source, target=target, provenance=provenance)
+        upsert_admin_rule(
+            "genre_merges",
+            {"source_item_id": source.genre_graph_id, "target_item_id": target.genre_graph_id},
+            actor,
+            provenance=provenance,
+        )
         target.refresh_from_db()
         pks = self._essential_track_pks(target)
         pks += [pk for pk in self._essential_track_pks(source) if pk not in pks]
         songs = self.model.essential_songs.field.related_model.objects.in_bulk(pks)
         self.update_instance(target, actor=actor, essential_songs=[songs[pk] for pk in pks])
-        if source.genre_graph_id is None:
-            self.delete_instance(source, actor=actor)
         self._lock(target)
         return target
 

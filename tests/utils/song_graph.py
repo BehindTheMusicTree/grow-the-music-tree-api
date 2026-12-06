@@ -30,7 +30,9 @@ def reject_scalar_genre_projection():
         cursor.execute(original_function)
 
 
-def install_song_graph(assignments, *, classifications=(), node_overrides=None, relations=(), regional=None):
+def install_song_graph(
+    assignments, *, classifications=(), node_overrides=None, relations=(), regional=None, use_wikidata_ids=False
+):
     """Install explicit test semantics independently of Song.genre and display parents.
 
     assignments maps each graph genre to its directly attributed songs, including
@@ -48,7 +50,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
     ]
 
     def identity(genre):
-        return f"LOCAL:{genre.pk}"
+        return (genre.wikidata_id if use_wikidata_ids else None) or f"LOCAL:{genre.pk}"
 
     def provenance(decision):
         return {"decisionId": decision, "source": "fixture:song-graph", "rationale": "Synthetic test decision."}

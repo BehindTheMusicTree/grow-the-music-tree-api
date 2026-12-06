@@ -3,10 +3,7 @@
 import * as z from 'zod';
 
 import { zGrowResponseAlbumMinimumWritable } from './zGrowResponseAlbumMinimumWritable.js';
-import { zGrowResponseBlankEnumWritable } from './zGrowResponseBlankEnumWritable.js';
-import { zGrowResponseNullEnumWritable } from './zGrowResponseNullEnumWritable.js';
 import { zGrowResponseSongYoutubeVideoWritable } from './zGrowResponseSongYoutubeVideoWritable.js';
-import { zGrowResponseYoutubeUnplayableReasonWritable } from './zGrowResponseYoutubeUnplayableReasonWritable.js';
 
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
@@ -33,12 +30,6 @@ export const zGrowResponseSongWithoutPlaylistsWritable = z.object({
     language: z.string().max(3).nullable(),
     playCount: z.int().gte(0).lte(2147483647),
     youtubeVideo: zGrowResponseSongYoutubeVideoWritable.nullable(),
-    youtubeVideoId: z.string().max(11).nullable(),
     musicbrainzRecordingId: z.uuid().nullable(),
-    youtubeUnplayableReason: z.union([
-        zGrowResponseYoutubeUnplayableReasonWritable,
-        zGrowResponseBlankEnumWritable,
-        zGrowResponseNullEnumWritable
-    ]),
     updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

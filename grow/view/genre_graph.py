@@ -37,7 +37,6 @@ from grow.genre_graph.service import (
     import_reference_graph,
     reference_dataset,
     reference_graph_revision,
-    restore_initial_assignments,
     restore_reference_graph,
     restore_song_attributions,
     write_song_attributions,
@@ -102,13 +101,6 @@ class AttributionRestoreInput(GraphInput):
     revision = serializers.UUIDField()
     expected_revision = serializers.UUIDField()
     expected_membership_revision = serializers.UUIDField()
-
-
-class InitialAssignmentsRestoreInput(GraphInput):
-    revision = serializers.UUIDField()
-    expected_revision = serializers.UUIDField()
-    expected_membership_revision = serializers.UUIDField()
-    provenance = GraphProvenanceField()
 
 
 def _assignment_token(dataset, song_id):
@@ -259,16 +251,6 @@ class ReferenceGraphRestoreView(GraphView):
         serializer = GraphRestoreInput(data=request.data)
         serializer.is_valid(raise_exception=True)
         return Response(_tokens(restore_reference_graph(**serializer.validated_data)))
-
-
-class InitialAssignmentsRestoreView(GraphView):
-    permission_classes = [IsCuratorOrAdmin]
-
-    @extend_schema(request=InitialAssignmentsRestoreInput, responses=GraphTokensSerializer)
-    def post(self, request):
-        serializer = InitialAssignmentsRestoreInput(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        return Response(_tokens(restore_initial_assignments(**serializer.validated_data)))
 
 
 class SongAttributionsView(GraphView):

@@ -18,6 +18,7 @@ from grow.model.import_run.ImportRun import ImportRun
 from grow.workload.consumer import WORKER_LOCK, import_handlers
 from grow.workload.WorkerJob import WorkerJob
 from tests.integration.bulk_import.test_worker_recovery_postgres import child_env
+from tests.utils.song_import_run import create_import_run, create_reviewed_song_run
 
 pytestmark = [pytest.mark.django_db(transaction=True)]
 
@@ -37,7 +38,7 @@ def restored_signals():
 
 def accepted_job():
     with transaction.atomic():
-        run = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS, committed_on=timezone.now())
+        run = create_reviewed_song_run(committed_on=timezone.now())
         accept_attempt(run)
     return WorkerJob.objects.get()
 
@@ -122,7 +123,7 @@ def test_staging_present_requires_each_kind_staging():
 
 
 def committed_run(kind=GENRE_GRAPH_KIND):
-    run = BulkImportRun.objects.create(kind=kind, committed_on=timezone.now())
+    run = create_import_run(kind, committed_on=timezone.now())
     return run, queue_attempt(run)
 
 

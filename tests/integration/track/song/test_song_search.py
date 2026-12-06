@@ -13,7 +13,6 @@ from rest_framework import status
 from rest_framework.throttling import ScopedRateThrottle
 
 from grow.model.album.Album import Album
-from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.song.Song import Song
 from grow.model.song_search.SongSearch import SongSearch
 from grow.model.song_search.SongSearchState import SongSearchState
@@ -275,21 +274,12 @@ class TestSongSearch(AppTestCase):
         song.delete()
         assert not SongSearch.objects.filter(pk=song.pk).exists()
 
-    def test_deleting_a_root_genre_makes_its_songs_genreless_in_the_projection(self):
-        grunge = self.factory.create_genre("Grunge")
-        song = self.song("Lithium", genre=grunge)
-        rebuild_song_search()
-
-        Genre.objects.delete_instance(grunge)
-
-        assert SongSearch.objects.get(pk=song.pk).has_genre is False
-        assert SongSearch.objects.drift() == {"missing": 0, "orphaned": 0, "stale": 0}
-
     def test_dataset_assignment_decides_has_genre_not_the_column(self):
         legacy = self.factory.create_genre("Legacy Genre")
         rock = self.factory.create_genre("Assigned Genre")
-        assigned = self.song("Assigned", genre=legacy)
-        unassigned = self.song("Unassigned", genre=legacy)
+        # The kit's Track.genre column holds a genre, but only the graph attribution derives genre_id.
+        assigned = self.song("Assigned", genre=legacy, seed_membership=False)
+        unassigned = self.song("Unassigned", genre=legacy, seed_membership=False)
         install_song_graph({legacy: [], rock: [assigned]})
         rebuild_song_search()
 

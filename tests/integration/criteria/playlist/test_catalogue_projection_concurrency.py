@@ -16,6 +16,7 @@ from the_music_tree_genre_kit.track.Track import Track
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportPart import ImportPart
 from grow.genre_graph.closure import genre_selections
+from grow.genre_graph.service import reference_dataset, set_song_genre
 from grow.genre_music.catalogue_verification import (
     catalogue_bucket_counts,
     stored_catalogue_bucket_counts,
@@ -106,20 +107,26 @@ def catalogue():
         GenrePlaylist.objects.create(user=None, criteria=None, type_id=0)
     factory = ModelFixtureFactory(default_user=None)
     a, b, c = [factory.create_genre(name) for name in ("A", "B", "C")]
+    # The factory seeds the song's playable membership; the graph then attributes it to the same genre.
     song = factory.create_song("Song", genre=a)
+    install_song_graph({a: [song], b: [], c: []})
     return factory, a, b, c, song
 
 
 EVIDENCE = {"decisionId": "import-test", "source": "fixture", "rationale": "Reviewed"}
 
 
+def move(song, genre):
+    # Refetch: the fixture's instances predate the graph install and cache no graph node.
+    set_song_genre(song, genre and Genre.objects.get(pk=genre.pk), provenance=EVIDENCE)
+
+
 def reviewed_import(catalogue, mode, target):
     """Stages a reviewed run assigning the catalogue's song to `target`; returns the run and the merge params."""
-    _, a, b, c, song = catalogue
+    song = catalogue[-1]
     mbid = uuid4()
     Song.objects.filter(pk=song.pk).update(musicbrainz_recording_id=mbid)
-    dataset = install_song_graph({a: [song], b: [], c: []})
-    dataset.refresh_from_db()
+    dataset = reference_dataset()
     run = BulkImportRun.objects.create(
         kind=ImportRun.Kind.SONGS,
         mode=mode,
@@ -146,7 +153,15 @@ def reviewed_import(catalogue, mode, target):
     return run, params
 
 
-def race(first, second):
+def legacy_catalogue_counts():
+    """0115 counts the retired `Track.genre_id` column: compare its cache with its own source, not the graph."""
+    with connection.cursor() as cursor:
+        cursor.execute(import_module(MIGRATION_0115).source_query())
+        source = {genre: n for genre, n in cursor.fetchall()}
+    return dict(GenreCatalogueCount.objects.values_list("genre_id", "tracks_count")), source
+
+
+def race(first, second, *, semantic=True):
     held, release, started, finished = Event(), Event(), Event(), Event()
 
     def hold():
@@ -173,8 +188,9 @@ def race(first, second):
             release.set()
         writer.result(timeout=10)
         contender.result(timeout=10)
-    assert stored_catalogue_bucket_counts() == catalogue_bucket_counts()
-    assert stored_membership_bucket_counts() == membership_bucket_counts()
+    if semantic:
+        assert stored_catalogue_bucket_counts() == catalogue_bucket_counts()
+        assert stored_membership_bucket_counts() == membership_bucket_counts()
 
 
 @pytest.mark.parametrize("action", ["move", "delete"])
@@ -185,12 +201,12 @@ def test_managed_stale_move_move_and_move_delete(catalogue, action, rollback_fir
     stale = Song.objects.get(pk=song.pk)
 
     def first():
-        Song.objects.update_instance(song, genre=b)
+        move(song, b)
         transaction.set_rollback(rollback_first)
 
     def second():
         if action == "move":
-            Song.objects.update_instance(stale, genre=c)
+            move(stale, c)
         else:
             Song.objects.delete_instance(stale)
         transaction.set_rollback(rollback_second)
@@ -202,7 +218,7 @@ def test_managed_stale_move_move_and_move_delete(catalogue, action, rollback_fir
 @pytest.mark.parametrize("source", ["child_insert", "child_delete", "move", "delete", "create"])
 @pytest.mark.parametrize("repair", [False, True])
 def test_verification_waits_for_every_source_write(catalogue, source, repair):
-    factory, a, b, _, song = catalogue
+    factory, _, b, _, song = catalogue
     pk = song.pk
     if source == "child_insert":
         song.delete(keep_parents=True)
@@ -216,11 +232,11 @@ def test_verification_waits_for_every_source_write(catalogue, source, repair):
             with connection.cursor() as cursor:
                 cursor.execute("DELETE FROM grow_song WHERE track_id = %s", [pk])
         elif source == "move":
-            Track.objects.filter(pk=pk).update(genre=b)
+            move(song, b)
         elif source == "delete":
             Song.objects.get(pk=pk).delete()
         else:
-            factory.create_song("New", genre=a)
+            factory.create_song("New", genre=None)
 
     def second():
         reports = verify_catalogue_counts(repair=repair)
@@ -238,26 +254,9 @@ def test_verification_rejects_repeatable_read(catalogue):
             verify_catalogue_counts()
 
 
-@pytest.mark.parametrize("rollback_move", [False, True])
-def test_genre_delete_waits_for_song_assignment(catalogue, rollback_move):
-    _, a, b, _, song = catalogue
-
-    def move():
-        Song.objects.update_instance(song, genre=b)
-        transaction.set_rollback(rollback_move)
-
-    def delete_genre():
-        Genre.objects.delete_instance(a)
-
-    race(move, delete_genre)
-    assert all(report.valid for report in verify_catalogue_counts().values())
-    song.refresh_from_db()
-    assert song.genre_id == (None if rollback_move else b.pk)
-
-
 @pytest.mark.parametrize("edit_kind", ["genre_move", "unchanged_video_lock"])
 def test_import_snapshot_excludes_concurrent_admin_edit(catalogue, edit_kind):
-    _, a, b, c, song = catalogue
+    _, _, b, c, song = catalogue
     run, params = reviewed_import(catalogue, BulkImportRun.Mode.DELTA, b)
     snapshot, release, started, finished = Event(), Event(), Event(), Event()
     original = song_merge.run_steps
@@ -273,7 +272,7 @@ def test_import_snapshot_excludes_concurrent_admin_edit(catalogue, edit_kind):
     def edit():
         started.set()
         if edit_kind == "genre_move":
-            Song.objects.update_instance(song, genre=c)
+            move(song, c)
         else:
             SongCurationManager().update_youtube(Song.objects.get(pk=song.pk), {}, actor=None)
         finished.set()
@@ -297,9 +296,9 @@ def test_import_snapshot_excludes_concurrent_admin_edit(catalogue, edit_kind):
     assert stored_membership_bucket_counts() == membership_bucket_counts()
     song.refresh_from_db()
     if edit_kind == "genre_move":
-        assert song.genre_id == c.pk
+        assert song.membership_genre_id == c.pk
     else:
-        assert song.genre_id == a.pk
+        assert song.membership_genre_id == b.pk
         assert song.is_manually_edited
 
 
@@ -323,17 +322,16 @@ def test_savepoint_failure_preserves_outer_projection(catalogue):
 
     def failed_mutation():
         with transaction.atomic():
-            Song.objects.update_instance(song, genre=c)
+            move(song, c)
             raise ValueError("abort inner mutation")
 
     with transaction.atomic():
-        Song.objects.update_instance(song, genre=b)
+        move(song, b)
         with pytest.raises(ValueError, match="abort inner mutation"):
             failed_mutation()
         assert catalogue_bucket_counts() == {b.pk: 1}
         assert all(report.valid for report in verify_catalogue_counts().values())
-        # The instance still holds the rolled-back genre; manager refresh must handle it.
-        Song.objects.update_instance(song, genre=a)
+        move(song, a)
     assert all(report.valid for report in verify_catalogue_counts().values())
 
 
@@ -367,8 +365,8 @@ def test_unrelated_updates_do_not_rewrite_catalogue(catalogue):
 
 @pytest.mark.parametrize("warm", [False, True])
 def test_summary_is_coherent_when_writer_commits_before_materialization(catalogue, warm):
-    _, a, b, _, song = catalogue
-    install_song_graph({a: [song], b: []})
+    _, a, b, c, song = catalogue
+    install_song_graph({a: [song], b: [], c: []})
     playlist = GenrePlaylist.objects.get(criteria=a)
     clear_summary_inputs_cache()
     if warm:
@@ -379,7 +377,7 @@ def test_summary_is_coherent_when_writer_commits_before_materialization(catalogu
         result = execute(sql, params, many, context)
         if "UNION ALL" in sql and not committed:
             with ThreadPoolExecutor(max_workers=1) as pool:
-                pool.submit(in_connection, lambda: install_song_graph({a: [], b: [song]})).result(timeout=10)
+                pool.submit(in_connection, lambda: install_song_graph({a: [], b: [song], c: []})).result(timeout=10)
             committed.append(True)
         return result
 
@@ -395,14 +393,14 @@ def test_summary_is_coherent_when_writer_commits_before_materialization(catalogu
 
 @pytest.mark.parametrize("warm", [False, True])
 def test_summary_cache_discards_rolled_back_inputs(catalogue, warm):
-    _, a, b, _, song = catalogue
-    install_song_graph({a: [song], b: []})
+    _, a, b, c, song = catalogue
+    install_song_graph({a: [song], b: [], c: []})
     playlist = GenrePlaylist.objects.get(criteria=a)
     clear_summary_inputs_cache()
     if warm:
         genre_playlist_summaries([playlist.pk])
     with transaction.atomic():
-        install_song_graph({a: [], b: [song]})
+        install_song_graph({a: [], b: [song], c: []})
         changed = genre_playlist_summaries([playlist.pk])[playlist.pk]
         assert changed["catalogue"]["genre_only_tracks_count"] == 0
         assert changed["tracks_count"] == 0
@@ -451,7 +449,8 @@ def test_migration_busy_old_writer_fails_cleanly(catalogue, uninstalled_catalogu
     held, release = Event(), Event()
 
     def old_writer():
-        Song.objects.update_instance(song, genre=b)
+        # 0115's writers update the column it counts.
+        Track.objects.filter(pk=song.pk).update(genre=b)
         held.set()
         if not release.wait(5):
             raise TimeoutError("Migration test did not release old writer")
@@ -468,7 +467,8 @@ def test_migration_busy_old_writer_fails_cleanly(catalogue, uninstalled_catalogu
     assert not GenreCatalogueCount.objects.exists()
     with transaction.atomic():
         uninstalled_catalogue_projection.create(apps, connection.schema_editor())
-    assert all(report.valid for report in verify_catalogue_counts().values())
+    stored, source = legacy_catalogue_counts()
+    assert stored == source == {b.pk: 1}
 
 
 def test_migration_excludes_new_writer_until_backfill_commits(catalogue, uninstalled_catalogue_projection):
@@ -478,10 +478,11 @@ def test_migration_excludes_new_writer_until_backfill_commits(catalogue, uninsta
         uninstalled_catalogue_projection.create(apps, connection.schema_editor())
 
     def new_writer():
-        Song.objects.update_instance(song, genre=b)
+        Track.objects.filter(pk=song.pk).update(genre=b)
 
-    race(migrate, new_writer)
-    assert all(report.valid for report in verify_catalogue_counts().values())
+    race(migrate, new_writer, semantic=False)
+    stored, source = legacy_catalogue_counts()
+    assert stored == source == {b.pk: 1}
 
 
 def test_migration_busy_gate_fails_without_holding_relation_locks(catalogue, uninstalled_catalogue_projection):
