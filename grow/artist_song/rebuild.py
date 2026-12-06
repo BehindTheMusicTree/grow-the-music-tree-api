@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
 from django_q.tasks import async_task
@@ -8,6 +9,8 @@ from grow.artist_song.projection import COLUMNS, FUNCTIONS, PROJECTION, TABLE
 from grow.model.artist_song.ArtistSongState import ArtistSongState
 from grow.projection.fingerprint import fingerprint
 from grow.workload.admission import admitted
+from grow.workload.queue import request_maintenance
+from grow.workload.WorkerJob import WorkerJob
 
 NEW_TABLE = f"{TABLE}_new"
 NEW_SUFFIX = "_new"
@@ -108,6 +111,9 @@ def _retarget(definition: str, name: str) -> str:
 def queue_artist_song_build() -> None:
     """Queues the bulk build in its own task, so it gets a full task timeout apart from the merge that asked for it."""
     if connection.vendor != "postgresql":
+        return
+    if settings.GROW_BACKGROUND_BACKEND == "postgres":
+        request_maintenance(WorkerJob.Kind.ARTIST_SONG)
         return
     logger.info("Artist song projection not built: queueing its bulk build")
     try:

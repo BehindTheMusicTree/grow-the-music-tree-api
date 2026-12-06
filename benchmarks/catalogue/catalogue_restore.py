@@ -53,6 +53,7 @@ EMPTY = frozenset(
         "grow_genre_tree_import_payload",
         "grow_history_entry",
         "grow_import_attempt",
+        "grow_worker_job",
         "grow_import_part",
         "grow_import_receipt",
         "grow_import_run",

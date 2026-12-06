@@ -28,7 +28,8 @@ from the_music_tree_genre_kit.genre_graph.storage import (
 from grow.authentication.ApiKeyAuthentication import ApiKeyAuthentication
 from grow.authentication.GoogleIdTokenAuthentication import GoogleIdTokenAuthentication
 from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
-from grow.bulk_import.lifecycle import queue_attempt
+from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
+from grow.bulk_import.lifecycle import accept_attempt
 from grow.genre_graph.bulk_import.GenreGraphImportPayload import GenreGraphImportPayload
 from grow.genre_graph.bulk_import.merge import merge_reference_graph_import_run
 from grow.genre_graph.service import (
@@ -58,6 +59,7 @@ from grow.serializer.schema.genre_graph import (
 from grow.view.permission.IsCuratorOrAdmin import IsCuratorOrAdmin
 from grow.view.permission.IsPipelineOrAdmin import IsPipelineOrAdmin
 from grow.view.viewset.mixin.BulkImportRunMixin import enqueue_merge
+from grow.workload.queue import without_durable_work
 
 
 class GraphInput(serializers.Serializer):
@@ -213,16 +215,28 @@ class ReferenceGraphImportRunsView(GraphView):
                 # Serialize concurrent POSTs: the exists() check below takes no row lock.
                 with connection.cursor() as cursor:
                     cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [GENRE_GRAPH_KIND])
-            # Drop the runs of an earlier merge django-q killed without cleanup (see bulk_import_run_actions).
-            stale = BulkImportRun.objects.filter(
-                kind=GENRE_GRAPH_KIND,
-                committed_on__lt=timezone.now() - timedelta(seconds=2 * settings.Q_CLUSTER["timeout"]),
-            )
-            GenreGraphImportPayload.objects.filter(run_id__in=stale.values("pk")).delete()
-            stale.delete()
-            # A finished run (success or failure) is deleted by its merge, so a remaining one is queued or running.
-            if BulkImportRun.objects.filter(kind=GENRE_GRAPH_KIND).exists():
-                return Response({"detail": "A graph import is already running"}, status=status.HTTP_409_CONFLICT)
+            if settings.GROW_BACKGROUND_BACKEND == "legacy":
+                stale = without_durable_work(
+                    BulkImportRun.objects.filter(
+                        kind=GENRE_GRAPH_KIND,
+                        committed_on__lt=timezone.now() - timedelta(seconds=2 * settings.Q_CLUSTER["timeout"]),
+                    )
+                )
+                GenreGraphImportPayload.objects.filter(run_id__in=stale.values("pk")).delete()
+                stale.delete()
+            existing = BulkImportRun.objects.filter(kind=GENRE_GRAPH_KIND).first()
+            if existing is not None:
+                detail = "A graph import is already running"
+                if settings.GROW_BACKGROUND_BACKEND == "postgres":
+                    last = ImportAttempt.objects.filter(run_id=existing.pk).order_by("-attempt").first()
+                    if last is not None and last.state == ImportAttempt.State.FAILED:
+                        if ImportReceipt.objects.filter(pk=existing.pk).exists():
+                            detail = (
+                                "The previous graph import applied its data but still needs cleanup; see worker logs"
+                            )
+                        else:
+                            detail = f"Previous graph import {existing.pk} failed with staging retained; see discard_failed_import"
+                return Response({"detail": detail}, status=status.HTTP_409_CONFLICT)
             run = BulkImportRun.objects.create(
                 kind=GENRE_GRAPH_KIND,
                 committed_on=timezone.now(),
@@ -231,8 +245,9 @@ class ReferenceGraphImportRunsView(GraphView):
                 pipeline_run_request=pipeline_run,
             )
             GenreGraphImportPayload.objects.create(run_id=run.pk, payload=body)
-            attempt = queue_attempt(run)
-        enqueue_merge(merge_reference_graph_import_run, run, attempt)
+            attempt = accept_attempt(run)
+        if settings.GROW_BACKGROUND_BACKEND == "legacy":
+            enqueue_merge(merge_reference_graph_import_run, run, attempt)
         return Response({"taskId": attempt.task_id}, status=status.HTTP_202_ACCEPTED)
 
 

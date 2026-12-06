@@ -3,7 +3,8 @@ from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
-from django.db import connection, models, transaction
+from django.conf import settings
+from django.db import DatabaseError, InterfaceError, connection, models, transaction
 from django.utils import timezone
 
 from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
@@ -19,6 +20,9 @@ from grow.bulk_import.staging_partitions import (
 )
 from grow.bulk_import.step_budget import StepBudgetExceeded, input_rows, step_budgets
 from grow.workload.admission import admitted
+from grow.workload.db_errors import known_sql_failure
+from grow.workload.queue import check_import_dispatch, request_maintenance
+from grow.workload.WorkerJob import WorkerJob
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +60,15 @@ def queue_attempt(run: BulkImportRun) -> ImportAttempt:
     )
 
 
+def accept_attempt(run: BulkImportRun) -> ImportAttempt:
+    if not connection.in_atomic_block:
+        raise RuntimeError("An import must be accepted in the staging transaction")
+    attempt = queue_attempt(run)
+    if settings.GROW_BACKGROUND_BACKEND == "postgres":
+        WorkerJob.objects.create(kind=WorkerJob.Kind.IMPORT, import_attempt=attempt, phase=WorkerJob.Phase.APPLY)
+    return attempt
+
+
 def _finalize(
     run_id: int,
     staging_models: tuple[type[models.Model], ...],
@@ -75,7 +88,13 @@ def _finalize(
             delete_run_rows(staging_models, run_id)
             BulkImportDeletion.objects.filter(run_id=run_id).delete()
             BulkImportRun.objects.filter(pk=run_id).delete()
-        if any(model in PARTITIONED_STAGING for model in staging_models):
+            if settings.GROW_BACKGROUND_BACKEND == "postgres" and any(
+                model in PARTITIONED_STAGING for model in staging_models
+            ):
+                request_maintenance(WorkerJob.Kind.STAGING_PURGE)
+        if settings.GROW_BACKGROUND_BACKEND == "legacy" and any(
+            model in PARTITIONED_STAGING for model in staging_models
+        ):
             with report_step("drop_staging") as timing:
                 timing["rowcount"] = purge_orphan_staging()
 
@@ -93,6 +112,8 @@ def execute_merge(
 ) -> dict[str, Any]:
     staging_models = (staging_model, *extra_staging_models)
     with hold_merge_lock(run_id):
+        session = connection.connection
+        durable = check_import_dispatch(run_id, attempt_id)
         # The receipt and the data commit together, even if the worker dies before publishing its result.
         receipt = ImportReceipt.objects.filter(pk=run_id).first()
         if receipt is not None:
@@ -155,18 +176,25 @@ def execute_merge(
                             reporter.disarm_budgets()
                         ImportReceipt.objects.create(run_id=run_id, result=result)
                         committing()
-                except BaseException:
+                except DatabaseError, InterfaceError:
+                    if settings.GROW_BACKGROUND_BACKEND == "legacy":
+                        _finalize(run_id, staging_models, None, reporter)
+                    raise
+                except Exception:
                     _finalize(run_id, staging_models, None, reporter)
                     raise
                 applied = True
                 committed()
                 reporter.publish(data_applied=True, result=result)
             _finalize(run_id, staging_models, invalidate, reporter)
-            reporter.publish(
-                state=ImportAttempt.State.SUCCEEDED, result=result, data_applied=True, finished_at=timezone.now()
-            )
+            if not durable:
+                reporter.publish(
+                    state=ImportAttempt.State.SUCCEEDED, result=result, data_applied=True, finished_at=timezone.now()
+                )
             return result
-        except BaseException as exc:
+        except Exception as exc:
+            if isinstance(exc, (DatabaseError, InterfaceError)) and durable and not known_sql_failure(exc, session):
+                raise
             # Do not expose database exceptions (which can include SQL and input values) through the status endpoint.
             logger.exception("import run %s attempt %s failed (data_applied=%s)", run_id, attempt.attempt, applied)
             # `public_errors` are validation errors whose message holds no SQL nor input values, which the caller needs.

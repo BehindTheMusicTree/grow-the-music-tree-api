@@ -53,10 +53,11 @@ RUN chmod +x scripts/entrypoint.sh scripts/start-server.sh scripts/wait-for-post
 ARG GIT_COMMIT
 ENV GIT_COMMIT=$GIT_COMMIT
 
-# The django-q2 worker reuses this image with qcluster as PID 1 and serves no HTTP; Coolify still
-# waits on this HEALTHCHECK to accept its deploys, so pass while that process is alive.
+# Workers share the image with the web service but have no HTTP listener.
 HEALTHCHECK --interval=10s --timeout=6s --retries=5 --start-period=60s \
-    CMD grep -q qcluster /proc/1/cmdline || python3 -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"APP_PORT\", \"8000\")}/health/', timeout=5)"
+    CMD if grep -Fq scripts/grow-worker.py /proc/1/cmdline; then python3 scripts/grow-worker.py --health; \
+        elif grep -Fq qcluster /proc/1/cmdline; then test "${GROW_BACKGROUND_BACKEND:-legacy}" = legacy; \
+        else python3 -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"APP_PORT\", \"8000\")}/health/', timeout=5)"; fi
 
 ENTRYPOINT ["bash", "scripts/entrypoint.sh"]
 CMD ["bash", "scripts/start-server.sh"]

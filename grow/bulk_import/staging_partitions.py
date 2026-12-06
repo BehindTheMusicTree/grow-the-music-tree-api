@@ -14,6 +14,7 @@ orphan that `purge_orphan_staging` drops, on every cleanup and on every abandonm
 import logging
 import re
 
+from django.conf import settings
 from django.db import OperationalError, connection, models, transaction
 from django.db.models import Model
 from psycopg.errors import LockNotAvailable
@@ -142,6 +143,12 @@ def enqueue_purge() -> None:
     """Queues the purge for the worker. Never raises: the orphans stay for the next purge, and the caller is a request."""
     from django_q.tasks import async_task
 
+    from grow.workload.queue import request_maintenance
+    from grow.workload.WorkerJob import WorkerJob
+
+    if settings.GROW_BACKGROUND_BACKEND == "postgres":
+        request_maintenance(WorkerJob.Kind.STAGING_PURGE)
+        return
     try:
         async_task(purge_orphan_staging_task)
     except Exception:

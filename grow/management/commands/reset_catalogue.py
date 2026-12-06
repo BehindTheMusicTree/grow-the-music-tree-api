@@ -1,4 +1,7 @@
+from contextlib import nullcontext
+
 from django.apps import apps
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 
@@ -6,6 +9,8 @@ from grow.bulk_import.ImportAttempt import ImportAttempt
 from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
 from grow.pipeline_run.artists_recovery import lock_recovery_admission
+from grow.workload.consumer import WORKER_LOCK, try_lock
+from grow.workload.WorkerJob import WorkerJob
 
 CATALOGUE_APPS = ("grow", "the_music_tree_genre_kit")
 
@@ -86,14 +91,20 @@ class Command(BaseCommand):
         if dry_run:
             self.stdout.write("Dry run: nothing changed.")
             return
-        with transaction.atomic():
-            lock_recovery_admission()
-            self._check_idle()
-            self._wipe(tables)
-        self._analyze(tables)
+        lock = try_lock(WORKER_LOCK, 0) if settings.GROW_BACKGROUND_BACKEND == "postgres" else nullcontext(True)
+        with lock as held:
+            if not held:
+                raise CommandError("Stop the durable worker before resetting the catalogue")
+            with transaction.atomic():
+                lock_recovery_admission()
+                self._check_idle()
+                self._wipe(tables)
+            self._analyze(tables)
         self.stdout.write(f"Emptied {len(tables)} tables.")
 
     def _check_idle(self) -> None:
+        if WorkerJob.objects.filter(state__in=(WorkerJob.State.PENDING, WorkerJob.State.DISPATCHED)).exists():
+            raise CommandError("Durable background work still pending")
         # Any non-terminal attempt blocks, lock held or not: a freshly queued merge has no lock and no receipt yet
         # and waits in the broker (Redis in prod), so it cannot be seen from the database otherwise.
         pending = ImportAttempt.objects.exclude(state__in=TERMINAL_ATTEMPT_STATES).order_by("run_id", "attempt")

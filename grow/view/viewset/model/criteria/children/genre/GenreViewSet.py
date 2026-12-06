@@ -25,7 +25,7 @@ from the_music_tree_genre_kit.serializer.model.criteria.input.tree_import.serial
 
 from grow.bulk_import.analyze import analyze
 from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, GENRE_TREES_KIND, BulkImportRun
-from grow.bulk_import.lifecycle import queue_attempt
+from grow.bulk_import.lifecycle import accept_attempt
 from grow.genre_graph.bulk_import.merge import merge_reference_graph_import_run
 from grow.genre_graph.snapshot import graph_snapshot
 from grow.genre_tree.bulk_import.GenreTreeImportPayload import GenreTreeImportPayload
@@ -76,6 +76,7 @@ from grow.view.permission.IsPipelineOrAdmin import IsPipelineOrAdmin
 from grow.view.viewset.mixin.BulkImportRunMixin import enqueue_merge, import_run_status_action
 from grow.view.viewset.model.criteria.CriteriaViewSet import CriteriaViewSet
 from grow.view.viewset.model.HistoryActionMixin import HistoryActionMixin
+from grow.workload.queue import without_durable_work
 
 # Bump when the search payload shape changes: the tree version token only moves on genre writes, so results cached
 # in the old shape would otherwise be served until the next write or TTL.
@@ -246,13 +247,15 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         exported_on = exports[0] if exports else None
         payload = {"trees": trees, CURATION_EXPORTED_ON: exported_on}
         with transaction.atomic():
-            # Drop the runs of an earlier merge django-q killed without cleanup (see bulk_import_run_actions).
-            stale = BulkImportRun.objects.filter(
-                kind=GENRE_TREES_KIND,
-                committed_on__lt=timezone.now() - timedelta(seconds=2 * settings.Q_CLUSTER["timeout"]),
-            )
-            GenreTreeImportPayload.objects.filter(run_id__in=stale.values("pk")).delete()
-            stale.delete()
+            if settings.GROW_BACKGROUND_BACKEND == "legacy":
+                stale = without_durable_work(
+                    BulkImportRun.objects.filter(
+                        kind=GENRE_TREES_KIND,
+                        committed_on__lt=timezone.now() - timedelta(seconds=2 * settings.Q_CLUSTER["timeout"]),
+                    )
+                )
+                GenreTreeImportPayload.objects.filter(run_id__in=stale.values("pk")).delete()
+                stale.delete()
             now = timezone.now()
             run = BulkImportRun.objects.create(
                 kind=GENRE_TREES_KIND,
@@ -262,8 +265,9 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
                 pipeline_run_request=pipeline_run,
             )
             GenreTreeImportPayload.objects.create(run_id=run.pk, payload=json.loads(json.dumps(payload, default=str)))
-            attempt = queue_attempt(run)
-        enqueue_merge(merge_genre_trees_import_run, run, attempt)
+            attempt = accept_attempt(run)
+        if settings.GROW_BACKGROUND_BACKEND == "legacy":
+            enqueue_merge(merge_genre_trees_import_run, run, attempt)
         return Response({"task_id": attempt.task_id}, status=status.HTTP_202_ACCEPTED)
 
     @action(detail=True, methods=["post"])
