@@ -150,6 +150,10 @@ decompression. The media type's main schema describes the uploaded byte stream.
 
 An admin can queue an artists-only recovery with `POST /v1/pipeline/runs/` and `{"kind":"sync_artists","sourceRunUuid":"…"}`. History exposes `artistsRecovery` on source requests with a linked songs import, including the reason when recovery is unavailable. A repeated request for the same active source returns 200 with its UUID. Claim and latest include `sourceRunUuid`, `manifestSha256` and `songsSnapshotSha256` for a recovery. Use its `X-Pipeline-Run-Request` header to create the full artists import, upload parts and commit. On creation, declare `expectedParts: {artists: N}` and use the same count when reusing staging. Upload parts numbered from 0 through N−1 before committing. A repeated commit returns the existing task id. After an interruption, inspect the recovery endpoint to reuse staging, follow an existing task, or finalize already applied data. The pipeline reports recovery success after validating both published snapshots. The source request keeps its original outcome.
 
+### Genre detail ancestry
+
+`GET /v1/genres/{uuid}/` includes `ancestorEdges`: unique direct links `{parentUuid, childUuid}` in the ancestry of the requested genre. Both UUIDs refer to the current genre or an entry in `ascendants`. A root has no edges, and edge order has no meaning. `parent` still gives the display parent, and `ascendants[].degree` still gives the shortest distance, not a path.
+
 ### Genre alias targets
 
 `genre_alias` rows use `musicbrainz_genre_name`, `target_item_id` (Wikidata QID or `LOCAL:` id), `wikidata_genre_name` (last label recorded when selecting a target) and `reason`. To select a target, an admin or curator queries `GET /v1/curation/genre-alias-targets/?q=`; it returns `{publishedOn, curationExportedOn, results: [{id, label, tree}]}` from the most recently published Gold match catalogue. The endpoint returns 503 before the first publication. An older client writing a label must supply an exact label with a single eligible result.

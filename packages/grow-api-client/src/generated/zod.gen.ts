@@ -56,6 +56,7 @@ export { zGenealogyImportResult } from './zod/zGenealogyImportResult.js';
 export { zGenreAliasConflict } from './zod/zGenreAliasConflict.js';
 export { zGenreAliasCounts } from './zod/zGenreAliasCounts.js';
 export { zGenreAliasOf } from './zod/zGenreAliasOf.js';
+export { zGenreAncestorEdge } from './zod/zGenreAncestorEdge.js';
 export { zGenreCountsByScope } from './zod/zGenreCountsByScope.js';
 export { zGenreCataloguePlaylist } from './zod/zGenreCataloguePlaylist.js';
 export { zGenreEdgeActionEnum } from './zod/zGenreEdgeActionEnum.js';
@@ -338,6 +339,7 @@ export { zGrowResponseCriteriaLineageRelWithoutDescendant } from './zod/zGrowRes
 export { zGrowResponseCriteriaRoot } from './zod/zGrowResponseCriteriaRoot.js';
 export { zGrowResponseGenreCataloguePlaylist } from './zod/zGrowResponseGenreCataloguePlaylist.js';
 export { zGrowResponseTrackWithoutAlbumPlaylistGenre } from './zod/zGrowResponseTrackWithoutAlbumPlaylistGenre.js';
+export { zGrowResponseGenreAncestorEdge } from './zod/zGrowResponseGenreAncestorEdge.js';
 export { zGrowResponseGenreDetailed } from './zod/zGrowResponseGenreDetailed.js';
 export { zGrowResponseGenreAliasConflict } from './zod/zGrowResponseGenreAliasConflict.js';
 export { zGrowResponseDetail } from './zod/zGrowResponseDetail.js';
