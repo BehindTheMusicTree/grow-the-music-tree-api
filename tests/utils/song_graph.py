@@ -75,7 +75,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         if genre not in non_roots and not node["isOverview"]
     ]
     payload = {
-        "contractVersion": 6,
+        "contractVersion": 7,
         "curationExportedOn": "2026-11-14T00:00:00Z",
         "nodes": nodes,
         "relations": [
