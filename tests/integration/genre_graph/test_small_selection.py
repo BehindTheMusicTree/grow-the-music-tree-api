@@ -2,12 +2,14 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
+from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import selected_attributions
 
 from grow.genre_graph import selection
-from grow.genre_graph.selection import _selection_size
+from grow.genre_graph.selection import _parts_size, _selection_parts, _selection_size
 from grow.genre_graph.service import reference_dataset, write_song_attributions
 from grow.model.criteria.children.genre.Genre import Genre
 from tests.integration.criteria.test_reference_graph import (
@@ -118,3 +120,32 @@ def test_selection_size_follows_a_moved_song(songs):
         expected_assignment_revision=assignment_revision(songs["dub"].pk),
     )
     assert _size(reggae, GraphScope.EXTENDED, True) == before - 1
+
+
+@pytest.mark.parametrize(
+    "coverage,subgenres",
+    [
+        (CriteriaCoverage.AND_DESCENDANTS, None),
+        (CriteriaCoverage.AND_DESCENDANTS, "global"),
+        (CriteriaCoverage.AND_DESCENDANTS, "regional"),
+        (CriteriaCoverage.AND_DESCENDANTS, "all"),
+        (CriteriaCoverage.ONLY, None),
+    ],
+)
+def test_parts_size_sums_the_parts_of_the_genre_tree(songs, coverage, subgenres):
+    states = set()
+    for genre in Genre.objects.filter(graph_node__is_active=True).select_related("graph_node"):
+        node = genre.graph_node
+        tree = "global" if node.state == "global" else "regional"
+        try:
+            parts = _selection_parts(coverage, subgenres, tree)
+        except ValidationError:
+            parts = []
+        expected = sum(
+            selected_attributions(node=node, scope=scope, include_descendants=include).count()
+            for scope, include in parts
+        )
+        size = Genre.objects.filter(pk=genre.pk).annotate(size=_parts_size(coverage, subgenres))
+        assert size.values_list("size", flat=True).get() == expected, (node.identity, tree)
+        states.add(tree)
+    assert states == {"global", "regional"}
