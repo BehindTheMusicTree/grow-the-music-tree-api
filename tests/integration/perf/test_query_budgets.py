@@ -300,7 +300,8 @@ def test_search_query_count_is_constant_and_within_budget(route):
 
 
 # A songs list page with a genre filter: the query count is the same on the first and the third page,
-# whatever the pagination mode (numbered pages today, cursor next).
+# whatever the pagination mode (numbered pages today, cursor next). The genre lookup also sizes the selection
+# (small ones page through an id array, #728), without a query of its own.
 SONG_LIST_BUDGET = 7
 
 

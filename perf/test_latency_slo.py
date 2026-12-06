@@ -54,6 +54,7 @@ HEADERS = {
     "songs tracklist (genre, playable, title, third page)": VIEWER_HEADERS,
     "songs tracklist (genre, playable, -albumYear, from)": VIEWER_HEADERS,
     "songs genre panel (cursor, second page)": VIEWER_HEADERS,
+    "songs genre panel (small genre)": VIEWER_HEADERS,
 }
 SONGS_PAGE_SIZE = 100
 
@@ -114,6 +115,18 @@ def _songs_genre_panel_second_page() -> tuple[str, dict]:
     return reverse("song-list"), {**params, **_cursor_param(next_url)}
 
 
+def _songs_genre_panel_small_genre() -> tuple[str, dict]:
+    genre = (
+        GenreCatalogueCount.objects.filter(tracks_count__gt=0, genre_id__isnull=False)
+        .order_by("tracks_count", "genre_id")
+        .values_list("genre_id", flat=True)
+        .first()
+    )
+    assert genre, "fixture has no genre with songs"
+    params = {"genre": str(genre), "coverage": "genre_and_subgenres", "subgenres": "all"}
+    return reverse("song-list"), {**params, "with_total": "false", "page_size": SONGS_PAGE_SIZE}
+
+
 def _songs_by_rare_artist_name() -> tuple[str, dict]:
     artist = Artist.objects.filter(user__isnull=True, recording_count=1).order_by("musicbrainz_artist_id").first()
     assert artist, "fixture has no artist credited on a single song"
@@ -148,6 +161,7 @@ PATHS = {
     "songs tracklist (genre, playable, title, third page)": lambda: _songs_tracklist("title", 3),
     "songs tracklist (genre, playable, -albumYear, from)": _songs_tracklist_from,
     "songs genre panel (cursor, second page)": _songs_genre_panel_second_page,
+    "songs genre panel (small genre)": _songs_genre_panel_small_genre,
     # The fixture walks every song in milliseconds; perf/test_artists_name_plan.py and staging guard the scale case.
     "songs artists_name (rare, with total)": _songs_by_rare_artist_name,
     "songs artists_name (broad, first page)": lambda: (
