@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 def sql_activity(attempt: ImportAttempt) -> dict[str, Any]:
-    if connection.vendor != "postgresql" or attempt.backend_pid is None:
+    if attempt.backend_pid is None:
         return {"availability": "unavailable"}
     try:
         with transaction.atomic(), connection.cursor() as cursor:
@@ -144,8 +144,6 @@ def reconcile(attempt: ImportAttempt) -> ImportAttempt | None:
             ImportAttempt.objects.filter(pk=attempt.pk).update(**fields)
         if not resume:
             return None
-    if connection.vendor != "postgresql":
-        return None
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_try_advisory_lock(%s, %s)", [IMPORT_LOCK_KEY, attempt.run_id])
         if not cursor.fetchone()[0]:

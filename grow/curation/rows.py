@@ -190,8 +190,6 @@ def lock_writes(queryset: models.QuerySet) -> None:
     cross-row exclusivity and cycle checks against a state missing the other's row."""
     # ponytail: one lock for every list, per-list keys if curation writes ever contend.
     connection = connections[queryset.db]
-    if connection.vendor != "postgresql":  # the tests' in-memory SQLite has no advisory locks
-        return
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [WRITE_LOCK_ID])
 

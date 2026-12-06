@@ -32,7 +32,7 @@ def publish_assignments(*, run_id: int, dataset) -> None:
     The caller enters assignment_write_transaction before all song and projection writes. A staged row is required for
     every uploaded song, including locked songs and explicitly empty assignments.
     """
-    if connection.vendor != "postgresql" or not connection.in_atomic_block:
+    if not connection.in_atomic_block:
         raise RuntimeError("Assignment publication requires an outer PostgreSQL transaction")
     quote = connection.ops.quote_name
     suffix = uuid4().hex

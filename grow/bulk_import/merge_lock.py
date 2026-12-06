@@ -19,9 +19,6 @@ def hold_merge_lock(run_id: int) -> Iterator[None]:
     (e.g. a redeploy) drops its connection and with it the lock, which is how `merge_was_lost` tells a dead merge
     from a running one.
     """
-    if connection.vendor != "postgresql":  # the tests' in-memory SQLite has no advisory locks
-        yield
-        return
     with connection.cursor() as cursor:
         session = connection.connection
         # Postgres otherwise notices a killed worker only when it next writes to the socket, so a long statement keeps
@@ -41,8 +38,6 @@ def hold_merge_lock(run_id: int) -> Iterator[None]:
 
 def merge_is_live(run_id: int) -> bool:
     """True while a worker holds the run's session lock; the only proof of life (heartbeat age is never one)."""
-    if connection.vendor != "postgresql":
-        return False
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_try_advisory_lock(%s, %s)", [IMPORT_LOCK_KEY, run_id])
         (free,) = cursor.fetchone()
@@ -56,8 +51,6 @@ def claim_lost_merge(run_id: int, kind: str) -> BulkImportRun | None:
     The run if its merge started, holds no lock (its worker died) and this caller won the right to enqueue it again,
     else None. Resets `started_on`, so concurrent pollers enqueue it once.
     """
-    if connection.vendor != "postgresql":
-        return None
     run = BulkImportRun.objects.filter(pk=run_id, kind=kind, started_on__isnull=False).first()
     if run is None:
         return None

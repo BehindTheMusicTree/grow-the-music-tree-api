@@ -2,7 +2,6 @@ import operator
 from functools import reduce
 
 from django.contrib.postgres.expressions import ArraySubquery
-from django.db import connection
 from django.db.models import BigIntegerField, BooleanField, Case, F, Func, OuterRef, QuerySet, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
@@ -137,7 +136,7 @@ def select_songs(songs: QuerySet, *, genre_id, coverage: CriteriaCoverage, subge
         return songs.none()
     tree = "global" if node.state == "global" else "regional"
     parts = _selection_parts(coverage, subgenres, tree)
-    small = connection.vendor == "postgresql" and genre.selection_size <= SMALL_SELECTION_MAX_SONGS
+    small = genre.selection_size <= SMALL_SELECTION_MAX_SONGS
     selections = [_select(songs, node=node, scope=scope, include_descendants=inc, small=small) for scope, inc in parts]
     selected = selections[0]
     for other in selections[1:]:
