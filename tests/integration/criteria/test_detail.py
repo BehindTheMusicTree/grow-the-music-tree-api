@@ -80,6 +80,25 @@ class TestCriteriaDetail(GenreTestCase):
 
         assert [child["name"] for child in response.json()["children"]] == ["Created since the import"]
 
+    def test_detail_lineage_follows_additional_primary_parents_of_genres_unknown_to_the_graph(self):
+        parent = self.model_fixture_factory.create_genre("Parent")
+        other = self.model_fixture_factory.create_genre("Other")
+        install_song_graph({parent: [], other: []})
+        created = self.model_fixture_factory.create_genre(
+            "Created since the import", parent=parent, tree_name="regional"
+        )
+        created.additional_primary_parents.add(other)
+        CriteriaLineageRel.objects.filter(descendant=created).delete()
+
+        detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": created.uuid})).json()
+        other_detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": other.uuid})).json()
+
+        assert [(rel["ascendant"]["name"], rel["degree"]) for rel in detail["ascendants"]] == [
+            ("Other", 1),
+            ("Parent", 1),
+        ]
+        assert [child["name"] for child in other_detail["children"]] == ["Created since the import"]
+
     def test_catalogue_pair_includes_primary_descendants(self):
         parent = self.model_fixture_factory.create_genre("Parent")
         child = self.model_fixture_factory.create_genre("Child", parent=parent)
