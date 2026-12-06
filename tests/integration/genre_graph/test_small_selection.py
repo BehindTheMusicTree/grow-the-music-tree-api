@@ -175,4 +175,9 @@ def test_small_selection_reads_attributions_from_an_index_only_scan(songs):
         plan = cursor.fetchone()[0][0]["Plan"]
     scans = [node for node in _plan_nodes(plan) if node.get("Relation Name") == ATTRIBUTION]
     assert scans, plan
-    assert all(node["Node Type"] == "Index Only Scan" and node["Heap Fetches"] == 0 for node in scans), plan
+    assert all(
+        node["Node Type"] == "Index Only Scan"
+        and node["Index Name"] == "graph_attribution_node_cover"
+        and node["Heap Fetches"] == 0
+        for node in scans
+    ), plan
