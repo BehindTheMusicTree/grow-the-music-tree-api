@@ -7,6 +7,8 @@ know yet (created by an admin since the last import) has only its display parent
 hence the union.
 """
 
+from collections import defaultdict, deque
+from dataclasses import dataclass
 from uuid import UUID
 
 from django.db import connections
@@ -53,9 +55,14 @@ def genre_children(genre_id, *, using: str = "default") -> QuerySet[Criteria]:
     )
 
 
-def genre_ascendants(genre_id, *, using: str = "default") -> list[tuple[UUID, str, int]]:
-    """Every ascendant of `genre_id` as `(uuid, name, degree)`, degree being its shortest distance, sorted by
-    (degree, name, uuid). One statement, whatever the depth.
+@dataclass(frozen=True)
+class GenreLineage:
+    ascendants: list[tuple[UUID, str, int]]
+    edges: list[tuple[UUID, UUID]]
+
+
+def genre_lineage(genre_id, *, using: str = "default") -> GenreLineage:
+    """Reachable direct (parent, child) pairs and shortest ascendant distances, sharing one statement.
 
     Each recursion step joins the genres it reached to their parents by index, one edge kind per `kind.n`: graph
     parents, the display parent, and the additional primary parents of a genre the graph does not know."""
@@ -63,9 +70,9 @@ def genre_ascendants(genre_id, *, using: str = "default") -> list[tuple[UUID, st
     pk = Criteria._meta.pk.get_db_prep_value(genre_id, connection)
     parent = "COALESCE(p.parent_id, CASE WHEN kind.n = 2 THEN c.parent_id END, a.to_criteria_id)"
     sql = """
-        WITH RECURSIVE up (genre, degree) AS (
-            SELECT uuid, 0 FROM {criteria} WHERE uuid = %s
-            UNION SELECT {parent}, up.degree + 1
+        WITH RECURSIVE up (genre, child, degree) AS (
+            SELECT uuid, NULL::uuid, 0 FROM {criteria} WHERE uuid = %s AND user_id IS NULL
+            UNION SELECT {parent}, c.uuid, up.degree + 1
             FROM up
             JOIN {criteria} c ON c.uuid = up.genre
             CROSS JOIN (SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3) kind
@@ -73,12 +80,34 @@ def genre_ascendants(genre_id, *, using: str = "default") -> list[tuple[UUID, st
             LEFT JOIN {additional} a ON kind.n = 3 AND c.{graph_identity} IS NULL AND a.from_criteria_id = c.uuid
             WHERE up.degree < %s AND c.user_id IS NULL AND {parent} IS NOT NULL
         )
-        SELECT c.uuid, c.name, MIN(up.degree) FROM up JOIN {criteria} c ON c.uuid = up.genre
-        WHERE up.degree > 0 AND c.uuid <> %s
-        GROUP BY c.uuid, c.name
+        SELECT DISTINCT c.uuid, c.name, up.child FROM up JOIN {criteria} c ON c.uuid = up.genre
+        WHERE up.child IS NOT NULL AND c.user_id IS NULL
     """.format(parent=parent, **_tables(connection))
     field = Criteria._meta.pk
+    names: dict[UUID, str] = {}
+    parents: dict[UUID, list[UUID]] = defaultdict(list)
+    edges: list[tuple[UUID, UUID]] = []
     with connection.cursor() as cursor:
-        cursor.execute(sql, [pk, MAX_DEGREE, pk])
-        rows = [(field.to_python(uuid), name, degree) for uuid, name, degree in cursor.fetchall()]
-    return sorted(rows, key=lambda row: (row[2], row[1], str(row[0])))
+        cursor.execute(sql, [pk, MAX_DEGREE])
+        for parent_id, name, child_id in cursor.fetchall():
+            parent_uuid, child_uuid = field.to_python(parent_id), field.to_python(child_id)
+            names[parent_uuid] = name
+            parents[child_uuid].append(parent_uuid)
+            edges.append((parent_uuid, child_uuid))
+
+    current = field.to_python(genre_id)
+    distances = {current: 0}
+    pending = deque([current])
+    while pending:
+        child = pending.popleft()
+        for ancestor in parents[child]:
+            if ancestor not in distances:
+                distances[ancestor] = distances[child] + 1
+                pending.append(ancestor)
+
+    ascendants = [(uuid, names[uuid], degree) for uuid, degree in distances.items() if uuid != current]
+    return GenreLineage(sorted(ascendants, key=lambda row: (row[2], row[1], str(row[0]))), sorted(edges))
+
+
+def genre_ascendants(genre_id, *, using: str = "default") -> list[tuple[UUID, str, int]]:
+    return genre_lineage(genre_id, using=using).ascendants
