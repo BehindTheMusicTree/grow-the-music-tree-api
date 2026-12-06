@@ -9,8 +9,8 @@ from grow.model.criteria.Criteria import Criteria
 def project_classification_parents(payload: dict) -> None:
     """Replace the parent table by the payload's classification and succession relations between canonical genres.
 
-    Succession parents (a predecessor overview under its successor) are kept for navigation only: the graph never
-    treats them as containment.
+    Succession parents (a predecessor overview under its successor) are listed so navigation keeps the chain. The
+    graph does not treat them as containment, but access and selection still climb them.
 
     Runs in the publication transaction, once the genres carry their `genre_graph_id`.
     """

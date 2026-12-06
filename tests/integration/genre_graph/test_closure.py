@@ -252,7 +252,7 @@ def test_closure_caches_survive_song_writes_and_reload_on_rename_and_republicati
 
 
 @pytest.mark.django_db
-def test_succession_parents_are_projected_for_navigation_only():
+def test_succession_parents_are_projected_and_selected_through():
     factory = ModelFixtureFactory(default_user=None)
     successor = factory.create_genre("Music of Russia")
     predecessor = factory.create_genre("Music of the Soviet Union")
