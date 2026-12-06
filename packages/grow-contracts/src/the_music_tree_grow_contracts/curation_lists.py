@@ -307,12 +307,6 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("entity_id", "reason"),
         "Cultural entities dropped, with their membership and succession edges.",
     ),
-    "entity_membership_overrides": CurationList(
-        "geohistory",
-        ("child_entity_id", "parent_entity_id"),
-        ("child_entity_id", "parent_entity_id", "action", "reason"),
-        "Membership edges of a cultural entity: `add` adds a parent, `remove` drops one.",
-    ),
     "entity_lineage_overrides": CurationList(
         "geohistory",
         ("member_entity_id", "head_entity_id"),

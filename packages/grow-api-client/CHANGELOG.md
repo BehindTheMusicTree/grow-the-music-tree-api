@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Remove `entity_membership_overrides` from the curation list names and from the `curation_export` response.
 - Mark `children` and `ascendants` of the detailed genre read-only, which drops them from the writable genre types; they now include graph-only parents and children.
 - Publish prereleases from each develop push without waiting for develop CI, which re-ran the tree its pull request had already validated.
 - Type integer response fields as numbers within their database column range (`playCount`, `position`, `degree`, `recordingCount`, `firstReleaseYear`, artist `beginYear`/`endYear`) instead of `bigint`, which rejected the numbers JSON parsing yields. A test fails if a generated schema uses `bigint` again.

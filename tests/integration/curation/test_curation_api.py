@@ -341,13 +341,13 @@ class TestCase(AppTestCase):
 
     def test_entity_lists_then_accept_glottocodes_and_qids(self):
         exclusion = self._create({"entity_id": "bret1244", "reason": "testing"}, "entity_exclusions")
-        membership = self._create(
-            {"child_entity_id": "Q1", "parent_entity_id": "bret1244", "action": "add", "reason": "testing"},
-            "entity_membership_overrides",
+        lineage = self._create(
+            {"member_entity_id": "Q1", "head_entity_id": "bret1244", "action": "add", "reason": "testing"},
+            "entity_lineage_overrides",
         )
 
         assert exclusion.status_code == status.HTTP_201_CREATED
-        assert membership.status_code == status.HTTP_201_CREATED
+        assert lineage.status_code == status.HTTP_201_CREATED
 
     def test_entity_id_then_rejects_other_shapes(self):
         response = self._create({"entity_id": "Genre", "reason": "testing"}, "entity_exclusions")
