@@ -8,7 +8,7 @@ from django.db import connection
 from benchmarks.catalogue import catalogue_restore as catalogue
 from benchmarks.catalogue.restore_execution import inventory_sql
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db]
+pytestmark = [pytest.mark.django_db]
 
 HOW_TO_FIX = (
     "benchmarks/catalogue/catalogue-schema.tsv no longer matches the migrated schema. "

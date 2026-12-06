@@ -67,7 +67,7 @@ class TestMembershipProjection(AppTestCase):
         with connection.cursor() as cursor:
             cursor.execute(
                 f"UPDATE {table} SET genre_id = NULL WHERE uuid = %s",
-                [song.pk.hex if connection.vendor == "sqlite" else song.pk],
+                [song.pk],
             )
         self.assert_projection()
         GenreMembershipCount.objects.filter(playlist=playlist).update(tracks_count=99)

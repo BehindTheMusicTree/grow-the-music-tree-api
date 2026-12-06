@@ -222,7 +222,6 @@ def test_boundary_ddl_and_assignments_roll_back_together():
     assert Song.objects.get(pk=song.pk).membership_genre_id == genre.pk
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_raw_assignments_leave_a_single_attribution():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
@@ -253,7 +252,6 @@ def test_concurrent_raw_assignments_leave_a_single_attribution():
     assert GenreGraphAttribution.objects.filter(track_id=song.pk).count() == 1
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_membership_and_graph_revision_share_read_snapshot():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})

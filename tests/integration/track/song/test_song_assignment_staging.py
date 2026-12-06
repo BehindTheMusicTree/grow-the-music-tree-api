@@ -18,7 +18,6 @@ def body(*rows):
     return io.BytesIO(gzip.compress("\n".join(json.dumps(row) for row in rows).encode()))
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_copy_replaces_part_atomically_and_preserves_other_parts():
     first = {"musicbrainz_recording_id": MBID, "assignments": {"Q1": [EVIDENCE]}}

@@ -190,7 +190,7 @@ A [Bruno](https://www.usebruno.com/) collection for manual testing is at [`bruno
 uv run pytest
 ```
 
-Tests run against an in-memory SQLite database and need no environment variables.
+Tests run against PostgreSQL 16, started in Docker by testcontainers, so Docker must be running; no environment variables are needed.
 
 ```bash
 uv run ruff check .
@@ -200,7 +200,7 @@ uv run mypy grow
 
 ## Performance
 
-Three gates keep endpoints fast. The query budgets run in `pytest / check` (the PostgreSQL ones in `pytest-postgres`), both required through `Tests success`, and `Perf` runs the latency SLOs and the A/B gate. `Tests success` and `Perf` are required checks on `develop` and `main`. `Perf` runs on pull requests only: it has no push run, because the strict ruleset makes the merged commit the tree the PR measured. `Perf` is a gate job over `Perf route` and `Perf run` (the heavy job); `Perf route` and `Perf run` are not required themselves. A failed `Perf route` fails `Perf`. Changing a budget or an SLO is a deliberate, reviewed diff, not a way to make CI pass.
+Three gates keep endpoints fast. The query budgets run in `pytest / check`, required through `Tests success`, and `Perf` runs the latency SLOs and the A/B gate. `Tests success` and `Perf` are required checks on `develop` and `main`. `Perf` runs on pull requests only: it has no push run, because the strict ruleset makes the merged commit the tree the PR measured. `Perf` is a gate job over `Perf route` and `Perf run` (the heavy job); `Perf route` and `Perf run` are not required themselves. A failed `Perf route` fails `Perf`. Changing a budget or an SLO is a deliberate, reviewed diff, not a way to make CI pass.
 
 - **Query budgets** (`tests/integration/perf/test_query_budgets.py`, part of `uv run pytest`): each endpoint must run a fixed number of queries whatever the number of rows, and exactly its `BUDGETS` data-statement entry. Transaction commands have a separate exact protocol: one snapshot boundary, PostgreSQL read-only `REPEATABLE READ` before data reads, and no redundant savepoints. Unrecognized SQL counts as data work; totals include both categories. These checks run outside test-managed transactions. A gain lowers the data budget in the same PR.
 - **Latency SLOs** (`perf/`, CI job `Perf`): median latency per endpoint on Postgres (p95 is printed too), seeded with a pinned snapshot of the prod pipeline's Gold exports (`perf/fixtures/`), imported through the same endpoints and in the same order as the nightly sync.

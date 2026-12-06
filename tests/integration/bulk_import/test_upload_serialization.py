@@ -21,7 +21,7 @@ from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from grow.view.viewset.mixin.BulkImportRunMixin import assignment_part_upload_action, bulk_import_run_actions
 from tests.utils.staging import ensure_staging_partitions
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 MODULE = "grow.view.viewset.mixin.BulkImportRunMixin"
 
 

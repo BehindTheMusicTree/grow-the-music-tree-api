@@ -26,7 +26,7 @@ from grow.workload.consumer import WORKER_LOCK, consume_once, recover_dispatch, 
 from grow.workload.queue import request_maintenance
 from grow.workload.WorkerJob import WorkerJob
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +45,7 @@ def child_env():
     url = urlsplit(os.environ["POSTGRES_TEST_DATABASE_URL"])._replace(path="/" + connection.settings_dict["NAME"])
     return {
         **os.environ,
-        "DJANGO_SETTINGS_MODULE": "tests.postgres_settings",
+        "DJANGO_SETTINGS_MODULE": "tests.child_settings",
         "POSTGRES_TEST_DATABASE_URL": url.geturl(),
         "GROW_BACKGROUND_BACKEND": "postgres",
         "PYTHONPATH": str(Path.cwd()),

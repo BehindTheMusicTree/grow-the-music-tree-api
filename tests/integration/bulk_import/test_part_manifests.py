@@ -14,13 +14,16 @@ from grow.bulk_import.manifests import (
 )
 from grow.model.import_run.ImportRun import ImportRun
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
+from tests.utils.staging import ensure_staging_partitions
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
 def run():
-    return BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS)
+    run = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS)
+    ensure_staging_partitions(run.pk)
+    return run
 
 
 def receipt(run, part, count):

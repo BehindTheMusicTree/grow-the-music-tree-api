@@ -20,7 +20,7 @@ from tests.integration.criteria.test_reference_graph import (
 )
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 
 PROVENANCE = {"decisionId": "test", "source": "fixture", "rationale": "Explicit test assignment"}
 ASSIGNMENTS = {"dub": "LOCAL:dub", "french dub": "LOCAL:french-dub", "french reggae": "LOCAL:french-reggae"}

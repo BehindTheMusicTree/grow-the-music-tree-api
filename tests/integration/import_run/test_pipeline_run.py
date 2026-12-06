@@ -27,7 +27,6 @@ TREE = {
 }
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_recovery_requests_share_one_uuid():
     source = PipelineRunRequest.objects.create(

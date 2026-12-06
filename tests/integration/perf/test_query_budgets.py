@@ -23,7 +23,7 @@ from grow.model.playlist.children.criteria.tag.TagPlaylist import TagPlaylist
 from grow.model.song.Song import Song
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
-from tests.utils.query_budget import QueryCounts
+from tests.utils.query_budget import SNAPSHOT_ISOLATION, QueryCounts
 from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
 
 # Genre playlist summaries read the graph, catalogue and membership buckets in one
@@ -189,6 +189,18 @@ def test_query_count_is_constant_and_within_budget(endpoint):
 GENRE_DETAIL_BUDGET = 11
 
 
+# Calibrated when these tests ran on SQLite: the snapshot isolation and the catalogue source gate
+# (grow/genre_music/source_gate.py) issue these statements on PostgreSQL only. Any other statement, another advisory
+# lock included, still counts.
+SQLITE_CALIBRATION_EXCLUDED = frozenset(
+    {SNAPSHOT_ISOLATION, "SHOW TRANSACTION_ISOLATION", "SELECT PG_ADVISORY_XACT_LOCK(716731928417)"}
+)
+
+
+def _count_calibrated(queries) -> int:
+    return sum(" ".join(q["sql"].upper().split()) not in SQLITE_CALIBRATION_EXCLUDED for q in queries.captured_queries)
+
+
 @pytest.mark.django_db(transaction=True)
 def test_genre_detail_query_count_ignores_graph_cache_and_writes():
     _seed_genres(0, 3)
@@ -202,7 +214,7 @@ def test_genre_detail_query_count_ignores_graph_cache_and_writes():
         with CaptureQueriesContext(connection) as queries:
             response = AppApiClient().get(path)
         assert response.status_code == status.HTTP_200_OK
-        return len(queries.captured_queries)
+        return _count_calibrated(queries)
 
     count()
     warm = count()
@@ -258,7 +270,7 @@ def _count_reparent_queries(track_count: int) -> int:
         factory.create_song(title=f"Parent track {track_count}-{index}", genre=new_parent)
     with CaptureQueriesContext(connection) as queries:
         Genre.objects.update_instance(moved, parent=new_parent)
-    return len(queries.captured_queries)
+    return _count_calibrated(queries)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -286,7 +298,6 @@ def _count_search_queries(route: str) -> int:
     )
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("route", SEARCH_BUDGETS)
 def test_search_query_count_is_constant_and_within_budget(route):

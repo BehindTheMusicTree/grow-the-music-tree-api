@@ -71,7 +71,7 @@ class TestCatalogueProjection(AppTestCase):
         genre = self.model_fixture_factory.create_genre("Genre")
         song = self.model_fixture_factory.create_song("Song", genre=genre)
         quote = connection.ops.quote_name
-        pk = song.pk.hex if connection.vendor == "sqlite" else song.pk
+        pk = song.pk
         # keep_parents exercises Django's actual child-only collector order.
         song.delete(keep_parents=True)
         assert Track.objects.filter(pk=pk).exists()
@@ -109,7 +109,7 @@ class TestCatalogueProjection(AppTestCase):
         song = self.model_fixture_factory.create_song("Song", genre=a)
 
         def encode(pk):
-            return pk.hex if connection.vendor == "sqlite" else pk
+            return pk
 
         with connection.cursor() as cursor:
             cursor.execute(
@@ -127,7 +127,7 @@ class TestCatalogueProjection(AppTestCase):
         two.delete(keep_parents=True)
 
         def encode(pk):
-            return pk.hex if connection.vendor == "sqlite" else pk
+            return pk
 
         with connection.cursor() as cursor:
             cursor.execute("UPDATE grow_song SET track_id = %s WHERE track_id = %s", [encode(two_pk), encode(one.pk)])

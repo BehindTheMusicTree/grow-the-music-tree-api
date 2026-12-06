@@ -20,6 +20,7 @@ from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.integration.track.song.test_song_import_runs import SONG, _gzip_ndjson
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_song_graph
+from tests.utils.staging import ensure_staging_partitions
 
 RUNS = reverse("song-list") + "songs/import-runs/"
 
@@ -60,7 +61,6 @@ class TestSemanticImportProtocol(AppTestCase):
         assert BulkImportRun.objects.count() == 1
         assert BulkImportRun.objects.get().pk == run.data["run_id"]
 
-    @pytest.mark.postgres
     def test_assignment_upload_receipts_completeness_reset_reupload_and_activation_guard(self):
         run_id = self.api_client.post(path=RUNS, data=self.metadata).data["run_id"]
         path = f"{RUNS}{run_id}/assignments/parts/0/"
@@ -96,6 +96,7 @@ class TestSemanticImportProtocol(AppTestCase):
         record_part(
             run=BulkImportRun.objects.get(pk=run_id), stream="assignments", part=0, count=1, body=io.BytesIO(b"x")
         )
+        ensure_staging_partitions(run_id)
         SongImportStaging.objects.create(
             run_id=run_id, part=0, musicbrainz_recording_id=SONG["musicbrainz_recording_id"], title="t", artist="a"
         )
@@ -112,7 +113,6 @@ class TestSemanticImportProtocol(AppTestCase):
         assert staging
         assert not [sql for sql in staging if "COUNT(" in sql.upper() or "GROUP BY" in sql.upper()]
 
-    @pytest.mark.postgres
     def test_count_drift_is_accepted_at_commit_and_fails_in_the_worker(self):
         run_id = self.api_client.post(path=RUNS, data=self.metadata).data["run_id"]
         songs = [SONG, {**SONG, "musicbrainz_recording_id": str(uuid4())}]
@@ -187,7 +187,6 @@ class TestSemanticImportProtocol(AppTestCase):
             enqueue.assert_not_called()
             assert BulkImportRun.objects.get(pk=run_id).committed_on is None
 
-    @pytest.mark.postgres
     def test_delta_deletion_receipt_is_required_and_replaced(self):
         metadata = {**self.metadata, "mode": "delta", "expected_parts": {"songs": 0, "assignments": 0, "deletions": 1}}
         run_id = self.api_client.post(path=RUNS, data=metadata).data["run_id"]

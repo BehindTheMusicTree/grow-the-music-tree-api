@@ -14,7 +14,7 @@ from grow.model.artist_song.ArtistSongState import ArtistSongState
 from grow.model.song_search.SongSearchState import SongSearchState
 from grow.song_search.rebuild import stamp_current as stamp_song_search
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db]
+pytestmark = [pytest.mark.django_db]
 
 
 def _plan() -> dict:

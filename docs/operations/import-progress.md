@@ -123,14 +123,14 @@ dans le process, ou par `reconcile()` quand le worker a été tué.
 
 ## Validation
 
-`uv run pytest` garde les tests SQLite. Les tests avec transaction externe utilisent
+`uv run pytest` exécute toute la suite sur PostgreSQL. Les tests avec transaction externe utilisent
 `IMPORT_PROGRESS_THREADED=False` dans `tests/settings.py` ; la production utilise
 `True`. Les tests PostgreSQL de concurrence activent le reporter réel et vérifient
 la visibilité avant commit, le heartbeat pendant une attente de verrou, le rollback,
 les pertes du reporter et les interruptions SIGKILL avant et après commit.
 
 ```bash
-POSTGRES_TEST_DATABASE_URL=postgres://... uv run pytest -m postgres --ds=tests.postgres_settings --no-cov
+uv run pytest tests/integration/bulk_import --no-cov
 ```
 
 La mesure full sur environ 32 millions de songs et la comparaison delta à export,

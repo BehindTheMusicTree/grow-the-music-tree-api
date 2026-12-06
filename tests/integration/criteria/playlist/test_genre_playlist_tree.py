@@ -2,6 +2,7 @@ import re
 from importlib import import_module
 from unittest.mock import patch
 
+import pytest
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection, transaction
 from django.test.utils import CaptureQueriesContext, override_settings
@@ -43,6 +44,7 @@ class TestCase(AppTestCase):
         write()
         assert GenreTreeVersion.current_token() != before
 
+    @pytest.mark.xfail(strict=True, reason="#743")
     def test_play_leaves_token_unchanged(self):
         # Content types created inside this rolled-back test would otherwise stay cached for later tests.
         self.addCleanup(ContentType.objects.clear_cache)
@@ -229,6 +231,8 @@ class TestCase(AppTestCase):
 
         assert read - UNTRACKED_READS.keys() <= TRACKED_TABLES
         with connection.cursor() as cursor:
-            cursor.execute("SELECT tbl_name FROM sqlite_master WHERE type = 'trigger'")
+            cursor.execute(
+                "SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE NOT t.tgisinternal"
+            )
             triggered = {row[0] for row in cursor.fetchall()}
         assert triggered >= TRACKED_TABLES

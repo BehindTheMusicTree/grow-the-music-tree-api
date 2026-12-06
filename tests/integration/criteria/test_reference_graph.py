@@ -1191,7 +1191,6 @@ def test_restore_does_not_need_the_original_export_to_be_kept(payload):
     assert restored.payload == original.payload
 
 
-@pytest.mark.postgres
 @pytest.mark.parametrize("previous", [None, "off", "on"])
 def test_managed_graph_cutover_uses_final_projection_and_restores_setting(payload, previous):
     canonical = ModelFixtureFactory(None).create_song("Assigned", None)
@@ -1261,7 +1260,6 @@ def test_managed_graph_cutover_uses_final_projection_and_restores_setting(payloa
         cursor.execute("DROP FUNCTION pg_temp.trace_song_genre()")
 
 
-@pytest.mark.postgres
 def test_error_after_final_projection_rolls_back_and_restores_setting(payload, monkeypatch):
     original = import_graph(payload)
     genre = Genre.objects.get(genre_graph_id="LOCAL:french-dub")

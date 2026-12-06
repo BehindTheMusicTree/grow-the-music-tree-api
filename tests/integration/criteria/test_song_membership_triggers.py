@@ -77,7 +77,6 @@ def test_drift_check_ignores_genres_outside_the_graph_for_unattributed_songs():
     assert song_membership_drift() == {}
 
 
-@pytest.mark.postgres
 def test_drift_check_reports_a_stale_stored_genre():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Semantic")
@@ -92,7 +91,6 @@ def test_drift_check_reports_a_stale_stored_genre():
     assert song_membership_drift() == {song.pk: (genre.pk, None)}
 
 
-@pytest.mark.postgres
 def test_direct_write_of_a_derived_genre_is_rejected_once_a_dataset_exists():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Semantic")
@@ -106,7 +104,6 @@ def test_direct_write_of_a_derived_genre_is_rejected_once_a_dataset_exists():
     assert stored(song) == genre.pk
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_attribution_insert_and_node_deactivation_leave_no_stale_membership():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})

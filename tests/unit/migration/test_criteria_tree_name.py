@@ -14,7 +14,7 @@ class TestCase(AppTestCase):
         # Recreates the mid-migration schema/state: `tree_name` added, `allows_multiple_primary_parents` not yet removed.
         with connection.cursor() as cursor:
             cursor.execute(
-                "ALTER TABLE grow_criteria ADD COLUMN allows_multiple_primary_parents bool NOT NULL DEFAULT 0"
+                "ALTER TABLE grow_criteria ADD COLUMN allows_multiple_primary_parents bool NOT NULL DEFAULT false"
             )
         state = MigrationLoader(connection).project_state(("grow", "0032_historyentry_actor"))
         migration_module.Migration.operations[0].state_forwards("grow", state)

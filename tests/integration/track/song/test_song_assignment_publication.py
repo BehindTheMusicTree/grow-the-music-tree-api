@@ -28,7 +28,7 @@ from tests.integration.criteria.test_reference_graph import import_graph
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.staging import ensure_staging_partitions
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 EVIDENCE = {"decisionId": "import-test", "source": "fixture", "rationale": "Reviewed complete set"}
 
 

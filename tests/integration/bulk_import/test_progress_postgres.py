@@ -25,7 +25,7 @@ from grow.bulk_import.status import MAX_ATTEMPTS, reconcile, sql_activity
 from grow.model.import_run.ImportRun import ImportRun
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 
 
 def wait_for(predicate, timeout=5):
@@ -182,7 +182,7 @@ execute_merge(int(sys.argv[1]), int(sys.argv[2]), SongImportStaging, merge, paus
         [sys.executable, "-c", program, str(run.pk), str(attempt.pk), str(after_commit)],
         env={
             **os.environ,
-            "DJANGO_SETTINGS_MODULE": "tests.postgres_settings",
+            "DJANGO_SETTINGS_MODULE": "tests.child_settings",
             "POSTGRES_TEST_DATABASE_URL": database_url,
         },
         stdout=subprocess.DEVNULL,

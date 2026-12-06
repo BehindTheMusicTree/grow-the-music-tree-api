@@ -28,7 +28,6 @@ def walk(artist, ordering, size):
         cursor = found[size - 1][1]
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db
 @pytest.mark.parametrize("size", [1, 3, 100])
 def test_title_walk_matches_the_index_order_exactly(size):
@@ -40,7 +39,6 @@ def test_title_walk_matches_the_index_order_exactly(size):
     assert [song_id for song_id, _ in walk(artist, "title", size)] == expected
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db
 @pytest.mark.parametrize("size", [1, 2, 100])
 def test_year_walk_is_descending_years_then_undated_without_gaps_or_repeats(size):
@@ -80,7 +78,6 @@ def explain_page_queries(artist, ordering, cursor, size):
     return plans
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db
 @pytest.mark.parametrize("from_cursor", [False, True])
 def test_year_pages_are_ordered_scans_of_the_year_index_without_a_sort(from_cursor):
@@ -99,7 +96,6 @@ def test_year_pages_are_ordered_scans_of_the_year_index_without_a_sort(from_curs
         assert "Sort" not in plan, plan
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db
 def test_title_page_is_an_ordered_scan_of_the_title_index_without_a_sort():
     artist = seed([(title, None) for title in TITLES])

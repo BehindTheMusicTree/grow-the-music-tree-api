@@ -45,7 +45,6 @@ def reference_configuration(db):
         GenrePlaylist.objects.create(user=None, criteria=None, type_id=0)
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_retirements_cannot_overwrite_reviewed_graph():
     payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
@@ -82,7 +81,6 @@ def test_concurrent_retirements_cannot_overwrite_reviewed_graph():
     assert GenreGraphImport.objects.count() == 2
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_song_import_waits_for_graph_activation_then_rejects_unreviewed_publication():
     payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
@@ -142,7 +140,6 @@ def test_song_import_waits_for_graph_activation_then_rejects_unreviewed_publicat
     assert not ImportReceipt.objects.filter(pk=run.pk).exists()
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_playlist_tree_response_and_etag_share_one_snapshot(monkeypatch):
     payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
@@ -182,7 +179,6 @@ def test_playlist_tree_response_and_etag_share_one_snapshot(monkeypatch):
     assert changed_name in {row["name"] for row in response.json()}
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_assignment_api_edits_preserve_the_winners_complete_evidence():
     payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
@@ -223,7 +219,6 @@ def test_concurrent_assignment_api_edits_preserve_the_winners_complete_evidence(
     assert {key: final[key] for key in tokens} == tokens
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("operation", ["insert", "update", "delete"])
 def test_direct_evidence_dml_takes_source_gate_before_dataset(operation):
@@ -291,7 +286,6 @@ def test_direct_evidence_dml_takes_source_gate_before_dataset(operation):
     assert set(links.values_list("evidence_id", flat=True)) == expected[operation]
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db
 def test_first_publication_raises_session_limits_for_its_transaction():
     payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())

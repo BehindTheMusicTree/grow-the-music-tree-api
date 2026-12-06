@@ -31,7 +31,9 @@ dev = [
     "pytest==8.1.1",
     "pytest-cov==7.1.0",
     "pytest-django==4.8.0",
+    "pytest-xdist==3.8.0",
     "ruff==0.15.9",
+    "testcontainers[postgres]==4.15.0",
 ]
 
 [tool.uv]
@@ -107,7 +109,4 @@ ignore_missing_imports = true
 testpaths = ["tests", "packages/grow-contracts/tests"]
 pythonpath = ["."]
 DJANGO_SETTINGS_MODULE = "tests.settings"
-addopts = "--cov=grow --cov=packages/grow-contracts/src --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml -m 'not postgres'"
-markers = [
-    "postgres: needs Postgres (COPY); run with -m postgres --ds=tests.postgres_settings --no-cov",
-]
+addopts = "--cov=grow --cov=packages/grow-contracts/src --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml"

@@ -229,7 +229,6 @@ class TestRegionMapReads(AppTestCase):
         assert self.public.post(path=RUNS).status_code == status.HTTP_401_UNAUTHORIZED
 
 
-@pytest.mark.postgres
 class TestRegionMapAttachable(AppTestCase):
     def test_without_snapshot_then_404(self):
         url = reverse("region-map-attachable")
@@ -373,7 +372,6 @@ class TestRegionMapGenres(AppTestCase):
         assert response.json()[0]["name"] == "Chanson française"
 
 
-@pytest.mark.postgres
 class TestRegionMapImportRun(AppTestCase):
     def setUp(self):
         super().setUp()
