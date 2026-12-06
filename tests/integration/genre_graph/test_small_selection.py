@@ -1,11 +1,11 @@
 import pytest
-from django.db import connection
+from django.db import connection, transaction
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
-from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode, GraphScope
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphNode, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import selected_attributions
 
 from grow.genre_graph import selection
@@ -149,3 +149,30 @@ def test_parts_size_sums_the_parts_of_the_genre_tree(songs, coverage, subgenres)
         assert size.values_list("size", flat=True).get() == expected, (node.identity, tree)
         states.add(tree)
     assert states == {"global", "regional"}
+
+
+ATTRIBUTION = GenreGraphAttribution._meta.db_table
+
+
+def _plan_nodes(node):
+    yield node
+    for child in node.get("Plans", []):
+        yield from _plan_nodes(child)
+
+
+def test_small_selection_reads_attributions_from_an_index_only_scan(songs):
+    """Cold, each attribution heap page is a random read: a mid-size genre took 17 s on staging (#732)."""
+    _, statements = _song_list(_genre("LOCAL:reggae"), coverage="genre_and_subgenres", subgenres="all")
+    sql = _page_sql(statements)
+    with connection.cursor() as cursor:
+        # Autocommit (transaction=True): VACUUM sets the visibility map an index-only scan relies on.
+        cursor.execute(f"VACUUM (ANALYZE) {ATTRIBUTION}")
+    with transaction.atomic(), connection.cursor() as cursor:
+        # The fixture has a handful of rows, where a sequential or bitmap scan legitimately wins.
+        cursor.execute("SET LOCAL enable_seqscan = off")
+        cursor.execute("SET LOCAL enable_bitmapscan = off")
+        cursor.execute(f"EXPLAIN (ANALYZE, FORMAT JSON) {sql}")
+        plan = cursor.fetchone()[0][0]["Plan"]
+    scans = [node for node in _plan_nodes(plan) if node.get("Relation Name") == ATTRIBUTION]
+    assert scans, plan
+    assert all(node["Node Type"] == "Index Only Scan" and node["Heap Fetches"] == 0 for node in scans), plan
