@@ -15,16 +15,6 @@ LEGACY_TRIGGERS = (
     ("grow_song_genre_dataset_insert", DATASET),
     ("grow_song_genre_dataset_delete", DATASET),
 )
-SQLITE_MEMBERSHIP_TRIGGERS = (
-    "grow_song_genre_fill",
-    "grow_song_genre_attribution_insert",
-    "grow_song_genre_attribution_update",
-    "grow_song_genre_attribution_delete",
-    "grow_song_genre_node_update",
-    "grow_song_genre_criteria_insert",
-    "grow_song_genre_criteria_update",
-    "grow_song_genre_criteria_delete",
-)
 
 
 def attributed_genre(track):
@@ -39,89 +29,7 @@ def legacy_genre(track):
         ELSE (SELECT genre_id FROM {TRACK} WHERE uuid = {track}) END"""
 
 
-def sqlite_statements(*, legacy):
-    def effective_genre(track):
-        if legacy:
-            return legacy_genre(track)
-        return f"({attributed_genre(track)})"
-
-    def refresh(scope):
-        return f"""UPDATE {SONG} SET genre_id = {effective_genre(f"{SONG}.track_id")}
-            WHERE {scope} AND genre_id IS NOT {effective_genre(f"{SONG}.track_id")};"""
-
-    def node_tracks(node_ids):
-        return f"SELECT track_id FROM {ATTRIBUTION} WHERE node_id IN ({node_ids})"
-
-    def trigger(name, event, table, scope, when=""):
-        return f"CREATE TRIGGER {name} AFTER {event} ON {table}{when} BEGIN {refresh(scope)} END"
-
-    yield trigger("grow_song_genre_fill", "INSERT", SONG, f"{SONG}.track_id = NEW.track_id")
-    if legacy:
-        yield trigger(
-            "grow_song_genre_track_update",
-            "UPDATE OF genre_id",
-            TRACK,
-            f"{SONG}.track_id = NEW.uuid",
-            " WHEN OLD.genre_id IS NOT NEW.genre_id",
-        )
-    yield trigger("grow_song_genre_attribution_insert", "INSERT", ATTRIBUTION, f"{SONG}.track_id = NEW.track_id")
-    yield trigger(
-        "grow_song_genre_attribution_update",
-        "UPDATE",
-        ATTRIBUTION,
-        f"{SONG}.track_id IN (NEW.track_id, OLD.track_id)",
-    )
-    yield trigger("grow_song_genre_attribution_delete", "DELETE", ATTRIBUTION, f"{SONG}.track_id = OLD.track_id")
-    yield trigger(
-        "grow_song_genre_node_update",
-        "UPDATE OF is_active, dataset_id",
-        NODE,
-        f"{SONG}.track_id IN ({node_tracks('NEW.id')})",
-    )
-    yield trigger(
-        "grow_song_genre_criteria_insert",
-        "INSERT",
-        CRITERIA,
-        f"{SONG}.track_id IN ({node_tracks('NEW.graph_node_id')})",
-    )
-    yield trigger(
-        "grow_song_genre_criteria_update",
-        "UPDATE OF graph_node_id",
-        CRITERIA,
-        f"{SONG}.track_id IN ({node_tracks('NEW.graph_node_id, OLD.graph_node_id')})",
-        " WHEN OLD.graph_node_id IS NOT NEW.graph_node_id",
-    )
-    yield trigger(
-        "grow_song_genre_criteria_delete",
-        "DELETE",
-        CRITERIA,
-        f"{SONG}.track_id IN ({node_tracks('OLD.graph_node_id')})",
-    )
-    if legacy:
-        yield trigger("grow_song_genre_dataset_insert", "INSERT", DATASET, "1 = 1", " WHEN NEW.key = 'grow'")
-        yield trigger("grow_song_genre_dataset_delete", "DELETE", DATASET, "1 = 1", " WHEN OLD.key = 'grow'")
-
-
-def redefine_sqlite(schema_editor, *, legacy):
-    """Swap the membership triggers in place. SQLite fires the AFTER triggers of an event newest first, and the
-    catalogue counts (0141) rely on firing before `grow_song_genre_fill`: every trigger created after the first
-    membership trigger is recreated in its original order, with the new membership triggers at that position."""
-    membership = {*SQLITE_MEMBERSHIP_TRIGGERS, *(name for name, _ in LEGACY_TRIGGERS)}
-    with schema_editor.connection.cursor() as cursor:
-        cursor.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' ORDER BY rowid")
-        triggers = cursor.fetchall()
-    start = next(index for index, (name, _) in enumerate(triggers) if name in membership)
-    later = [sql for name, sql in triggers[start:] if name not in membership]
-    for name, _ in triggers[start:]:
-        schema_editor.execute(f"DROP TRIGGER {name}")
-    for statement in (*sqlite_statements(legacy=legacy), *later):
-        schema_editor.execute(statement)
-
-
 def remove_legacy_sql(apps, schema_editor):
-    if schema_editor.connection.vendor == "sqlite":
-        redefine_sqlite(schema_editor, legacy=False)
-        return
     schema_editor.execute(f"""CREATE OR REPLACE FUNCTION grow_effective_genre(p_track uuid) RETURNS uuid AS $$
         {attributed_genre("p_track")} $$ LANGUAGE sql STABLE""")
     for name, table in LEGACY_TRIGGERS:
@@ -131,9 +39,6 @@ def remove_legacy_sql(apps, schema_editor):
 
 
 def restore_legacy_sql(apps, schema_editor):
-    if schema_editor.connection.vendor == "sqlite":
-        redefine_sqlite(schema_editor, legacy=True)
-        return
     schema_editor.execute(f"""CREATE OR REPLACE FUNCTION grow_effective_genre(p_track uuid) RETURNS uuid AS $$
         SELECT {legacy_genre("p_track")} $$ LANGUAGE sql STABLE""")
     schema_editor.execute(f"""CREATE FUNCTION grow_song_genre_track_update() RETURNS trigger AS $$

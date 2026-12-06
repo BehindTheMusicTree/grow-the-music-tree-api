@@ -345,9 +345,8 @@ Pipeline/admin `PUT` accepts
 `graph`, a complete `mapping` (existing genre UUID or `null`),
 and `expectedRevision` (`null` for the initial import). The graph must carry the
 current curation export timestamp. A `null` identity keeps its existing
-binding; otherwise it adopts the ownerless genre whose `wikidata_id` equals the
-identity (the Gold id), or gets a new genre when there is none. Ambiguous
-`wikidata_id`s and genres already bound to another identity answer 400. Missing
+binding, or gets a new genre when it has none. A genre UUID already bound to
+another identity answers 400. Missing
 mappings and stale revisions fail. Curator/admin `POST /v1/genres/graph/restore/` accepts the archived `revision` and
 the current `expectedRevision`.
 

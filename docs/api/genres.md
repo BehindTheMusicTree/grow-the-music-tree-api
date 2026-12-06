@@ -14,9 +14,8 @@ single-tenant service — this is the canonical reference dataset, not scoped pe
 ## Reference graph
 
 `PUT {base}graph/` (pipeline or admin) takes `graph`, `mapping` and `expectedRevision`. A `null` mapping
-keeps the identity's existing binding; otherwise it adopts the ownerless genre whose `wikidata_id` equals the
-identity (never by label), or creates a genre. Several genres sharing that `wikidata_id`, or one already bound
-to another identity, answer 400 and change nothing.
+keeps the identity's existing binding, or creates a genre when it has none. A mapped genre UUID already bound
+to another identity answers 400 and changes nothing.
 
 A genre created in the admin without a `wikidata_id` is adopted as a local node: it gets `wikidata_id`
 `LOCAL:<slug>`, a `genre_additions` row and a parent edge, so the pipelines recreate the node under the
