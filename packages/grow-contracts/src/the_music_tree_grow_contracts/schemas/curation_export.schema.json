@@ -805,69 +805,6 @@
         "additionalProperties": false
       }
     },
-    "entity_cultural_roles": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "entity_id": {
-            "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
-          },
-          "is_cultural": {
-            "type": "string",
-            "enum": [
-              "true",
-              ""
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "entity_id",
-          "is_cultural",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "cultural_membership_overrides": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "child_entity_id": {
-            "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
-          },
-          "parent_entity_id": {
-            "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
-          },
-          "action": {
-            "type": "string",
-            "enum": [
-              "add",
-              "remove"
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "child_entity_id",
-          "parent_entity_id",
-          "action",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
-    },
     "entity_additions": {
       "type": "array",
       "items": {
@@ -1369,8 +1306,6 @@
     "essential_songs",
     "summary_overrides",
     "genre_precedence",
-    "entity_cultural_roles",
-    "cultural_membership_overrides",
     "entity_additions",
     "entity_exclusions",
     "entity_membership_overrides",
