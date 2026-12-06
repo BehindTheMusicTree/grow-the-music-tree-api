@@ -7,6 +7,7 @@ from django.core.management import call_command
 from django.core.signing import dumps
 from django.test import SimpleTestCase
 from django.utils import timezone
+from django_q.conf import Conf
 from django_q.signing import PickleSerializer, SignedPackage
 from django_q.status import Stat
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -110,11 +111,20 @@ class TestQueueStatus(SimpleTestCase):
         assert data["clusters_unreadable"] == 0
         assert data["clusters_error"] is None
 
-    def test_expired_report_is_absent_and_foreign_report_is_counted(self):
-        foreign = dumps(b"x", key="another-secret", salt="gtmt_api", serializer=PickleSerializer).encode()
-        data, _ = run(fake_broker(0, [None, foreign]))
-        assert data["clusters"] == []
+    def test_expired_report_is_absent_and_foreign_reports_are_counted(self):
+        other_key = dumps(b"x", key="another-secret", salt=Conf.PREFIX, serializer=PickleSerializer).encode()
+        other_prefix = dumps(b"x", key=Conf.SECRET_KEY, salt="another-prefix", serializer=PickleSerializer).encode()
+        data, _ = run(fake_broker(0, [None, other_key, other_prefix, signed_stat()]))
+        assert [cluster["id"] for cluster in data["clusters"]] == ["abc"]
+        assert data["clusters_unreadable"] == 2
+
+    def test_report_lacking_a_field_is_counted_without_hiding_others(self):
+        old = Stat.__new__(Stat)
+        old.__dict__.update(broker=None, cluster_id="old")
+        data, _ = run(fake_broker(0, [SignedPackage.dumps(old, True).encode(), signed_stat()]))
+        assert [cluster["id"] for cluster in data["clusters"]] == ["abc"]
         assert data["clusters_unreadable"] == 1
+        assert data["clusters_error"] is None
 
     def test_redis_down_reports_class_names_only(self):
         # The Redis client connects lazily: an outage surfaces on the first command, not in get_broker().

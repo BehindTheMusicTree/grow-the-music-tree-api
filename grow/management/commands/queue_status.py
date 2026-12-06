@@ -30,17 +30,19 @@ def _cluster(stat: Stat, now: datetime) -> dict:
     }
 
 
-def _read_stats(broker: Broker) -> tuple[list[Stat], int]:
-    """Like `Stat.get_all`, but counts the reports it cannot verify instead of hiding them as absent clusters."""
-    stats, unreadable = [], 0
+def _read_clusters(broker: Broker, now: datetime) -> tuple[list[dict], int]:
+    """Like `Stat.get_all`, but counts the reports it cannot read instead of hiding them as absent clusters."""
+    clusters, unreadable = [], 0
     for pack in broker.get_stats(f"{Conf.Q_STAT}:*") or []:
         if pack is None:
             continue  # the key expired between KEYS and MGET: that cluster stopped
         try:
-            stats.append(SignedPackage.loads(pack))
+            clusters.append(_cluster(SignedPackage.loads(pack), now))
         except BadSignature:
             unreadable += 1  # signed with another SECRET_KEY or prefix, e.g. a cluster from another deploy
-    return stats, unreadable
+        except AttributeError:
+            unreadable += 1  # a report from another django-q version, lacking a field
+    return clusters, unreadable
 
 
 class Command(BaseCommand):
@@ -62,8 +64,7 @@ class Command(BaseCommand):
                 broker["error"] = type(exc).__name__
             # Stat keys expire 3 s after a cluster's last cycle: [] means no cluster runs, None means unknown.
             try:
-                stats, unreadable = _read_stats(connection)
-                clusters = [_cluster(stat, now) for stat in stats]
+                clusters, unreadable = _read_clusters(connection, now)
             except Exception as exc:
                 clusters, unreadable, clusters_error = None, None, type(exc).__name__
         report = {
