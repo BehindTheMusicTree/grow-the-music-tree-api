@@ -1015,19 +1015,8 @@ export type GenreCountsByScope = {
 };
 
 /**
- * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
- * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
- *
- * `prefix` is the relation path from the queryset's model to this serializer's instance, which
- * lets a parent serializer compose a nested one's needs next to the field that nests it:
- *
- * @classmethod
- * def setup_queryset(cls, queryset, prefix=""):
- * queryset = queryset.select_related(f"{prefix}criteria")
- * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
- *
- * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
- * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ * `children` and `ascendants` follow every classification parent of the published genre graph, not only the
+ * display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
  */
 export type GenreDetailed = {
     readonly uuid: string;
@@ -1035,9 +1024,9 @@ export type GenreDetailed = {
     readonly wikidataId: string | null;
     summary: string | null;
     readonly parent: CriteriaMinimum | null;
-    ascendants: Array<CriteriaLineageRelWithoutDescendant>;
+    readonly ascendants: Array<CriteriaLineageRelWithoutDescendant>;
     root: CriteriaRoot;
-    children: Array<CriteriaMinimum>;
+    readonly children: Array<CriteriaMinimum>;
     readonly criteriaPlaylist: GenreCataloguePlaylist;
     readonly tracksCount: number;
     readonly side: CriteriaSide | NullEnum;
@@ -4517,19 +4506,8 @@ export type GrowResponseGenreSimple = {
 };
 
 /**
- * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
- * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
- *
- * `prefix` is the relation path from the queryset's model to this serializer's instance, which
- * lets a parent serializer compose a nested one's needs next to the field that nests it:
- *
- * @classmethod
- * def setup_queryset(cls, queryset, prefix=""):
- * queryset = queryset.select_related(f"{prefix}criteria")
- * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
- *
- * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
- * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ * `children` and `ascendants` follow every classification parent of the published genre graph, not only the
+ * display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
  */
 export type GrowResponseGenreDetailed = {
     readonly uuid: string;
@@ -4537,9 +4515,9 @@ export type GrowResponseGenreDetailed = {
     readonly wikidataId: string | null;
     summary: string | null;
     readonly parent: GrowResponseCriteriaMinimum | null;
-    ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendant>;
+    readonly ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendant>;
     root: GrowResponseCriteriaRoot;
-    children: Array<GrowResponseCriteriaMinimum>;
+    readonly children: Array<GrowResponseCriteriaMinimum>;
     readonly criteriaPlaylist: GrowResponseGenreCataloguePlaylist;
     readonly tracksCount: number;
     readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
@@ -6063,25 +6041,12 @@ export type GenreCataloguePlaylistWritable = {
 };
 
 /**
- * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
- * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
- *
- * `prefix` is the relation path from the queryset's model to this serializer's instance, which
- * lets a parent serializer compose a nested one's needs next to the field that nests it:
- *
- * @classmethod
- * def setup_queryset(cls, queryset, prefix=""):
- * queryset = queryset.select_related(f"{prefix}criteria")
- * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
- *
- * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
- * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ * `children` and `ascendants` follow every classification parent of the published genre graph, not only the
+ * display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
  */
 export type GenreDetailedWritable = {
     name: string;
     summary: string | null;
-    ascendants: Array<CriteriaLineageRelWithoutDescendantWritable>;
-    children: Array<unknown>;
     updatedOn: string | null;
 };
 
@@ -7297,25 +7262,12 @@ export type GrowResponseGenreSimpleWritable = {
 };
 
 /**
- * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
- * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
- *
- * `prefix` is the relation path from the queryset's model to this serializer's instance, which
- * lets a parent serializer compose a nested one's needs next to the field that nests it:
- *
- * @classmethod
- * def setup_queryset(cls, queryset, prefix=""):
- * queryset = queryset.select_related(f"{prefix}criteria")
- * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
- *
- * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
- * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ * `children` and `ascendants` follow every classification parent of the published genre graph, not only the
+ * display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
  */
 export type GrowResponseGenreDetailedWritable = {
     name: string;
     summary: string | null;
-    ascendants: Array<GrowResponseCriteriaLineageRelWithoutDescendantWritable>;
-    children: Array<unknown>;
     updatedOn: string | null;
 };
 
