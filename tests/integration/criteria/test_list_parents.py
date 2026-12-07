@@ -2,7 +2,7 @@ from django.urls import reverse
 from rest_framework import status
 
 from tests.integration.criteria.GenreTestCase import GenreTestCase
-from tests.utils.song_graph import install_song_graph
+from tests.utils.song_graph import install_song_graph, link_extra_parents
 
 
 class TestCase(GenreTestCase):
@@ -15,10 +15,6 @@ class TestCase(GenreTestCase):
             {france: [], occitan: [], overview: [], folk: []},
             classifications=[(occitan, france), (overview, france), (folk, occitan), (folk, overview)],
         )
-        # Stale legacy links: neither a primary nor a secondary parent in the graph.
-        stale = self.model_fixture_factory.create_genre("Stale")
-        folk.additional_primary_parents.add(stale)
-        folk.secondary_parents.add(france)
 
         response = self.api_client.get(reverse("genre-list"), {"page_size": 100})
 

@@ -17,7 +17,9 @@ def _index_columns() -> dict[str, list[str]]:
 
 class TestCase(TransactionTestCase):
     def tearDown(self):
-        MigrationExecutor(connection).migrate(AFTER)
+        # The flush that follows only knows the current models: leave no table of a dropped model behind.
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
         super().tearDown()
 
     def test_swaps_the_user_index_for_the_content_index_and_back(self):

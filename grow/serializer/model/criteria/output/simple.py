@@ -70,4 +70,4 @@ class CriteriaSimpleSerializer(GraphPrimaryParentsMixin, _KitCriteriaSimpleSeria
         return queryset
 
     class Meta(_KitCriteriaSimpleSerializer.Meta):  # type: ignore[name-defined]
-        fields = [field for field in _KitCriteriaSimpleSerializer.Meta.fields if field != "secondary_parents"]  # type: ignore[name-defined]
+        fields = [*_KitCriteriaSimpleSerializer.Meta.fields, "primary_parents"]  # type: ignore[name-defined]

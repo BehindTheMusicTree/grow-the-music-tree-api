@@ -355,7 +355,7 @@ the current `expectedRevision`.
 import run (it avoids the `query_timeout` 503 of the synchronous `PUT` at prod scale). Poll
 `GET /v1/genres/graph/import/<taskId>/status/`. `PUT /v1/genres/graph/` is deprecated and will be removed.
 
-The kit's lineage routes `GET /v1/{genres,tags}/tree/` and `POST /v1/{genres,tags}/tree/import/` answer 405, and the admin no longer writes parents through the legacy `parent`, `additional_primary_parents` or `secondary_parents` fields: the graph is the only source.
+The kit's lineage routes `GET /v1/{genres,tags}/tree/` and `POST /v1/{genres,tags}/tree/import/` answer 405, and the admin no longer writes parents through the legacy `parent` field: the graph is the only source. The lineage tables (`CriteriaLineageRel` and the additional/secondary parent links) were dropped in migration 0193.
 
 Both operations require `contractVersion: 7`. A classification (restricted or a regional expression) can coexist
 with derivation on the same directed pair. An explicit influence on a pair already classified or derived is rejected

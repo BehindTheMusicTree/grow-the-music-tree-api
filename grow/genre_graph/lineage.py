@@ -1,8 +1,7 @@
 """Parents and ascendants of canonical genres, read from the published graph.
 
 The graph import projects classification and succession edges into `GenreClassificationParent` and the display
-parent into `Criteria.parent`; it does not maintain the legacy lineage table (`CriteriaLineageRel`), so lineage reads
-must use these two. The display parent is one of the graph parents of a graph-bound genre. A genre the graph does not
+parent into `Criteria.parent`; there is no lineage table, so lineage reads use these two. The display parent is one of the graph parents of a graph-bound genre. A genre the graph does not
 know yet (created by an admin since the last import) has only its display parent, hence the union.
 """
 

@@ -8,7 +8,7 @@ from django.db.migrations.loader import MigrationLoader
 from grow.genre_graph.models import GenreClassificationParent
 from grow.genre_graph.parents import classification_parents
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
-from tests.utils.song_graph import install_graph_from_legacy_links
+from tests.utils.song_graph import install_graph_from_parents, link_extra_parents
 
 migration = import_module("grow.migrations.0178_genre_classification_parent")
 
@@ -19,8 +19,8 @@ def test_backfill_projects_the_published_payload_like_publication():
     root = factory.create_genre("Root")
     other_root = factory.create_genre("Other root")
     child = factory.create_genre("Child", parent=root)
-    child.additional_primary_parents.add(other_root)
-    install_graph_from_legacy_links()
+    link_extra_parents(child, other_root)
+    install_graph_from_parents()
     published = set(GenreClassificationParent.objects.values_list("child_id", "parent_id"))
     assert published
 

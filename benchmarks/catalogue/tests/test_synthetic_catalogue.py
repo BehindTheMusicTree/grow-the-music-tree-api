@@ -30,8 +30,10 @@ SELECT json_build_object(
                                      GROUP BY artist_id) t),
   'genre_type_rows', (SELECT count(*) FROM grow_criteria c JOIN the_music_tree_genre_kit_criteriatype t
                       ON t.id = c.type_id WHERE t.label = 'genre' AND c.type_id = 0),
-  'depth', (SELECT max(degree) FROM grow_criteria_lineage_rel),
-  'lineage', (SELECT count(*) FROM grow_criteria_lineage_rel),
+  'depth', (WITH RECURSIVE up (id, degree) AS (
+              SELECT id, 0 FROM grow_criteria WHERE parent_id IS NULL
+              UNION ALL SELECT c.id, up.degree + 1 FROM up JOIN grow_criteria c ON c.parent_id = up.id
+            ) SELECT max(degree) FROM up),
   'children_max', (SELECT max(c) FROM (SELECT count(*) c FROM grow_criteria GROUP BY parent_id) t
                    WHERE c IS NOT NULL)
 )
@@ -81,7 +83,6 @@ class SyntheticCatalogueTest(unittest.TestCase):
             "top genre share",
         )
         self.within(shape["depth"], graph["max_depth"], "graph depth")
-        self.within(shape["lineage"], PROFILE["rows"]["lineage_rel"], "lineage rows")
         self.within(shape["children_max"], graph["children_max"], "max children")
         # The top artist share depends on the artist count (draw u**2.7 over N artists), so check the closed form
         # at this scale; the staging value itself is checked at full scale by the fidelity run.

@@ -114,23 +114,37 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
     return dataset
 
 
-def install_graph_from_legacy_links():
-    """Publish a graph mirroring the genres' ``parent``/``additional_primary_parents`` links and ``Song.genre``.
+_EXTRA_PARENTS: dict[int, dict[int, None]] = {}
+
+
+def link_extra_parents(child, *parents):
+    """Declare graph parents of ``child`` beyond its display ``parent``; every install until the test ends publishes them."""
+    _EXTRA_PARENTS.setdefault(child.pk, {}).update(dict.fromkeys(parent.pk for parent in parents))
+
+
+def unlink_extra_parent(child, parent):
+    _EXTRA_PARENTS.get(child.pk, {}).pop(parent.pk, None)
+
+
+def reset_extra_parents():
+    _EXTRA_PARENTS.clear()
+
+
+def install_graph_from_parents():
+    """Publish a graph mirroring the genres' ``parent``, the ``link_extra_parents`` edges and ``Song.genre``.
 
     A regional genre with no regional parent joins one extra overview (canonical, so it appears in trees),
     so its links to canonical genres are expression edges, as in the real graph.
     """
     overview = Genre.objects.filter(user__isnull=True, name=TEST_REGION).first()
-    genres = list(
-        Genre.objects.filter(user__isnull=True).exclude(name=TEST_REGION).prefetch_related("additional_primary_parents")
-    )
+    genres = list(Genre.objects.filter(user__isnull=True).exclude(name=TEST_REGION))
     by_pk = {genre.pk: genre for genre in genres}
     regional_pks = {genre.pk for genre in genres if genre.tree_name != "global"}
     classifications, tops = [], []
     for genre in genres:
         parent_pks = [
             *([genre.parent_id] if genre.parent_id else []),
-            *(p.pk for p in genre.additional_primary_parents.all()),
+            *_EXTRA_PARENTS.get(genre.pk, ()),
         ]
         parents = [by_pk[pk] for pk in dict.fromkeys(parent_pks) if pk in by_pk]
         classifications.extend((genre, parent) for parent in parents)

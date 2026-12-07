@@ -157,23 +157,10 @@ grow_criteria|tree_name|character varying|NO
 grow_criteria|folded_name|text|YES
 grow_criteria|graph_node_id|bigint|YES
 grow_criteria|semantic_identity|character varying|YES
-grow_criteria_additional_primary_parents|id|bigint|NO
-grow_criteria_additional_primary_parents|from_criteria_id|uuid|NO
-grow_criteria_additional_primary_parents|to_criteria_id|uuid|NO
-grow_criteria_lineage_rel|id|bigint|NO
-grow_criteria_lineage_rel|created_on|timestamp with time zone|NO
-grow_criteria_lineage_rel|updated_on|timestamp with time zone|YES
-grow_criteria_lineage_rel|degree|integer|NO
-grow_criteria_lineage_rel|ascendant_id|uuid|NO
-grow_criteria_lineage_rel|descendant_id|uuid|NO
-grow_criteria_lineage_rel|user_id|integer|YES
 grow_criteria_playlist|playlist_id|uuid|NO
 grow_criteria_playlist|criteria_id|uuid|YES
 grow_criteria_playlist|type_id|bigint|NO
 grow_criteria_playlist|views_count|bigint|NO
-grow_criteria_secondary_parents|id|bigint|NO
-grow_criteria_secondary_parents|from_criteria_id|uuid|NO
-grow_criteria_secondary_parents|to_criteria_id|uuid|NO
 grow_curation_entry|uuid|uuid|NO
 grow_curation_entry|created_on|timestamp with time zone|NO
 grow_curation_entry|updated_on|timestamp with time zone|YES

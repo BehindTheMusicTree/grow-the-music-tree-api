@@ -244,17 +244,12 @@ class CataloguePostgresFixture(unittest.TestCase):
             [
                 insert(REL, id=8, track_id=uid(1), playlist_id=uid(1), genre_id=uid(1), user_id=7),
                 insert(REL, id=9, track_id=uid(3), playlist_id=uid(1)),
-                insert("grow_criteria_lineage_rel", id=1, ascendant_id=uid(1), descendant_id=uid(2)),
-                insert("grow_criteria_lineage_rel", id=2, ascendant_id=uid(1), descendant_id=uid(4)),
-                insert("grow_criteria_lineage_rel", id=3, ascendant_id=uid(1), descendant_id=uid(2), user_id=7),
             ]
         )
         for table, left, right in (
             ("grow_album_album_artists", "album_id", "artist_id"),
             (f"{TRACK}_artists", "track_id", "artist_id"),
             ("grow_artist_membership", "group_id", "member_id"),
-            ("grow_criteria_additional_primary_parents", "from_criteria_id", "to_criteria_id"),
-            ("grow_criteria_secondary_parents", "from_criteria_id", "to_criteria_id"),
             ("grow_genre_essential_songs", "genre_id", "song_id"),
         ):
             for number in (1, 3, 4):
@@ -279,14 +274,11 @@ class CataloguePostgresTest(CataloguePostgresFixture):
             PLAYLIST: 4,
             "grow_criteria_playlist": 4,
             REL: 4,
-            "grow_criteria_lineage_rel": 1,
             "grow_artist_alias": 1,
             "grow_artist_link": 1,
             "grow_album_album_artists": 1,
             f"{TRACK}_artists": 1,
             "grow_artist_membership": 1,
-            "grow_criteria_additional_primary_parents": 2,
-            "grow_criteria_secondary_parents": 2,
             "grow_genre_essential_songs": 1,
             # Derived rows of user songs, private artists and missing songs are pruned, the state rows survive.
             "grow_song_search": 2,

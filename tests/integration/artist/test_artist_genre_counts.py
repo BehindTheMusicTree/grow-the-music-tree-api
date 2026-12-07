@@ -7,7 +7,7 @@ from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel impor
 
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph, link_extra_parents
 
 
 class TestCase(AppTestCase):
@@ -20,10 +20,10 @@ class TestCase(AppTestCase):
         self.hardcore = self.factory.create_genre("Hardcore", parent=self.punk)
         self.jazz = self.factory.create_genre("Jazz")
         self.artist = self.factory.create_artist("Minor Threat")
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
 
     def counts(self, artist=None) -> dict[str, tuple[int, int]]:
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         response = self.api_client.get(path=reverse("artist-genre-counts", kwargs={"pk": (artist or self.artist).uuid}))
         assert response.status_code == status.HTTP_200_OK
         names = {
@@ -104,7 +104,7 @@ class TestCase(AppTestCase):
         self.song("Unavailable", self.punk, youtube_video_id=None)
         playlist = GenrePlaylist.objects.get(criteria=self.punk)
         TrackPlaylistRel.objects.filter(track=playable, playlist=playlist).delete()
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         path = reverse("genre-playlist-list") + "tree/"
         response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
 
@@ -131,14 +131,14 @@ class TestCase(AppTestCase):
 
     def test_artist_tree_scope_counts_use_actual_parent_memberships(self):
         regional = self.factory.create_genre("Regional", tree_name="regional")
-        regional.additional_primary_parents.add(self.rock)
-        install_graph_from_legacy_links()
+        link_extra_parents(regional, self.rock)
+        install_graph_from_parents()
         self.song("Direct", self.rock)
         self.song("Canonical", self.punk)
         regional_song = self.song("Regional song", regional)
         playlist = GenrePlaylist.objects.get(criteria=self.rock)
         TrackPlaylistRel.objects.get_or_create(playlist=playlist, track=regional_song, defaults={"user": None})
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         path = reverse("genre-playlist-list") + "tree/"
         response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
         assert response.status_code == 200
@@ -154,12 +154,12 @@ class TestCase(AppTestCase):
 
     def test_artist_counts_use_actual_membership_and_scoped_catalogue(self):
         regional = self.factory.create_genre("Regional", tree_name="regional")
-        regional.additional_primary_parents.add(self.rock)
+        link_extra_parents(regional, self.rock)
         song = self.song("Regional song", regional)
         playlist = GenrePlaylist.objects.get(criteria=self.rock)
         TrackPlaylistRel.objects.get_or_create(playlist=playlist, track=song, defaults={"user": None})
 
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         path = reverse("artist-genre-counts", kwargs={"pk": self.artist.uuid})
         response = self.api_client.get(path)
         assert response.status_code == 200
@@ -176,10 +176,10 @@ class TestCase(AppTestCase):
 
     def test_artist_tree_keeps_canonical_genre_with_only_regional_songs(self):
         regional = self.factory.create_genre("Regional", tree_name="regional")
-        regional.additional_primary_parents.add(self.rock)
+        link_extra_parents(regional, self.rock)
         self.song("Regional song", regional)
 
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         path = reverse("genre-playlist-list") + "tree/"
         response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
 
@@ -203,7 +203,7 @@ class TestCase(AppTestCase):
     def test_regional_artist_tree_with_a_global_display_parent_then_row_is_top_level(self):
         regional = self.factory.create_genre("French punk", parent=self.punk, tree_name="regional")
         self.song("Song", regional)
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
 
         path = reverse("genre-playlist-list") + "tree/"
         response = self.api_client.get(path, {"tree_name": "regional", "artist": str(self.artist.uuid)})
@@ -214,7 +214,7 @@ class TestCase(AppTestCase):
     def test_artist_tree_does_not_reuse_a_global_etag_or_artist_results(self):
         path = reverse("genre-playlist-list") + "tree/"
         self.song("Song", self.punk)
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         other = self.factory.create_artist("Other")
         global_response = self.api_client.get(path, {"tree_name": "global"})
         filtered = self.api_client.get(

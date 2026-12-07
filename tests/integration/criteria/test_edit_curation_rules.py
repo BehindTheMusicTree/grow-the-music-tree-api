@@ -72,19 +72,6 @@ class TestCase(GenreTestCase):
         assert response.status_code == status.HTTP_200_OK
         assert _edges("classification") == [("Q888002", "Q888001", "assert")]
 
-    def test_reparent_onto_additional_primary_parent_then_edge_dropped(self):
-        region = self.model_fixture_factory.create_genre("Music of Peru", wikidata_id="Q888004", tree_name="regional")
-        other = self.model_fixture_factory.create_genre("Music of Chile", wikidata_id="Q888006", tree_name="regional")
-        huayno = self.model_fixture_factory.create_genre(
-            "Huayno", wikidata_id="Q888005", tree_name="regional", parent=other
-        )
-        huayno.additional_primary_parents.add(region)
-
-        Genre.objects.update_instance(huayno, actor=None, parent=region)
-
-        assert huayno.additional_primary_parents.count() == 0
-        assert Genre.objects.get(pk=huayno.pk).parent_id == region.pk
-
     def _make_root(self, genre):
         return self._put_genre(genre.uuid, data={"name": genre.name, "parent": None})
 

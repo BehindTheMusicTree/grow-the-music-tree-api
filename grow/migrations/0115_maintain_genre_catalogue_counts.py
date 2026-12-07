@@ -9,7 +9,6 @@ SOURCES = {"t": TRACK, "s": SONG}
 LOCKED_TABLES = (
     "the_music_tree_genre_kit_track_playlist_rel", TRACK,
     "the_music_tree_genre_kit_playlist", "grow_criteria_playlist", "grow_criteria",
-    "grow_criteria_additional_primary_parents", "grow_criteria_secondary_parents",
     "grow_genre", "the_music_tree_genre_kit_criteriatype", SONG,
 )
 

@@ -31,7 +31,7 @@ SELECT md5('al' || i)::uuid, md5('a' || (1 + (i * 7 + 3) % :artists))::uuid
 FROM generate_series(1, :albums) AS i WHERE i % 6 = 0 AND (i * 7 + 3) % :artists <> i % :artists;
 
 -- Genre graph: node 1 is the root and nodes are laid out in levels whose sizes (a share of the node count, tuned so the
--- depth and the lineage row count match staging) sum to :genres. A node hangs under a node of the level above, drawn
+-- depth matches staging) sum to :genres. A node hangs under a node of the level above, drawn
 -- with a power skew that gives the wide hubs; the level-2 nodes get a stronger skew so one branch holds most of the
 -- tree, as staging does. A flat power law over all earlier nodes cannot reach depth 8 with at most 94 children.
 CREATE TEMP TABLE synthetic_genre_level AS
@@ -58,15 +58,6 @@ FROM synthetic_genre_parent;
 INSERT INTO grow_genre (criteria_ptr_id, is_excluded, is_manually_edited, source, has_name_conflict, is_unaccepted_root,
                         is_umbrella)
 SELECT md5('g' || i)::uuid, false, false, 'pipeline', false, false, false FROM synthetic_genre_parent;
-
-INSERT INTO grow_criteria_lineage_rel (created_on, degree, ascendant_id, descendant_id)
-WITH RECURSIVE up (descendant, ascendant, degree) AS (
-    SELECT i, i, 0 FROM synthetic_genre_parent
-    UNION ALL
-    SELECT up.descendant, p.parent, up.degree + 1
-    FROM up JOIN synthetic_genre_parent p ON p.i = up.ascendant WHERE p.parent IS NOT NULL
-)
-SELECT now(), degree, md5('g' || ascendant)::uuid, md5('g' || descendant)::uuid FROM up;
 
 INSERT INTO the_music_tree_genre_kit_playlist (uuid, created_on, play_count)
 SELECT md5('p' || i)::uuid, now(), 0 FROM generate_series(1, :genres) AS i;
