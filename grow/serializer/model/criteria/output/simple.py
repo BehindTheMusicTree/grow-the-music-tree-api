@@ -1,5 +1,6 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 from the_music_tree_genre_kit.serializer.model.criteria.output.simple import build_criteria_simple_serializer
 
 from grow.genre_graph.parents import classification_parents
@@ -18,6 +19,10 @@ class GraphPrimaryParentsMixin(serializers.Serializer):
 
     @extend_schema_field(CriteriaMinimumSerializer(many=True))
     def get_primary_parents(self, instance):
+        if instance.type_id == int(CriteriaTypePks.TAG):
+            # The graph holds genres only: a tag has its single tree parent.
+            parent = instance.parent
+            return [{"uuid": parent.pk, "name": parent.name}] if parent is not None else []
         root = self.root
         if not hasattr(root, "_context"):
             root._context = {}
@@ -33,12 +38,22 @@ class GraphPrimaryParentsMixin(serializers.Serializer):
         """The pks of the criteria serialized next to `instance`: its list, or the `source` of each row of the list
         that nests this serializer, so a page costs one query."""
         parent = self.parent
+        items: list = [instance]
         if isinstance(parent, serializers.ListSerializer):
-            items = parent.instance
+            if parent.instance is not None:
+                items = parent.instance
+            elif isinstance(getattr(parent.parent, "parent", None), serializers.ListSerializer):
+                # A `many=True` field of a serializer that is itself serialized in a list (name conflict groups):
+                # the rows come from the outer list, under this field's name.
+                items = [
+                    item
+                    for row in parent.parent.parent.instance
+                    for item in (
+                        row.get(parent.field_name) if isinstance(row, dict) else getattr(row, parent.field_name)
+                    )
+                ]
         elif parent is not None and isinstance(parent.parent, serializers.ListSerializer):
             items = [getattr(row, self.source, None) for row in parent.parent.instance]
-        else:
-            items = [instance]
         return {item.pk for item in items if item is not None} | {instance.pk}
 
 

@@ -7,15 +7,20 @@ tarball=$(npm pack --pack-destination "$destination" --silent)
 npm install --prefix "$destination/consumer" --no-audit --no-fund "$destination/$tarball"
 cat > "$destination/consumer/contract.mts" <<'TS'
 import {
-  type GenreTreeImportNode,
+  type CriteriaAscendant,
   type V1PipelineImportsUnresolvedGenreTagsCreateResponse,
   type V1GenealogyRetrieveResponse,
   type V1GenresHistoryListResponse,
+  zCriteriaAscendant,
   zV1GenealogyRetrieveResponse,
   zV1GenresHistoryListResponse,
 } from "@behindthemusictree/grow-api";
 
-const side: GenreTreeImportNode["side"] = null;
+const lineage: CriteriaAscendant = zCriteriaAscendant.parse({
+  ascendant: { uuid: "1df64597-541c-41d8-9d0b-a8c7c25e9a29", name: "Rock music" },
+  degree: 1,
+});
+if (lineage.degree !== 1) throw new Error("Criteria ascendant export failed");
 const skipped: V1PipelineImportsUnresolvedGenreTagsCreateResponse = undefined;
 // @ts-expect-error Nonempty alias report responses must be import runs.
 const invalidReport: V1PipelineImportsUnresolvedGenreTagsCreateResponse = 42;
