@@ -57,7 +57,7 @@ def insert(table, **values):
 class CataloguePolicyTest(unittest.TestCase):
     def test_inventory_and_dispositions_are_exhaustive(self):
         self.assertEqual(len(TABLES), 78)
-        self.assertEqual(sum(map(len, TABLES.values())), 500)
+        self.assertEqual(sum(map(len, TABLES.values())), 502)
         self.assertEqual(TABLES.keys(), catalogue.RETAIN | catalogue.DERIVED | catalogue.EMPTY | catalogue.REBUILD)
 
     def test_verifications_aggregate_instead_of_probing_for_a_first_row(self):
@@ -401,10 +401,10 @@ class CataloguePostgresTest(CataloguePostgresFixture):
                 self.assertEqual(self.count(TRACK), 4)
                 self.setUp()
 
-    def test_genre_graph_payload_is_refused(self):
+    def test_genre_graph_dataset_is_refused(self):
         self.sql(
-            f'INSERT INTO public."{GRAPH}dataset" (key, revision, membership_revision, payload) VALUES '
-            f"('k', '{uid(1)}', '{uid(1)}', '{{}}');"
+            f'INSERT INTO public."{GRAPH}dataset" (key, revision, membership_revision, contract_version, curation_exported_on) '
+            f"VALUES ('k', '{uid(1)}', '{uid(1)}', 7, now());"
         )
         self.assertIn(f"catalogue verification failed: {GRAPH}dataset", self.sql(SQL, success=False))
         self.assertEqual(self.count(TRACK), 4)
