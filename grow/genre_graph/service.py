@@ -29,11 +29,11 @@ from the_music_tree_genre_kit.genre_graph.storage import (
 from grow.bulk_import.progress import report_step
 from grow.genre_graph.cardinality import find_cardinality_violations
 from grow.genre_graph.closure_projection import project_genre_closures
+from grow.genre_graph.curation_export import load_curation_export, parse_curation_exported_on
 from grow.genre_graph.models import GenreGraphAssignmentBackup, GenreGraphImport
 from grow.genre_graph.parents import project_classification_parents
 from grow.genre_graph.song_materialization import SongMaterialization, membership_maintenance
 from grow.genre_music.source_gate import lock_catalogue_sources
-from grow.genre_tree.bulk_import.merge import load_curation_export, parse_curation_exported_on
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.curation.CurationEntry import CurationEntry

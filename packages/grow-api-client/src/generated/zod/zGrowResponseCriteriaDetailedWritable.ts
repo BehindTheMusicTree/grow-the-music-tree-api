@@ -2,8 +2,6 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseCriteriaLineageRelWithoutDescendantWritable } from './zGrowResponseCriteriaLineageRelWithoutDescendantWritable.js';
-
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
@@ -22,7 +20,6 @@ import { zGrowResponseCriteriaLineageRelWithoutDescendantWritable } from './zGro
 export const zGrowResponseCriteriaDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullable(),
-    ascendants: z.array(zGrowResponseCriteriaLineageRelWithoutDescendantWritable),
     children: z.array(z.unknown()),
     tracksCount: z.int(),
     updatedOn: z.iso.datetime({ offset: true }).nullable()

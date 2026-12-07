@@ -1831,59 +1831,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/CriteriaOverview'
           description: ''
-  /v1/genres/{uuid}/secondary-parents/{parent_uuid}/:
-    post:
-      operationId: v1_genres_secondary_parents_create
-      parameters:
-      - in: path
-        name: parent_uuid
-        schema:
-          type: string
-          format: uuid
-        required: true
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this genre.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreDetailed'
-          description: ''
-    delete:
-      operationId: v1_genres_secondary_parents_destroy
-      parameters:
-      - in: path
-        name: parent_uuid
-        schema:
-          type: string
-          format: uuid
-        required: true
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this genre.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '204':
-          description: No response body
   /v1/genres/graph/:
     get:
       operationId: v1_genres_graph_retrieve
@@ -2118,211 +2065,6 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/GenreSearchResult'
-          description: ''
-  /v1/genres/tree/:
-    get:
-      operationId: v1_genres_tree_list
-      description: Roots of the requested tree, each with its nested children.
-      parameters:
-      - in: query
-        name: created_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: has_name_conflict
-        schema:
-          type: boolean
-      - in: query
-        name: is_umbrella
-        schema:
-          type: boolean
-      - in: query
-        name: is_unaccepted_root
-        schema:
-          type: boolean
-      - in: query
-        name: name
-        schema:
-          type: string
-      - in: query
-        name: parent
-        schema:
-          type: string
-      - in: query
-        name: scene
-        schema:
-          type:
-          - string
-          - 'null'
-          enum:
-          - commercial
-          - underground
-        description: |-
-          * `commercial` - Commercial
-          * `underground` - Underground
-      - in: query
-        name: tree_name
-        schema:
-          type: string
-          enum:
-          - global
-          - regional
-        required: true
-      - in: query
-        name: updated_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: wikidata_id
-        schema:
-          type: string
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/GenreTreeNode'
-          description: ''
-  /v1/genres/tree/import/:
-    post:
-      operationId: v1_genres_tree_import_create
-      description: Paginated simple genres of the imported tree.
-      parameters:
-      - in: query
-        name: page
-        schema:
-          type: integer
-        description: 1-based page number.
-      - in: query
-        name: page_size
-        schema:
-          type: integer
-        description: Rows per page, capped by the server.
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GenreTreeImport'
-        required: true
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreTreeImportPage'
-          description: ''
-  /v1/genres/trees/import-runs/:
-    post:
-      operationId: v1_genres_trees_import_runs_create
-      description: Pipeline entries require the same curationExportedOn on every tree.
-      parameters:
-      - in: header
-        name: X-Pipeline-Run-Request
-        schema:
-          type: string
-        description: UUID of the running pipeline run this import belongs to, so its
-          progress shows on that run.
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                trees:
-                  type: array
-                  minItems: 1
-                  items:
-                    $ref: '#/components/schemas/GenreTreeImport'
-              required:
-              - trees
-              additionalProperties: false
-        required: true
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '202':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TaskId'
-          description: ''
-  /v1/genres/trees/import/{task_id}/status/:
-    get:
-      operationId: v1_genres_trees_import_status_retrieve
-      parameters:
-      - in: path
-        name: task_id
-        schema:
-          type: string
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreTreesImportRunStatus'
           description: ''
   /v1/genres/unaccepted-roots/:
     get:
@@ -4573,142 +4315,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/CriteriaOverview'
           description: ''
-  /v1/tags/tree/:
-    get:
-      operationId: v1_tags_tree_list
-      description: Roots of the requested tree, each with its nested children.
-      parameters:
-      - in: query
-        name: created_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: name
-        schema:
-          type: string
-      - in: query
-        name: parent
-        schema:
-          type: string
-      - in: query
-        name: tree_name
-        schema:
-          type: string
-          enum:
-          - global
-          - regional
-        required: true
-      - in: query
-        name: updated_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lte
-        schema:
-          type: string
-          format: date-time
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/GenreTreeNode'
-          description: ''
-  /v1/tags/tree/import/:
-    post:
-      operationId: v1_tags_tree_import_create
-      description: |-
-        Imports a tree structure of criteria, replacing all existing criteria of the current type.
-        Returns a paginated list of created criteria.
-        The input should be an array of criteria trees, where each tree follows the format:
-        {
-          "name": "Criteria name",
-          "children": [
-            {
-              "name": "Child criteria name",
-              "children": []
-            }
-          ]
-        }
-      parameters:
-      - in: query
-        name: page
-        schema:
-          type: integer
-        description: 1-based page number.
-      - in: query
-        name: page_size
-        schema:
-          type: integer
-        description: Rows per page, capped by the server.
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CriteriaTreeImport'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/CriteriaTreeImport'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/CriteriaTreeImport'
-        required: true
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CriteriaTreeImportPage'
-          description: ''
   /v1/regions/map/:
     get:
       operationId: region_map_index
@@ -5768,6 +5374,16 @@ components:
           description: Rows loaded from the uploaded body.
       required:
       - count
+    CriteriaAscendant:
+      type: object
+      properties:
+        ascendant:
+          $ref: '#/components/schemas/CriteriaMinimum'
+        degree:
+          type: integer
+      required:
+      - ascendant
+      - degree
     CriteriaDetailed:
       type: object
       description: |-
@@ -5808,7 +5424,8 @@ components:
         ascendants:
           type: array
           items:
-            $ref: '#/components/schemas/CriteriaLineageRelWithoutDescendant'
+            $ref: '#/components/schemas/CriteriaAscendant'
+          readOnly: true
         root:
           $ref: '#/components/schemas/CriteriaRoot'
         children:
@@ -5853,18 +5470,6 @@ components:
       - updatedOn
       - uuid
       - wikidataId
-    CriteriaLineageRelWithoutDescendant:
-      type: object
-      properties:
-        ascendant:
-          $ref: '#/components/schemas/CriteriaMinimum'
-        degree:
-          type: integer
-          maximum: 2147483647
-          minimum: 0
-      required:
-      - ascendant
-      - degree
     CriteriaMinimum:
       type: object
       description: |-
@@ -6188,19 +5793,8 @@ components:
     CriteriaSimple:
       type: object
       description: |-
-        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
-        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
-
-        `prefix` is the relation path from the queryset's model to this serializer's instance, which
-        lets a parent serializer compose a nested one's needs next to the field that nests it:
-
-            @classmethod
-            def setup_queryset(cls, queryset, prefix=""):
-                queryset = queryset.select_related(f"{prefix}criteria")
-                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
-
-        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
-        overridden `get_object` put on the instance are not seen by an opted-in serializer.
+        `primary_parents` are the genre's parents in the published graph, read once per batch of serialized siblings
+        and shared through the request context (genre playlist summaries fill the same key).
       properties:
         uuid:
           type: string
@@ -6238,172 +5832,16 @@ components:
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
-        secondaryParents:
-          type: array
-          items:
-            $ref: '#/components/schemas/CriteriaMinimum'
-          readOnly: true
       required:
       - createdOn
       - name
       - parent
       - primaryParents
-      - secondaryParents
       - side
       - summary
       - treeName
       - uuid
       - wikidataId
-    CriteriaTreeImport:
-      type: object
-      description: |-
-        Base serializer class for input validation (POST, PUT, etc.).
-
-        This serializer extends Django REST Framework's Serializer to provide input validation features:
-        - Consistent error handling using AppValidationException
-        - Multipart form data normalization and validation
-        - Duplicate field detection
-        - Unknown field detection
-        - List field handling with [] suffix for multipart requests
-
-        Note: This serializer is specialized for INPUT validation. Output serializers
-        (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
-        from serializers.ModelSerializer.
-      properties:
-        treeName:
-          $ref: '#/components/schemas/TreeNameEnum'
-        tree:
-          type: array
-          items:
-            $ref: '#/components/schemas/CriteriaTreeNode'
-        crossTreeSecondaryParents:
-          type: array
-          items:
-            $ref: '#/components/schemas/CrossTreeSecondaryParents'
-      required:
-      - tree
-      - treeName
-    CriteriaTreeImportPage:
-      type: object
-      properties:
-        overallTotal:
-          type: integer
-        next:
-          type:
-          - string
-          - 'null'
-          format: uri
-        previous:
-          type:
-          - string
-          - 'null'
-          format: uri
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/CriteriaSimple'
-        page:
-          type: integer
-        pageSize:
-          type: integer
-        totalPages:
-          type: integer
-      required:
-      - next
-      - overallTotal
-      - page
-      - pageSize
-      - previous
-      - results
-      - totalPages
-    CriteriaTreeNode:
-      type: object
-      description: |-
-        Base serializer class for input validation (POST, PUT, etc.).
-
-        This serializer extends Django REST Framework's Serializer to provide input validation features:
-        - Consistent error handling using AppValidationException
-        - Multipart form data normalization and validation
-        - Duplicate field detection
-        - Unknown field detection
-        - List field handling with [] suffix for multipart requests
-
-        Note: This serializer is specialized for INPUT validation. Output serializers
-        (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
-        from serializers.ModelSerializer.
-      properties:
-        name:
-          type: string
-          maxLength: 256
-        children:
-          type:
-          - array
-          - 'null'
-          items:
-            type: object
-            additionalProperties: {}
-        side:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaSide'
-          - $ref: '#/components/schemas/NullEnum'
-        summary:
-          type:
-          - string
-          - 'null'
-        description:
-          type:
-          - string
-          - 'null'
-        summarySourceUrl:
-          oneOf:
-          - type:
-            - string
-            - 'null'
-            format: uri
-            maxLength: 500
-          - type: string
-            maxLength: 0
-        id:
-          type:
-          - string
-          - 'null'
-          pattern: ^(Q\d+|LOCAL:[a-z0-9-]+)$
-        primaryParents:
-          type: array
-          items:
-            type: string
-        secondaryParents:
-          type: array
-          items:
-            type: string
-        isUnacceptedRoot:
-          type: boolean
-          default: false
-        isUmbrella:
-          type: boolean
-          default: false
-        overviewType:
-          oneOf:
-          - $ref: '#/components/schemas/OverviewTypeEnum'
-          - $ref: '#/components/schemas/NullEnum'
-        scene:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaScene'
-          - $ref: '#/components/schemas/NullEnum'
-      required:
-      - name
-    CrossTreeSecondaryParents:
-      type: object
-      properties:
-        id:
-          type: string
-        secondaryParents:
-          type: array
-          items:
-            type: string
-      required:
-      - id
-      - secondaryParents
     CurationColumnSpec:
       type: object
       properties:
@@ -7111,7 +6549,7 @@ components:
         ascendants:
           type: array
           items:
-            $ref: '#/components/schemas/CriteriaLineageRelWithoutDescendant'
+            $ref: '#/components/schemas/CriteriaAscendant'
           readOnly: true
         root:
           $ref: '#/components/schemas/CriteriaRoot'
@@ -7529,17 +6967,11 @@ components:
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
-        secondaryParents:
-          type: array
-          items:
-            $ref: '#/components/schemas/CriteriaMinimum'
-          readOnly: true
       required:
       - createdOn
       - name
       - parent
       - primaryParents
-      - secondaryParents
       - side
       - treeName
       - uuid
@@ -7733,19 +7165,8 @@ components:
     GenreSimple:
       type: object
       description: |-
-        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
-        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
-
-        `prefix` is the relation path from the queryset's model to this serializer's instance, which
-        lets a parent serializer compose a nested one's needs next to the field that nests it:
-
-            @classmethod
-            def setup_queryset(cls, queryset, prefix=""):
-                queryset = queryset.select_related(f"{prefix}criteria")
-                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
-
-        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
-        overridden `get_object` put on the instance are not seen by an opted-in serializer.
+        `primary_parents` are the genre's parents in the published graph, read once per batch of serialized siblings
+        and shared through the request context (genre playlist summaries fill the same key).
       properties:
         uuid:
           type: string
@@ -7783,11 +7204,6 @@ components:
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
-        secondaryParents:
-          type: array
-          items:
-            $ref: '#/components/schemas/CriteriaMinimum'
-          readOnly: true
         hasNameConflict:
           type: boolean
         isUnacceptedRoot:
@@ -7808,7 +7224,6 @@ components:
       - parent
       - primaryParents
       - scene
-      - secondaryParents
       - side
       - summary
       - treeName
@@ -7824,107 +7239,6 @@ components:
       required:
       - genreAndSubgenresTracksCount
       - genreOnlyTracksCount
-    GenreTreeImportPage:
-      type: object
-      properties:
-        overallTotal:
-          type: integer
-        next:
-          type:
-          - string
-          - 'null'
-          format: uri
-        previous:
-          type:
-          - string
-          - 'null'
-          format: uri
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/GenreSimple'
-        page:
-          type: integer
-        pageSize:
-          type: integer
-        totalPages:
-          type: integer
-      required:
-      - next
-      - overallTotal
-      - page
-      - pageSize
-      - previous
-      - results
-      - totalPages
-    GenreTreeMergeResult:
-      type: object
-      properties:
-        createdCount:
-          type: integer
-        updatedCount:
-          type: integer
-        deletedCount:
-          type: integer
-        dryRun:
-          type: boolean
-      required:
-      - createdCount
-      - deletedCount
-      - dryRun
-      - updatedCount
-    GenreTreeNode:
-      type: object
-      properties:
-        name:
-          type: string
-        side:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaSide'
-          - $ref: '#/components/schemas/NullEnum'
-        id:
-          type:
-          - string
-          - 'null'
-          description: Wikidata id; genres only.
-        primaryParents:
-          type: array
-          items:
-            type: string
-          description: Additional primary parents; present only if non-empty.
-        secondaryParents:
-          type: array
-          items:
-            type: string
-          description: Secondary parents; present only if non-empty.
-        children:
-          type: array
-          items:
-            $ref: '#/components/schemas/GenreTreeNode'
-      required:
-      - children
-      - name
-      - side
-    GenreTreesImportRunStatus:
-      type: object
-      properties:
-        status:
-          $ref: '#/components/schemas/ImportRunStatusEnum'
-        error:
-          type:
-          - string
-          - 'null'
-          description: Failure reason when the status is failed.
-        progress:
-          allOf:
-          - $ref: '#/components/schemas/ImportProgress'
-          description: Merge progress for privileged callers.
-        result:
-          type: object
-          additionalProperties:
-            $ref: '#/components/schemas/GenreTreeMergeResult'
-      required:
-      - status
     GenreUnacceptedRootAccept:
       type: object
       properties:
@@ -8581,14 +7895,6 @@ components:
       - uuid
     NullEnum:
       type: 'null'
-    OverviewTypeEnum:
-      enum:
-      - current
-      - historical
-      type: string
-      description: |-
-        * `current` - current
-        * `historical` - historical
     PaginatedAlbumSimpleList:
       type: object
       required:
@@ -12978,147 +12284,6 @@ components:
           $ref: '#/components/schemas/GenreGraph_identity'
         provenance:
           $ref: '#/components/schemas/GenreGraph_provenance'
-    GenreTreeImport:
-      title: Genre tree export
-      type: object
-      properties:
-        treeName:
-          enum:
-          - global
-          - regional
-        curationExportedOn:
-          type: string
-          format: date-time
-          minLength: 1
-        tree:
-          type: array
-          items:
-            $ref: '#/components/schemas/GenreTreeImportNode'
-          minItems: 1
-        crossTreeSecondaryParents:
-          type: array
-          items:
-            type: object
-            properties:
-              id:
-                type: string
-                minLength: 1
-              secondaryParents:
-                type: array
-                items:
-                  type: string
-                  minLength: 1
-                minItems: 1
-            required:
-            - id
-            - secondaryParents
-            additionalProperties: false
-      required:
-      - treeName
-      - tree
-      additionalProperties: false
-      description: Pipeline imports require curationExportedOn.
-    GenreTreeImportNode:
-      type: object
-      properties:
-        id:
-          type:
-          - string
-          - 'null'
-          minLength: 1
-          pattern: ^(Q\d+|LOCAL:[a-z0-9-]+)$
-        name:
-          type: string
-          minLength: 1
-          maxLength: 256
-        side:
-          enum:
-          - core
-          - pop
-          - null
-        isUnacceptedRoot:
-          type: boolean
-          default: false
-        isUmbrella:
-          type: boolean
-          default: false
-        overviewType:
-          enum:
-          - current
-          - historical
-          - null
-        scene:
-          enum:
-          - commercial
-          - underground
-          - null
-        children:
-          type:
-          - array
-          - 'null'
-          items:
-            $ref: '#/components/schemas/GenreTreeImportNode'
-        primaryParents:
-          type: array
-          items:
-            type: string
-            minLength: 1
-        secondaryParents:
-          type: array
-          items:
-            type: string
-            minLength: 1
-        summary:
-          type:
-          - string
-          - 'null'
-        description:
-          type:
-          - string
-          - 'null'
-        summarySourceUrl:
-          anyOf:
-          - type: 'null'
-          - const: ''
-          - type: string
-            format: uri
-            pattern: ^https?://
-            maxLength: 500
-        image:
-          type:
-          - object
-          - 'null'
-          properties:
-            url:
-              type: string
-              pattern: ^https://
-              maxLength: 2048
-            pageUrl:
-              type: string
-              pattern: ^https://
-              maxLength: 2048
-            author:
-              type:
-              - string
-              - 'null'
-              minLength: 1
-            license:
-              type: string
-              minLength: 1
-            licenseUrl:
-              type:
-              - string
-              - 'null'
-              pattern: ^https?://
-              maxLength: 2048
-          required:
-          - url
-          - pageUrl
-          - license
-          additionalProperties: false
-      required:
-      - name
-      additionalProperties: false
     ArtistUploadRow:
       title: Artist upload row
       description: An artist NDJSON line. Older exports may omit optional fields.

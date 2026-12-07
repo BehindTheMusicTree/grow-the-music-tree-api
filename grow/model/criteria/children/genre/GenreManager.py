@@ -136,25 +136,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         row = {"item_id": instance.wikidata_id, **row}
         upsert_admin_rule(list_name, row, actor)
 
-    def _upsert_edge(self, instance: Genre, relation: str, target_item_id: str, actor: Any, *, action: str) -> None:
-        """Mirrors an admin edit of a pipeline item's parent into the edge rules the pipeline reads."""
-        if not self._is_pipeline_item(instance):
-            return
-        try:
-            GenreEdgeRule.objects.upsert(
-                relation,
-                instance.wikidata_id,
-                target_item_id,
-                action=action,
-                reason=f"grow admin edit by {actor.profile.pseudo}",
-                actor=actor,
-            )
-        except InvalidRow as e:
-            message = next(iter(e.errors.values()))
-            raise invalid("parent", f"Can't record this edit as a {relation} edge: {message}") from e
-        except ValidationError as e:
-            raise invalid("parent", f"Can't record this edit as a {relation} edge: {'; '.join(e.messages)}") from e
-
     def _place_global(self, instance: Genre, parent_item_id: str | None, actor: Any) -> None:
         """Mirrors an admin global placement of a pipeline item: under a parent (a classification assert) or as an
         accepted root (the `global_roots` list). A global genre has one parent at most, so each replaces the other,
@@ -627,30 +608,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 },
                 actor,
             )
-
-    @transaction.atomic
-    def set_secondary_parent(self, instance: Genre, parent: Genre, *, add: bool, actor: Any) -> Genre:
-        lock_catalogue_sources(using=self.db)
-        self._lock_curation_writes(actor)
-        if parent.pk == instance.pk:
-            raise self._invalid("parent", "A genre can't be its own secondary parent")
-        if parent.pk == instance.parent_id:
-            raise self._invalid("parent", "The main parent can't also be a secondary parent")
-        if instance.wikidata_id is None or parent.wikidata_id is None:
-            raise self._invalid("parent", "Secondary parents are only recorded between wikidata-backed genres")
-        if add and instance.tree_name == CriteriaTreeName.GLOBAL and parent.tree_name == CriteriaTreeName.GLOBAL:
-            raise self._invalid("parent", "A global genre has one parent: move it instead of adding a second one")
-        others = [other for other in instance.secondary_parents.all() if other.pk != parent.pk]
-        updated = self.update_instance(instance, actor=actor, secondary_parents=[*others, parent] if add else others)
-        self._upsert_edge(
-            instance,
-            GenreEdgeRule.Relation.CLASSIFICATION,
-            parent.wikidata_id,
-            actor,
-            action=GenreEdgeRule.Action.ASSERT if add else GenreEdgeRule.Action.PROHIBIT,
-        )
-        self._lock(updated)
-        return updated
 
     @staticmethod
     def _songs_of_genres(genre_pks):

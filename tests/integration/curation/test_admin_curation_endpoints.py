@@ -321,42 +321,6 @@ class TestCase(AppTestCase):
         assert response.status_code == status.HTTP_200_OK
         assert [r["uuid"] for r in response.json()] == [str(suggested.uuid)]
 
-    def _secondary(self, method: str, genre: Genre, parent: Genre):
-        url = reverse("genre-secondary-parent", kwargs={"pk": genre.uuid, "parent_uuid": parent.uuid})
-        return getattr(self.api_client, method)(url)
-
-    def test_secondary_parent_between_global_genres_then_400_and_prohibit_recorded(self):
-        root = self.model_fixture_factory.create_genre("Music", wikidata_id="Q638")
-        genre = self.model_fixture_factory.create_genre("Grunge", wikidata_id="Q11366", parent=root)
-        other = self.model_fixture_factory.create_genre("Punk", wikidata_id="Q3071", parent=root)
-
-        response = self._secondary("post", genre, other)
-
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert not genre.secondary_parents.exists()
-        assert not GenreEdgeRule.objects.filter(item_id="Q11366", target_item_id="Q3071").exists()
-
-        undo = self._secondary("delete", genre, other)
-
-        assert undo.status_code == status.HTTP_200_OK
-        [rule] = GenreEdgeRule.objects.filter(item_id="Q11366", target_item_id="Q3071")
-        assert (rule.relation, rule.action) == ("classification", "prohibit")
-
-    def test_secondary_parent_invalid_then_400(self):
-        root = self.model_fixture_factory.create_genre("Music", wikidata_id="Q638")
-        genre = self.model_fixture_factory.create_genre("Grunge", wikidata_id="Q11366", parent=root)
-        local = self.model_fixture_factory.create_genre("Local")
-
-        assert self._secondary("post", genre, genre).status_code == status.HTTP_400_BAD_REQUEST
-        assert self._secondary("post", genre, root).status_code == status.HTTP_400_BAD_REQUEST
-        assert self._secondary("post", genre, local).status_code == status.HTTP_400_BAD_REQUEST
-        assert not CurationEntry.objects.filter(list_name="secondary_parents").exists()
-
-    def test_secondary_parent_then_401_and_403(self):
-        url = reverse("genre-secondary-parent", kwargs={"pk": uuid_lib.uuid4(), "parent_uuid": uuid_lib.uuid4()})
-        self._forbidden_and_unauthorized("post", url)
-        self._forbidden_and_unauthorized("delete", url)
-
     def test_alias_of_then_rule_and_everything_moved(self):
         root = self.model_fixture_factory.create_genre("Music", wikidata_id="Q638")
         target = self.model_fixture_factory.create_genre("Alternative rock", wikidata_id="Q11366", parent=root)

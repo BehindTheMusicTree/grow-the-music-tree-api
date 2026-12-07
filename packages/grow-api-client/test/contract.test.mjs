@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   knownOrFallback,
-  zGenreTreeImportNode,
   zArtistImportRow,
   zHiddenRegions,
   zSynthesizedOverviewAlerts,
@@ -95,9 +94,6 @@ test("the region map lexicon keys genres by itemId only", () => {
 });
 
 test("nullable request enums accept null and reject unlisted strings", () => {
-  const node = { name: "Jazz", side: null, overviewType: null, scene: null };
-  assert.equal(zGenreTreeImportNode.safeParse(node).success, true);
-  assert.equal(zGenreTreeImportNode.safeParse({ ...node, side: "future" }).success, false);
   assert.equal(zArtistImportRow.shape.type.safeParse(null).success, true);
   assert.equal(zArtistImportRow.shape.type.safeParse("future").success, false);
 });

@@ -5,11 +5,9 @@ from rest_framework import serializers
 
 from grow.genre_graph.lineage import genre_children, genre_lineage
 from grow.genre_music.summary import genre_playlist_summaries
+from grow.serializer.model.criteria.output.ascendant import CriteriaAscendantSerializer
 from grow.serializer.model.criteria.output.detailed import CriteriaDetailedSerializer
 from grow.serializer.model.criteria.output.minimum import CriteriaMinimumSerializer
-from grow.serializer.model.criteria_lineage_rel.without_descendant import (
-    CriteriaLineageRelWithoutDescendantSerializer,
-)
 from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer
 from grow.serializer.schema.genre import GenreCataloguePlaylistSerializer, GenreTreeCatalogueSerializer
 
@@ -42,10 +40,10 @@ class GenreDetailedSerializer(CriteriaDetailedSerializer):
         return genre_lineage(self.instance.pk, using=self.instance._state.db or "default")
 
     @classmethod
-    def lineage_prefetches(cls, _prefix=""):
+    def children_prefetches(cls, _prefix=""):
         return []
 
-    @extend_schema_field(CriteriaLineageRelWithoutDescendantSerializer(many=True))
+    @extend_schema_field(CriteriaAscendantSerializer(many=True))
     def get_ascendants(self, _instance):
         return [
             {"ascendant": {"uuid": uuid, "name": name}, "degree": degree}

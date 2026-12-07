@@ -23,7 +23,7 @@ Depends on [`the-music-tree-genre-kit`](https://github.com/BehindTheMusicTree/th
 
 ## Features
 
-- Genre and tag criteria trees, with bulk tree import and export
+- Genre and tag criteria, with the reference genre graph as the source of their parents (bulk graph import)
 - Playlists automatically derived from genre/tag criteria, plus manually curated playlists
 - Artist, album, and song catalog (every MusicBrainz song, with or without a genre or YouTube video), with play tracking
 - Every MusicBrainz song, including songs with no video or no genre, loaded by a staged bulk import (gzip NDJSON parts, Postgres `COPY`, set-based merge); the library list shows only songs with both a video and a genre
@@ -117,7 +117,7 @@ Reads (`GET`) on `/v1/*` and `/health/` are public. Writes (`POST`/`PUT`/`PATCH`
 | `/v1/genealogy`               | `GET` latest music-tradition genealogy document (public; `ETag` = checksum, `304` on `If-None-Match`, 404 before the first import); `POST import/` stores a new snapshot from the pipeline's `4_genealogy.json`, validated against [`genealogy.schema.json`](packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/genealogy.schema.json) (400 on a violation; pipeline key or admin; 201 created, 200 unchanged) |
 | `/v1/regions/map`              | `GET` latest region map index (public; `ETag` = checksum, `Cache-Control: no-cache`, gzip when accepted, `304` on `If-None-Match`, 404 before the first import): the per-region stats and genre hierarchy, plus `tileset`, the sha256 of the immutable vector tileset `regions/<sha256>.pmtiles` the pipeline published to object storage (the geometry is not stored or served here). `import-runs/` takes the pipeline's `5_region_map/parts` (full runs only, NDJSON lines `{path, sha256, document}`, the sha256 checked over the canonical JSON: `index.json`, plus `hidden_regions.json`, `{"regions": [{id, name, kind, parentId}]}`, the attachable places kept out of the map, read by `regions/map/attachable/`; and `synthesized_overview_alerts.json`, `{"alerts": [{itemId, reason, targetItemId, regionId}]}`, the curation-only overview alerts that replace the `synthetic_overview_*` review items and are never stored or served); a run must carry exactly these three files, each validated against its Gold schema in [`packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/`](packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/) (no unknown keys); the merge also checks that the index lists only known genres (`tradition` relations excepted), replaces the snapshot atomically, and records an unchanged index and hidden regions file as skipped. The pipeline must publish the tileset before committing the run |
 | `/v1/regions/map/genres`       | `GET` (public) the genres the latest index refers to by `itemId`, for map navigation and search. Each row has `itemId`, `uuid`, `name`, `treeName`, `genrePlaylistUuid`, `isUmbrella` and `viewsCount`. Cached on the snapshot checksum plus the genre tree version token. Returns 404 before the first import |
-| `/v1/genres`                  | Genre criteria tree (CRUD + `search/?q=&limit=&tree_name=` (public ranked typeahead over global and regional genres, overviews included), `{uuid}/overview/`, `{uuid}/exclude/` (body `{"category": "theme"\|"technique"\|"out_of_scope"\|"duplicate"}`), `tree/`, `tree/import/`, `trees/import-runs/` (async two-tree import, body `{trees: [<Gold tree file>]}`, each entry what `tree/import/` takes (`{treeName, tree, crossTreeSecondaryParents?}`, plus `curationExportedOn` from the pipeline, equal across entries), 202 `{taskId}`), `trees/import/{taskId}/status/`, `name-conflicts/`, `name-conflicts/validate/`, `unaccepted-roots/`, `unaccepted-roots/accept/`) |
+| `/v1/genres`                  | Genre criteria tree (CRUD + `search/?q=&limit=&tree_name=` (public ranked typeahead over global and regional genres, overviews included), `{uuid}/overview/`, `{uuid}/exclude/` (body `{"category": "theme"\|"technique"\|"out_of_scope"\|"duplicate"}`), `graph/` (reference graph read, write and `graph/import-runs/`), `name-conflicts/`, `name-conflicts/validate/`, `unaccepted-roots/`, `unaccepted-roots/accept/`) |
 | `/v1/tags`                    | Tag criteria tree (CRUD + `{uuid}/overview/`, `tree/`, `tree/import/`) |
 | `/v1/playlists`               | Playlists (CRUD + `{uuid}/tracks/`; on every playlist route, `tracks/?from=<track uuid>` starts the list at that track in play order, 404 if it is not in the playlist, 400 if not a UUID) |
 | `/v1/manual-playlists`        | Manual playlists (CRUD + `{uuid}/tracks/`)           |
@@ -186,7 +186,7 @@ A [Bruno](https://www.usebruno.com/) collection for manual testing is at [`bruno
 - `--dry-run` lists the tables and estimated row counts, then exits.
 - `--include-user-data` is required when user-owned tracks, playlists or plays exist; without it the command refuses.
 - It refuses while an import or a pipeline run is active (wait for `wait_for_import_drain`).
-- Back up the kept tables first, then run the genre tree import before the songs and artists imports.
+- Back up the kept tables first, then run the genre graph import before the songs and artists imports.
 
 ## Tests
 
@@ -354,6 +354,8 @@ the current `expectedRevision`.
 `POST /v1/genres/graph/import-runs/` takes the same body as `PUT` and returns 202 `{taskId}`; the import runs as an async
 import run (it avoids the `query_timeout` 503 of the synchronous `PUT` at prod scale). Poll
 `GET /v1/genres/graph/import/<taskId>/status/`. `PUT /v1/genres/graph/` is deprecated and will be removed.
+
+The kit's lineage routes `GET /v1/{genres,tags}/tree/` and `POST /v1/{genres,tags}/tree/import/` answer 405, and the admin no longer writes parents through the legacy `parent`, `additional_primary_parents` or `secondary_parents` fields: the graph is the only source.
 
 Both operations require `contractVersion: 7`. A classification (restricted or a regional expression) can coexist
 with derivation on the same directed pair. An explicit influence on a pair already classified or derived is rejected

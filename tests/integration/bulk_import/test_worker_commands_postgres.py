@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 from django_q.models import Task
 
-from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, GENRE_TREES_KIND, BulkImportRun
+from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.lifecycle import accept_attempt, queue_attempt
 from grow.management.commands import adopt_legacy_work, run_grow_worker
@@ -111,7 +111,6 @@ def test_adoption_refuses_while_the_consumer_runs():
 def test_staging_present_requires_each_kind_staging():
     present = adopt_legacy_work.staging_present
     assert not present(BulkImportRun(pk=1, kind=GENRE_GRAPH_KIND))
-    assert not present(BulkImportRun(pk=1, kind=GENRE_TREES_KIND))
     assert not present(BulkImportRun(pk=1, kind=ImportRun.Kind.REGION_MAP))
     full = BulkImportRun.objects.create(kind=ImportRun.Kind.ARTISTS, mode=BulkImportRun.Mode.FULL)
     assert not present(full)

@@ -38,8 +38,6 @@ CONDITIONAL_RESPONSE_FIELDS: dict[str, frozenset[str]] = {
     "GenreCountsByScope": frozenset({"global", "regional"}),
     "GenreGraphImportRunStatus": frozenset({"error", "progress", "result"}),
     "GenrePlaylistTreeRow": frozenset({"viewsCount"}),
-    "GenreTreeNode": frozenset({"id", "primaryParents", "secondaryParents"}),
-    "GenreTreesImportRunStatus": frozenset({"error", "progress", "result"}),
     "HealthCheckEntry": frozenset({"message", "vendor"}),
     "ImportSqlActivity": frozenset({"blockerCount", "queryAgeSeconds", "sessionPresent", "state", "waitEventType"}),
     "PipelineRun": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),

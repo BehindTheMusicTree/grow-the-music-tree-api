@@ -18,7 +18,6 @@ class TestStrictWireResponses(AppTestCase):
         self.child = factory.create_genre("Child", parent=self.root)
         self.grandchild = factory.create_genre("Grandchild", parent=self.child)
         self.other_root = factory.create_genre("Other root")
-        self.child.secondary_parents.add(self.other_root)
         self.tag = factory.create_tag("Mood")
         self.bare_song = factory.create_song("Bare", self.child, youtube_video_id=None)
         self.album = factory.create_album("Album")
@@ -42,11 +41,6 @@ class TestStrictWireResponses(AppTestCase):
         for genre in (self.root, self.child):
             self.get(f"/v1/genres/{genre.uuid}/")
             self.get(f"/v1/genres/{genre.uuid}/overview/")
-
-    def test_tree_reads(self):
-        genre_roots = self.get("/v1/genres/tree/", tree_name="global").json()
-        assert len(genre_roots) >= 2
-        assert self.get("/v1/tags/tree/", tree_name="global").json()
 
     def test_genre_playlist_reads(self):
         listing = self.get("/v1/genre-playlists/").json()

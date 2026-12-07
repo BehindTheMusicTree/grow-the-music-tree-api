@@ -15,7 +15,7 @@ from django.core.management import CommandError, call_command
 from django.db import OperationalError, connection, transaction
 from django.utils import timezone
 
-from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, GENRE_TREES_KIND, BulkImportRun
+from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.lifecycle import accept_attempt, execute_merge, queue_attempt
 from grow.bulk_import.merge_lock import IMPORT_LOCK_KEY
@@ -143,7 +143,6 @@ def test_maintenance_successor_survives_abandoned_dispatch(kind):
         (ImportRun.Kind.SONGS, "grow.track.bulk_import.merge.merge_song_import_run"),
         (ImportRun.Kind.ARTISTS, "grow.artist.bulk_import.merge.merge_artist_import_run"),
         (ImportRun.Kind.REGION_MAP, "grow.region_map.bulk_import.merge.merge_region_map_import_run"),
-        (GENRE_TREES_KIND, "grow.genre_tree.bulk_import.merge.merge_genre_trees_import_run"),
         (GENRE_GRAPH_KIND, "grow.genre_graph.bulk_import.merge.merge_reference_graph_import_run"),
     ],
 )

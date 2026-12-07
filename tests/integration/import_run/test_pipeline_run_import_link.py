@@ -17,10 +17,8 @@ from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
 from grow.pipeline_run.link import HEADER
 from tests.utils.AppTestCase import AppTestCase
 
-POP = {Fields.ID: "Q373342", Fields.NAME_PUBLIC: "Mainstream Pop", Fields.CHILDREN: []}
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 ARTIST_RUNS = reverse("artist-list") + "import-runs/"
-TREE_RUNS = reverse("genre-list") + "trees/import-runs/"
 
 
 class TestPipelineRunImportLink(AppTestCase):
@@ -69,15 +67,6 @@ class TestPipelineRunImportLink(AppTestCase):
 
         assert response.status_code == status.HTTP_409_CONFLICT, response.content
         assert not BulkImportRun.objects.exists()
-
-    def test_trees_import_links_its_attempt(self):
-        run = self._run()
-        body = {"trees": [{"treeName": "global", "tree": [POP]}]}
-
-        response = self.api_client.post(TREE_RUNS, data=body, format="json", **self._header(run.uuid))
-
-        assert response.status_code == status.HTTP_202_ACCEPTED, response.content
-        assert ImportAttempt.objects.get().pipeline_run_request_id == run.pk
 
     def test_queue_attempt_copies_the_link_to_each_attempt(self):
         run = self._run()

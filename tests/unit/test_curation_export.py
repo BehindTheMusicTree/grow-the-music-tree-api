@@ -4,7 +4,7 @@ import pytest
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from grow.genre_tree.bulk_import.merge import load_curation_export, parse_curation_exported_on
+from grow.genre_graph.curation_export import load_curation_export, parse_curation_exported_on
 from grow.model.curation.CurationExport import CurationExport
 
 pytestmark = pytest.mark.django_db

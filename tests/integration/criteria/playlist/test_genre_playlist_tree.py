@@ -115,7 +115,7 @@ class TestCase(AppTestCase):
         criteria = next(row["criteria"] for row in rows if row["criteria"] and row["criteria"]["name"] == "Punk")
 
         assert sorted(parent["name"] for parent in criteria["primaryParents"]) == ["Metal", "Rock"]
-        assert criteria["secondaryParents"] == []
+        assert "secondaryParents" not in criteria
 
     def test_tree_flags_unaccepted_roots(self):
         Genre.objects.filter(pk=self.rock.pk).update(is_unaccepted_root=True)

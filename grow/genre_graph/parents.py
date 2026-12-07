@@ -1,5 +1,6 @@
 """Classification parents of canonical genres, projected from the graph payload when it is published."""
 
+from collections.abc import Iterable
 from uuid import UUID
 
 from grow.genre_graph.models import GenreClassificationParent
@@ -30,9 +31,13 @@ def project_classification_parents(payload: dict) -> None:
     )
 
 
-def classification_parents() -> dict[UUID, list[dict]]:
-    """Every genre's parents in the `primary_parents` shape of criteria representations, sorted by (name, pk)."""
-    rows = GenreClassificationParent.objects.values_list("child_id", "parent_id", "parent___name")
+def classification_parents(child_ids: Iterable[UUID] | None = None) -> dict[UUID, list[dict]]:
+    """The parents of `child_ids` (every genre when None) in the `primary_parents` shape of criteria
+    representations, sorted by (name, pk)."""
+    queryset = GenreClassificationParent.objects.all()
+    if child_ids is not None:
+        queryset = queryset.filter(child_id__in=list(child_ids))
+    rows = queryset.values_list("child_id", "parent_id", "parent___name")
     result: dict[UUID, list[dict]] = {}
     for child, parent, name in sorted(rows, key=lambda row: (row[2], row[1])):
         result.setdefault(child, []).append({"uuid": parent, "name": name})

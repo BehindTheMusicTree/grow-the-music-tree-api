@@ -4,7 +4,7 @@ import * as z from 'zod';
 
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 
-export const zGrowResponseCriteriaLineageRelWithoutDescendant = z.object({
+export const zGrowResponseCriteriaAscendant = z.object({
     ascendant: zGrowResponseCriteriaMinimum,
-    degree: z.int().gte(0).lte(2147483647)
+    degree: z.int()
 });

@@ -264,9 +264,6 @@ grow_genre_membership_count|id|bigint|NO
 grow_genre_membership_count|genre_id|uuid|YES
 grow_genre_membership_count|tracks_count|bigint|NO
 grow_genre_membership_count|playlist_id|uuid|NO
-grow_genre_tree_import_payload|id|bigint|NO
-grow_genre_tree_import_payload|run_id|bigint|NO
-grow_genre_tree_import_payload|payload|jsonb|NO
 grow_genre_tree_version|id|bigint|NO
 grow_genre_tree_version|token|uuid|NO
 grow_genre_tree_version|closure_token|uuid|NO

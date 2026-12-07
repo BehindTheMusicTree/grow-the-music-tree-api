@@ -11,14 +11,13 @@ from django_q.models import Task
 from rest_framework.exceptions import ValidationError
 
 from grow.artist.bulk_import.ArtistImportStaging import ArtistImportStaging
-from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, GENRE_TREES_KIND, BulkImportRun
+from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.lifecycle import queue_attempt
 from grow.bulk_import.manifests import require_staged_parts_present
 from grow.bulk_import.merge_lock import IMPORT_LOCK_KEY
 from grow.bulk_import.progress import TERMINAL_STATES
 from grow.genre_graph.bulk_import.GenreGraphImportPayload import GenreGraphImportPayload
-from grow.genre_tree.bulk_import.GenreTreeImportPayload import GenreTreeImportPayload
 from grow.model.artist_song.ArtistSongState import ArtistSongState
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.song_search.SongSearchState import SongSearchState
@@ -32,8 +31,6 @@ from grow.workload.WorkerJob import WorkerJob
 def staging_present(run: BulkImportRun) -> bool:
     if run.kind == GENRE_GRAPH_KIND:
         return GenreGraphImportPayload.objects.filter(run_id=run.pk).exists()
-    if run.kind == GENRE_TREES_KIND:
-        return GenreTreeImportPayload.objects.filter(run_id=run.pk).exists()
     if run.kind == ImportRun.Kind.REGION_MAP:
         return RegionMapFileStaging.objects.filter(run_id=run.pk).count() == 3
     try:

@@ -50,8 +50,9 @@ def genre_playlist_summaries(playlist_ids) -> dict:
     return _summaries_and_parents(playlist_ids)[0]
 
 
-def _summaries_and_parents(playlist_ids) -> tuple[dict, dict]:
-    """One statement snapshot for catalogue and actual membership summaries, and the selected genres' parents."""
+def _summaries_and_parents(playlist_ids) -> tuple[dict, dict, set]:
+    """One statement snapshot for catalogue and actual membership summaries, the selected genres' parents and the
+    pks of those genres (whose parents are therefore loaded, even when they have none)."""
     playlist_ids = frozenset(playlist_ids)
     rows, membership_rows, selected_closures, parent_rows, _token = summary_inputs(playlist_ids)
     catalogue, selected_rows, closures = _catalogue_projection(rows, playlist_ids, selected_closures)
@@ -68,10 +69,12 @@ def _summaries_and_parents(playlist_ids) -> tuple[dict, dict]:
     parents: dict = {}
     for child, name, parent in sorted(parent_rows, key=lambda row: (row[1], row[2])):
         parents.setdefault(child, []).append({"uuid": parent, "name": name})
-    return summaries, parents
+    genres = {genre for genre, _ in selected_rows.values() if genre is not None}
+    return summaries, parents, genres
 
 
 PARENTS_CONTEXT_KEY = "genre_primary_parents"
+LOADED_CONTEXT_KEY = "genre_primary_parents_loaded"
 
 
 def _summary_map(serializer, instance) -> dict:
@@ -80,9 +83,10 @@ def _summary_map(serializer, instance) -> dict:
     if key not in serializer.context:
         parent = serializer.parent
         instances = parent.instance if isinstance(parent, serializers.ListSerializer) else [instance]
-        serializer.context[key], serializer.context[PARENTS_CONTEXT_KEY] = _summaries_and_parents(
-            {item.pk for item in instances}
-        )
+        serializer.context[key], parents, genres = _summaries_and_parents({item.pk for item in instances})
+        # Shared with `GraphPrimaryParentsMixin`, which may have loaded other genres first.
+        serializer.context.setdefault(PARENTS_CONTEXT_KEY, {}).update(parents)
+        serializer.context.setdefault(LOADED_CONTEXT_KEY, set()).update(genres)
     return serializer.context[key]
 
 

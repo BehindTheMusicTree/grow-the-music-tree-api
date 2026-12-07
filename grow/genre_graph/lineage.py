@@ -3,8 +3,7 @@
 The graph import projects classification and succession edges into `GenreClassificationParent` and the display
 parent into `Criteria.parent`; it does not maintain the legacy lineage table (`CriteriaLineageRel`), so lineage reads
 must use these two. The display parent is one of the graph parents of a graph-bound genre. A genre the graph does not
-know yet (created by an admin since the last import) has only its display parent and its additional primary parents,
-hence the union.
+know yet (created by an admin since the last import) has only its display parent, hence the union.
 """
 
 from collections import defaultdict, deque
@@ -24,32 +23,26 @@ MAX_DEGREE = 64
 
 def _tables(connection) -> dict[str, str]:
     quote = connection.ops.quote_name
-    additional = Criteria._meta.get_field("additional_primary_parents").remote_field.through
     return {
         "criteria": quote(Criteria._meta.db_table),
         "parents": quote(GenreClassificationParent._meta.db_table),
-        "additional": quote(additional._meta.db_table),
-        "graph_identity": quote(Criteria._meta.get_field("genre_graph_id").column),
     }
 
 
 def genre_children(genre_id, *, using: str = "default") -> QuerySet[Criteria]:
     """The canonical genres directly under `genre_id` in the graph or the display tree, sorted by (name, pk).
 
-    Each branch of the id union reads one index (graph parent, display parent, additional parent), so the cost does
+    Each branch of the id union reads one index (graph parent, display parent), so the cost does
     not grow with the catalogue."""
     connection = connections[using]
     pk = Criteria._meta.pk.get_db_prep_value(genre_id, connection)
     ids = """
         SELECT child_id FROM {parents} WHERE parent_id = %s
         UNION ALL SELECT uuid FROM {criteria} WHERE parent_id = %s
-        UNION ALL SELECT a.from_criteria_id FROM {additional} a
-        JOIN {criteria} unbound ON unbound.uuid = a.from_criteria_id
-        WHERE a.to_criteria_id = %s AND unbound.{graph_identity} IS NULL
     """.format(**_tables(connection))
     return (
         Criteria.objects.using(using)
-        .filter(pk__in=RawSQL(ids, [pk, pk, pk]), user__isnull=True)
+        .filter(pk__in=RawSQL(ids, [pk, pk]), user__isnull=True)
         .exclude(genre_graph_id__isnull=False, graph_node__is_active=False)
         .order_by("_name", "pk")
     )
@@ -65,19 +58,18 @@ def genre_lineage(genre_id, *, using: str = "default") -> GenreLineage:
     """Reachable direct (parent, child) pairs and shortest ascendant distances, sharing one statement.
 
     Each recursion step joins the genres it reached to their parents by index, one edge kind per `kind.n`: graph
-    parents, the display parent, and the additional primary parents of a genre the graph does not know."""
+    parents and the display parent."""
     connection = connections[using]
     pk = Criteria._meta.pk.get_db_prep_value(genre_id, connection)
-    parent = "COALESCE(p.parent_id, CASE WHEN kind.n = 2 THEN c.parent_id END, a.to_criteria_id)"
+    parent = "COALESCE(p.parent_id, CASE WHEN kind.n = 2 THEN c.parent_id END)"
     sql = """
         WITH RECURSIVE up (genre, child, degree) AS (
             SELECT uuid, NULL::uuid, 0 FROM {criteria} WHERE uuid = %s AND user_id IS NULL
             UNION SELECT {parent}, c.uuid, up.degree + 1
             FROM up
             JOIN {criteria} c ON c.uuid = up.genre
-            CROSS JOIN (SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3) kind
+            CROSS JOIN (SELECT 1 AS n UNION ALL SELECT 2) kind
             LEFT JOIN {parents} p ON kind.n = 1 AND p.child_id = c.uuid
-            LEFT JOIN {additional} a ON kind.n = 3 AND c.{graph_identity} IS NULL AND a.from_criteria_id = c.uuid
             WHERE up.degree < %s AND c.user_id IS NULL AND {parent} IS NOT NULL
         )
         SELECT DISTINCT c.uuid, c.name, up.child FROM up JOIN {criteria} c ON c.uuid = up.genre
@@ -111,3 +103,24 @@ def genre_lineage(genre_id, *, using: str = "default") -> GenreLineage:
 
 def genre_ascendants(genre_id, *, using: str = "default") -> list[tuple[UUID, str, int]]:
     return genre_lineage(genre_id, using=using).ascendants
+
+
+def criteria_ascendants(criteria_id, *, using: str = "default") -> list[tuple[UUID, str, int]]:
+    """Every ancestor along the display `parent` chain with its distance, nearest first. Serves tags and any criteria
+    outside the graph, which have a single parent."""
+    connection = connections[using]
+    pk = Criteria._meta.pk.get_db_prep_value(criteria_id, connection)
+    criteria = connection.ops.quote_name(Criteria._meta.db_table)
+    sql = f"""
+        WITH RECURSIVE up (uuid, parent_id, degree) AS (
+            SELECT uuid, parent_id, 0 FROM {criteria} WHERE uuid = %s
+            UNION ALL SELECT c.uuid, c.parent_id, up.degree + 1
+            FROM up JOIN {criteria} c ON c.uuid = up.parent_id WHERE up.degree < %s
+        )
+        SELECT c.uuid, c.name, up.degree FROM up JOIN {criteria} c ON c.uuid = up.uuid WHERE up.degree > 0
+        ORDER BY up.degree
+    """
+    field = Criteria._meta.pk
+    with connection.cursor() as cursor:
+        cursor.execute(sql, [pk, MAX_DEGREE])
+        return [(field.to_python(uuid), name, degree) for uuid, name, degree in cursor.fetchall()]
