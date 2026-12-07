@@ -104,8 +104,7 @@ def apply_alias_report(exported_on: datetime, report: dict[str, Any], count: int
     ):
         raise ValidationError({"genre_alias_review": "Report must reference the applied curation export"})
 
-    graph_export = dataset.payload.get("curationExportedOn") if dataset else None
-    if not isinstance(graph_export, str) or parse_datetime(graph_export) != exported_on:
+    if dataset is None or dataset.curation_exported_on != exported_on:
         raise ValidationError({"genre_alias_review": "Report must reference the published reference graph export"})
 
     by_tag = {row["musicbrainz_genre_name"]: row for row in export.snapshot[GENRE_ALIAS_LIST]}

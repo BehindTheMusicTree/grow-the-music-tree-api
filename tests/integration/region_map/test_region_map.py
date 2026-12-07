@@ -1,6 +1,7 @@
 import gzip
 import hashlib
 import json
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
@@ -94,8 +95,12 @@ def _gzip_ndjson(lines: list[dict]) -> bytes:
 
 
 def _bind_graph_genre(genre: Genre, item_id: str, *, active: bool = True) -> None:
-    dataset, _ = GenreGraphDataset.objects.get_or_create(key="grow", defaults={"payload": {}})
-    node = GenreGraphNode.objects.create(dataset=dataset, identity=item_id, is_active=active, is_umbrella=False)
+    dataset, _ = GenreGraphDataset.objects.get_or_create(
+        key="grow", defaults={"contract_version": 7, "curation_exported_on": datetime(2026, 1, 1, tzinfo=UTC)}
+    )
+    node = GenreGraphNode.objects.create(
+        dataset=dataset, identity=item_id, is_active=active, is_umbrella=False, is_overview=False
+    )
     Genre.objects.filter(pk=genre.pk).update(graph_node=node, genre_graph_id=item_id)
 
 

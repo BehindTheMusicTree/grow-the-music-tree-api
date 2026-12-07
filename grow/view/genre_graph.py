@@ -20,6 +20,7 @@ from the_music_tree_genre_kit.genre_graph.models import (
 )
 from the_music_tree_genre_kit.genre_graph.storage import (
     GraphRevisionConflict,
+    current_payload,
     effective_attributions,
     graph_read_transaction,
     tracks_needing_refinement,
@@ -145,12 +146,16 @@ class ReferenceGraphView(GraphView):
     @extend_schema(responses=ReferenceGraphSerializer)
     def get(self, request):
         reference_dataset()
-        with graph_read_transaction(key=DATASET_KEY, with_payload=True) as dataset:
+        with graph_read_transaction(key=DATASET_KEY) as dataset:
             mapping = dict(dataset.nodes.filter(is_active=True).values_list("identity", "grow_criteria__pk"))
             if any(pk is None for pk in mapping.values()):
                 raise GraphValidationError("Reference graph contains unbound identities")
             return Response(
-                {**_tokens(dataset), "graph": dataset.payload, "mapping": {key: str(pk) for key, pk in mapping.items()}}
+                {
+                    **_tokens(dataset),
+                    "graph": current_payload(dataset),
+                    "mapping": {key: str(pk) for key, pk in mapping.items()},
+                }
             )
 
     @extend_schema(request=GraphImportInput, responses=GraphTokensSerializer)
