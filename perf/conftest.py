@@ -18,28 +18,26 @@ from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel impor
 from grow.artist.bulk_import.merge import WRITTEN_MODELS as ARTIST_MERGE_MODELS
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.bulk_import.analyze import tables
+from grow.genre_graph.bulk_import.merge import GRAPH_REVISION_MODELS
 from grow.model.artist_song.ArtistSongState import ArtistSongState
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song_search.SongSearchState import SongSearchState
 from grow.song_search.rebuild import rebuild_song_search
 from grow.track.bulk_import.merge import WRITTEN_MODELS as SONG_MERGE_MODELS
-from grow.view.viewset.model.criteria.children.genre.GenreViewSet import TREE_IMPORT_MODELS
+from perf.curation_export import record_graph_export
 from perf.gold_graph import (
     SONGS,
     assignments_part,
-    build_graph,
-    identity_mapping,
+    import_body,
+    load_graph,
     load_songs,
-    load_trees,
-    read_genres,
     resolve_songs,
     run_body,
     songs_part,
 )
 from perf.region_fixture import seed_region_snapshot
 from tests.utils.AppApiClient import AppApiClient
-from tests.utils.curation_export import export_curation
 
 # Prod Gold exports from the-music-tree-pipelines, pinned so SLOs are measured against fixed data. Refresh: README.
 
@@ -55,37 +53,26 @@ def _timed(label: str, request):
 
 
 def _seed() -> None:
-    # Same order, auth and protocol as the nightly sync: songs resolve their genre against the imported trees.
+    # Same order, auth and protocol as the nightly sync: songs bind to the genres the graph import created.
     client = AppApiClient()
     client.credentials(HTTP_X_API_KEY=settings.PIPELINE_API_KEY)
-    exported_on = export_curation(client)
-    trees = load_trees(exported_on)
-    body = {"trees": trees}
+    graph = load_graph()
+    record_graph_export(graph)
     started = _timed(
-        "genre trees (queue+merge)", lambda: client.post(reverse("genre-list") + "trees/import-runs/", body)
+        "reference graph (queue+merge)",
+        lambda: client.post(reverse("reference-graph-import-runs"), import_body(graph), format="json"),
     )
     task_id = started.json()["taskId"]
-    status_url = reverse("genre-list") + f"trees/import/{task_id}/status/"
+    status_url = reverse("genre-list") + f"graph/import/{task_id}/status/"
     start = time.perf_counter()
     while (polled := client.get(status_url).json())["status"] not in ("success", "failure"):
         assert time.perf_counter() - start < 1800, polled
         time.sleep(1)
     assert polled["status"] == "success", polled
-    print(f"\nimport {'genre trees (merge)':<38} {(time.perf_counter() - start) * 1000:8.0f}ms")
-    genres = read_genres(lambda page: client.get(reverse("genre-list"), {"page": page, "page_size": 100}).json())
-    graph = build_graph(trees)
-    graph_url = reverse("genre-list") + "graph/"
-    _timed(
-        "reference graph (PUT)",
-        lambda: client.put(
-            graph_url,
-            {"graph": graph, "mapping": identity_mapping(graph, genres), "expectedRevision": None},
-            format="json",
-        ),
-    )
-    revisions = client.get(graph_url).json()
+    print(f"\nimport {'reference graph (merge)':<38} {(time.perf_counter() - start) * 1000:8.0f}ms")
+    revisions = polled["result"]
     songs = load_songs()
-    resolved = resolve_songs(trees, songs)
+    resolved = resolve_songs(graph, songs)
     runs = reverse("song-list") + "songs/import-runs/"
     run_id = client.post(runs, run_body(revisions), format="json").data["run_id"]
     for stream, part in (("songs", songs_part(songs)), ("assignments", assignments_part(resolved))):
@@ -133,7 +120,7 @@ def _assert_imports_analyzed() -> None:
     """
     unanalyzed = []
     with connection.cursor() as cursor:
-        for table in tables((*TREE_IMPORT_MODELS, *SONG_MERGE_MODELS, *ARTIST_MERGE_MODELS)):
+        for table in tables((*GRAPH_REVISION_MODELS, *SONG_MERGE_MODELS, *ARTIST_MERGE_MODELS)):
             cursor.execute(
                 f"SELECT EXISTS (SELECT 1 FROM {table}) AND NOT EXISTS ("
                 "SELECT 1 FROM pg_stats WHERE schemaname = current_schema() AND tablename = %s)",

@@ -346,8 +346,8 @@ def test_region_map_median_latency_within_slo(route, encoding, mode, perf_record
     initial = client.get(path, **headers)
     assert initial.status_code == status.HTTP_200_OK
     if route == "region-map-genres":
-        # Coverage of the pinned index against the older pinned genre exports.
-        assert len(initial.json()) == 4625
+        # Number of distinct referenced item IDs present in the pinned Gold graph.
+        assert len(initial.json()) == 4653
     if mode == "not-modified":
         headers["HTTP_IF_NONE_MATCH"] = initial["ETag"]
     expected_status = status.HTTP_304_NOT_MODIFIED if mode == "not-modified" else status.HTTP_200_OK
@@ -377,6 +377,9 @@ def test_region_map_median_latency_within_slo(route, encoding, mode, perf_record
     assert_within_slo(statistics.median(timings), REGION_SLO_MS[scenario])
 
 
+DETAIL_GENRE_IDS = {"Latin": "Q727781", "World": "Q205049", "Rock": "Q11399"}
+
+
 # Detail ceilings require stable CI self-comparisons; these scenarios still
 # participate in the same-runner relative regression gate.
 @pytest.mark.django_db(transaction=True)
@@ -401,18 +404,11 @@ def test_criteria_detail_latency(name, mode, perf_record):
         elif name == "regional":
             criteria = genres.filter(tree_name="regional").order_by("_name")[0]
         else:
-            fixture_name, tree = {
-                "Latin": ("Music of Latin America", "regional"),
-                "World": ("World music", "regional"),
-                "Rock": ("Rock music", "global"),
-            }[name]
-            criteria = genres.get(_name=fixture_name, tree_name=tree)
+            criteria = genres.get(genre_graph_id=DETAIL_GENRE_IDS[name])
         route = "genre-detail"
     path = reverse(route, kwargs={"pk": criteria.pk})
-    alternate_genre = (
-        Genre.objects.get(_name="World music", tree_name="regional")
-        if name == "Rock"
-        else Genre.objects.get(_name="Rock music", tree_name="global")
+    alternate_genre = Genre.objects.get(
+        user__isnull=True, genre_graph_id=DETAIL_GENRE_IDS["World" if name == "Rock" else "Rock"]
     )
     alternate = reverse("genre-detail", kwargs={"pk": alternate_genre.pk})
     written_song = (

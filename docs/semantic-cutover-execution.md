@@ -137,13 +137,14 @@ has no genre). A pipelines import without assignments is refused (400); the
 pipelines producer must export the Gold graph and the assignments.
 
 The Perf and dev seeds (`perf/gold_graph.py`, `perf/conftest.py`,
-`scripts/seed_dev_db.py`) bridge the gap: they convert the pinned Gold trees into
-a v2 graph, map identities to genre UUIDs through `wikidata_id` (never by label)
-and derive one assignment per song. The conversion is approximate (no
-polygenre). Resolution is strict: an unknown or ambiguous name is an error, a
-canonical genre wins over a regional one with the same name (`new wave`), and the
-only pinned exception is `UNRESOLVED_GENRE_NAMES = {"deathcore": 5}` (five songs
-without genre; the seed fails if the set differs). Remove the exceptions once the
-producer exports the Gold graph and assignments.
+`scripts/seed_dev_db.py`) post the pinned Gold graph (`perf/fixtures/1_genre_graph.json.gz`)
+to `genres/graph/import-runs/` as the pipeline does, after recording the curation
+export it claims (`perf/curation_export.py`), and derive one assignment per song
+from the song's `genre_name`. Resolution is strict: an unknown or ambiguous name
+is an error, a global node wins over a non-global one with the same name, and the
+exceptions are pinned: `AMBIGUOUS_GENRE_CHOICES = {"new wave": "Q187760"}` and
+`UNRESOLVED_GENRE_NAMES = {"deathcore": 5}` (five songs without a graph node; the
+seed fails if the set differs). Remove them once the producer exports the
+assignments.
 
 A genre's song list includes unassigned songs; `assign-genre` returns an `undoToken`, and `POST library/songs/assign-genre/undo/` restores the snapshot (#505).

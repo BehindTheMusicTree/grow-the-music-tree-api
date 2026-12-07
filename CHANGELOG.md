@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- The Perf and dev seeds post the pinned Gold graph (`perf/fixtures/1_genre_graph.json.gz`, from staging) to `genres/graph/import-runs/` instead of converting the Gold genre trees, which are no longer pinned (#742). `tests/contract/test_gold_tree_contract.py` gives way to `test_gold_graph_contract.py`, which validates the pinned graph against the installed `the-music-tree-genre-graph` package.
 - The whole test suite runs on PostgreSQL 16 started by testcontainers, replacing the in-memory SQLite database and the `postgres` marker (#712). `pytest-postgres` and `migration-check` are gone from CI: the `pytest / check` job (Ubuntu 24.04, with the PostgreSQL 16 client for `pg_dump`) runs everything, and `tests/integration/test_migrations.py` checks for missing migrations. `pytest-xdist` is available for `-n auto`. A write that changes no genre row still rotates the genre tree token on PostgreSQL (#743); two tests carry a strict `xfail` until it is fixed.
 - Grow requires PostgreSQL at startup, uses genre kit v0.78.0, and no longer carries SQLite runtime fallbacks (#712). Historical migrations are unchanged.
 - Use `Criteria.genre_graph_id` for the stable genre graph identity in Django (#717). The database column stays compatible with existing workers.

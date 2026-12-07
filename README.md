@@ -47,7 +47,7 @@ docker compose up
 
 Starts Postgres (`db`) and the API (`api`) with dev-friendly defaults already set in `docker-compose.yml` — no env file needed. The API is served on `http://localhost:8001` (via `manage.py runserver` with the repo mounted for live reload) and exposes a health check at `GET /health/`.
 
-On an empty DB, `api` seeds it in the background with the pinned prod Gold snapshot in `perf/fixtures/` (`scripts/seed_dev_db.py`: genre trees, the converted reference graph, then about 9k songs and their assignments, through the same import endpoints as the nightly sync; see `docs/semantic-cutover-execution.md`), so the genre tree works out of the box. It lacks admin curation: restore prod data (below) when you need it. To reseed: `docker compose down -v && docker compose up`.
+On an empty DB, `api` seeds it in the background with the pinned prod Gold snapshot in `perf/fixtures/` (`scripts/seed_dev_db.py`: the pinned reference graph, then about 9k songs and their assignments, through the same import endpoints as the nightly sync; see `docs/semantic-cutover-execution.md`), so the genre tree works out of the box. It lacks admin curation: restore prod data (below) when you need it. To reseed: `docker compose down -v && docker compose up`.
 
 ### Local (uv + external Postgres)
 
@@ -251,8 +251,8 @@ Calibration runs: [1](https://github.com/BehindTheMusicTree/grow-the-music-tree-
 The fixture is refreshed by hand, since an SLO needs fixed data (re-calibrate `SLO_MS` in the same PR):
 
 ```bash
-for f in 1_canonical_genre_tree 1_regional_genre_tree 2_songs; do
-  scp <vps>:/home/btmt-deploy/music-tree-pipelines-prod/data/gold/$f.json perf/fixtures/ && gzip -9f perf/fixtures/$f.json
+for f in 1_genre_graph 2_songs; do
+  scp <vps>:/home/btmt-deploy/music-tree-pipelines-<env>/data/gold/$f.json perf/fixtures/ && gzip -9f perf/fixtures/$f.json
 done
 ```
 

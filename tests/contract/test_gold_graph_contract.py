@@ -1,0 +1,15 @@
+"""Gold → grow reference graph contract: the pinned Gold export satisfies the schema and rules of the installed
+`the-music-tree-genre-graph` package, which owns the graph contract. Runs in plain `pytest`, no network or token.
+
+`perf/fixtures/1_genre_graph.json.gz` is the pinned export; refresh it (README, "Performance") when the pinned
+package moves to a new contract version, so the seed keeps posting what the pipeline posts."""
+
+from the_music_tree_genre_graph import GenreGraph
+
+from perf.gold_graph import load_graph
+
+
+def test_pinned_gold_graph_satisfies_the_installed_contract():
+    graph = load_graph()
+
+    assert GenreGraph(graph).to_payload()["contractVersion"] == graph["contractVersion"]
