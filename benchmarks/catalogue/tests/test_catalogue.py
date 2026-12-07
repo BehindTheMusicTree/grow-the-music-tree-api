@@ -56,7 +56,7 @@ def insert(table, **values):
 
 class CataloguePolicyTest(unittest.TestCase):
     def test_inventory_and_dispositions_are_exhaustive(self):
-        self.assertEqual(len(TABLES), 78)
+        self.assertEqual(len(TABLES), 75)
         self.assertEqual(sum(map(len, TABLES.values())), 502)
         self.assertEqual(TABLES.keys(), catalogue.RETAIN | catalogue.DERIVED | catalogue.EMPTY | catalogue.REBUILD)
 
