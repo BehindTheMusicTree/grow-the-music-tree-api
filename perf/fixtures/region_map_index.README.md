@@ -10,9 +10,9 @@ encoding. API revision: `4d8c7f50a4c2d02481063f01c98bb0c553c6136e`.
 
 The fixture is gzipped with `mtime=0`. The benchmark seed installs its stored
 response directly: these benchmarks exercise public reads, not pipeline import
-performance. Existing genre/song Gold fixtures remain unchanged; not every
-region-referenced genre is guaranteed to occur in those older exports. Lexicon
-latency calibration must record the actual number of resolved genre rows.
+performance. Of the 4,701 distinct item IDs referenced by the index (genres,
+overviews and inherited overviews), 4,653 occur in `1_genre_graph.json.gz`.
+The lexicon benchmark checks that cardinality before measuring latency.
 
 The seed also runs on reused performance databases. A different existing snapshot
 fails explicitly and requires recreating the benchmark database. Refresh this
