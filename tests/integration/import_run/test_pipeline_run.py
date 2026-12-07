@@ -11,20 +11,15 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
-from the_music_tree_genre_kit.serializer.model.criteria.input.tree_import.Fields import Fields
 
 from grow.authentication.Principal import Principal
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
 from tests.utils.AppApiClient import ADMIN_EMAIL, AppApiClient
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.curation_export import export_curation
+from tests.utils.curation_export import apply_export, export_curation
 
 ITEM = {"item_id": "Q999999991", "reason": "testing"}
-TREE = {
-    Fields.TREE_NAME: "global",
-    Fields.TREE: [{Fields.ID: "Q373342", Fields.NAME_PUBLIC: "Mainstream Pop", Fields.CHILDREN: []}],
-}
 
 
 @pytest.mark.django_db(transaction=True)
@@ -80,9 +75,7 @@ class TestPipelineRun(AppTestCase):
         assert response.status_code == status.HTTP_201_CREATED, response.content
 
     def _nightly_applies_everything(self) -> None:
-        data = {**TREE, "curationExportedOn": export_curation(self.pipeline)}
-        response = self.pipeline.post(path=reverse("genre-list") + "tree/import/", data=data, format="json")
-        assert response.status_code == status.HTTP_201_CREATED, response.content
+        apply_export(export_curation(self.pipeline))
 
     def _post(self, kind: str):
         return self.api_client.post(path=reverse("pipeline-runs"), data={"kind": kind}, format="json")

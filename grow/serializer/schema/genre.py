@@ -10,26 +10,6 @@ from grow.serializer.model.song.output.without_playlists import SongWithoutPlayl
 from grow.serializer.schema.genre_counts import GenreCountsByScopeSerializer, GenreTreeCatalogueSerializer
 
 
-@extend_schema_field({"type": "array", "items": component_ref("GenreTreeNode")})
-class GenreTreeChildrenField(serializers.ListField):
-    pass
-
-
-class GenreTreeNodeSerializer(serializers.Serializer):
-    name = serializers.CharField()
-    side = serializers.ChoiceField(choices=CriteriaSide.choices, allow_null=True)
-    id = serializers.CharField(allow_null=True, required=False, help_text="Wikidata id; genres only.")
-    primary_parents = serializers.ListField(
-        child=serializers.CharField(),
-        required=False,
-        help_text="Additional primary parents; present only if non-empty.",
-    )
-    secondary_parents = serializers.ListField(
-        child=serializers.CharField(), required=False, help_text="Secondary parents; present only if non-empty."
-    )
-    children = GenreTreeChildrenField(child=serializers.DictField())
-
-
 class GenreLinkSuggestionSerializer(SongWithoutPlaylistsSerializer):
     shared_artists = serializers.IntegerField(help_text="Artists the song shares with the genre's songs.")
 

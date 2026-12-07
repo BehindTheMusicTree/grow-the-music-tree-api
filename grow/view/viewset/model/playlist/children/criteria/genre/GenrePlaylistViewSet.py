@@ -123,7 +123,6 @@ def _tree_rows(queryset, artist_id: UUID | None = None, *, closure_token: UUID |
                 "wikidata_id": r["criteria__genre__wikidata_id"],
                 "tree_name": r["criteria__tree_name"],
                 "primary_parents": parents.get(criteria_id, []),
-                "secondary_parents": [],
             }
         rows.append(
             {

@@ -4,7 +4,7 @@ import * as z from 'zod';
 
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 
-export const zCriteriaLineageRelWithoutDescendant = z.object({
+export const zCriteriaAscendant = z.object({
     ascendant: zCriteriaMinimum,
-    degree: z.int().gte(0).lte(2147483647)
+    degree: z.int()
 });

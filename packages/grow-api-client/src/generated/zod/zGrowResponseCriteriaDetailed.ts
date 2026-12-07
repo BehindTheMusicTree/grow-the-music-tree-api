@@ -2,7 +2,7 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseCriteriaLineageRelWithoutDescendant } from './zGrowResponseCriteriaLineageRelWithoutDescendant.js';
+import { zGrowResponseCriteriaAscendant } from './zGrowResponseCriteriaAscendant.js';
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 import { zGrowResponseCriteriaPlaylistMinimum } from './zGrowResponseCriteriaPlaylistMinimum.js';
 import { zGrowResponseCriteriaRoot } from './zGrowResponseCriteriaRoot.js';
@@ -31,7 +31,7 @@ export const zGrowResponseCriteriaDetailed = z.object({
     wikidataId: z.string().readonly().nullable(),
     summary: z.string().nullable(),
     parent: zGrowResponseCriteriaMinimum.nullable(),
-    ascendants: z.array(zGrowResponseCriteriaLineageRelWithoutDescendant),
+    ascendants: z.array(zGrowResponseCriteriaAscendant).readonly(),
     root: zGrowResponseCriteriaRoot,
     children: z.array(zGrowResponseCriteriaMinimum),
     criteriaPlaylist: zGrowResponseCriteriaPlaylistMinimum,

@@ -2,17 +2,22 @@ from the_music_tree_genre_kit.serializer.model.criteria.output.simple import bui
 
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.serializer.model.criteria.output.minimum import CriteriaMinimumSerializer
+from grow.serializer.model.criteria.output.simple import CriteriaSimpleSerializer, GraphPrimaryParentsMixin
 
 # Built for `Genre`, not `Criteria`: `side` is then read from the row itself rather than a per-row `genre` lookup.
 _GenreBaseSimpleSerializer = build_criteria_simple_serializer(Genre)
 
 
-class GenreSimpleSerializer(_GenreBaseSimpleSerializer):  # type: ignore[valid-type,misc]
+class GenreSimpleSerializer(GraphPrimaryParentsMixin, _GenreBaseSimpleSerializer):  # type: ignore[valid-type,misc]
     parent = CriteriaMinimumSerializer(allow_null=True)
+
+    @classmethod
+    def setup_queryset(cls, queryset, prefix=""):
+        return CriteriaSimpleSerializer.setup_queryset(queryset, prefix)
 
     class Meta(_GenreBaseSimpleSerializer.Meta):  # type: ignore[name-defined]
         fields = [
-            *_GenreBaseSimpleSerializer.Meta.fields,
+            *(field for field in _GenreBaseSimpleSerializer.Meta.fields if field != "secondary_parents"),
             "wikidata_id",
             "has_name_conflict",
             "is_unaccepted_root",

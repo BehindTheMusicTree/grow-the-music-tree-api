@@ -38,8 +38,7 @@
       "side": null,
       "wikidataId": null,
       "treeName": "global",
-      "primaryParents": [],
-      "secondaryParents": []
+      "primaryParents": []
     },
     "parent": null,
     "root": {
@@ -88,8 +87,7 @@
           "uuid": "00000000-0000-4000-8000-000000000003",
           "name": "Root"
         }
-      ],
-      "secondaryParents": []
+      ]
     },
     "parent": {
       "uuid": "00000000-0000-4000-8000-000000000002",

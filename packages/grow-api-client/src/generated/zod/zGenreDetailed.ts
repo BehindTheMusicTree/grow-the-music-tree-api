@@ -2,7 +2,7 @@
 
 import * as z from 'zod';
 
-import { zCriteriaLineageRelWithoutDescendant } from './zCriteriaLineageRelWithoutDescendant.js';
+import { zCriteriaAscendant } from './zCriteriaAscendant.js';
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaRoot } from './zCriteriaRoot.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
@@ -22,7 +22,7 @@ export const zGenreDetailed = z.object({
     wikidataId: z.string().readonly().nullable(),
     summary: z.string().nullable(),
     parent: zCriteriaMinimum.nullable(),
-    ascendants: z.array(zCriteriaLineageRelWithoutDescendant).readonly(),
+    ascendants: z.array(zCriteriaAscendant).readonly(),
     root: zCriteriaRoot,
     children: z.array(zCriteriaMinimum).readonly(),
     criteriaPlaylist: zGenreCataloguePlaylist.readonly(),

@@ -64,11 +64,6 @@ def test_unpaginated_actions_are_documented_as_arrays(schema, path):
     assert not names & {"page", "page_size", "with_total", "cursor", "ordering", "created_on"}
 
 
-@pytest.mark.parametrize("path", ["/v1/genres/tree/", "/v1/tags/tree/"])
-def test_tree_actions_document_an_array_of_roots(schema, path):
-    assert _ok_body(schema, path) == {"type": "array", "items": {"$ref": "#/components/schemas/GenreTreeNode"}}
-
-
 def test_response_properties_are_required_unless_documented(schema):
     """DRF emits every readable field: an optional response property must be a documented conditional key."""
     assert optional_response_properties(schema) == CONDITIONAL_RESPONSE_FIELDS
@@ -105,8 +100,11 @@ def test_genre_operations_have_typed_responses(schema):
     assert "patch" not in paths["/v1/genres/{uuid}/"]
     assert "202" in paths["/v1/genres/graph/import-runs/"]["post"]["responses"]
     assert "409" in paths["/v1/genres/graph/import-runs/"]["post"]["responses"]
-    for path in ("/v1/genres/graph/", "/v1/genres/tree/", "/v1/genres/{uuid}/alias-of/"):
+    for path in ("/v1/genres/graph/", "/v1/genres/{uuid}/alias-of/"):
         assert paths[path], path
+    legacy = ("/v1/genres/tree/", "/v1/genres/tree/import/", "/v1/tags/tree/", "/v1/tags/tree/import/")
+    assert not set(legacy) & set(paths)
+    assert not [path for path in paths if "/trees/" in path or path.endswith("/secondary-parents/")]
     tree_params = {p["name"] for p in paths["/v1/genre-playlists/tree/"]["get"]["parameters"]}
     assert "tree_name" in tree_params
 
@@ -473,27 +471,6 @@ def test_graph_input_and_response_embed_graph_with_distinct_mapping_nullability(
         mapping = wire_validator(schema, component["properties"]["mapping"])
         assert mapping.is_valid({"LOCAL:opaque-key": None}) == (name == "GraphImportInput")
     assert "expectedRevision" in components["GraphImportInput"]["required"]
-
-
-def test_tree_imports_use_the_same_recursive_contract_and_a_paginated_response(schema):
-    paths = schema["paths"]
-    single = paths["/v1/genres/tree/import/"]["post"]
-    batch = paths["/v1/genres/trees/import-runs/"]["post"]
-    assert single["requestBody"]["required"] and batch["requestBody"]["required"]
-    request = single["requestBody"]["content"]["application/json"]["schema"]
-    envelope = batch["requestBody"]["content"]["application/json"]["schema"]
-    assert envelope["properties"]["trees"]["items"] == request
-    response = single["responses"]["201"]["content"]["application/json"]["schema"]
-    assert _ref(response) == "GenreTreeImportPage"
-    tree = {"treeName": "global", "tree": [{"id": "Q1", "name": "Example", "children": []}]}
-    validator = wire_validator(schema, request)
-    validator.validate(tree)
-    validator.validate({**tree, "curationExportedOn": "2026-01-02T03:04:05Z"})
-    assert not validator.is_valid({**tree, "tree": []})
-    assert not validator.is_valid({**tree, "graph": {}})
-    tree["tree"][0]["children"] = [{"id": "Q2", "children": []}]
-    assert not validator.is_valid(tree)
-    assert set(batch["responses"]) == {"202"}
 
 
 @pytest.mark.parametrize("keyword", ["dependencies", "$anchor", "unsupported"])

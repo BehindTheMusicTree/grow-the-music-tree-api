@@ -29,7 +29,8 @@ from tests.utils.song_graph import install_graph_from_legacy_links, install_song
 # Genre playlist summaries read the graph, catalogue and membership buckets in one
 # statement, with the closures and parents of the selected genres: no graph read of its own, cold or not. This
 # is independent of page and song counts; playback keeps its four-query budget. The tree reads the genres, the
-# access rows and the projected parent table.
+# access rows and the projected parent table. The genre list reads the graph parents of the page in one query.
+# Tag and tag playlist lists do not query the graph: tags keep their tree parent.
 # Artist genre counts read the genre tree version, then the graph only when that version changed (as
 # here: each seed bumps it), then the artist's exact counts and memberships.
 # Genre closures come from the graph and are cached per tree version token: a request after a graph write
@@ -37,11 +38,11 @@ from tests.utils.song_graph import install_graph_from_legacy_links, install_song
 # Exact queries per request, whatever the number of rows or tracks: a gain must lower its budget, so the next
 # regression cannot spend the slack. Raising one is a reviewed decision, not a fix.
 BUDGETS = {
-    "genre-playlist-list": 5,
-    "tag-playlist-list": 4,
+    "genre-playlist-list": 3,
+    "tag-playlist-list": 2,
     "playlist-list": 3,
-    "genre-list": 4,
-    "tag-list": 4,
+    "genre-list": 3,
+    "tag-list": 2,
     "genre-playlist-detail": 3,
     "playlist-detail": 3,
     "tag-playlist-detail": 2,

@@ -21,6 +21,5 @@ export const zGenrePlaylistTreeCriteria = z.object({
     ]),
     wikidataId: z.string().readonly().nullable(),
     treeName: zTreeNameEnum,
-    primaryParents: z.array(zCriteriaMinimum).readonly(),
-    secondaryParents: z.array(zCriteriaMinimum).readonly()
+    primaryParents: z.array(zCriteriaMinimum).readonly()
 });

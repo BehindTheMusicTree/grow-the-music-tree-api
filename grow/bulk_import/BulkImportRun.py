@@ -2,8 +2,7 @@ from django.db import models
 
 from grow.model.import_run.ImportRun import ImportRun
 
-# Not an `ImportRun.Kind`: its runs are recorded per tree (global / regional), so `/imports/latest/` never lists it.
-GENRE_TREES_KIND = "genre_trees"
+# Not an `ImportRun.Kind`: a graph import is not an ImportRun record, so `/imports/latest/` never lists it.
 GENRE_GRAPH_KIND = "genre_graph"
 
 
@@ -14,9 +13,7 @@ class BulkImportRun(models.Model):
         FULL = "full"
         DELTA = "delta"
 
-    kind = models.TextField(
-        choices=[*ImportRun.Kind.choices, (GENRE_TREES_KIND, "Genre Trees"), (GENRE_GRAPH_KIND, "Genre Graph")]
-    )
+    kind = models.TextField(choices=[*ImportRun.Kind.choices, (GENRE_GRAPH_KIND, "Genre Graph")])
     # `full`: the run is the whole catalog, so owner rows missing from it are deleted. `delta`: only changed rows plus
     # explicit deletions (`BulkImportDeletion`), nothing else is deleted.
     mode = models.TextField(choices=Mode.choices, default=Mode.FULL)

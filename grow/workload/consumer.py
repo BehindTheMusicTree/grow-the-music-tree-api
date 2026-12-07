@@ -8,7 +8,7 @@ from django.db import DatabaseError, InterfaceError, connection, transaction
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, GENRE_TREES_KIND, BulkImportRun
+from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.lifecycle import queue_attempt
 from grow.bulk_import.merge_lock import IMPORT_LOCK_KEY
@@ -50,7 +50,6 @@ def try_lock(namespace: int, key: int) -> Iterator[bool]:
 def import_handlers() -> dict[str, Callable[..., Any]]:
     from grow.artist.bulk_import.merge import merge_artist_import_run
     from grow.genre_graph.bulk_import.merge import merge_reference_graph_import_run
-    from grow.genre_tree.bulk_import.merge import merge_genre_trees_import_run
     from grow.region_map.bulk_import.merge import merge_region_map_import_run
     from grow.track.bulk_import.merge import merge_song_import_run
 
@@ -58,7 +57,6 @@ def import_handlers() -> dict[str, Callable[..., Any]]:
         ImportRun.Kind.SONGS: merge_song_import_run,
         ImportRun.Kind.ARTISTS: merge_artist_import_run,
         ImportRun.Kind.REGION_MAP: merge_region_map_import_run,
-        GENRE_TREES_KIND: merge_genre_trees_import_run,
         GENRE_GRAPH_KIND: merge_reference_graph_import_run,
     }
 

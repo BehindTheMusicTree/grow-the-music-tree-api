@@ -24,19 +24,10 @@ from the_music_tree_genre_kit.serializer.model.criteria.input.tree_import.Fields
 from the_music_tree_genre_kit.serializer.model.criteria.input.tree_import.serializer import CriteriaTreeImportSerializer
 
 from grow.bulk_import.analyze import analyze
-from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, GENRE_TREES_KIND, BulkImportRun
+from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.lifecycle import accept_attempt
 from grow.genre_graph.bulk_import.merge import merge_reference_graph_import_run
 from grow.genre_graph.snapshot import graph_snapshot
-from grow.genre_tree.bulk_import.GenreTreeImportPayload import GenreTreeImportPayload
-from grow.genre_tree.bulk_import.merge import (
-    CURATION_EXPORTED_ON,
-    TREE_IMPORT_MODELS,
-    TREE_IMPORT_RUN_KINDS,
-    merge_genre_trees_import_run,
-    node_count,
-    parse_curation_exported_on,
-)
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.curation.CurationSyncState import CurationSyncState
@@ -82,47 +73,12 @@ from grow.workload.queue import without_durable_work
 GENRE_SEARCH_PAYLOAD_VERSION = 2
 
 
-def _is_json_object(data: Any) -> bool:
-    return isinstance(data, dict) and not isinstance(data, QueryDict)
-
-
-def _pop_curation_exported_on(tree_file: Any) -> Any:
-    """The raw curation export of a Gold tree file, popped so the tree serializer sees only its own fields."""
-    return tree_file.pop(CURATION_EXPORTED_ON, None) if _is_json_object(tree_file) else None
-
-
-def _curation_exported_on(request: Request) -> datetime:
-    return parse_curation_exported_on(_pop_curation_exported_on(request.data))
-
-
-_UUID_PATH_PARAM = OpenApiParameter("parent_uuid", OpenApiTypes.UUID, OpenApiParameter.PATH)
-_TASK_ID_BODY = {status.HTTP_202_ACCEPTED: TaskIdSerializer}
-
-
 @extend_schema_view(
     destroy=extend_schema(responses={status.HTTP_204_NO_CONTENT: None}),
     update=extend_schema(request=GenrePutSerializer),
     overview=extend_schema(responses=CriteriaOverviewSerializer),
     search=extend_schema(
         parameters=[GenreSearchQuerySerializer], responses=GenreSearchResultSerializer(many=True), filters=False
-    ),
-    import_tree=extend_schema(
-        request={"application/json": component_ref("GenreTreeImport")},
-        extensions={"x-grow-required-body": True},
-        parameters=PAGE_PARAMETERS,
-        responses={status.HTTP_201_CREATED: paginated_serializer("GenreTreeImportPage", GenreSimpleSerializer)},
-        description="Paginated simple genres of the imported tree.",
-    ),
-    import_trees=extend_schema(
-        extensions={"x-grow-required-body": True},
-        request={
-            "application/json": object_schema(
-                {"trees": {"type": "array", "minItems": 1, "items": component_ref("GenreTreeImport")}}
-            )
-        },
-        description="Pipeline entries require the same curationExportedOn on every tree.",
-        parameters=[HEADER_PARAMETER],
-        responses=_TASK_ID_BODY,
     ),
     exclude=extend_schema(request=GenreExcludeSerializer, responses=GenreDetailedSerializer),
     name_conflicts=extend_schema(responses=GenreNameConflictGroupSerializer(many=True), filters=False),
@@ -134,7 +90,6 @@ _TASK_ID_BODY = {status.HTTP_202_ACCEPTED: TaskIdSerializer}
         request=GenreUnacceptedRootAcceptSerializer, responses={status.HTTP_204_NO_CONTENT: None}
     ),
     link_suggestions=extend_schema(responses=GenreLinkSuggestionSerializer(many=True), filters=False),
-    secondary_parent=extend_schema(request=None, parameters=[_UUID_PATH_PARAM], responses=GenreDetailedSerializer),
     alias_of=extend_schema(
         request=GenreAliasOfSerializer,
         responses={
@@ -193,81 +148,9 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         )
         return Response(payload)
 
-    @action(detail=False, methods=["post"], url_path="tree/import", permission_classes=[IsPipelineOrAdmin])
-    def import_tree(self, request):
-        is_pipeline = request.auth.role == "pipeline"
-        with transaction.atomic():
-            if is_pipeline:
-                state = CurationSyncState.load()
-                state.applied_export_on = _curation_exported_on(request)
-            response = super().import_tree(request)
-            Genre.objects.assert_required_roots_present(get_request_owner(request))
-            analyze(TREE_IMPORT_MODELS)
-            if is_pipeline:
-                state.save(update_fields=["applied_export_on"])
-                ImportRun.objects.create(
-                    kind=TREE_IMPORT_RUN_KINDS[request.data[Fields.TREE_NAME]],
-                    count=node_count(request.data[Fields.TREE]),
-                )
-
-        return response
-
-    import_run_status = import_run_status_action("trees/", GENRE_TREES_KIND, merge_genre_trees_import_run)
     graph_import_run_status = import_run_status_action(
         "graph/", GENRE_GRAPH_KIND, merge_reference_graph_import_run, name="graph_import_run_status"
     )
-
-    @action(detail=False, methods=["post"], url_path="trees/import-runs", permission_classes=[IsPipelineOrAdmin])
-    def import_trees(self, request):
-        """
-        Imports several trees in one asynchronous merge, so a genre that moved between the global and the regional
-        tree keeps its pk and songs. The body is `{trees: [<Gold tree file>]}`, each entry exactly what `tree/import/`
-        takes. A pipeline entry carries its own `curationExportedOn` (popped like there), equal across entries.
-        """
-        owner = get_request_owner(request)
-        record = request.auth.role == "pipeline"
-        pipeline_run = linked_pipeline_run(request)
-        body = request.data if _is_json_object(request.data) else {}
-        unknown = sorted(set(body) - {"trees"})
-        if unknown:
-            raise ValidationError(dict.fromkeys(unknown, "Unknown field: only `trees` is accepted at the top level"))
-        entries = body.get("trees")
-        exports = []
-        if record and isinstance(entries, list):
-            exports = [_pop_curation_exported_on(entry) for entry in entries]
-            parsed = {parse_curation_exported_on(value) for value in exports}
-            if len(parsed) > 1:
-                raise ValidationError({"trees": "Mixed curation exports: every tree needs the same curationExportedOn"})
-        serializer = CriteriaTreeImportSerializer(data=entries, many=True)
-        serializer.is_valid(raise_exception=True)
-        trees = [dict(tree) for tree in serializer.validated_data]
-        if not trees:
-            raise ValidationError({"trees": "At least one tree is required"})
-        exported_on = exports[0] if exports else None
-        payload = {"trees": trees, CURATION_EXPORTED_ON: exported_on}
-        with transaction.atomic():
-            if settings.GROW_BACKGROUND_BACKEND == "legacy":
-                stale = without_durable_work(
-                    BulkImportRun.objects.filter(
-                        kind=GENRE_TREES_KIND,
-                        committed_on__lt=timezone.now() - timedelta(seconds=2 * settings.Q_CLUSTER["timeout"]),
-                    )
-                )
-                GenreTreeImportPayload.objects.filter(run_id__in=stale.values("pk")).delete()
-                stale.delete()
-            now = timezone.now()
-            run = BulkImportRun.objects.create(
-                kind=GENRE_TREES_KIND,
-                committed_on=now,
-                user_id=owner and owner.pk,
-                record=record,
-                pipeline_run_request=pipeline_run,
-            )
-            GenreTreeImportPayload.objects.create(run_id=run.pk, payload=json.loads(json.dumps(payload, default=str)))
-            attempt = accept_attempt(run)
-        if settings.GROW_BACKGROUND_BACKEND == "legacy":
-            enqueue_merge(merge_genre_trees_import_run, run, attempt)
-        return Response({"task_id": attempt.task_id}, status=status.HTTP_202_ACCEPTED)
 
     @action(detail=True, methods=["post"])
     def exclude(self, request: Request, *args, **kwargs) -> Response:
@@ -326,21 +209,6 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         return Response(
             [{**item, "shared_artists": song.shared_artists} for item, song in zip(data, songs, strict=True)]
         )
-
-    @action(
-        detail=True,
-        methods=["post", "delete"],
-        url_path=r"secondary-parents/(?P<parent_uuid>[0-9a-f-]+)",
-        permission_classes=[IsAdmin],
-    )
-    def secondary_parent(self, request: Request, parent_uuid: str, *args, **kwargs) -> Response:
-        genre = Genre.objects.set_secondary_parent(
-            self.get_object(),
-            self._genre_by_uuid(parent_uuid),
-            add=request.method == "POST",
-            **self._get_manager_write_kwargs(request),
-        )
-        return self._detailed(genre)
 
     @action(detail=True, methods=["post"], url_path="alias-of", permission_classes=[IsAdmin])
     def alias_of(self, request: Request, *args, **kwargs) -> Response:

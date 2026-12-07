@@ -98,28 +98,24 @@ class TestCriteriaDetail(GenreTestCase):
 
         assert [child["name"] for child in response.json()["children"]] == ["Created since the import"]
 
-    def test_detail_lineage_follows_additional_primary_parents_of_genres_unknown_to_the_graph(self):
+    def test_detail_lineage_of_a_genre_unknown_to_the_graph_is_its_display_parent(self):
         parent = self.model_fixture_factory.create_genre("Parent")
         other = self.model_fixture_factory.create_genre("Other")
         install_song_graph({parent: [], other: []})
         created = self.model_fixture_factory.create_genre(
             "Created since the import", parent=parent, tree_name="regional"
         )
+        # A stale legacy link must not leak into the detail: the graph and the display parent are the only sources.
         created.additional_primary_parents.add(other)
-        CriteriaLineageRel.objects.filter(descendant=created).delete()
 
         detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": created.uuid})).json()
         other_detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": other.uuid})).json()
 
-        assert [(rel["ascendant"]["name"], rel["degree"]) for rel in detail["ascendants"]] == [
-            ("Other", 1),
-            ("Parent", 1),
-        ]
+        assert [(rel["ascendant"]["name"], rel["degree"]) for rel in detail["ascendants"]] == [("Parent", 1)]
         assert {(edge["parentUuid"], edge["childUuid"]) for edge in detail["ancestorEdges"]} == {
             (str(parent.uuid), str(created.uuid)),
-            (str(other.uuid), str(created.uuid)),
         }
-        assert [child["name"] for child in other_detail["children"]] == ["Created since the import"]
+        assert other_detail["children"] == []
 
     def test_catalogue_pair_includes_primary_descendants(self):
         parent = self.model_fixture_factory.create_genre("Parent")
@@ -220,13 +216,21 @@ class TestCriteriaDetail(GenreTestCase):
         assert regional_counts == {"genreOnlyTracksCount": 1, "genreAndSubgenresTracksCount": {"all": 2}}
 
     def test_tag_detail(self):
-        tag = self.model_fixture_factory.create_tag("Live")
+        root = self.model_fixture_factory.create_tag("Mood")
+        middle = self.model_fixture_factory.create_tag("Energy", parent=root)
+        tag = self.model_fixture_factory.create_tag("Live", parent=middle)
         response = self.api_client.get(reverse("tag-detail", kwargs={"pk": tag.uuid}))
         assert response.status_code == 200
         assert "catalogue" not in response.json()
         assert response.json()["essentialSongs"] == []
         assert response.json()["tracksCount"] == 0
         assert "tracks" not in response.json() and "descendants" not in response.json()
+        assert [
+            (rel["ascendant"]["uuid"], rel["ascendant"]["name"], rel["degree"]) for rel in response.json()["ascendants"]
+        ] == [
+            (str(middle.uuid), "Energy", 1),
+            (str(root.uuid), "Mood", 2),
+        ]
 
     def test_update_and_exclude_queries_do_not_depend_on_song_count(self):
         small = self.model_fixture_factory.create_genre("Small")

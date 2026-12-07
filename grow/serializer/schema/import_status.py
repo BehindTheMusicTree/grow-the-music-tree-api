@@ -2,7 +2,7 @@
 
 from rest_framework import serializers
 
-from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, GENRE_TREES_KIND, BulkImportRun
+from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt
 from grow.model.import_run.ImportRun import ImportRun
 
@@ -65,13 +65,6 @@ class GenreGraphMergeResultSerializer(serializers.Serializer):
     membership_revision = serializers.UUIDField()
 
 
-class GenreTreeMergeResultSerializer(serializers.Serializer):
-    created_count = serializers.IntegerField()
-    updated_count = serializers.IntegerField()
-    deleted_count = serializers.IntegerField()
-    dry_run = serializers.BooleanField()
-
-
 class RegionMapImportRunStatusSerializer(ImportRunStatusSerializer):
     result = RegionMapMergeResultSerializer(required=False)
 
@@ -84,14 +77,9 @@ class GenreGraphImportRunStatusSerializer(ImportRunStatusSerializer):
     result = GenreGraphMergeResultSerializer(required=False)
 
 
-class GenreTreesImportRunStatusSerializer(ImportRunStatusSerializer):
-    result = serializers.DictField(child=GenreTreeMergeResultSerializer(), required=False)
-
-
 IMPORT_RUN_STATUS_SERIALIZERS = {
     ImportRun.Kind.REGION_MAP: RegionMapImportRunStatusSerializer,
     ImportRun.Kind.ARTISTS: CatalogueImportRunStatusSerializer,
     ImportRun.Kind.SONGS: CatalogueImportRunStatusSerializer,
     GENRE_GRAPH_KIND: GenreGraphImportRunStatusSerializer,
-    GENRE_TREES_KIND: GenreTreesImportRunStatusSerializer,
 }

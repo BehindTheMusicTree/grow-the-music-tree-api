@@ -5,7 +5,6 @@ from the_music_tree_api_kit.view.viewset.model.AppModelViewSet import AppModelVi
 from grow.openapi.documents import DOCUMENTS, GROW_DOCUMENTS, adapt_document
 from grow.openapi.ndjson import artist_upload_row
 from grow.openapi.regions import legacy_region_map, region_map_import_row, region_map_paths
-from grow.openapi.trees import tree_import_components
 
 
 def _is_inherited(view_cls: type, name: str) -> bool:
@@ -61,7 +60,6 @@ def embed_wire_contracts(result: dict[str, Any], **kwargs: Any) -> dict[str, Any
     for name, load in DOCUMENTS.items():
         _add_unique(components, adapt_document(name, load()))
 
-    _add_unique(components, tree_import_components(components))
     _add_unique(
         components,
         {

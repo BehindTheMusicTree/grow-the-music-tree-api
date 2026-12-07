@@ -2,7 +2,7 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseCriteriaLineageRelWithoutDescendant } from './zGrowResponseCriteriaLineageRelWithoutDescendant.js';
+import { zGrowResponseCriteriaAscendant } from './zGrowResponseCriteriaAscendant.js';
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 import { zGrowResponseCriteriaRoot } from './zGrowResponseCriteriaRoot.js';
 import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
@@ -22,7 +22,7 @@ export const zGrowResponseGenreDetailed = z.object({
     wikidataId: z.string().readonly().nullable(),
     summary: z.string().nullable(),
     parent: zGrowResponseCriteriaMinimum.nullable(),
-    ascendants: z.array(zGrowResponseCriteriaLineageRelWithoutDescendant).readonly(),
+    ascendants: z.array(zGrowResponseCriteriaAscendant).readonly(),
     root: zGrowResponseCriteriaRoot,
     children: z.array(zGrowResponseCriteriaMinimum).readonly(),
     criteriaPlaylist: zGrowResponseGenreCataloguePlaylist.readonly(),

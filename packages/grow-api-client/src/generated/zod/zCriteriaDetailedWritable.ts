@@ -2,8 +2,6 @@
 
 import * as z from 'zod';
 
-import { zCriteriaLineageRelWithoutDescendantWritable } from './zCriteriaLineageRelWithoutDescendantWritable.js';
-
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
@@ -22,7 +20,6 @@ import { zCriteriaLineageRelWithoutDescendantWritable } from './zCriteriaLineage
 export const zCriteriaDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullable(),
-    ascendants: z.array(zCriteriaLineageRelWithoutDescendantWritable),
     children: z.array(z.unknown()),
     tracksCount: z.int(),
     updatedOn: z.iso.datetime({ offset: true }).nullable()

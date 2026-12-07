@@ -4,12 +4,11 @@ from django.db import connection, transaction
 
 from grow.artist.bulk_import.ArtistImportStaging import ArtistImportStaging
 from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
-from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, GENRE_TREES_KIND, BulkImportRun
+from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.merge_lock import IMPORT_LOCK_KEY
 from grow.bulk_import.staging_partitions import delete_run_rows
 from grow.genre_graph.bulk_import.GenreGraphImportPayload import GenreGraphImportPayload
-from grow.genre_tree.bulk_import.GenreTreeImportPayload import GenreTreeImportPayload
 from grow.model.import_run.ImportRun import ImportRun
 from grow.region_map.bulk_import.RegionMapFileStaging import RegionMapFileStaging
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
@@ -22,7 +21,6 @@ STAGING = {
     ImportRun.Kind.SONGS: (SongImportStaging, SongAssignmentStaging),
     ImportRun.Kind.ARTISTS: (ArtistImportStaging,),
     ImportRun.Kind.REGION_MAP: (RegionMapFileStaging,),
-    GENRE_TREES_KIND: (GenreTreeImportPayload,),
     GENRE_GRAPH_KIND: (GenreGraphImportPayload,),
 }
 

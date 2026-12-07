@@ -2,17 +2,27 @@
 
 import * as z from 'zod';
 
-import { zCriteriaSide } from './zCriteriaSide.js';
-import { zNullEnum } from './zNullEnum.js';
+import { zGenreTreeParentRefs } from './zGenreTreeParentRefs.js';
 
 export const zGenreTreeNode = z.object({
-    name: z.string(),
-    side: z.union([
-        zCriteriaSide,
-        zNullEnum
-    ]),
-    id: z.string().nullish(),
-    primaryParents: z.array(z.string()).optional(),
-    secondaryParents: z.array(z.string()).optional(),
-    children: z.array(z.lazy((): any => zGenreTreeNode))
+    id: z.string().min(1),
+    name: z.string().min(1),
+    side: z.enum(['pop']).optional(),
+    isUnacceptedRoot: z.literal(true).optional(),
+    isUmbrella: z.literal(true).optional(),
+    overviewType: z.enum(['current', 'historical']).optional(),
+    scene: z.enum(['commercial', 'underground']).optional(),
+    children: z.array(z.lazy((): any => zGenreTreeNode)),
+    primaryParents: zGenreTreeParentRefs.optional(),
+    secondaryParents: zGenreTreeParentRefs.optional(),
+    summary: z.string().min(1).optional(),
+    description: z.string().min(1).optional(),
+    summarySourceUrl: z.string().min(1).optional(),
+    image: z.object({
+        url: z.string().max(2048).regex(/^https:\/\//),
+        pageUrl: z.string().max(2048).regex(/^https:\/\//),
+        author: z.string().min(1).nullable(),
+        license: z.string().min(1),
+        licenseUrl: z.string().max(2048).regex(/^https?:\/\//).nullable()
+    }).optional()
 });

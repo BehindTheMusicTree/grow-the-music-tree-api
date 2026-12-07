@@ -2,7 +2,7 @@
 
 import * as z from 'zod';
 
-import { zGenreTreeNode2 } from './zGenreTreeNode2.js';
+import { zGenreTreeNode } from './zGenreTreeNode.js';
 import { zGenreTreeParentRefs } from './zGenreTreeParentRefs.js';
 
 /**
@@ -11,7 +11,7 @@ import { zGenreTreeParentRefs } from './zGenreTreeParentRefs.js';
 export const zGenreTree = z.object({
     treeName: z.enum(['global', 'regional']),
     curationExportedOn: z.iso.datetime({ offset: true }).min(1),
-    tree: z.array(zGenreTreeNode2),
+    tree: z.array(zGenreTreeNode),
     crossTreeSecondaryParents: z.array(z.object({
         id: z.string().min(1),
         secondaryParents: zGenreTreeParentRefs
