@@ -78,7 +78,6 @@ def test_batched_assignment_changes_conserve_null_and_assigned_buckets():
     assert_counts({None: 4})
 
 
-@pytest.mark.xfail(strict=True, reason="#743")
 def test_unrelated_dataset_and_empty_transitions_preserve_counts_and_version():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Genre")
