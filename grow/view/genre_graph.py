@@ -245,7 +245,7 @@ class ReferenceGraphImportRunsView(GraphView):
                 kind=GENRE_GRAPH_KIND,
                 committed_on=timezone.now(),
                 user_id=owner and owner.pk,
-                record=False,
+                record=request.auth.role == "pipeline",
                 pipeline_run_request=pipeline_run,
             )
             GenreGraphImportPayload.objects.create(run_id=run.pk, payload=body)

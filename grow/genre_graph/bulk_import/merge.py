@@ -33,6 +33,7 @@ from grow.model.criteria.Criteria import Criteria
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
+from grow.model.import_run.ImportRun import ImportRun
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.playlist.GenreMembershipCount import GenreMembershipCount
@@ -71,17 +72,19 @@ def merge_reference_graph_import_run(
     Imports the run's reference graph with `import_reference_graph`, which re-checks the expected revision and every
     binding under its locks: the request-time checks are only a fast failure. Validation errors reach the status
     endpoint as `GraphValidationError: <message>` (a stale revision as `GraphRevisionConflict: ...`).
+    A pipeline import (`record`) also adds a `genre_graph` `ImportRun` for the freshness page, unchanged graph included:
+    then every node counts as skipped.
     """
     return execute_merge(
         run_id,
         attempt_id,
         GenreGraphImportPayload,
-        lambda: _merge(run_id),
+        lambda: _merge(run_id, record),
         public_errors=(GraphValidationError,),
     )
 
 
-def _merge(run_id: int) -> dict[str, Any]:
+def _merge(run_id: int, record: bool) -> dict[str, Any]:
     body = GenreGraphImportPayload.objects.get(run_id=run_id).payload
     expected = body["expected_revision"]
     stats = GraphPublicationStats()
@@ -93,7 +96,13 @@ def _merge(run_id: int) -> dict[str, Any]:
         retirements=body.get("retirements"),
         publication_stats=stats,
     )
-    if str(dataset.revision) != expected:
+    unchanged = str(dataset.revision) == expected
+    if record:
+        count = len(body["graph"]["nodes"])
+        ImportRun.objects.create(
+            kind=ImportRun.Kind.GENRE_GRAPH, count=count, skipped_count=count if unchanged else None
+        )
+    if not unchanged:
         models: list[type[Model]] = list(GRAPH_REVISION_MODELS)
         if expected is None:
             models.append(GenreGraphAssignmentBackup)

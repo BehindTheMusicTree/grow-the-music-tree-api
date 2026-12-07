@@ -10,6 +10,7 @@ import { zImportRun } from './zImportRun.js';
 export const zImportRunLatest = z.object({
     globalTree: zImportRun.nullable(),
     regionalTree: zImportRun.nullable(),
+    genreGraph: zImportRun.nullable(),
     songs: zImportRun.nullable(),
     artists: zImportRun.nullable(),
     unresolvedGenreTags: zImportRun.nullable(),

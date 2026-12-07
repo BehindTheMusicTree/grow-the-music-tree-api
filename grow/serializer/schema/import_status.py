@@ -77,7 +77,7 @@ class GenreGraphImportRunStatusSerializer(ImportRunStatusSerializer):
     result = GenreGraphMergeResultSerializer(required=False)
 
 
-IMPORT_RUN_STATUS_SERIALIZERS = {
+IMPORT_RUN_STATUS_SERIALIZERS: dict[str, type[ImportRunStatusSerializer]] = {
     ImportRun.Kind.REGION_MAP: RegionMapImportRunStatusSerializer,
     ImportRun.Kind.ARTISTS: CatalogueImportRunStatusSerializer,
     ImportRun.Kind.SONGS: CatalogueImportRunStatusSerializer,
