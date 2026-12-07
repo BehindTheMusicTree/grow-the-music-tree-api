@@ -330,6 +330,7 @@ def test_song_list_query_count_is_constant_across_pages_and_within_budget():
         with CaptureQueriesContext(connection) as queries:
             response = client.get(reverse("song-list"), params)
         assert response.status_code == status.HTTP_200_OK, response.content[:500]
+        assert not [q["sql"] for q in queries.captured_queries if "genregraph" in q["sql"] and '"payload"' in q["sql"]]
         counts.append(
             QueryCounts.from_queries(queries.captured_queries).assert_protocol(snapshot=True, vendor=connection.vendor)
         )

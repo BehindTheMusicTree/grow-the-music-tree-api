@@ -427,9 +427,17 @@ class TestOverviewKindFromGraph(AppTestCase):
 
         assert _kinds() == []
 
+    def test_stored_graph_then_flags_cover_active_nodes_only(self):
+        _store_contract_6_graph()
+
+        flags = reference_overview_flags()
+
+        assert flags[OVERVIEW_A] is True
+        assert flags[GRAPH_GENRE] is False
+
     def test_stored_graph_not_in_contract_6_then_raises(self):
         _store_contract_6_graph()
-        GenreGraphDataset.objects.filter(pk=DATASET_KEY).update(payload={"contractVersion": 5})
+        GenreGraphDataset.objects.filter(pk=DATASET_KEY).update(contract_version=5)
 
         with pytest.raises(GraphValidationError):
             reference_overview_flags()

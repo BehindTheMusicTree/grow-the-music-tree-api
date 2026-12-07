@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from importlib import import_module
 from threading import Barrier, Event
 from uuid import uuid4
@@ -123,8 +124,10 @@ def test_other_datasets_keep_their_own_attribution_for_a_track():
     factory = ModelFixtureFactory(None)
     song = factory.create_song("Song", None)
     for key in ("personal-one", "personal-two"):
-        dataset = GenreGraphDataset.objects.create(key=key, payload={})
-        node = dataset.nodes.create(identity="one", is_umbrella=False)
+        dataset = GenreGraphDataset.objects.create(
+            key=key, contract_version=7, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
+        )
+        node = dataset.nodes.create(identity="one", is_umbrella=False, is_overview=False)
         GenreGraphAttribution.objects.create(track_id=song.pk, node=node, dataset=dataset)
     assert GenreGraphAttribution.objects.filter(track_id=song.pk).count() == 2
     assert Song.objects.get(pk=song.pk).membership_genre_id is None
@@ -137,7 +140,9 @@ def test_assigned_node_identity_cannot_change_across_membership_boundary(field):
     song = factory.create_song("Song", None)
     dataset = install_song_graph({genre: [song]})
     node = dataset.nodes.get(identity=f"LOCAL:{genre.pk}")
-    other = GenreGraphDataset.objects.create(key="other", payload={})
+    other = GenreGraphDataset.objects.create(
+        key="other", contract_version=7, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
+    )
     value = other.pk if field == "dataset_id" else "LOCAL:changed"
     with pytest.raises(IntegrityError), transaction.atomic():
         dataset.nodes.filter(pk=node.pk).update(**{field: value})
@@ -229,8 +234,10 @@ def test_concurrent_raw_assignments_leave_a_single_attribution():
     CriteriaPlaylist.objects.get_or_create(user=None, criteria=None, type_id=0)
     factory = ModelFixtureFactory(None)
     song = factory.create_song("Song", None)
-    dataset = GenreGraphDataset.objects.create(key="grow", payload={})
-    nodes = [dataset.nodes.create(identity=key, is_umbrella=False).pk for key in ("one", "two")]
+    dataset = GenreGraphDataset.objects.create(
+        key="grow", contract_version=7, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
+    )
+    nodes = [dataset.nodes.create(identity=key, is_umbrella=False, is_overview=False).pk for key in ("one", "two")]
     barrier = Barrier(2)
 
     def assign(node_id):

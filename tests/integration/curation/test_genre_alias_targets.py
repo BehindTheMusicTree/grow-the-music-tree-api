@@ -60,7 +60,9 @@ class TestGenreAliasTargets(AppTestCase):
         }
         url = reverse("import-runs-unresolved-genre-tags")
         assert self.api_client.post(url, report).status_code == 400
-        GenreGraphDataset.objects.create(key=DATASET_KEY, payload={"curationExportedOn": export["exported_on"]})
+        GenreGraphDataset.objects.create(
+            key=DATASET_KEY, contract_version=7, curation_exported_on=export["exported_on"]
+        )
         review = report["genreAliasReview"]
         bad_issue = {**issue, "tag": untouched.key, "lastKnownLabel": "Wrong label"}
         assert (

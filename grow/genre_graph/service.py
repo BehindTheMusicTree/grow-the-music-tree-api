@@ -17,7 +17,9 @@ from the_music_tree_genre_kit.genre_graph.models import (
 )
 from the_music_tree_genre_kit.genre_graph.publication import publish_staged_attributions
 from the_music_tree_genre_kit.genre_graph.storage import (
+    GRAPH_CONTRACT_VERSION,
     GraphRevisionConflict,
+    current_payload,
     graph_write_transaction,
     merge_graph_nodes,
     replace_graph,
@@ -86,17 +88,22 @@ def reference_dataset() -> GenreGraphDataset:
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
     except GenreGraphDataset.DoesNotExist as error:
         raise GraphValidationError("Import the reference graph with an explicit identity mapping first") from error
-    if dataset.payload.get("contractVersion") != 7:
-        raise GraphValidationError("Stored reference graph is not in contract 7: re-import required")
+    if dataset.contract_version != GRAPH_CONTRACT_VERSION:
+        raise GraphValidationError(
+            f"Stored reference graph is not in contract {GRAPH_CONTRACT_VERSION}: re-import required"
+        )
     return dataset
 
 
 def reference_overview_flags() -> dict[str, bool]:
-    """Node id -> isOverview in the stored reference graph, empty before its first import. Read from the payload:
-    since contract 6 an overview's node row has state "regional", like a regional genre's."""
+    """Active node id -> isOverview in the stored reference graph, empty before its first import. Read from the
+    `is_overview` column: since contract 6 an overview's node state is "regional", like a regional genre's."""
     if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
         return {}
-    return {node["id"]: node["isOverview"] for node in reference_dataset().payload["nodes"]}
+    reference_dataset()
+    return dict(
+        GenreGraphNode.objects.filter(dataset_id=DATASET_KEY, is_active=True).values_list("identity", "is_overview")
+    )
 
 
 def _legacy_genres(identities) -> dict[str, UUID]:
@@ -345,7 +352,7 @@ def _publish_revision(
             projection.append(genre)
         Genre.objects.bulk_update(projection, ["parent", "root"], batch_size=250)
         placed = _place_kept_genres(genres, set(kept), nodes) if kept is not None else None
-        project_classification_parents(dataset.payload)
+        project_classification_parents(graph.to_payload())
         project_genre_closures(DATASET_KEY)
     if placed is not None:
         _report_kept_genres(placed)
@@ -441,7 +448,7 @@ def import_reference_graph(
             raise GraphValidationError(f"Mapping must reference an existing ownerless genre: {identity}")
         if bindings[identity] in genres and genres[bindings[identity]].genre_graph_id not in (None, identity):
             raise GraphValidationError(f"Genre UUID already belongs to another semantic identity: {identity}")
-    if current is not None and current.payload == graph.to_payload():
+    if current is not None and current_payload(current) == graph.to_payload():
         if bindings != active:
             raise GraphValidationError("An unchanged graph cannot change its bindings")
         return current
@@ -510,7 +517,7 @@ def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) ->
         if dataset.revision == current.revision:
             materialization.discard()
             return dataset
-        graph = _normalized_graph(dataset.payload)
+        graph = _normalized_graph(current_payload(dataset))
         genres = dict(Genre.objects.filter(user__isnull=True).in_bulk())
         bindings = {
             identity: pk
@@ -522,7 +529,7 @@ def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) ->
         retirements = {source.genre_graph_id: {"target": target.genre_graph_id, "provenance": provenance}}
         # A merge is not a new export: the curation provenance stays the one of the last import, or of the graph itself
         # when it was installed without one.
-        exported_on = state.applied_export_on or parse_datetime(dataset.payload["curationExportedOn"])
+        exported_on = state.applied_export_on or dataset.curation_exported_on
         _publish_revision(
             dataset=dataset,
             graph=graph,
