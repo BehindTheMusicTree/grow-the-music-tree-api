@@ -20,7 +20,6 @@ from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.children.genre.GenreEssentialSong import GenreEssentialSong
 from grow.model.criteria.children.tag.Tag import Tag
 from grow.model.criteria.Criteria import Criteria
-from grow.model.criteria.lineage_rel.CriteriaLineageRel import CriteriaLineageRel
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationExport import CurationExport
 from grow.model.curation.CurationReviewItem import CurationReviewItem
@@ -63,7 +62,6 @@ __all__ = [
     "BulkImportDeletion",
     "BulkImportRun",
     "Criteria",
-    "CriteriaLineageRel",
     "CriteriaPlaylist",
     "CurationEntry",
     "CurationExport",

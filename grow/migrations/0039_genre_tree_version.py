@@ -5,8 +5,6 @@ from django.db import migrations, models
 # Every table CriteriaPlaylistSimpleSerializer reads for the genre tree; a write to any of them changes the tree.
 TRACKED_TABLES = [
     "grow_criteria",
-    "grow_criteria_additional_primary_parents",
-    "grow_criteria_secondary_parents",
     "grow_criteria_playlist",
     "grow_genre",
     "the_music_tree_genre_kit_criteriatype",

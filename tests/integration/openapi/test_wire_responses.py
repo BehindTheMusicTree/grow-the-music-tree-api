@@ -5,7 +5,7 @@ from jsonschema import ValidationError
 
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.openapi import ROOT, assert_response_matches_schema, normalize_wire, wire_fixture
-from tests.utils.song_graph import install_graph_from_legacy_links
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestStrictWireResponses(AppTestCase):
@@ -101,7 +101,7 @@ class TestWireFixtures(AppTestCase):
     def test_genre_playlist_tree_fixture(self):
         root = self.model_fixture_factory.create_genre("Root")
         self.model_fixture_factory.create_genre("Child", parent=root)
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         self.check("genre-playlist-tree", "/v1/genre-playlists/tree/?tree_name=global")
 
     def test_song_without_album_or_video_fixture(self):

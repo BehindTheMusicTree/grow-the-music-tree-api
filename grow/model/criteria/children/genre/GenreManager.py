@@ -266,19 +266,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             new_value=instance.parent.name if instance.parent else None,
         )
 
-    @staticmethod
-    def _drop_new_parent_links(instance: Genre, new_parent: Genre, kwargs: dict[str, Any]) -> None:
-        """A parent can only be linked once: when `new_parent` is already a secondary or additional primary parent,
-        puts that field minus it in `kwargs`."""
-        for field in ("secondary_parents", "additional_primary_parents"):
-            if field in kwargs or (
-                field == "additional_primary_parents" and not instance.allows_multiple_primary_parents
-            ):
-                continue
-            links = list(getattr(instance, field).all())
-            if any(p.pk == new_parent.pk for p in links):
-                kwargs[field] = [p for p in links if p.pk != new_parent.pk]
-
     def _on_renamed(self, instance: Genre, *, old_name: str, actor: Any = None) -> None:
         if actor is not None:
             instance.has_name_conflict = False
@@ -556,9 +543,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         essential_songs_changed = "essential_songs" in kwargs and [
             song.pk for song in kwargs["essential_songs"]
         ] != self._essential_track_pks(instance)
-        new_parent = kwargs.get("parent")
-        if new_parent is not None:
-            self._drop_new_parent_links(instance, new_parent, kwargs)
         if summary_changed:
             kwargs["summary_source_url"] = None
         if actor is not None and essential_songs_changed:

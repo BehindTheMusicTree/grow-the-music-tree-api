@@ -40,7 +40,7 @@ from grow.track.bulk_import.merge import _merge
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.essential_songs import add_essential_song
-from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph, link_extra_parents
 from tests.utils.staging import ensure_staging_partitions
 
 MBID = "b1a9c0e9-d987-4042-ae91-78d6a3267d69"
@@ -222,7 +222,7 @@ class TestImportRunMerge(AppTestCase):
 
     def _review(self, songs: list[dict]) -> tuple[dict, list[dict]]:
         """Installs a graph mirroring the stored genres and derives the reviewed assignments from `genre_name`."""
-        dataset = install_graph_from_legacy_links()
+        dataset = install_graph_from_parents()
         dataset.refresh_from_db()  # attributions bump the membership revision after the graph is installed
         by_name = {genre.name.lower(): genre for genre in Genre.objects.filter(user__isnull=True)}
         rows = []
@@ -563,7 +563,7 @@ class TestImportRunMerge(AppTestCase):
         rock.parent = music
         rock.save()
         fusion = self.model_fixture_factory.create_genre("Fusion", parent=rock)
-        fusion.additional_primary_parents.add(jazz)
+        link_extra_parents(fusion, jazz)
         pop = self.model_fixture_factory.create_genre("Pop")
 
         self._sync([{**SONG, "genre_name": "Fusion"}])

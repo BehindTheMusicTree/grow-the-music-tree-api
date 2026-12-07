@@ -14,7 +14,7 @@ from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.play.Play import Play
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.song_graph import install_graph_from_legacy_links
+from tests.utils.song_graph import install_graph_from_parents, link_extra_parents
 
 TRACKED_TABLES = {
     *import_module("grow.migrations.0177_graph_dataset_tree_version").TRACKED_TABLES,
@@ -27,7 +27,6 @@ UNTRACKED_READS = {
     "grow_genre_catalogue_count": "derived from the song/track sources whose triggers bump the token (migration 0115)",
     "grow_genre_tree_version": "holds the token the triggers bump",
     "the_music_tree_genre_kit_genregraphaccess": "derived from the dataset payload, whose revision is tracked",
-    "grow_criteria_lineage_rel": "derived from the parent links of grow_criteria, which is tracked",
 }
 
 
@@ -81,15 +80,14 @@ class TestCase(AppTestCase):
     def test_tree_matches_list_except_tree_only_payload_omissions(self):
         metal = self.model_fixture_factory.create_genre("Metal", summary="Heavy", wikidata_id="Q38848")
         punk = Genre.objects.get(name="Punk")
-        punk.secondary_parents.add(metal, self.rock)
         regional = Genre.objects.get(name="Italian progressive rock")
-        regional.additional_primary_parents.add(self.rock, metal)
+        link_extra_parents(regional, self.rock, metal)
         self.model_fixture_factory.create_genre("Zeuhl", parent=regional, tree_name="regional")
         self.model_fixture_factory.create_song(title="Song", genre=punk)
         self.model_fixture_factory.create_tag("Live")
 
         for tree_name in ("global", "regional"):
-            install_graph_from_legacy_links()
+            install_graph_from_parents()
             tree = self.api_client.get(TREE_PATH, {"tree_name": tree_name})
             listed = self.api_client.get(reverse("genre-playlist-list"), {"tree_name": tree_name, "page_size": 1000})
 
@@ -106,8 +104,8 @@ class TestCase(AppTestCase):
     def test_tree_lists_every_graph_parent_as_primary(self):
         metal = self.model_fixture_factory.create_genre("Metal")
         punk = Genre.objects.get(name="Punk")
-        punk.additional_primary_parents.add(metal)
-        install_graph_from_legacy_links()
+        link_extra_parents(punk, metal)
+        install_graph_from_parents()
 
         rows = self.api_client.get(TREE_PATH, {"tree_name": "global"}).json()
         criteria = next(row["criteria"] for row in rows if row["criteria"] and row["criteria"]["name"] == "Punk")
@@ -171,13 +169,6 @@ class TestCase(AppTestCase):
 
     def test_token_bumps_on_queryset_update(self):
         self._assert_bumps(lambda: Genre.objects.filter(pk=self.rock.pk).update(summary="Loud"))
-
-    def test_token_bumps_on_bulk_create(self):
-        punk = Genre.objects.get(name="Punk")
-        through = Genre.secondary_parents.through
-        self._assert_bumps(
-            lambda: through.objects.bulk_create([through(from_criteria_id=punk.pk, to_criteria_id=self.rock.pk)])
-        )
 
     def test_token_bumps_on_track_add_and_delete(self):
         track = None

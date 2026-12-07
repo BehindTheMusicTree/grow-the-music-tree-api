@@ -9,7 +9,9 @@ AFTER = [("grow", "0090_region_map_tileset_index")]
 
 class TestCase(TransactionTestCase):
     def tearDown(self):
-        MigrationExecutor(connection).migrate(AFTER)
+        # The flush that follows only knows the current models: leave no table of a dropped model behind.
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
         super().tearDown()
 
     def test_drops_geometry_snapshots_when_it_is_the_only_pending_migration(self):

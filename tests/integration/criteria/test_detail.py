@@ -3,11 +3,10 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
-from grow.model.criteria.lineage_rel.CriteriaLineageRel import CriteriaLineageRel
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.integration.criteria.GenreTestCase import GenreTestCase
 from tests.utils.essential_songs import add_essential_song
-from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph, link_extra_parents
 
 
 class TestCriteriaDetail(GenreTestCase):
@@ -26,7 +25,7 @@ class TestCriteriaDetail(GenreTestCase):
                 song.artists.add(self.model_fixture_factory.create_artist(f"{genre.name} artist {index}"))
                 add_essential_song(genre, song)
 
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
 
         def get(genre):
             return self.api_client.get(reverse("genre-detail", kwargs={"pk": genre.uuid}))
@@ -54,10 +53,6 @@ class TestCriteriaDetail(GenreTestCase):
             {france: [], occitan: [], overview: [], folk: []},
             classifications=[(occitan, france), (overview, france), (folk, occitan), (folk, overview)],
         )
-        # The graph import no longer maintains the legacy lineage table: stale rows must not leak into the detail.
-        CriteriaLineageRel.objects.filter(descendant=folk).delete()
-        legacy_only = self.model_fixture_factory.create_genre("Legacy only")
-        CriteriaLineageRel.objects.create(user=None, descendant=folk, ascendant=legacy_only, degree=1)
 
         def get(genre):
             response = self.api_client.get(reverse("genre-detail", kwargs={"pk": genre.uuid}))
@@ -105,8 +100,6 @@ class TestCriteriaDetail(GenreTestCase):
         created = self.model_fixture_factory.create_genre(
             "Created since the import", parent=parent, tree_name="regional"
         )
-        # A stale legacy link must not leak into the detail: the graph and the display parent are the only sources.
-        created.additional_primary_parents.add(other)
 
         detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": created.uuid})).json()
         other_detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": other.uuid})).json()
@@ -123,7 +116,7 @@ class TestCriteriaDetail(GenreTestCase):
         self.model_fixture_factory.create_song("Direct", genre=parent, youtube_video_id=None)
         self.model_fixture_factory.create_song("Child song", genre=child)
 
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         response = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid}))
 
         assert response.status_code == 200
@@ -137,7 +130,7 @@ class TestCriteriaDetail(GenreTestCase):
         parent = self.model_fixture_factory.create_genre("Parent")
         child = self.model_fixture_factory.create_genre("Child", parent=parent)
         regional = self.model_fixture_factory.create_genre("Regional", tree_name="regional")
-        regional.additional_primary_parents.add(parent)
+        link_extra_parents(regional, parent)
         direct = self.model_fixture_factory.create_song("Direct", genre=parent)
         child_song = self.model_fixture_factory.create_song("Child song", genre=child)
         regional_song = self.model_fixture_factory.create_song("Regional song", genre=regional)
@@ -145,7 +138,7 @@ class TestCriteriaDetail(GenreTestCase):
         TrackPlaylistRel.objects.filter(playlist=playlist, track=child_song).delete()
         TrackPlaylistRel.objects.get_or_create(playlist=playlist, track=regional_song, defaults={"user": None})
 
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         response = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid}))
 
         assert response.status_code == 200
@@ -160,7 +153,7 @@ class TestCriteriaDetail(GenreTestCase):
         child = self.model_fixture_factory.create_genre("Child", parent=parent)
         self.model_fixture_factory.create_song("Child song", genre=child, youtube_video_id=None)
 
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid})).json()
         tree = self.api_client.get(reverse("genre-playlist-list") + "tree/", {"tree_name": "global"}).json()
         tree_parent = next(row for row in tree if row["name"] == "Parent")
@@ -176,11 +169,10 @@ class TestCriteriaDetail(GenreTestCase):
     def test_catalogue_tree_includes_descendants_from_another_tree(self):
         parent = self.model_fixture_factory.create_genre("Canonical")
         regional = self.model_fixture_factory.create_genre("Regional", tree_name="regional")
-        regional.additional_primary_parents.add(parent)
-        CriteriaLineageRel.objects.create(descendant=regional, ascendant=parent, degree=1)
+        link_extra_parents(regional, parent)
         self.model_fixture_factory.create_song("Song", genre=regional)
 
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid})).json()
         tree = self.api_client.get(reverse("genre-playlist-list") + "tree/", {"tree_name": "global"}).json()
         tree_parent = next(row for row in tree if row["name"] == "Canonical")
@@ -197,14 +189,14 @@ class TestCriteriaDetail(GenreTestCase):
         parent = self.model_fixture_factory.create_genre("Canonical parent")
         child = self.model_fixture_factory.create_genre("Canonical child", parent=parent)
         regional = self.model_fixture_factory.create_genre("Regional child", tree_name="regional")
-        regional.additional_primary_parents.add(parent, child)
+        link_extra_parents(regional, parent, child)
         regional_child = self.model_fixture_factory.create_genre(
             "Regional grandchild", parent=regional, tree_name="regional"
         )
         for genre in (parent, child, regional, regional_child):
             self.model_fixture_factory.create_song(f"Song {genre.name}", genre=genre)
 
-        install_graph_from_legacy_links()
+        install_graph_from_parents()
         parent_counts = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid})).json()["catalogue"]
         regional_counts = self.api_client.get(reverse("genre-detail", kwargs={"pk": regional.uuid})).json()["catalogue"]
         tree = self.api_client.get(reverse("genre-playlist-list") + "tree/", {"tree_name": "global"}).json()

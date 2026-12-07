@@ -24,7 +24,7 @@ from grow.model.song.Song import Song
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.query_budget import SNAPSHOT_ISOLATION, QueryCounts
-from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph
 
 # Genre playlist summaries read the graph, catalogue and membership buckets in one
 # statement, with the closures and parents of the selected genres: no graph read of its own, cold or not. This
@@ -73,14 +73,14 @@ def _seed_genres(start: int, stop: int) -> None:
         genre = factory.create_genre(f"Genre {index}", parent=root)
         factory.create_tag(f"Tag {index}")
         factory.create_song(title=f"Track {index}", genre=genre)
-    install_graph_from_legacy_links()
+    install_graph_from_parents()
 
 
 def _seed_tracks(start: int, stop: int) -> None:
     genre = GenrePlaylist.objects.get(criteria__name="Root").criteria if start else factory.create_genre("Root")
     for index in range(start, stop):
         factory.create_song(title=f"Track {index}", genre=genre)
-    install_graph_from_legacy_links()
+    install_graph_from_parents()
 
 
 def _seed_plays(start: int, stop: int) -> None:
@@ -102,7 +102,7 @@ def _seed_artists(start: int, stop: int) -> None:
         album = factory.create_album(f"Album {index}")
         album.album_artists.set([band, member])
         factory.create_song(title=f"Track {index}", genre=genre, artists=[band, member])
-    install_graph_from_legacy_links()
+    install_graph_from_parents()
 
 
 def _seed_artist_genre_counts(start: int, stop: int) -> None:
@@ -112,7 +112,7 @@ def _seed_artist_genre_counts(start: int, stop: int) -> None:
         genre = factory.create_genre(f"Genre {index}", parent=root)
         factory.create_song(title=f"Track {index}", genre=genre, artists=[band])
         factory.create_song(title=f"Unplayable {index}", genre=genre, artists=[band], youtube_video_id=None)
-    install_graph_from_legacy_links()
+    install_graph_from_parents()
 
 
 def _root_playlist_path(name: str) -> str:
@@ -205,7 +205,7 @@ def _count_calibrated(queries) -> int:
 @pytest.mark.django_db(transaction=True)
 def test_genre_detail_query_count_ignores_graph_cache_and_writes():
     _seed_genres(0, 3)
-    install_graph_from_legacy_links()
+    install_graph_from_parents()
     genre = Genre.objects.filter(user__isnull=True).first()
     song = factory.create_song(title="Detail song", genre=genre)
     other = Genre.objects.filter(user__isnull=True).exclude(pk=genre.pk).first()
@@ -258,7 +258,7 @@ def test_genre_tree_query_count_is_constant_and_within_budget():
     assert counts == TREE_BUDGETS
 
 
-REPARENT_BUDGET = 43
+REPARENT_BUDGET = 25
 
 
 def _count_reparent_queries(track_count: int) -> int:

@@ -25,7 +25,12 @@ from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlayl
 from grow.model.song.Song import Song
 from grow.query_expressions import InSubquery
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
-from tests.utils.song_graph import install_graph_from_legacy_links, install_song_graph
+from tests.utils.song_graph import (
+    install_graph_from_parents,
+    install_song_graph,
+    link_extra_parents,
+    unlink_extra_parent,
+)
 
 
 @pytest.fixture
@@ -34,14 +39,13 @@ def tree():
     root = factory.create_genre("Selection root")
     other_root = factory.create_genre("Other root")
     canonical = factory.create_genre("Canonical child", parent=root)
-    canonical.additional_primary_parents.add(other_root)
+    link_extra_parents(canonical, other_root)
     regional = factory.create_genre("Regional child", tree_name="regional")
-    regional.additional_primary_parents.add(root)
+    link_extra_parents(regional, root)
     diamond = factory.create_genre("Diamond", tree_name="regional", parent=regional)
-    diamond.additional_primary_parents.add(canonical)
+    link_extra_parents(diamond, canonical)
     secondary = factory.create_genre("Secondary only")
-    secondary.secondary_parents.add(root)
-    install_graph_from_legacy_links()
+    install_graph_from_parents()
     kept = factory.create_genre("Kept without node")
     return {
         "root": root,
@@ -126,9 +130,9 @@ def test_graph_republication_reprojects_closures(tree):
         "ancestor_id", flat=True
     )
     assert other_root.pk in set(ancestors)
-    canonical.additional_primary_parents.remove(other_root)
+    unlink_extra_parent(canonical, other_root)
     token = GenreTreeVersion.current_closure_token()
-    install_graph_from_legacy_links()
+    install_graph_from_parents()
 
     assert GenreTreeVersion.current_closure_token() != token
     assert set(ancestors.all()) == genre_selections().ancestors[canonical.pk]
@@ -145,9 +149,9 @@ def test_classification_parents_are_projected_sorted_by_name(tree):
 def test_graph_republication_reloads_closures(tree):
     other_root, canonical = tree["other_root"], tree["canonical"]
     before = genre_selections()
-    canonical.additional_primary_parents.remove(other_root)
+    unlink_extra_parent(canonical, other_root)
     token = GenreTreeVersion.current_token()
-    install_graph_from_legacy_links()
+    install_graph_from_parents()
 
     assert GenreTreeVersion.current_token() != token
     after = genre_selections()
@@ -245,7 +249,7 @@ def test_closure_caches_survive_song_writes_and_reload_on_rename_and_republicati
     assert selected_closure_cache()[0] != selected[0]
 
     selected = selected_closure_cache()
-    install_graph_from_legacy_links()
+    install_graph_from_parents()
     assert genre_selections() is not renamed
     genre_playlist_summaries({playlist})
     assert selected_closure_cache()[0] != selected[0]

@@ -627,7 +627,7 @@ requires-dist = [
     { name = "redis", specifier = "==8.1.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.15.9" },
     { name = "testcontainers", extras = ["postgres"], marker = "extra == 'dev'", specifier = "==4.15.0" },
-    { name = "the-music-tree-genre-kit", git = "https://github.com/BehindTheMusicTree/the-music-tree-genre-kit.git?rev=v0.79.0" },
+    { name = "the-music-tree-genre-kit", git = "https://github.com/BehindTheMusicTree/the-music-tree-genre-kit.git?rev=v0.80.0" },
     { name = "the-music-tree-grow-contracts", editable = "packages/grow-contracts" },
 ]
 provides-extras = ["dev"]
@@ -1211,15 +1211,15 @@ dependencies = [
 [[package]]
 name = "the-music-tree-genre-graph"
 version = "0.10.0"
-source = { git = "https://github.com/BehindTheMusicTree/the-music-tree-genre-kit.git?subdirectory=packages%2Fgenre-graph&rev=v0.79.0#75f7bac21ae6ed35bda7856540a5d23b3707f57c" }
+source = { git = "https://github.com/BehindTheMusicTree/the-music-tree-genre-kit.git?subdirectory=packages%2Fgenre-graph&rev=v0.80.0#ec51ef322c372c2329af8b1ad7b361574f1a7b63" }
 dependencies = [
     { name = "jsonschema" },
 ]
 
 [[package]]
 name = "the-music-tree-genre-kit"
-version = "0.79.0"
-source = { git = "https://github.com/BehindTheMusicTree/the-music-tree-genre-kit.git?rev=v0.79.0#75f7bac21ae6ed35bda7856540a5d23b3707f57c" }
+version = "0.80.0"
+source = { git = "https://github.com/BehindTheMusicTree/the-music-tree-genre-kit.git?rev=v0.80.0#ec51ef322c372c2329af8b1ad7b361574f1a7b63" }
 dependencies = [
     { name = "django" },
     { name = "djangorestframework" },

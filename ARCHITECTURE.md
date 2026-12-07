@@ -43,7 +43,7 @@ Every `Criteria` node has a 1:1 shadow `CriteriaPlaylist`, kept in sync automati
 
 `GenrePlaylist`/`TagPlaylist` (`grow/model/playlist/children/criteria/genre/`, `.../tag/`) are further specializations of `CriteriaPlaylist` backing the read-only genre/tag playlist endpoints.
 
-Net picture: one self-referential `Criteria` tree (`parent` and `CriteriaLineageRel` are legacy lineage storage: API readers take parents from the reference genre graph, `grow/genre_graph/parents.py`, and no admin or import path writes them any more), `type` discriminating Genre vs Tag, with an auto-maintained shadow playlist per node that tracks attach to and get queried through.
+Net picture: one self-referential `Criteria` tree (`parent` is the display parent: API readers take parents from the reference genre graph, `grow/genre_graph/parents.py`; the lineage tables were dropped in migration 0193), `type` discriminating Genre vs Tag, with an auto-maintained shadow playlist per node that tracks attach to and get queried through.
 
 ## Required root genre labels
 

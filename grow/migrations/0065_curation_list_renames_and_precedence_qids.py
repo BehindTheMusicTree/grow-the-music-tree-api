@@ -52,8 +52,8 @@ def convert_precedence(apps, schema_editor):
         winner, loser = (qids[name.lower()] for name in entry.key.split(SEPARATOR))
         key = f"{winner}{SEPARATOR}{loser}"
         in_lineage = (
-            genres[winner].ascendants.filter(pk=genres[loser].pk).exists()
-            or genres[loser].ascendants.filter(pk=genres[winner].pk).exists()
+            genres[loser].pk in genres[winner].primary_ascendants()
+            or genres[winner].pk in genres[loser].primary_ascendants()
         )
         if in_lineage or key in converted:
             logger.warning("Dropping genre_precedence %s: already in a genre lineage or duplicated", entry.key)

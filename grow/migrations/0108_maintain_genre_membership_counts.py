@@ -11,8 +11,6 @@ SOURCES = {"r": REL, "t": TRACK, "p": PLAYLIST, "c": CRITERIA_PLAYLIST}
 GATED_TABLES = (
     *SOURCES.values(),
     "grow_criteria",
-    "grow_criteria_additional_primary_parents",
-    "grow_criteria_secondary_parents",
     "grow_genre",
     "the_music_tree_genre_kit_criteriatype",
 )

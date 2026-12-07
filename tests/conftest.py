@@ -10,6 +10,7 @@ from the_music_tree_genre_kit.genre_graph import storage
 
 from grow.genre_graph import snapshot
 from tests.utils.restore_kit_seeded_data import restore_kit_seeded_data, snapshot_kit_seeded_data
+from tests.utils.song_graph import reset_extra_parents
 
 
 @pytest.fixture(scope="session")
@@ -39,6 +40,13 @@ def django_db_modify_db_settings(postgres_container, django_db_modify_db_setting
 def migration_seed_snapshot(django_db_setup, django_db_blocker):
     with django_db_blocker.unblock():
         return snapshot_kit_seeded_data()
+
+
+@pytest.fixture(autouse=True)
+def reset_declared_graph_parents():
+    """Extra graph parents declared by a test are published by its next install only."""
+    yield
+    reset_extra_parents()
 
 
 @pytest.fixture(autouse=True)

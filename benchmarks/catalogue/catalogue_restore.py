@@ -132,19 +132,6 @@ DEPENDENTS = {
         missing_reference("group_id", "grow_artist"),
         missing_reference("member_id", "grow_artist"),
     ),
-    "grow_criteria_lineage_rel": (
-        '"user_id" IS NOT NULL',
-        missing_reference("ascendant_id", "grow_criteria"),
-        missing_reference("descendant_id", "grow_criteria"),
-    ),
-    "grow_criteria_additional_primary_parents": (
-        missing_reference("from_criteria_id", "grow_criteria"),
-        missing_reference("to_criteria_id", "grow_criteria"),
-    ),
-    "grow_criteria_secondary_parents": (
-        missing_reference("from_criteria_id", "grow_criteria"),
-        missing_reference("to_criteria_id", "grow_criteria"),
-    ),
     "grow_genre_essential_songs": (
         missing_reference("genre_id", "grow_genre", "criteria_ptr_id"),
         missing_reference("song_id", "grow_song", "track_id"),

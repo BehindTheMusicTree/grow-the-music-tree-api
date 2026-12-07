@@ -52,8 +52,7 @@ class CriteriaViewSet(AbstractCriteriaViewSet[Criteria], GrowModelViewSet[Criter
             **kwargs,
         )
 
-    # The kit's tree export and import read and write the legacy lineage (`additional_primary_parents`,
-    # `secondary_parents`), which the reference graph replaced. Hear still uses them through the kit, so the routes stay.
+    # The kit's tree export and import are parent-only; the reference graph replaced the tree routes.
     @action(detail=False, methods=["get"], pagination_class=None)
     def tree(self, request):
         raise MethodNotAllowed(request.method)

@@ -17,7 +17,8 @@ class GenreSimpleSerializer(GraphPrimaryParentsMixin, _GenreBaseSimpleSerializer
 
     class Meta(_GenreBaseSimpleSerializer.Meta):  # type: ignore[name-defined]
         fields = [
-            *(field for field in _GenreBaseSimpleSerializer.Meta.fields if field != "secondary_parents"),
+            *_GenreBaseSimpleSerializer.Meta.fields,
+            "primary_parents",
             "wikidata_id",
             "has_name_conflict",
             "is_unaccepted_root",

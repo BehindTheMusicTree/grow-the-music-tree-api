@@ -5,7 +5,6 @@ from django.urls import reverse
 from rest_framework import status
 
 from grow.model.criteria.children.genre.Genre import Genre
-from grow.model.criteria.lineage_rel.CriteriaLineageRel import CriteriaLineageRel
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.history.HistoryAction import HistoryAction
@@ -311,7 +310,6 @@ class TestCase(AppTestCase):
             {overview: [], style: [], child: [known], legacy_child: [legacy_known]},
             classifications=[(child, style), (child, overview)],
         )
-        CriteriaLineageRel.objects.create(user=None, descendant=legacy_child, ascendant=overview, degree=1)
         suggested = self._song("Suggested", None, "44444444-4444-4444-8444-444444444444")
         suggested.artists.add(graph_artist)
         self._song("Legacy suggested", None, "55555555-5555-4555-8555-555555555555").artists.add(legacy_artist)
@@ -374,7 +372,6 @@ class TestCase(AppTestCase):
         install_song_graph(
             {root: [], source: [], descendant: []}, classifications=[(descendant, root), (descendant, source)]
         )
-        CriteriaLineageRel.objects.filter(descendant=descendant, ascendant=source).delete()
 
         response = self.api_client.get(
             reverse("genre-alias-of-preview", kwargs={"pk": source.uuid}), {"target": str(descendant.uuid)}
