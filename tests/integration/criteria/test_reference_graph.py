@@ -1,6 +1,6 @@
 import json
 from copy import deepcopy
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from importlib import import_module
 from pathlib import Path
 from uuid import uuid4
@@ -26,7 +26,7 @@ from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphNode,
     GenreGraphRevision,
 )
-from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict, select_tracks
+from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict, current_payload, select_tracks
 
 from grow.authentication.ApiKeyAuthentication import PipelineUser
 from grow.authentication.Principal import Principal
@@ -252,7 +252,7 @@ def test_e03_restore_updates_projection_and_keeps_songs(payload):
     restored = restore_reference_graph(revision=original.revision, expected_revision=updated.revision)
     dub.refresh_from_db()
     assert restored.revision != updated.revision
-    assert restored.payload == original.payload
+    assert current_payload(restored) == current_payload(original)
     assert dub.name == "Dub"
     assert dub.parent_id is None
     assert dub.root_id == dub.pk
@@ -622,7 +622,7 @@ def test_song_selection_requires_graph_and_identity_mapping(payload):
 
 def test_pre_contract_4_dataset_requires_reimport_before_graph_selection(payload):
     dataset = import_graph(payload)
-    GenreGraphDataset.objects.filter(pk=dataset.pk).update(payload={**dataset.payload, "contractVersion": 3})
+    GenreGraphDataset.objects.filter(pk=dataset.pk).update(contract_version=3)
     genre = Genre.objects.get(graph_node__identity="LOCAL:reggae")
     with pytest.raises(ValidationError, match="re-import required"):
         select_songs(Song.objects.all(), genre_id=genre.pk, coverage=CriteriaCoverage.AND_DESCENDANTS)
@@ -828,9 +828,9 @@ def test_restore_older_graph_requires_decision_for_added_concept(payload):
     added.refresh_from_db()
     assert added.graph_node_id is not None
     assert not added.graph_node.is_active
-    assert restored.payload == original.payload
+    assert current_payload(restored) == current_payload(original)
     reactivated = restore_reference_graph(revision=updated.revision, expected_revision=restored.revision)
-    assert reactivated.payload == updated.payload
+    assert current_payload(reactivated) == current_payload(updated)
     assert Genre.objects.get(genre_graph_id="LOCAL:added").pk == added.pk
 
 
@@ -935,7 +935,7 @@ def test_reference_graph_identity_binding_at_global_tree_scale(payload):
         retirements={"LOCAL:scale-0": _retirement(None)},
     )
     restored = restore_reference_graph(revision=original.revision, expected_revision=updated.revision)
-    assert len(restored.payload["nodes"]) == 1710
+    assert len(current_payload(restored)["nodes"]) == 1710
     assert str(Genre.objects.get(genre_graph_id="LOCAL:scale-0").pk) == retired_uuid
 
 
@@ -1113,8 +1113,10 @@ def test_permanent_binding_migration_rejects_invalid_existing_rows(payload):
 
 @pytest.mark.parametrize("dataset_key,identity", [("other", "LOCAL:free"), ("grow", "LOCAL:different")])
 def test_unbound_genre_cannot_claim_incompatible_free_node(dataset_key, identity):
-    dataset = GenreGraphDataset.objects.create(key=dataset_key, payload={})
-    node = GenreGraphNode.objects.create(dataset=dataset, identity=identity, is_umbrella=False)
+    dataset = GenreGraphDataset.objects.create(
+        key=dataset_key, contract_version=7, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
+    )
+    node = GenreGraphNode.objects.create(dataset=dataset, identity=identity, is_umbrella=False, is_overview=False)
     genre = ModelFixtureFactory(None).create_genre("Unbound")
     with pytest.raises(IntegrityError, match="Graph binding must match"), transaction.atomic():
         Genre.objects.filter(pk=genre.pk).update(graph_node=node, genre_graph_id="LOCAL:free")
@@ -1188,7 +1190,7 @@ def test_restore_does_not_need_the_original_export_to_be_kept(payload):
     updated = import_graph(changed, mapping, original.revision)
     CurationExport.objects.all().delete()
     restored = restore_reference_graph(revision=original.revision, expected_revision=updated.revision)
-    assert restored.payload == original.payload
+    assert current_payload(restored) == current_payload(original)
 
 
 @pytest.mark.parametrize("previous", [None, "off", "on"])

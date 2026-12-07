@@ -14,7 +14,10 @@ DATASET = "the_music_tree_genre_kit_genregraphdataset"
 def backfill(apps, schema_editor):
     """Project the published graph's classification relations, as publication does from now on."""
     with schema_editor.connection.cursor() as cursor:
-        cursor.execute(f"SELECT payload FROM {DATASET} WHERE key = 'grow'")
+        cursor.execute(
+            "SELECT r.payload FROM the_music_tree_genre_kit_genregraphrevision r "
+            f"JOIN {DATASET} d ON r.revision = d.revision WHERE d.key = 'grow'"
+        )
         row = cursor.fetchone()
     if row is None:
         return

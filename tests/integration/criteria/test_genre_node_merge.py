@@ -8,7 +8,7 @@ from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphDataset
-from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
+from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict, current_payload
 
 from grow.curation.admin_rules import upsert_admin_rule
 from grow.genre_graph.models import GenreGraphImport
@@ -169,7 +169,9 @@ class TestCase(AppTestCase):
         }
         # install_song_graph writes no import receipt, which a restore needs.
         GenreGraphImport.objects.create(
-            revision=before.revision, mapping=mapping, curation_exported_on=before.payload["curationExportedOn"]
+            revision=before.revision,
+            mapping=mapping,
+            curation_exported_on=current_payload(before)["curationExportedOn"],
         )
         with reject_scalar_genre_projection():
             assert self._alias().status_code == status.HTTP_200_OK
@@ -197,7 +199,7 @@ class TestCase(AppTestCase):
         _, merged = self._alias_then_receipt()
         archived = GenreGraphImport.objects.get(pk=merged)
         source_identity = f"LOCAL:{self.source.pk}"
-        payload = deepcopy(GenreGraphDataset.objects.get(pk=DATASET_KEY).payload)
+        payload = deepcopy(current_payload(GenreGraphDataset.objects.get(pk=DATASET_KEY)))
         edited = payload["nodes"][0]
         original_name = edited["name"]
         edited["name"] += " (updated)"
@@ -212,7 +214,10 @@ class TestCase(AppTestCase):
             restored = restore_reference_graph(revision=merged, expected_revision=later.revision)
 
         assert restored.revision != later.revision
-        assert next(node["name"] for node in restored.payload["nodes"] if node["id"] == edited["id"]) == original_name
+        assert (
+            next(node["name"] for node in current_payload(restored)["nodes"] if node["id"] == edited["id"])
+            == original_name
+        )
         archived.refresh_from_db()
         assert archived.mapping[source_identity] == str(self.source.pk)
         self.song.refresh_from_db()
@@ -230,16 +235,16 @@ class TestCase(AppTestCase):
 
         with self.assertRaises(GraphValidationError):
             import_reference_graph(
-                payload=before.payload,
+                payload=current_payload(before),
                 mapping=receipt.mapping,
                 expected_revision=current,
-                curation_exported_on=before.payload["curationExportedOn"],
+                curation_exported_on=current_payload(before)["curationExportedOn"],
             )
 
     def test_import_graph_without_merged_source_then_accepted(self):
         _, current = self._alias_then_receipt()
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
-        payload = dataset.payload
+        payload = current_payload(dataset)
         source_identity = f"LOCAL:{self.source.pk}"
         mapping = {
             k: v for k, v in GenreGraphImport.objects.latest("created_on").mapping.items() if k != source_identity
@@ -254,7 +259,7 @@ class TestCase(AppTestCase):
 
         applied = GenreGraphDataset.objects.get(pk=DATASET_KEY)
         assert revision.revision == applied.revision
-        assert source_identity not in {node["id"] for node in applied.payload["nodes"]}
+        assert source_identity not in {node["id"] for node in current_payload(applied)["nodes"]}
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is False
 
     def _merge_rule(self, source, target):
@@ -283,10 +288,10 @@ class TestCase(AppTestCase):
         # The payload equals the current one, so the check must come before the unchanged-graph short-circuit.
         with self.assertRaises(GraphValidationError) as raised:
             import_reference_graph(
-                payload=before.payload,
+                payload=current_payload(before),
                 mapping=mapping,
                 expected_revision=before.revision,
-                curation_exported_on=before.payload["curationExportedOn"],
+                curation_exported_on=current_payload(before)["curationExportedOn"],
             )
 
         assert source_identity in str(raised.exception)

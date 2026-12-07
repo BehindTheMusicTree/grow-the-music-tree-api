@@ -167,24 +167,15 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     @staticmethod
     def _graph_parents(item_id: str) -> frozenset[str]:
         """The item's parents in the reference graph; none before the first import or for an item it doesn't hold."""
-        from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
+        from grow.genre_graph.models import GenreClassificationParent
 
-        from grow.genre_graph.service import DATASET_KEY, reference_dataset
-
-        if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
-            return frozenset()
-        # Read straight from the payload: building a `GenreGraph` validates and copies the whole ~1,700-node graph,
-        # which made a reparent several times slower.
-        payload = reference_dataset().payload
-        is_overview = {node["id"]: node["isOverview"] for node in payload["nodes"]}
-        if is_overview.get(item_id) is not False:
-            return frozenset()
+        # The published projection of the graph's parents: reparsing the payload per request was far slower.
         return frozenset(
-            relation["parentId"]
-            for relation in payload["relations"]
-            if relation["type"] == "classification"
-            and relation["childId"] == item_id
-            and is_overview.get(relation["parentId"]) is False
+            GenreClassificationParent.objects.filter(
+                child__genre_graph_id=item_id,
+                child__graph_node__is_overview=False,
+                parent__graph_node__is_overview=False,
+            ).values_list("parent__genre_graph_id", flat=True)
         )
 
     @staticmethod
