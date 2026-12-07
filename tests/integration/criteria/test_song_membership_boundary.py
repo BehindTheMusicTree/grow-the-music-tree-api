@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from importlib import import_module
 from threading import Barrier, Event
@@ -175,6 +176,94 @@ def test_retired_assignment_never_reuses_legacy_genre():
     dataset.nodes.filter(identity=f"LOCAL:{semantic.pk}").update(is_active=False)
     assert Song.objects.get(pk=song.pk).membership_genre_id is None
     assert Song.objects.get(pk=song.pk).genre_id == legacy.pk
+
+
+@contextmanager
+def count_song_updates():
+    """Count UPDATE statements on grow_song, including those that match no row."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """CREATE FUNCTION test_count_song_updates() RETURNS trigger AS $$
+            BEGIN
+                PERFORM set_config('test.song_updates',
+                    (COALESCE(NULLIF(current_setting('test.song_updates', true), ''), '0')::int + 1)::text, true);
+                RETURN NULL;
+            END; $$ LANGUAGE plpgsql"""
+        )
+        cursor.execute(
+            "CREATE TRIGGER test_count_song_updates AFTER UPDATE ON grow_song "
+            "FOR EACH STATEMENT EXECUTE FUNCTION test_count_song_updates()"
+        )
+        cursor.execute("SELECT set_config('test.song_updates', '0', true)")
+
+    def count():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT current_setting('test.song_updates')::int")
+            return cursor.fetchone()[0]
+
+    yield count  # the test transaction rolls the trigger back
+
+
+@pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
+def test_non_membership_node_update_skips_song_refresh():
+    factory = ModelFixtureFactory(None)
+    genre = factory.create_genre("Direct")
+    song = factory.create_song("Song", None)
+    dataset = install_song_graph({genre: [song]})
+    with count_song_updates() as updates:
+        dataset.nodes.update(is_overview=True)
+        assert updates() == 0
+    assert Song.objects.get(pk=song.pk).membership_genre_id == genre.pk
+
+
+@pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
+def test_non_genre_track_update_skips_song_refresh():
+    factory = ModelFixtureFactory(None)
+    genre = factory.create_genre("Direct")
+    song = factory.create_song("Song", None)
+    install_song_graph({genre: [song]})
+    with count_song_updates() as updates, connection.cursor() as cursor:
+        cursor.execute("UPDATE the_music_tree_genre_kit_track SET track_number = 1")
+        assert updates() == 0
+
+
+@pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
+def test_scoped_attribution_delete_still_refreshes_songs():
+    factory = ModelFixtureFactory(None)
+    genre = factory.create_genre("Direct")
+    song = factory.create_song("Song", None)
+    install_song_graph({genre: [song]})
+    with count_song_updates() as updates:
+        GenreGraphAttribution.objects.filter(track_id=song.pk).delete()
+        assert updates() >= 1
+    assert Song.objects.get(pk=song.pk).membership_genre_id is None
+
+
+@pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
+def test_song_genre_trigger_migration_reverses_to_the_boundary_bodies():
+    migration = import_module("grow.migrations.0191_song_genre_trigger_empty_scope")
+    name = "grow_song_genre_genregraphnode_update"
+
+    def definition():
+        with connection.cursor() as cursor:
+            cursor.execute(f"SELECT pg_get_functiondef('{name}'::regproc)")
+            return cursor.fetchone()[0]
+
+    fixed = definition()
+    assert "IF NOT EXISTS" in fixed
+    editor = connection.schema_editor()
+    migration.backward(apps, editor)
+    legacy = definition()
+    assert "IF NOT EXISTS" not in legacy
+    boundary = import_module("grow.migrations.0140_song_membership_boundary")
+    with connection.cursor() as cursor:
+        cursor.execute(f"DROP FUNCTION {name}() CASCADE")
+        for statement in boundary.postgres_statements():
+            if f"CREATE FUNCTION {name}()" in statement:
+                cursor.execute(statement)
+    assert definition() == legacy
+    migration.forward(apps, editor)
+    assert definition() == fixed
 
 
 def test_boundary_reversal_and_reinstallation_preserve_sources():
