@@ -1354,20 +1354,28 @@ export type ImportRunCreated = {
 /**
  * * `global_tree` - Global Tree
  * * `regional_tree` - Regional Tree
+ * * `genre_graph` - Genre Graph
  * * `songs` - Songs
  * * `artists` - Artists
  * * `unresolved_genre_tags` - Unresolved Genre Tags
  * * `genealogy` - Genealogy
  * * `region_map` - Region Map
  */
-export type ImportRunKindEnum = 'global_tree' | 'regional_tree' | 'songs' | 'artists' | 'unresolved_genre_tags' | 'genealogy' | 'region_map';
+export type ImportRunKindEnum = 'global_tree' | 'regional_tree' | 'genre_graph' | 'songs' | 'artists' | 'unresolved_genre_tags' | 'genealogy' | 'region_map';
 
 /**
  * The newest run of each kind, `null` when the kind never ran.
  */
 export type ImportRunLatest = {
+    /**
+     * Deprecated: always null, the tree import is gone.
+     */
     globalTree: ImportRun | null;
+    /**
+     * Deprecated: always null, the tree import is gone.
+     */
     regionalTree: ImportRun | null;
+    genreGraph: ImportRun | null;
     songs: ImportRun | null;
     artists: ImportRun | null;
     unresolvedGenreTags: ImportRun | null;
@@ -4763,6 +4771,7 @@ export type GrowResponseImportRun = {
 /**
  * * `global_tree` - Global Tree
  * * `regional_tree` - Regional Tree
+ * * `genre_graph` - Genre Graph
  * * `songs` - Songs
  * * `artists` - Artists
  * * `unresolved_genre_tags` - Unresolved Genre Tags
@@ -4775,8 +4784,15 @@ export type GrowResponseImportRunKindEnum = string;
  * The newest run of each kind, `null` when the kind never ran.
  */
 export type GrowResponseImportRunLatest = {
+    /**
+     * Deprecated: always null, the tree import is gone.
+     */
     globalTree: GrowResponseImportRun | null;
+    /**
+     * Deprecated: always null, the tree import is gone.
+     */
     regionalTree: GrowResponseImportRun | null;
+    genreGraph: GrowResponseImportRun | null;
     songs: GrowResponseImportRun | null;
     artists: GrowResponseImportRun | null;
     unresolvedGenreTags: GrowResponseImportRun | null;
@@ -5882,13 +5898,14 @@ export type ImportAttemptStateEnumWritable = 'queued' | 'running' | 'committing'
 /**
  * * `global_tree` - Global Tree
  * * `regional_tree` - Regional Tree
+ * * `genre_graph` - Genre Graph
  * * `songs` - Songs
  * * `artists` - Artists
  * * `unresolved_genre_tags` - Unresolved Genre Tags
  * * `genealogy` - Genealogy
  * * `region_map` - Region Map
  */
-export type ImportRunKindEnumWritable = 'global_tree' | 'regional_tree' | 'songs' | 'artists' | 'unresolved_genre_tags' | 'genealogy' | 'region_map';
+export type ImportRunKindEnumWritable = 'global_tree' | 'regional_tree' | 'genre_graph' | 'songs' | 'artists' | 'unresolved_genre_tags' | 'genealogy' | 'region_map';
 
 /**
  * * `full` - Full
@@ -7125,6 +7142,7 @@ export type GrowResponseManualPlaylistDetailedWritable = {
 /**
  * * `global_tree` - Global Tree
  * * `regional_tree` - Regional Tree
+ * * `genre_graph` - Genre Graph
  * * `songs` - Songs
  * * `artists` - Artists
  * * `unresolved_genre_tags` - Unresolved Genre Tags
@@ -9083,7 +9101,7 @@ export type V1PipelineImportsRetrieveData = {
         /**
          * Only runs of this kind.
          */
-        kind?: 'artists' | 'genealogy' | 'global_tree' | 'region_map' | 'regional_tree' | 'songs' | 'unresolved_genre_tags';
+        kind?: 'artists' | 'genealogy' | 'genre_graph' | 'global_tree' | 'region_map' | 'regional_tree' | 'songs' | 'unresolved_genre_tags';
         /**
          * 1-based page number.
          */

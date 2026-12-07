@@ -5,6 +5,7 @@ import * as z from 'zod';
 /**
  * * `global_tree` - Global Tree
  * * `regional_tree` - Regional Tree
+ * * `genre_graph` - Genre Graph
  * * `songs` - Songs
  * * `artists` - Artists
  * * `unresolved_genre_tags` - Unresolved Genre Tags

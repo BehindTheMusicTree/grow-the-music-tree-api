@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
-from django.db import connection, transaction
+from django.db import connection, models, transaction
 
 from grow.artist.bulk_import.ArtistImportStaging import ArtistImportStaging
 from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
@@ -17,7 +17,7 @@ from grow.workload.consumer import try_lock
 from grow.workload.queue import request_maintenance
 from grow.workload.WorkerJob import WorkerJob
 
-STAGING = {
+STAGING: dict[str, tuple[type[models.Model], ...]] = {
     ImportRun.Kind.SONGS: (SongImportStaging, SongAssignmentStaging),
     ImportRun.Kind.ARTISTS: (ArtistImportStaging,),
     ImportRun.Kind.REGION_MAP: (RegionMapFileStaging,),

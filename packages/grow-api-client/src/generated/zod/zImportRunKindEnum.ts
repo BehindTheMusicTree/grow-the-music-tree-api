@@ -5,6 +5,7 @@ import * as z from 'zod';
 /**
  * * `global_tree` - Global Tree
  * * `regional_tree` - Regional Tree
+ * * `genre_graph` - Genre Graph
  * * `songs` - Songs
  * * `artists` - Artists
  * * `unresolved_genre_tags` - Unresolved Genre Tags
@@ -14,6 +15,7 @@ import * as z from 'zod';
 export const zImportRunKindEnum = z.enum([
     'global_tree',
     'regional_tree',
+    'genre_graph',
     'songs',
     'artists',
     'unresolved_genre_tags',

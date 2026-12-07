@@ -6,6 +6,7 @@ export const zV1PipelineImportsRetrieveQuery = z.object({
     kind: z.enum([
         'artists',
         'genealogy',
+        'genre_graph',
         'global_tree',
         'region_map',
         'regional_tree',

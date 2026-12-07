@@ -47,8 +47,9 @@ class ImportRunSerializer(serializers.Serializer):
 class ImportRunLatestSerializer(serializers.Serializer):
     """The newest run of each kind, `null` when the kind never ran."""
 
-    global_tree = ImportRunSerializer(allow_null=True)
-    regional_tree = ImportRunSerializer(allow_null=True)
+    global_tree = ImportRunSerializer(allow_null=True, help_text="Deprecated: always null, the tree import is gone.")
+    regional_tree = ImportRunSerializer(allow_null=True, help_text="Deprecated: always null, the tree import is gone.")
+    genre_graph = ImportRunSerializer(allow_null=True)
     songs = ImportRunSerializer(allow_null=True)
     artists = ImportRunSerializer(allow_null=True)
     unresolved_genre_tags = ImportRunSerializer(allow_null=True)

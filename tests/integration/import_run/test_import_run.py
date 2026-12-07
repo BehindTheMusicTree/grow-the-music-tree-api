@@ -51,7 +51,7 @@ class TestImportRun(AppTestCase):
     def test_latest_then_newest_run_per_kind(self):
         ImportRun.objects.create(kind=ImportRun.Kind.SONGS, count=1, skipped_count=0)
         ImportRun.objects.create(kind=ImportRun.Kind.SONGS, count=2, skipped_count=3)
-        ImportRun.objects.create(kind=ImportRun.Kind.GLOBAL_TREE, count=10)
+        ImportRun.objects.create(kind=ImportRun.Kind.GENRE_GRAPH, count=10)
 
         response = self.api_client.get(path=reverse("import-runs-latest"))
 
@@ -59,12 +59,12 @@ class TestImportRun(AppTestCase):
         body = response.json()
         assert body["regionalTree"] is None and body["unresolvedGenreTags"] is None
         assert (body["songs"]["count"], body["songs"]["skippedCount"]) == (2, 3)
-        assert (body["globalTree"]["kind"], body["globalTree"]["count"]) == ("global_tree", 10)
+        assert (body["genreGraph"]["kind"], body["genreGraph"]["count"]) == ("genre_graph", 10)
 
     def test_list_then_newest_first_and_filtered_by_kind(self):
         for count in (1, 2):
             ImportRun.objects.create(kind=ImportRun.Kind.SONGS, count=count, skipped_count=0)
-        ImportRun.objects.create(kind=ImportRun.Kind.GLOBAL_TREE, count=3)
+        ImportRun.objects.create(kind=ImportRun.Kind.GENRE_GRAPH, count=3)
 
         all_runs = self.api_client.get(path=reverse("import-runs")).json()
         songs = self.api_client.get(path=reverse("import-runs"), data={"kind": "songs"}).json()

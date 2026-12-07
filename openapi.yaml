@@ -3163,6 +3163,7 @@ paths:
           enum:
           - artists
           - genealogy
+          - genre_graph
           - global_tree
           - region_map
           - regional_tree
@@ -7634,6 +7635,7 @@ components:
       enum:
       - global_tree
       - regional_tree
+      - genre_graph
       - songs
       - artists
       - unresolved_genre_tags
@@ -7643,6 +7645,7 @@ components:
       description: |-
         * `global_tree` - Global Tree
         * `regional_tree` - Regional Tree
+        * `genre_graph` - Genre Graph
         * `songs` - Songs
         * `artists` - Artists
         * `unresolved_genre_tags` - Unresolved Genre Tags
@@ -7656,7 +7659,13 @@ components:
           oneOf:
           - $ref: '#/components/schemas/ImportRun'
           - type: 'null'
+          description: 'Deprecated: always null, the tree import is gone.'
         regionalTree:
+          oneOf:
+          - $ref: '#/components/schemas/ImportRun'
+          - type: 'null'
+          description: 'Deprecated: always null, the tree import is gone.'
+        genreGraph:
           oneOf:
           - $ref: '#/components/schemas/ImportRun'
           - type: 'null'
@@ -7683,6 +7692,7 @@ components:
       required:
       - artists
       - genealogy
+      - genreGraph
       - globalTree
       - regionMap
       - regionalTree

@@ -34,6 +34,7 @@ from grow.genre_graph.bulk_import.merge import (
 from grow.genre_graph.models import GenreGraphAssignmentBackup, GenreGraphImport
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
+from grow.model.import_run.ImportRun import ImportRun
 from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
@@ -154,6 +155,39 @@ def test_two_lineage_parents_then_import_succeeds_with_cardinality_alerts(payloa
     assert polled["status"] == "success", polled
     alerts = CurationReviewItem.objects.filter(reason=CurationReviewItem.Reason.CLASSIFICATION_CARDINALITY)
     assert list(alerts.values_list("item_id", flat=True)) == ["LOCAL:roots"]
+
+
+def import_and_wait(api, payload, revision=None):
+    response = api.post(runs_url(), body(payload, revision), format="json")
+    assert response.status_code == status.HTTP_202_ACCEPTED, response.content
+    polled = status_of(api, response.json()["taskId"])
+    assert polled["status"] == "success", polled
+    return polled["result"]["revision"]
+
+
+def test_pipeline_import_then_freshness_run_and_unchanged_reimport_counts_every_node_skipped(payload):
+    api = client("pipeline")
+    nodes = len(payload["nodes"])
+
+    revision = import_and_wait(api, payload)
+    mapping = GenreGraphImport.objects.get(pk=revision).mapping
+    response = api.post(runs_url(), body(payload, revision, mapping), format="json")
+    assert response.status_code == status.HTTP_202_ACCEPTED, response.content
+    assert status_of(api, response.json()["taskId"])["status"] == "success"
+
+    runs = list(ImportRun.objects.order_by("imported_on", "pk").values_list("kind", "count", "skipped_count"))
+    assert runs == [("genre_graph", nodes, None), ("genre_graph", nodes, nodes)]
+    latest = APIClient()
+    latest.force_authenticate(user=PipelineUser(), token=Principal(role="admin", email=None, sub=None))
+    runs_latest = latest.get(reverse("import-runs-latest")).json()
+    assert (runs_latest["genreGraph"]["count"], runs_latest["genreGraph"]["skippedCount"]) == (nodes, nodes)
+    assert runs_latest["globalTree"] is None and runs_latest["regionalTree"] is None
+
+
+def test_admin_import_then_no_freshness_run(payload):
+    import_and_wait(client("admin"), payload)
+
+    assert not ImportRun.objects.exists()
 
 
 def test_permissions(payload):
@@ -343,6 +377,7 @@ def test_tables_written_by_the_import_are_all_analyzed(payload):
         "grow_import_part",
         "grow_bulk_import_run",
         "grow_bulk_import_deletion",
+        "grow_import_run",
     }
     written -= {"grow_genre_graph_import_payload", "django_q_ormq", "django_q_task"}
     written.discard("grow_song")  # The bootstrap UPDATE changed zero rows.
@@ -403,5 +438,6 @@ def test_committed_graph_run_retries_cleanup_without_republication(payload):
     merge.assert_not_called()
     assert result == receipt.result
     assert GenreGraphImport.objects.count() == 1
+    assert ImportRun.objects.filter(kind=ImportRun.Kind.GENRE_GRAPH).count() == 1
     assert not BulkImportRun.objects.exists()
     assert not GenreGraphImportPayload.objects.exists()

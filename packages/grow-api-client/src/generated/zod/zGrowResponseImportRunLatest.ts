@@ -10,6 +10,7 @@ import { zGrowResponseImportRun } from './zGrowResponseImportRun.js';
 export const zGrowResponseImportRunLatest = z.object({
     globalTree: zGrowResponseImportRun.nullable(),
     regionalTree: zGrowResponseImportRun.nullable(),
+    genreGraph: zGrowResponseImportRun.nullable(),
     songs: zGrowResponseImportRun.nullable(),
     artists: zGrowResponseImportRun.nullable(),
     unresolvedGenreTags: zGrowResponseImportRun.nullable(),
