@@ -974,6 +974,13 @@
             "type": "string",
             "pattern": "^(?:\\s*(?:-?[1-9][0-9]*|0)\\s*)?$"
           },
+          "is_open_ended": {
+            "type": "string",
+            "enum": [
+              "true",
+              ""
+            ]
+          },
           "reason": {
             "type": "string",
             "minLength": 1
@@ -983,6 +990,7 @@
           "entity_id",
           "start_year",
           "end_year",
+          "is_open_ended",
           "reason"
         ],
         "additionalProperties": false

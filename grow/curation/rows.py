@@ -159,6 +159,8 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         errors["parent_entity_id"] = "Must differ from child_entity_id"
     if not errors and list_name == "synthetic_overview_resolutions":
         _check_synthetic_overview_resolution(parsed, errors)
+    if not errors and list_name == "entity_time_span_overrides" and parsed["is_open_ended"] and parsed["end_year"]:
+        errors["end_year"] = "Must be empty when is_open_ended is true"
     if errors:
         raise InvalidRow(errors)
     key = KEY_SEPARATOR.join(parsed[c] for c in curation_list.key)
@@ -175,8 +177,11 @@ def to_row(list_name: str, key: str, values: dict[str, Any], reason: str) -> dic
     """The entry back as a row in CSV column order, booleans kept as booleans."""
     curation_list = CURATION_LISTS[list_name]
     fields = {**dict(zip(curation_list.key, key.split(KEY_SEPARATOR), strict=True)), **values, "reason": reason}
-    # An optional column added to a list after its entries were stored has no stored value.
-    return {c: fields.get(c, "") if is_optional_column(c) else fields[c] for c in curation_list.columns}
+    # An optional or boolean column added to a list after its entries were stored has no stored value.
+    return {
+        c: fields.get(c, "") if is_optional_column(c) else fields.get(c, False) if c in BOOL_COLUMNS else fields[c]
+        for c in curation_list.columns
+    }
 
 
 def to_csv_row(list_name: str, key: str, values: dict[str, Any], reason: str) -> dict[str, str]:
