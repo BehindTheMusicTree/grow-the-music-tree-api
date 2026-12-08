@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- `entity_time_span_overrides` gains the boolean column `is_open_ended` (before `reason`): true removes the sourced end of the entity and excludes an `end_year`.
+
 ## 0.6.0
 
 - Expose `region_map_index_errors` so exporters and Grow can apply the same semantic checks to schema-valid region map indexes.

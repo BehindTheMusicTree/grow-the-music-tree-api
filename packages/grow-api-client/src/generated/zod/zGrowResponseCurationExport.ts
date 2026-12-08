@@ -188,6 +188,7 @@ export const zGrowResponseCurationExport = z.object({
         entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
         start_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
         end_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
+        is_open_ended: z.string(),
         reason: z.string().min(1)
     })),
     region_overrides: z.array(z.object({
