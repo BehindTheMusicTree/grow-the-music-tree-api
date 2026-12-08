@@ -529,9 +529,14 @@ class TestCase(AppTestCase):
             {"period_entity_id": "Q1", "region_entity_id": "Q1", "reason": "testing"}, "historical_periods"
         )
 
+        bad_region = self._create(
+            {**row, "period_entity_id": "Q2", "region_entity_id": "Germany"}, "historical_periods"
+        )
+
         assert ok.status_code == status.HTTP_201_CREATED
         assert same.status_code == status.HTTP_400_BAD_REQUEST
         assert "period_entity_id" in str(same.json())
+        assert bad_region.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_export_then_empty_succession_removals_and_historical_periods_present(self):
         export = self.api_client.get(path=reverse("curation-export")).json()
