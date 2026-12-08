@@ -15,6 +15,7 @@ export const zGrowResponseRegionMapZone = z.intersection(z.unknown(), z.object({
     childIds: zGrowResponseRegionMapIds,
     zoneIds: zGrowResponseRegionMapIds,
     cityIds: zGrowResponseRegionMapIds.optional(),
+    periodIds: zGrowResponseRegionMapIds.optional(),
     bbox: zGrowResponseRegionMapBox.nullable(),
     mainBbox: zGrowResponseRegionMapBox.optional(),
     centroid: z.tuple([z.number(), z.number()]).nullable(),

@@ -18,6 +18,7 @@ def region_map_index_errors(index: dict[str, Any]) -> list[str]:
     if len(by_id) != len(index["regions"]):
         errors.append("regions list the same id twice")
     _check_years(index, by_id, errors)
+    _check_periods(index, by_id, errors)
     return errors
 
 
@@ -54,6 +55,26 @@ def _check_years(index: dict[str, Any], by_id: dict[str, dict[str, Any]], errors
     ]:
         if not_zones := {i for i in ids if i in by_id and by_id[i]["kind"] != "zone"}:
             errors.append(f"{owner} zoneIds name regions that are not zones: {_listed(not_zones)}")
+
+
+def _check_periods(index: dict[str, Any], by_id: dict[str, dict[str, Any]], errors: list[str]) -> None:
+    """A zone's `periodIds` are former states (countries without `members`), each under a single zone."""
+    owners: dict[str, list[str]] = {}
+    for zone in index["regions"]:
+        period_ids = zone.get("periodIds", [])
+        if unknown := {i for i in period_ids if i not in by_id}:
+            errors.append(f"zone {zone['id']} periodIds name unknown regions: {_listed(unknown)}")
+        if not_former := {i for i in period_ids if i in by_id and not _is_former_state(by_id[i])}:
+            errors.append(f"zone {zone['id']} periodIds name regions that are not former states: {_listed(not_former)}")
+        for period_id in set(period_ids):
+            owners.setdefault(period_id, []).append(zone["id"])
+    for period_id, zone_ids in owners.items():
+        if len(zone_ids) > 1:
+            errors.append(f"period {period_id} is listed under several zones")
+
+
+def _is_former_state(region: dict[str, Any]) -> bool:
+    return region["kind"] == "country" and "members" not in region
 
 
 def _check_span(label: str, start: int | None, end: int | None, errors: list[str]) -> None:
