@@ -27,7 +27,6 @@ from the_music_tree_grow_contracts.curation_lists import (
     ITEM_ID_COLUMNS,
     ITEM_ID_PATTERN,
     KEY_MAX_LENGTH,
-    RETIRED_HISTORY_LISTS,
 )
 
 from grow.authentication.ApiKeyAuthentication import ApiKeyAuthentication
@@ -454,9 +453,8 @@ class CurationHistoryView(CurationView):
             _query(
                 "list",
                 description=(
-                    "A curation list, `genre_edges` or a retired list. A renamed list's current name also returns "
-                    "the edits recorded under its former names; a retired list's name returns only its own. "
-                    "Snapshots keep the `list_name` of their time."
+                    "A curation list or `genre_edges`. A renamed list's current name also returns the edits "
+                    "recorded under its former names. Snapshots keep the `list_name` of their time."
                 ),
             ),
             _query("entry", OpenApiTypes.UUID),
@@ -471,13 +469,13 @@ class CurationHistoryView(CurationView):
         queryset = HistoryEntry.objects.filter(user=None, content_type__in=content_types)
         if "list" in params:
             list_name = params["list"]
-            if list_name not in (*CURATION_LIST_NAMES, *RETIRED_HISTORY_LISTS):
+            if list_name not in CURATION_LIST_NAMES:
                 raise ValidationError({"list": "Unknown curation list"})
             if list_name == EDGE_LIST_NAME:
                 query = Q(content_type=ContentType.objects.get_for_model(GenreEdgeRule))
             else:
                 query = Q()
-                # A retired list's edits stay under the content type with the `list_name` of their time.
+                # A renamed list's edits stay under the `list_name` of their time.
                 for name in (list_name, *FORMER_LIST_NAMES.get(list_name, ())):
                     query |= _snapshot_has("list_name", name)
             queryset = queryset.filter(query)

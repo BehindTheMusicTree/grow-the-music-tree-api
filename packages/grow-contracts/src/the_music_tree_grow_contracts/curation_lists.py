@@ -3,27 +3,6 @@ from typing import Literal
 
 ADDITION_LABEL_COLUMN = "label"
 GLOBAL_ROOTS_LIST = "global_roots"
-RETIRED_HISTORY_LISTS = frozenset(
-    {
-        "expression_styles",
-        "canonical_roots",
-        "canonical_parent_additions",
-        "canonical_genre_scene",
-        "canonical_genre_pop_side",
-        "forced_canonical_genres",
-        "regional_memberships",
-        "genre_derivations",
-        "canonical_parent",
-        "regional_genre_parent",
-        "regional_overviews",
-        "secondary_parents",
-        "global_parent_additions",
-        "regional_overview_additions",
-        "local_identities",
-    }
-)
-"""Lists that no longer exist (renamed, folded into the edges, or the legacy edge projections), still readable in the
-curation history."""
 EDGE_RELATIONS = ("classification", "derivation", "influence")
 EDGE_ACTIONS = ("assert", "prohibit")
 EDGE_COLUMNS = ("decision_id", "item_id", "relation", "target_item_id", "action", "reason")
