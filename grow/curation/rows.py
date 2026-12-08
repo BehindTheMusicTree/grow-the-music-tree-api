@@ -163,6 +163,8 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         _check_synthetic_overview_resolution(parsed, errors)
     if not errors and list_name == "entity_time_span_overrides" and parsed["is_open_ended"] and parsed["end_year"]:
         errors["end_year"] = "Must be empty when is_open_ended is true"
+    if not errors and list_name == "entity_time_span_overrides" and parsed["is_open_start"] and parsed["start_year"]:
+        errors["start_year"] = "Must be empty when is_open_start is true"
     if errors:
         raise InvalidRow(errors)
     key = KEY_SEPARATOR.join(parsed[c] for c in curation_list.key)
