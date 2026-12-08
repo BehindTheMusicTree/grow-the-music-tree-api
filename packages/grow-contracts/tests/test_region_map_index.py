@@ -179,3 +179,29 @@ def test_collects_independent_errors_without_mutating_the_index():
     assert region_map_index_errors(index) == expected
     assert region_map_index_errors(index) == expected
     assert index == original
+
+
+def test_zone_lists_former_states_as_periods():
+    assert _errors(_region("Q2", kind="zone", periodIds=["Q12560"]), OTTOMAN) == []
+
+
+@pytest.mark.parametrize(
+    ("regions", "message"),
+    [
+        ([_region("Q2", kind="zone", periodIds=["Q9"])], "zone Q2 periodIds name unknown regions: Q9"),
+        (
+            [_region("Q2", kind="zone", periodIds=["Q142"]), _region()],
+            "zone Q2 periodIds name regions that are not former states: Q142",
+        ),
+        (
+            [
+                _region("Q2", kind="zone", periodIds=["Q12560"]),
+                _region("Q3", kind="zone", periodIds=["Q12560"]),
+                OTTOMAN,
+            ],
+            "period Q12560 is listed under several zones",
+        ),
+    ],
+)
+def test_refuses_invalid_zone_periods(regions, message):
+    assert _errors(*regions) == [message]

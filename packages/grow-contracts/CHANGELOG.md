@@ -2,6 +2,8 @@
 
 ## 0.7.0
 
+- Breaking for a strict consumer: `curation_export` carries two new required geohistory lists, `entity_succession_removals` (`predecessor_entity_id, successor_entity_id, reason`, keyed by both, which must differ) and `historical_periods` (`period_entity_id, region_entity_id, reason`, keyed by `period_entity_id`, which must differ from the region). All four columns are entity ids (Glottocode or QID).
+- `region_map` zones accept an optional `periodIds`; `region_map_index_errors` checks that each names a known former state (a `country` without `members`) listed under a single zone.
 - Breaking: `RETIRED_HISTORY_LISTS` is removed: grow's curation history no longer filters by a retired list name, and pipelines clean their Bronze generically.
 - `entity_time_span_overrides` gains the boolean column `is_open_ended` (before `reason`): true removes the sourced end of the entity and excludes an `end_year`.
 

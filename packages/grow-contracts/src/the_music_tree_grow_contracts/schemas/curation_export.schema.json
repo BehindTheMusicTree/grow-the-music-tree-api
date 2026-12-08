@@ -893,6 +893,58 @@
         "additionalProperties": false
       }
     },
+    "entity_succession_removals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "predecessor_entity_id": {
+            "type": "string",
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+          },
+          "successor_entity_id": {
+            "type": "string",
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "predecessor_entity_id",
+          "successor_entity_id",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "historical_periods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "period_entity_id": {
+            "type": "string",
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+          },
+          "region_entity_id": {
+            "type": "string",
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "period_entity_id",
+          "region_entity_id",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
     "federated_state_overrides": {
       "type": "array",
       "items": {
@@ -1286,6 +1338,8 @@
     "entity_additions",
     "entity_exclusions",
     "entity_lineage_overrides",
+    "entity_succession_removals",
+    "historical_periods",
     "federated_state_overrides",
     "place_relation_overrides",
     "entity_time_span_overrides",

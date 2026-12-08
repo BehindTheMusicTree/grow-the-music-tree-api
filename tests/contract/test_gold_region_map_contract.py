@@ -28,7 +28,7 @@ SAMPLES = {
         [
             FULL_REGION,
             _region("Q90", kind="city", parentId="Q142"),
-            _region("Q91", kind="zone", parentId="Q142"),
+            _region("Q91", kind="zone", parentId="Q142", periodIds=["Q93"]),
             _region("Q92", kind="admin_unit", parentId="Q142", startYear=1950, endYear=2000),
             _region("Q93", startYear=1800, endYear=1900, members=None),
         ],

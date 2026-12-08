@@ -147,7 +147,7 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         parsed[column] = value
     if (
         not errors
-        and list_name in ITEM_PAIR_LISTS | GRAPH_PAIR_LISTS
+        and list_name in ITEM_PAIR_LISTS | GRAPH_PAIR_LISTS | {"entity_succession_removals"}
         and len({parsed[c] for c in curation_list.key}) == 1
     ):
         errors[curation_list.key[-1]] = "Must differ from " + curation_list.key[0]
@@ -157,6 +157,8 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         and parsed["child_entity_id"] == parsed["parent_entity_id"]
     ):
         errors["parent_entity_id"] = "Must differ from child_entity_id"
+    if not errors and list_name == "historical_periods" and parsed["period_entity_id"] == parsed["region_entity_id"]:
+        errors["region_entity_id"] = "Must differ from period_entity_id"
     if not errors and list_name == "synthetic_overview_resolutions":
         _check_synthetic_overview_resolution(parsed, errors)
     if not errors and list_name == "entity_time_span_overrides" and parsed["is_open_ended"] and parsed["end_year"]:

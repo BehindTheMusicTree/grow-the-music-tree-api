@@ -512,6 +512,38 @@ class TestCase(AppTestCase):
             "reason",
         ]
 
+    def test_succession_removal_then_distinct_entity_ids_required(self):
+        row = {"predecessor_entity_id": "Q713750", "successor_entity_id": "Q183", "reason": "testing"}
+        ok = self._create(row, "entity_succession_removals")
+        same = self._create({**row, "successor_entity_id": "Q713750"}, "entity_succession_removals")
+        bad = self._create({**row, "successor_entity_id": "Germany"}, "entity_succession_removals")
+
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert same.status_code == status.HTTP_400_BAD_REQUEST
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_historical_period_then_region_must_differ_from_period(self):
+        row = {"period_entity_id": "Q713750", "region_entity_id": "Q183", "reason": "testing"}
+        ok = self._create(row, "historical_periods")
+        same = self._create(
+            {"period_entity_id": "Q1", "region_entity_id": "Q1", "reason": "testing"}, "historical_periods"
+        )
+
+        bad_region = self._create(
+            {**row, "period_entity_id": "Q2", "region_entity_id": "Germany"}, "historical_periods"
+        )
+
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert same.status_code == status.HTTP_400_BAD_REQUEST
+        assert "period_entity_id" in str(same.json())
+        assert bad_region.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_export_then_empty_succession_removals_and_historical_periods_present(self):
+        export = self.api_client.get(path=reverse("curation-export")).json()
+
+        assert export["entity_succession_removals"] == []
+        assert export["historical_periods"] == []
+
     def test_tradition_lists_then_accept_qids_only(self):
         addition = self._create({"wikidata_id": "Q1234", "reason": "testing"}, "tradition_additions")
         exclusion = self._create({"wikidata_id": "Q1235", "reason": "testing"}, "tradition_exclusions")

@@ -33,7 +33,17 @@ ENTITY_ID_PATTERN = r"[a-z]{4}[0-9]{4}|Q[0-9]+"
 """A Glottocode, or the QID of a Wikidata-only cultural entity."""
 
 ENTITY_ID_COLUMNS = frozenset(
-    {"entity_id", "child_entity_id", "parent_entity_id", "member_entity_id", "head_entity_id"}
+    {
+        "entity_id",
+        "child_entity_id",
+        "parent_entity_id",
+        "member_entity_id",
+        "head_entity_id",
+        "predecessor_entity_id",
+        "successor_entity_id",
+        "period_entity_id",
+        "region_entity_id",
+    }
 )
 TRADITION_ID_COLUMNS = frozenset({"wikidata_id", "from_wikidata_id", "to_wikidata_id"})
 """Columns holding the QID of a Wikidata music tradition."""
@@ -278,7 +288,8 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("entity_id", "entity_kind", "reason"),
         "Wikidata items ingested as cultural entities although no bulk class covers them; a blank `entity_kind` "
         "keeps them undrawn, `cultural_region` or `macro_region` makes them a map zone, `city` a point under its administrative unit, `admin_unit` a drawn administrative unit (a former region), "
-        "`country` a former state (civilization, colony) drawn from a historical source; dated by its time span.",
+        "`country` a former state (civilization, colony) drawn from a historical source; dated by its time span. "
+        "`cultural_region` replaces a Wikidata type, as `admin_unit` and `country` do.",
     ),
     "entity_exclusions": CurationList(
         "geohistory",
@@ -292,6 +303,20 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("member_entity_id", "head_entity_id", "action", "reason"),
         "Lineage of a present-day country on the region map: `add` makes an entity a member of the head's lineage, "
         "`remove` drops one succession reached.",
+    ),
+    "entity_succession_removals": CurationList(
+        "geohistory",
+        ("predecessor_entity_id", "successor_entity_id"),
+        ("predecessor_entity_id", "successor_entity_id", "reason"),
+        "Successions (Wikidata P1365/P1366) dropped before Silver: a curated living cultural region does not inherit "
+        "the succession of the state that shared its QID.",
+    ),
+    "historical_periods": CurationList(
+        "geohistory",
+        ("period_entity_id",),
+        ("period_entity_id", "region_entity_id", "reason"),
+        "A former state that is a historical period of a living cultural region: the period borrows the region's "
+        "footprint when it has none, and the region map lists it under the zone. The region keeps no dates.",
     ),
     "federated_state_overrides": CurationList(
         "geohistory",

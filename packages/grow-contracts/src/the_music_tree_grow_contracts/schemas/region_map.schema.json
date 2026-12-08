@@ -584,6 +584,9 @@
         "cityIds": {
           "$ref": "#/definitions/ids"
         },
+        "periodIds": {
+          "$ref": "#/definitions/ids"
+        },
         "bbox": {
           "anyOf": [
             {

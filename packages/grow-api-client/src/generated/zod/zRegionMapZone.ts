@@ -15,6 +15,7 @@ export const zRegionMapZone = z.intersection(z.unknown(), z.object({
     childIds: zRegionMapIds,
     zoneIds: zRegionMapIds,
     cityIds: zRegionMapIds.optional(),
+    periodIds: zRegionMapIds.optional(),
     bbox: zRegionMapBox.nullable(),
     mainBbox: zRegionMapBox.optional(),
     centroid: z.tuple([z.number(), z.number()]).nullable(),
