@@ -2,6 +2,7 @@
 
 ## 0.7.0
 
+- Breaking: `RETIRED_HISTORY_LISTS` is removed: grow's curation history no longer filters by a retired list name, and pipelines clean their Bronze generically.
 - `entity_time_span_overrides` gains the boolean column `is_open_ended` (before `reason`): true removes the sourced end of the entity and excludes an `end_year`.
 
 ## 0.6.0

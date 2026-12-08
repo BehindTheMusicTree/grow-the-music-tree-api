@@ -911,10 +911,9 @@ paths:
         name: list
         schema:
           type: string
-        description: A curation list, `genre_edges` or a retired list. A renamed list's
-          current name also returns the edits recorded under its former names; a retired
-          list's name returns only its own. Snapshots keep the `list_name` of their
-          time.
+        description: A curation list or `genre_edges`. A renamed list's current name
+          also returns the edits recorded under its former names. Snapshots keep the
+          `list_name` of their time.
       - in: query
         name: page
         schema:

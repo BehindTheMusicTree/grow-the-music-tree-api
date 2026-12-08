@@ -54,12 +54,12 @@ class TestCurationHistory(AppTestCase):
         assert [h["entry"] for h in self._history(item_id="Q999999991")] == [theme]
         assert self._history(item_id="Q99999999") == []
 
-    def test_filter_retired_expression_styles_history_by_list_and_item(self):
+    def test_retired_expression_styles_history_then_found_by_item(self):
         entry = self._create(ITEM)
         snapshot = {"list_name": "expression_styles", "expression_item_id": ITEM["item_id"], "style_item_id": "Q5"}
         HistoryEntry.objects.filter(content_uuid=entry).update(new_value=json.dumps(snapshot))
 
-        [change] = self._history(list="expression_styles", item_id="Q5")
+        [change] = self._history(item_id="Q5")
         assert change["entry"] == entry
         assert json.loads(change["newValue"]) == snapshot
 
@@ -70,7 +70,8 @@ class TestCurationHistory(AppTestCase):
             HistoryEntry.objects.filter(content_uuid=uuid).update(new_value=json.dumps({"list_name": list_name, **row}))
 
         assert {h["entry"] for h in self._history(list="global_roots")} == {old, new}
-        assert [h["entry"] for h in self._history(list="canonical_roots")] == [old]
+        response = self.api_client.get(path=reverse("curation-history"), data={"list": "canonical_roots"})
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_former_names_then_none_is_a_current_list_and_each_key_is(self):
         assert set(FORMER_LIST_NAMES) <= set(CURATION_LISTS)

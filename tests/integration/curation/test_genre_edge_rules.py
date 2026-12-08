@@ -269,7 +269,9 @@ class TestHistoryByList(AppTestCase):
         assert response.status_code == status.HTTP_200_OK, response.content
         assert [h["entry"] for h in response.json()["results"]] == [str(GenreEdgeRule.objects.get(item_id=A).uuid)]
 
-    def test_retired_list_filter_then_accepted(self):
-        response = self.api_client.get(path=reverse("curation-history"), data={"list": "regional_memberships"})
+    def test_retired_list_filter_then_400(self):
+        for name in ("regional_memberships", "canonical_roots"):
+            response = self.api_client.get(path=reverse("curation-history"), data={"list": name})
 
-        assert response.status_code == status.HTTP_200_OK
+            assert response.status_code == status.HTTP_400_BAD_REQUEST, name
+            assert response.json()["details"]["fieldErrors"]["list"][0]["message"] == "Unknown curation list", name
