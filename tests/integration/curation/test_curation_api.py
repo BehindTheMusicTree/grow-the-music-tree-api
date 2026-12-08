@@ -423,11 +423,25 @@ class TestCase(AppTestCase):
 
     def test_time_span_override_then_years_optional_integers(self):
         ok = self._create(
-            {"entity_id": "Q153836", "start_year": "-3500", "end_year": "", "is_open_ended": "", "reason": "testing"},
+            {
+                "entity_id": "Q153836",
+                "start_year": "-3500",
+                "end_year": "",
+                "is_open_ended": "",
+                "is_open_start": "",
+                "reason": "testing",
+            },
             "entity_time_span_overrides",
         )
         bad = self._create(
-            {"entity_id": "Q153837", "start_year": "early", "end_year": "", "is_open_ended": "", "reason": "testing"},
+            {
+                "entity_id": "Q153837",
+                "start_year": "early",
+                "end_year": "",
+                "is_open_ended": "",
+                "is_open_start": "",
+                "reason": "testing",
+            },
             "entity_time_span_overrides",
         )
 
@@ -437,15 +451,36 @@ class TestCase(AppTestCase):
 
     def test_time_span_override_then_open_ended_excludes_end_year(self):
         ok = self._create(
-            {"entity_id": "Q13703", "start_year": "", "end_year": "", "is_open_ended": True, "reason": "testing"},
+            {
+                "entity_id": "Q13703",
+                "start_year": "",
+                "end_year": "",
+                "is_open_ended": True,
+                "is_open_start": "",
+                "reason": "testing",
+            },
             "entity_time_span_overrides",
         )
         bad = self._create(
-            {"entity_id": "Q13704", "start_year": "", "end_year": "1521", "is_open_ended": True, "reason": "testing"},
+            {
+                "entity_id": "Q13704",
+                "start_year": "",
+                "end_year": "1521",
+                "is_open_ended": True,
+                "is_open_start": "",
+                "reason": "testing",
+            },
             "entity_time_span_overrides",
         )
         plain = self._create(
-            {"entity_id": "Q13705", "start_year": "", "end_year": "1521", "is_open_ended": "", "reason": "testing"},
+            {
+                "entity_id": "Q13705",
+                "start_year": "",
+                "end_year": "1521",
+                "is_open_ended": "",
+                "is_open_start": "",
+                "reason": "testing",
+            },
             "entity_time_span_overrides",
         )
         legacy_key = "Q13706"
@@ -466,6 +501,46 @@ class TestCase(AppTestCase):
         assert rows["Q13703"]["is_open_ended"] == "true"
         assert rows["Q13705"]["is_open_ended"] == ""
         assert rows[legacy_key]["is_open_ended"] == ""
+
+    def test_time_span_override_then_open_start_excludes_start_year(self):
+        ok = self._create(
+            {
+                "entity_id": "Q13707",
+                "start_year": "",
+                "end_year": "",
+                "is_open_ended": True,
+                "is_open_start": True,
+                "reason": "testing",
+            },
+            "entity_time_span_overrides",
+        )
+        bad = self._create(
+            {
+                "entity_id": "Q13708",
+                "start_year": "1620",
+                "end_year": "",
+                "is_open_ended": "",
+                "is_open_start": True,
+                "reason": "testing",
+            },
+            "entity_time_span_overrides",
+        )
+        legacy_key = "Q13709"
+        CurationEntry.objects.create(
+            list_name="entity_time_span_overrides",
+            key=legacy_key,
+            values={"start_year": "100", "end_year": ""},
+            reason="legacy",
+        )
+        export = self.api_client.get(path=reverse("curation-export")).json()
+        rows = {r["entity_id"]: r for r in export["entity_time_span_overrides"]}
+
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert ok.json()["row"]["is_open_start"] is True
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+        assert "start_year" in str(bad.json())
+        assert rows["Q13707"]["is_open_start"] == "true"
+        assert rows[legacy_key]["is_open_start"] == ""
 
     def test_region_override_then_region_id_enumerated(self):
         ok = self._create({"entity_id": "Q12560", "region_id": "asia", "reason": "testing"}, "region_overrides")

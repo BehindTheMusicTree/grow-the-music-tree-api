@@ -210,6 +210,7 @@ export const zCurationExport = z.object({
         start_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
         end_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
         is_open_ended: z.enum(['true', '']),
+        is_open_start: z.enum(['true', '']),
         reason: z.string().min(1)
     })),
     region_overrides: z.array(z.object({

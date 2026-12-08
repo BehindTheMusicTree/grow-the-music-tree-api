@@ -2663,6 +2663,7 @@ export type CurationExport = {
         start_year: string;
         end_year: string;
         is_open_ended: 'true' | '';
+        is_open_start: 'true' | '';
         reason: string;
     }>;
     region_overrides: Array<{
@@ -3764,6 +3765,7 @@ export type GrowResponseCurationExport = {
         start_year: string;
         end_year: string;
         is_open_ended: string;
+        is_open_start: string;
         reason: string;
     }>;
     region_overrides: Array<{

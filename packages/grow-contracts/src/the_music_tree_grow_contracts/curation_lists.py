@@ -62,7 +62,7 @@ COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
 }
 """Per list, the closed set of values of its enumerated columns."""
 INT_COLUMNS = frozenset({"start_year", "end_year"})
-BOOL_COLUMNS = frozenset({"is_default", "is_overview", "is_open_ended"})
+BOOL_COLUMNS = frozenset({"is_default", "is_overview", "is_open_ended", "is_open_start"})
 OPTIONAL_COLUMNS = frozenset(
     {
         "genre_item_id",
@@ -334,10 +334,10 @@ CURATION_LISTS: dict[str, CurationList] = {
     "entity_time_span_overrides": CurationList(
         "geohistory",
         ("entity_id",),
-        ("entity_id", "start_year", "end_year", "is_open_ended", "reason"),
+        ("entity_id", "start_year", "end_year", "is_open_ended", "is_open_start", "reason"),
         "Start and end year of a cultural entity (BCE negative, no year 0), overriding the sourced dates; a blank "
         "year keeps the sourced one. `is_open_ended` true removes the sourced end (no end, not a former state); it "
-        "excludes an `end_year`.",
+        "excludes an `end_year`. `is_open_start` true removes the sourced start (no start); it excludes a `start_year`.",
     ),
     "region_overrides": CurationList(
         "geohistory",
