@@ -8,10 +8,11 @@ from the_music_tree_api_kit.utils.data_transformer import to_snake_case
 from the_music_tree_api_kit.view.pagination.AppPagination import AppPagination
 from the_music_tree_api_kit.view.pagination.PaginatedResponseFields import PaginatedResponseFields
 
-from grow.view.pagination.keyset import SORT_KEY, seek
+from grow.view.pagination.keyset import PLAYABLE_KEY, SORT_KEY, seek
 from grow.view.pagination.song_cursor import PK_ORDERING, SongCursor, cursor_ordering
 
 NO_TOTAL_PARAM = "with_total"
+PLAYABLE_FIRST_PARAM = "playable_first"
 CURSOR_PARAM = "cursor"
 PAGINATION_PARAM = "pagination"
 CURSOR_MODE = "cursor"
@@ -22,6 +23,13 @@ def wants_total(request: Request) -> bool | None:
     if value not in (None, "true", "false"):
         raise ParseError(f"`{NO_TOTAL_PARAM}` must be `true` or `false`.")
     return None if value is None else value == "true"
+
+
+def wants_playable_first(request: Request) -> bool:
+    value = request.query_params.get(PLAYABLE_FIRST_PARAM)
+    if value not in (None, "true", "false"):
+        raise ParseError(f"`{PLAYABLE_FIRST_PARAM}` must be `true` or `false`.")
+    return value == "true"
 
 
 def wants_cursor(request: Request) -> bool:
@@ -70,29 +78,48 @@ class OptionalTotalPagination(AppPagination):
         return rows[: self._size]
 
     def _paginate_keyset(self, queryset, request):
-        """`queryset` must be ordered by `ordering` (SORT_KEY annotated) or, without it, by pk."""
+        """`queryset` must be ordered by `ordering` (SORT_KEY annotated) or, without it, by pk.
+
+        `playable_first` (PLAYABLE_KEY annotated): the playable rows, then the others, each part in that order. The
+        parts are two scans, the second only once the first runs short, so each keeps the plan of a `playable` filter
+        instead of sorting the whole selection on the part.
+        """
         self._number = None
         ordering = cursor_ordering(request.query_params)  # already validated by the filterset
         keyed = ordering != PK_ORDERING
+        playable_first = wants_playable_first(request)
         self._total = queryset.count() if wants_total(request) else None
         raw_cursor = request.query_params.get(CURSOR_PARAM)
-        if raw_cursor:
-            cursor = SongCursor.decode(raw_cursor, ordering)
-            queryset = seek(
-                queryset,
-                cursor.key,
-                cursor.song_id,
-                descending=ordering.startswith("-"),
-                inclusive=False,
-                keyed=keyed,
-            )
-        rows = list(queryset[: self._size + 1])
+        cursor = SongCursor.decode(raw_cursor, ordering, playable_first=playable_first) if raw_cursor else None
+        parts: list[bool | None] = [None]
+        if playable_first:
+            parts = [False] if cursor and cursor.playable is False else [True, False]
+        rows: list = []
+        for part in parts:
+            rows_of_part = queryset if part is None else queryset.filter(**{PLAYABLE_KEY: part})
+            if cursor and cursor.playable == part:
+                rows_of_part = seek(
+                    rows_of_part,
+                    cursor.key,
+                    cursor.song_id,
+                    descending=ordering.startswith("-"),
+                    inclusive=False,
+                    keyed=keyed,
+                )
+            rows += rows_of_part[: self._size + 1 - len(rows)]
+            if len(rows) > self._size:
+                break
         self._has_next = len(rows) > self._size
         rows = rows[: self._size]
         self._next_cursor = None
         if self._has_next:
             last = rows[-1]
-            self._next_cursor = SongCursor(ordering, getattr(last, SORT_KEY) if keyed else None, last.pk).encode()
+            self._next_cursor = SongCursor(
+                ordering,
+                getattr(last, SORT_KEY) if keyed else None,
+                last.pk,
+                getattr(last, PLAYABLE_KEY) if playable_first else None,
+            ).encode()
         return rows
 
     def get_paginated_response(self, data):

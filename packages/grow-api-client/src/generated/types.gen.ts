@@ -8717,6 +8717,7 @@ export type V1LibrarySongsListData = {
          */
         pagination?: 'cursor';
         playable?: boolean;
+        playable_first?: boolean;
         subgenres?: string;
         title?: string;
         updated_on?: string;

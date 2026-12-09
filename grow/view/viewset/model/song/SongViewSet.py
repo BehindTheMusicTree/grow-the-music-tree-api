@@ -52,7 +52,7 @@ from grow.view.viewset.model.HistoryActionMixin import HistoryActionMixin
 from grow.youtube_regions import viewer_country
 
 ARTIST_CURSOR_PARAMS = {"artist", "ordering", "cursor", "pagination", "page_size", "with_total", "from"}
-ARTIST_PAGE_PARAMS = {"page", "playable", "genre", "coverage", "subgenres"}
+ARTIST_PAGE_PARAMS = {"page", "playable", "playable_first", "genre", "coverage", "subgenres"}
 
 
 @extend_schema_view(

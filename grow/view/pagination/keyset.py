@@ -1,6 +1,8 @@
 from django.db.models import Q, QuerySet
 
 SORT_KEY = "sort_key"
+# `playable_first` lists: whether a row is attemptable for the viewer, the part of the list it belongs to.
+PLAYABLE_KEY = "playable_key"
 
 
 def seek(queryset: QuerySet, key, song_id, *, descending: bool, inclusive: bool, keyed: bool) -> QuerySet:
