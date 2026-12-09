@@ -132,7 +132,7 @@ class SongFilterSet(PrivateUniqueResourceFilterSet):
         )
         if cursor_mode:
             return queryset
-        # Without `ordering`, numbered pages with a total have no sort: pk breaks ties inside each part.
+        # Each part keeps the order of the plain list in the same paging mode (`ordering`, else the view's default).
         return queryset.order_by(F(PLAYABLE_KEY).desc(), *(queryset.query.order_by or ("pk",)))
 
     def filter_from(self, queryset: QuerySet[Song], name: str, value) -> QuerySet[Song]:

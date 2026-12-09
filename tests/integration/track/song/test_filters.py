@@ -331,8 +331,8 @@ class TestCase(AppTestCase):
             for ordering in ("title", "-albumYear", None):
                 params = {"ordering": ordering} if ordering else {}
                 for mode in ({}, {"page": 1}, {"page": 1, "withTotal": "false"}):
-                    # The reference is pk-ordered without `ordering`, as numbered pages with a total are not sorted.
-                    full = self._titles_as(headers, **{**mode, "withTotal": "false"}, **params)
+                    # Each part keeps the order of the plain list in the same paging mode.
+                    full = self._titles_as(headers, **mode, **params)
                     playable = [t for t in full if t not in ("Echoes", "Bootleg", "So What", *blocked)]
                     expected = playable + [t for t in full if t not in playable]
                     assert self._titles_as(headers, **mode, **params, playableFirst="true") == expected, (
