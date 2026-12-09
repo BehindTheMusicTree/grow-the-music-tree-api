@@ -75,6 +75,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `GET /v1/albums/{uuid}/` no longer answers 500: `AlbumDetailedSerializer` read fields the viewset does not annotate. Covered by `tests/integration/album/test_albums.py`.
 - OpenAPI: `history`, the song, artist and genre `search`, artist `genre-counts`, genre `name-conflicts` and `link-suggestions` are documented as the bare arrays they return, not as paginated filtered lists; `PATCH /v1/library/songs/{uuid}/` is no longer dropped from the schema (the 405 filter now keeps a `partial_update` implemented without `update`). Covered by `tests/unit/openapi/`.
 - `perf.yml` limits the `GITHUB_TOKEN` to `contents: read` for both jobs, closing the two CodeQL `actions/missing-workflow-permissions` alerts.
+- `validate.yml` drops its nightly `schedule` trigger and the `if: github.event_name != 'schedule'` guards of its four jobs. Since `gold-contract` was removed (#482), the nightly run ran no job, and the guards made the required-checks checker fail `main`. `develop` already dropped the trigger in #617. Refs BehindTheMusicTree/github-config#195.
 
 ### Improved
 
