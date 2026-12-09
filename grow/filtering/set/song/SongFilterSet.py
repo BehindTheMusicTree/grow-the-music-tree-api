@@ -1,4 +1,4 @@
-from django.db.models import Case, F, IntegerField, QuerySet, When
+from django.db.models import BooleanField, Case, ExpressionWrapper, F, IntegerField, QuerySet, When
 from django.db.models.functions import Cast, Coalesce
 from django_filters import BooleanFilter, CharFilter, ChoiceFilter, UUIDFilter
 from rest_framework.exceptions import NotFound, ParseError
@@ -15,12 +15,14 @@ from grow.model.album.Fields import Fields as AlbumFields
 from grow.model.artist.Fields import Fields as ArtistFields
 from grow.model.song.Fields import Fields as ModelFields
 from grow.model.song.Song import Song
-from grow.view.pagination.keyset import SORT_KEY, seek
+from grow.view.pagination.keyset import PLAYABLE_KEY, SORT_KEY, seek
 from grow.view.pagination.OptionalTotalPagination import (
     CURSOR_PARAM,
     NO_TOTAL_PARAM,
     PAGINATION_PARAM,
+    PLAYABLE_FIRST_PARAM,
     wants_cursor,
+    wants_playable_first,
     wants_total,
 )
 from grow.view.pagination.song_cursor import cursor_ordering
@@ -62,6 +64,8 @@ class SongFilterSet(PrivateUniqueResourceFilterSet):
     genre_is_umbrella = BooleanFilter(method="filter_genre_is_umbrella")
     artist = UUIDFilter(field_name=ModelFields.ARTISTS)
     playable = BooleanFilter(method="filter_playable")
+    # Applied in filter_queryset and by the cursor pagination, which read it with `wants_playable_first`.
+    playable_first = BooleanFilter(method="filter_playable_first")
     ordering = ChoiceFilter(
         choices=[(f"{sign}{key}", f"{sign}{key}") for key in ORDERINGS for sign in ("", "-")], method="filter_ordering"
     )
@@ -114,6 +118,23 @@ class SongFilterSet(PrivateUniqueResourceFilterSet):
         predicate = attemptable(country)
         return queryset.filter(predicate if value else ~predicate)
 
+    def filter_playable_first(self, queryset: QuerySet[Song], name: str, value: bool) -> QuerySet[Song]:
+        return queryset
+
+    def _playable_first(self, queryset: QuerySet[Song], cursor_mode: bool) -> QuerySet[Song]:
+        """Marks each row's part (playable or not, as `playable=true` means it). Numbered pages sort on it; cursor
+        pages walk the parts in turn (OptionalTotalPagination)."""
+        if Fields.FROM in self.data:
+            raise ParseError(f"`{Fields.FROM}` is not supported with `{PLAYABLE_FIRST_PARAM}`.")
+        country = viewer_country(self.request)
+        queryset = with_region_status(queryset, country).annotate(
+            **{PLAYABLE_KEY: ExpressionWrapper(attemptable(country), output_field=BooleanField())}
+        )
+        if cursor_mode:
+            return queryset
+        # Without `ordering`, numbered pages with a total have no sort: pk breaks ties inside each part.
+        return queryset.order_by(F(PLAYABLE_KEY).desc(), *(queryset.query.order_by or ("pk",)))
+
     def filter_from(self, queryset: QuerySet[Song], name: str, value) -> QuerySet[Song]:
         # Applied in filter_queryset, once the other filters and the ordering it pages through are known.
         return queryset
@@ -150,6 +171,8 @@ class SongFilterSet(PrivateUniqueResourceFilterSet):
         by_pk = not ordering and self._pk_by_default()
         if by_pk:
             queryset = queryset.order_by("pk")
+        if self.request is not None and wants_playable_first(self.request):
+            queryset = self._playable_first(queryset, cursor_mode)
         anchor_uuid = self.form.cleaned_data.get(Fields.FROM)
         if anchor_uuid is not None and cursor_mode and CURSOR_PARAM in self.data:
             raise ParseError(f"`{Fields.FROM}` and `{CURSOR_PARAM}` are mutually exclusive.")

@@ -23,13 +23,17 @@ class SongCursor:
     ordering: str
     key: str | int | None  # the last row's sort key; None for PK_ORDERING or a year-less song
     song_id: UUID
+    # `playable_first` lists only: whether the last row is in the playable part, which the list walks first.
+    playable: bool | None = None
 
     def encode(self) -> str:
         payload = [CURSOR_VERSION, self.ordering, self.key, str(self.song_id)]
+        if self.playable is not None:
+            payload.append(self.playable)
         return base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
 
     @classmethod
-    def decode(cls, raw: str, ordering: str) -> SongCursor:
+    def decode(cls, raw: str, ordering: str, *, playable_first: bool = False) -> SongCursor:
         try:
             text = base64.urlsafe_b64decode(raw.encode()).decode()
             cursor = cls._parse(text, ordering)
@@ -37,6 +41,8 @@ class SongCursor:
             raise ParseError("Invalid cursor.") from error
         if cursor.ordering != ordering:
             raise ParseError("Cursor does not match `ordering`.")
+        if (cursor.playable is not None) != playable_first:
+            raise ParseError("Cursor does not match `playable_first`.")
         if not _valid_key(cursor.key, ordering):
             raise ParseError("Invalid cursor.")
         return cursor
@@ -51,10 +57,13 @@ class SongCursor:
         if len(payload) == 2 and ordering != PK_ORDERING:
             key, song_id = payload
             return cls(ordering, key, UUID(song_id))
-        version, cursor_ordering, key, song_id = payload
-        if version != CURSOR_VERSION:
+        version, cursor_ordering, key, song_id, *rest = payload
+        if version != CURSOR_VERSION or len(rest) > 1:
             raise ValueError(f"Unknown cursor version {version!r}.")
-        return cls(cursor_ordering, key, UUID(song_id))
+        playable = rest[0] if rest else None
+        if playable is not None and type(playable) is not bool:
+            raise ValueError("Invalid playable part.")
+        return cls(cursor_ordering, key, UUID(song_id), playable)
 
 
 def _valid_key(key: object, ordering: str) -> bool:
