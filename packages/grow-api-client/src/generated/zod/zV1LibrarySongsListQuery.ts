@@ -28,6 +28,7 @@ export const zV1LibrarySongsListQuery = z.object({
     page_size: z.int().optional(),
     pagination: z.enum(['cursor']).optional(),
     playable: z.boolean().optional(),
+    playable_first: z.boolean().optional(),
     subgenres: z.string().optional(),
     title: z.string().optional(),
     updated_on: z.iso.datetime({ offset: true }).optional(),

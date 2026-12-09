@@ -2221,6 +2221,10 @@ paths:
         schema:
           type: boolean
       - in: query
+        name: playable_first
+        schema:
+          type: boolean
+      - in: query
         name: subgenres
         schema:
           type: string

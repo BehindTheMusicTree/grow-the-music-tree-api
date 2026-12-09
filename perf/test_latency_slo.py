@@ -55,6 +55,8 @@ HEADERS = {
     "songs tracklist (genre, playable, -albumYear, from)": VIEWER_HEADERS,
     "songs genre panel (cursor, second page)": VIEWER_HEADERS,
     "songs genre panel (small genre)": VIEWER_HEADERS,
+    "songs genre panel (playableFirst, first page)": VIEWER_HEADERS,
+    "artist-songs?page=1&playableFirst (Canned Heat)": VIEWER_HEADERS,
 }
 SONGS_PAGE_SIZE = 100
 
@@ -127,6 +129,27 @@ def _songs_genre_panel_small_genre() -> tuple[str, dict]:
     return reverse("song-list"), {**params, "with_total": "false", "page_size": SONGS_PAGE_SIZE}
 
 
+def _songs_genre_panel_playable_first_first_page() -> tuple[str, dict]:
+    params = {
+        "genre": _largest_genre_uuid(),
+        "playable_first": "true",
+        "with_total": "false",
+        "page_size": SONGS_PAGE_SIZE,
+    }
+    return reverse("song-list"), params
+
+
+def _artist_songs_playable_first() -> tuple[str, dict]:
+    artist = Artist.objects.get(_name="Canned Heat", user__isnull=True)
+    return reverse("song-list"), {
+        "artist": str(artist.uuid),
+        "ordering": "title",
+        "page": 1,
+        "playable_first": "true",
+        "page_size": 100,
+    }
+
+
 def _songs_by_rare_artist_name() -> tuple[str, dict]:
     artist = Artist.objects.filter(user__isnull=True, recording_count=1).order_by("musicbrainz_artist_id").first()
     assert artist, "fixture has no artist credited on a single song"
@@ -162,6 +185,9 @@ PATHS = {
     "songs tracklist (genre, playable, -albumYear, from)": _songs_tracklist_from,
     "songs genre panel (cursor, second page)": _songs_genre_panel_second_page,
     "songs genre panel (small genre)": _songs_genre_panel_small_genre,
+    # No SLO yet: reported as "pending calibration" until a Perf run on develop measures them.
+    "songs genre panel (playableFirst, first page)": _songs_genre_panel_playable_first_first_page,
+    "artist-songs?page=1&playableFirst (Canned Heat)": _artist_songs_playable_first,
     # The fixture walks every song in milliseconds; perf/test_artists_name_plan.py and staging guard the scale case.
     "songs artists_name (rare, with total)": _songs_by_rare_artist_name,
     "songs artists_name (broad, first page)": lambda: (

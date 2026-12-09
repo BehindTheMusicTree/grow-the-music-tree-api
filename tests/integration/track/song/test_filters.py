@@ -2,6 +2,7 @@ from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 from django.db import connection
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework import status
@@ -309,6 +310,89 @@ class TestCase(AppTestCase):
 
         assert self._list_uuids(playable="true") == playable
         assert self._list_uuids(playable="false") == {str(no_video.uuid), str(unplayable.uuid)}
+
+    def _with_unplayable(self):
+        """`_with_years`, where Echoes, Bootleg and So What lose their video and Money is blocked in France."""
+        self._with_years()
+        Song = type(self.matching_track)
+        Song.objects.filter(title__in=["Echoes", "Bootleg"]).update(youtube_video_id=None)
+        Song.objects.filter(title="So What").update(youtube_unplayable_reason=YoutubeUnplayableReason.values[0])
+        Song.objects.filter(title="Money").update(youtube_region_restriction={"mode": "blocked", "countries": ["FR"]})
+
+    @override_settings(VIEWER_CONTEXT_TOKEN="trusted")
+    def test_playable_first_lists_the_playable_part_then_the_others_in_every_mode(self):
+        self._install_graph()
+        self._with_unplayable()
+
+        for headers, blocked in (
+            ({}, []),
+            ({"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": "FR"}, ["Money"]),
+        ):
+            for ordering in ("title", "-albumYear", None):
+                params = {"ordering": ordering} if ordering else {}
+                for mode in ({}, {"page": 1}, {"page": 1, "withTotal": "false"}):
+                    # Each part keeps the order of the plain list in the same paging mode.
+                    full = self._titles_as(headers, **mode, **params)
+                    playable = [t for t in full if t not in ("Echoes", "Bootleg", "So What", *blocked)]
+                    expected = playable + [t for t in full if t not in playable]
+                    assert self._titles_as(headers, **mode, **params, playableFirst="true") == expected, (
+                        mode,
+                        ordering,
+                    )
+                    if not mode:
+                        assert self._walk_as(headers, **params, playableFirst="true") == expected, ordering
+
+    def _titles_as(self, headers, **params):
+        response = self.api_client.get(path=reverse(self.list_endpoint), data=params, **headers)
+        assert response.status_code == status.HTTP_200_OK, response.data
+        return [track["title"] for track in response.data["results"]]
+
+    def _walk_as(self, headers, **params):
+        response = self.api_client.get(path=reverse(self.list_endpoint), data={**params, "pageSize": 2}, **headers)
+        seen = []
+        while True:
+            assert response.status_code == status.HTTP_200_OK, response.data
+            seen += [track["title"] for track in response.data["results"]]
+            if response.data["next"] is None:
+                return seen
+            response = self.api_client.get(response.data["next"], **headers)
+
+    def test_playable_first_cursor_resumes_in_the_unplayable_part(self):
+        self._install_graph()
+        self._with_unplayable()
+        path = reverse(self.list_endpoint)
+        params = {"ordering": "title", "playableFirst": "true", "pageSize": 4}
+
+        first = self.api_client.get(path=path, data=params)
+        second = self.api_client.get(first.data["next"])
+
+        assert [t["title"] for t in first.data["results"]] == [
+            "Comfortably Numb",
+            "Demo",
+            "Money",
+            "Wish You Were Here",
+        ]
+        assert [t["title"] for t in second.data["results"]] == ["Bootleg", "Echoes", "So What"]
+        assert second.data["next"] is None
+
+    def test_playable_first_rejects_from_mismatched_cursors_and_invalid_values(self):
+        self._install_graph()
+        path = reverse(self.list_endpoint)
+        plain = self.api_client.get(path=path, data={"ordering": "title", "pageSize": 1})
+        playable_first = self.api_client.get(
+            path=path, data={"ordering": "title", "pageSize": 1, "playableFirst": "true"}
+        )
+        plain_cursor = parse_qs(urlparse(plain.data["next"]).query)["cursor"][0]
+        playable_first_cursor = parse_qs(urlparse(playable_first.data["next"]).query)["cursor"][0]
+
+        for params in (
+            {"playableFirst": "true", "from": str(self.matching_track.pk)},
+            {"ordering": "title", "playableFirst": "true", "cursor": plain_cursor},
+            {"ordering": "title", "cursor": playable_first_cursor},
+            {"playableFirst": "yes"},
+        ):
+            response = self.api_client.get(path=path, data=params)
+            assert response.status_code == status.HTTP_400_BAD_REQUEST, params
 
     def test_unknown_ordering_then_400(self):
         self._install_graph()

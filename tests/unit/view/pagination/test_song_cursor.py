@@ -43,6 +43,23 @@ def test_forged_cursors_are_rejected(payload, ordering):
         SongCursor.decode(_raw(payload), ordering)
 
 
+@pytest.mark.parametrize("playable", [True, False])
+def test_playable_part_round_trips_only_in_playable_first_lists(playable):
+    cursor = SongCursor("title", "a", SONG_ID, playable)
+
+    assert SongCursor.decode(cursor.encode(), "title", playable_first=True) == cursor
+    with pytest.raises(ParseError, match="does not match"):
+        SongCursor.decode(cursor.encode(), "title")
+    with pytest.raises(ParseError, match="does not match"):
+        SongCursor.decode(SongCursor("title", "a", SONG_ID).encode(), "title", playable_first=True)
+
+
+@pytest.mark.parametrize("payload", [[1, "title", "a", str(SONG_ID), 1], [1, "title", "a", str(SONG_ID), True, True]])
+def test_forged_playable_parts_are_rejected(payload):
+    with pytest.raises(ParseError, match="Invalid cursor"):
+        SongCursor.decode(_raw(payload), "title", playable_first=True)
+
+
 def test_ordering_mismatch_is_rejected():
     with pytest.raises(ParseError, match="does not match"):
         SongCursor.decode(SongCursor("title", "a", SONG_ID).encode(), "-albumYear")

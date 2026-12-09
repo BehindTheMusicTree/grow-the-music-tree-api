@@ -99,13 +99,18 @@ Regional genres only accept `all` among the legacy values. Contract 4 scopes wor
 - Numbered pages (`page`, `page_size`; deprecated) include a total by default. Use `page` with `with_total=false` to
   skip the count; both `overallTotal` and `totalPages` are then null, and without `ordering` these pages sort by `uuid`.
   `ordering` and `from` are honored, and `from` starts at the anchor in that active order.
+- `playable_first=true` lists the songs playable for the viewer (`playable=true`) first, then the others (`playable=false`),
+  each part in the active `ordering`; absent or `false` keeps the order unchanged, another value returns 400. Cursor
+  pages walk the two parts in turn, and the cursor carries which part it is in: a cursor issued with `playable_first` is
+  only valid with it, and the reverse returns 400. Numbered pages sort on the part first, then by the active ordering. `from` is rejected with `playable_first` (400).
 - `with_total` accepts only `true` or `false`. `pagination=cursor` is deprecated and has no effect; another
   `pagination` value, or `cursor` with `page`, returns 400.
 
 #### List by artist
 
 An explicit `page` selects the numbered pagination used by released artist panels and playback queues. This mode
-accepts `playable`, `genre`, `from`, `coverage` and `subgenres`, with the same filters as the general song list. Its
+accepts `playable`, `playable_first`, `genre`, `from`, `coverage` and `subgenres`, with the same filters as the general
+song list. With `playable_first`, cursor pages leave the artist index for the general cursor query, as any other filter does. Its
 response includes page numbers and, by default, the total.
 
 `GET {base}?artist=<uuid>&ordering=title|-albumYear&cursor=<opaque>&page_size=<n>`

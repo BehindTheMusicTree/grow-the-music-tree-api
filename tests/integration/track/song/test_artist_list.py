@@ -253,6 +253,18 @@ class TestCase(AppTestCase):
             second = self.api_client.get(response.data["next"])
             assert [r["title"] for r in response.data["results"] + second.data["results"]] == expected
 
+    def test_playable_first_takes_the_generic_list_in_both_pagination_modes(self):
+        artist, songs = self._artist_with_songs([("B", 2000), ("A", 2000), ("C", 2000)])
+        Song.objects.filter(pk=songs[1].pk).update(youtube_video_id=None)
+        ArtistSongState.objects.update_or_create(pk=1, defaults={"ready": True})
+        params = {"artist": str(artist.uuid), "ordering": "title", "playableFirst": "true", "pageSize": 2}
+
+        for mode in ({}, {"page": 1}):
+            response = self.api_client.get(path=reverse(self.list_endpoint), data={**params, **mode})
+            assert response.status_code == status.HTTP_200_OK, response.content
+            second = self.api_client.get(response.data["next"])
+            assert [r["title"] for r in response.data["results"] + second.data["results"]] == ["B", "C", "A"], mode
+
     def test_artist_index_pages_count_on_request_and_accept_legacy_cursors(self):
         artist, songs = self._artist_with_songs([("B", 2000), ("A", 2000)])
         ArtistSongState.objects.update_or_create(pk=1, defaults={"ready": True})
