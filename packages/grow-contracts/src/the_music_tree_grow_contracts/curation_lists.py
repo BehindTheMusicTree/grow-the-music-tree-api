@@ -52,7 +52,6 @@ QID_ENTITY_LISTS = frozenset({"entity_additions"})
 COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
     "federated_state_overrides": {"action": ("add", "remove")},
     "entity_lineage_overrides": {"action": ("add", "remove")},
-    "place_relation_overrides": {"extent": ("full", "partial", "reject")},
     "tradition_link_overrides": {"kind": ("lineage", "association"), "action": ("add", "remove")},
     "global_genre_scene": {"scene": ("commercial", "underground")},
     "synthetic_overview_resolutions": {"action": ("replace", "remove")},
@@ -334,12 +333,6 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("entity_id", "action", "reason"),
         "Administrative units the region map always draws as federated states, even without a genre: `add` flags one "
         "Wikidata does not class as a federated state, `remove` unflags one it does.",
-    ),
-    "place_relation_overrides": CurationList(
-        "geohistory",
-        ("child_entity_id", "parent_entity_id"),
-        ("child_entity_id", "parent_entity_id", "extent", "reason"),
-        "Spatial relation between two entities, overriding the resolved extent.",
     ),
     "entity_time_span_overrides": CurationList(
         "geohistory",

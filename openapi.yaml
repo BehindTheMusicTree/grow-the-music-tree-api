@@ -6115,7 +6115,6 @@ components:
       - historical_periods
       - entity_period_splits
       - federated_state_overrides
-      - place_relation_overrides
       - entity_time_span_overrides
       - region_overrides
       - tradition_additions
@@ -6163,7 +6162,6 @@ components:
         * `historical_periods` - historical_periods
         * `entity_period_splits` - entity_period_splits
         * `federated_state_overrides` - federated_state_overrides
-        * `place_relation_overrides` - place_relation_overrides
         * `entity_time_span_overrides` - entity_time_span_overrides
         * `region_overrides` - region_overrides
         * `tradition_additions` - tradition_additions
@@ -11074,32 +11072,6 @@ components:
             - action
             - reason
             additionalProperties: false
-        place_relation_overrides:
-          type: array
-          items:
-            type: object
-            properties:
-              child_entity_id:
-                type: string
-                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$
-              parent_entity_id:
-                type: string
-                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$
-              extent:
-                type: string
-                enum:
-                - full
-                - partial
-                - reject
-              reason:
-                type: string
-                minLength: 1
-            required:
-            - child_entity_id
-            - parent_entity_id
-            - extent
-            - reason
-            additionalProperties: false
         entity_time_span_overrides:
           type: array
           items:
@@ -11361,7 +11333,6 @@ components:
       - historical_periods
       - entity_period_splits
       - federated_state_overrides
-      - place_relation_overrides
       - entity_time_span_overrides
       - region_overrides
       - tradition_additions

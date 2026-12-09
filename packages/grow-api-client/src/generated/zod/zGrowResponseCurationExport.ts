@@ -195,12 +195,6 @@ export const zGrowResponseCurationExport = z.object({
         action: z.string(),
         reason: z.string().min(1)
     })),
-    place_relation_overrides: z.array(z.object({
-        child_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
-        parent_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
-        extent: z.string(),
-        reason: z.string().min(1)
-    })),
     entity_time_span_overrides: z.array(z.object({
         entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         start_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
