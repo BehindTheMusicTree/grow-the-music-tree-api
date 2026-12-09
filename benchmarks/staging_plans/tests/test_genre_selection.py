@@ -1,5 +1,8 @@
+import contextlib
+import io
 import subprocess
 import unittest
+from unittest import mock
 
 from benchmarks.staging_plans import genre_selection as tool
 
@@ -74,6 +77,16 @@ class NodeStateTest(unittest.TestCase):
     def test_no_row_fails(self):
         with self.assertRaises(RuntimeError):
             tool.node_state(_completed(stdout="state\n"), 21379)
+
+    def test_failed_query_fails(self):
+        with self.assertRaises(RuntimeError):
+            tool.node_state(_completed(stderr="ERROR: boom\n", returncode=2), 21379)
+
+    def test_main_refuses_a_regional_node(self):
+        with mock.patch.object(tool, "Vps") as vps:
+            vps.return_value.run.return_value = _completed(stdout="state\nregional\n")
+            with self.assertRaises(RuntimeError), contextlib.redirect_stdout(io.StringIO()):
+                tool.main(["--nodes", "21379"])
 
 
 class ScalarSizeTest(unittest.TestCase):
