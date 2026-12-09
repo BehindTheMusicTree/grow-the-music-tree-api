@@ -139,12 +139,13 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
             errors[column] = "Must be a Wikidata QID (Q123)"
             continue
         if column in ENTITY_ID_COLUMNS and not re.fullmatch(ENTITY_ID_PATTERN, value):
-            errors[column] = "Must be a Glottocode (abcd1234) or a Wikidata QID (Q123)"
+            errors[column] = "Must be a Glottocode (abcd1234), a Wikidata QID (Q123) or a dated period (Q123@1918)"
             continue
         if column in INT_COLUMNS and not re.fullmatch(r"-?[1-9][0-9]*|0", value.strip()):
             errors[column] = "Must be an integer year"
             continue
-        parsed[column] = value
+        # Stored trimmed: a padded year would give a second key for the same period.
+        parsed[column] = value.strip() if column in INT_COLUMNS else value
     if (
         not errors
         and list_name in ITEM_PAIR_LISTS | GRAPH_PAIR_LISTS | {"entity_succession_removals"}
@@ -165,13 +166,13 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         errors["end_year"] = "Must be empty when is_open_ended is true"
     if not errors and list_name == "entity_time_span_overrides" and parsed["is_open_start"] and parsed["start_year"]:
         errors["start_year"] = "Must be empty when is_open_start is true"
-    if (
-        not errors
-        and list_name == "entity_period_splits"
-        and parsed["end_year"].strip()
-        and int(parsed["end_year"]) <= int(parsed["start_year"])
-    ):
-        errors["end_year"] = "Must be after start_year"
+    if not errors and list_name == "entity_period_splits":
+        # Year 0 has no id: a period `Q123@0` is rejected by ENTITY_ID_PATTERN.
+        for column in ("start_year", "end_year"):
+            if parsed[column] == "0":
+                errors[column] = "Must not be year 0"
+        if not errors and parsed["end_year"] and int(parsed["end_year"]) <= int(parsed["start_year"]):
+            errors["end_year"] = "Must be after start_year"
     if errors:
         raise InvalidRow(errors)
     key = KEY_SEPARATOR.join(parsed[c] for c in curation_list.key)
