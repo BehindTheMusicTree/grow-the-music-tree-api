@@ -54,6 +54,7 @@ jobs:
     needs: [tag-contracts, build-contracts]
     if: needs.tag-contracts.outputs.tag != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment:
       name: pypi
       url: https://pypi.org/p/the-music-tree-grow-contracts
@@ -94,6 +95,7 @@ jobs:
   verify-contracts-installable:
     needs: [build-contracts, publish-contracts]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/setup-python@v6
         with:
@@ -125,6 +127,7 @@ jobs:
     needs: tag-api-client
     if: needs.tag-api-client.outputs.tag != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: packages/grow-api-client
@@ -158,6 +161,7 @@ jobs:
     needs: [tag-api-client, build-api-client]
     if: needs.tag-api-client.outputs.tag != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: npm
     permissions:
       contents: read
