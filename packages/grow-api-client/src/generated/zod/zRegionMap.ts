@@ -9,6 +9,7 @@ import { zRegionMapIds } from './zRegionMapIds.js';
 import { zRegionMapZone } from './zRegionMapZone.js';
 
 export const zRegionMap = z.object({
+    genreHomes: z.record(z.string(), z.array(z.string().min(1)).min(1)),
     tileset: z.string().regex(/^[0-9a-f]{64}$/),
     worldChildIds: zRegionMapIds,
     worldZoneIds: zRegionMapIds,

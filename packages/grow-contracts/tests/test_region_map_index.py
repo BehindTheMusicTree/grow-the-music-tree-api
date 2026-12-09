@@ -38,6 +38,7 @@ def _index(regions: list[dict] | None = None, **overrides) -> dict:
         "tileset": "0" * 64,
         "worldChildIds": [],
         "worldZoneIds": [],
+        "genreHomes": {},
         **overrides,
     }
 
@@ -205,3 +206,21 @@ def test_zone_lists_former_states_as_periods():
 )
 def test_refuses_invalid_zone_periods(regions, message):
     assert _errors(*regions) == [message]
+
+
+def test_genre_homes_name_drawn_regions():
+    assert _errors(_region(), _region("Q30"), genreHomes={"Q11399": ["Q30", "Q142"]}) == []
+    assert _errors(_region(), genreHomes={"Q11399": ["Q145", "Q142"]}) == [
+        "genre Q11399 genreHomes name unknown regions: Q145"
+    ]
+
+
+@pytest.mark.parametrize("homes", [{"Q11399": []}, {"Q11399": ["Q142", "Q142"]}, {"": ["Q142"]}])
+def test_schema_refuses_empty_duplicate_or_unnamed_genre_homes(homes):
+    assert first_error("region_map", _index(genreHomes=homes)) is not None
+
+
+def test_schema_requires_genre_homes():
+    index = _index()
+    del index["genreHomes"]
+    assert first_error("region_map", index) is not None
