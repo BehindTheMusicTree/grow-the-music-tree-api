@@ -23,7 +23,7 @@ SKIP_FILES = frozenset(
         ".github/workflows/build-and-deploy.yml",
     }
 )
-# `benchmarks/` is imported by `export_perf_catalogue`, so only its unittest-only subtree is skippable.
+# `benchmarks/` is imported by `export_perf_catalogue`, so only its unittest-only subtree and the manual staging tool are skippable.
 SKIP_PREFIXES = (
     "docs/",
     ".agents/",
@@ -32,6 +32,7 @@ SKIP_PREFIXES = (
     "bruno/",
     ".pr-descriptions/",
     "benchmarks/catalogue/tests/",
+    "benchmarks/staging_plans/",
 )
 
 

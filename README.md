@@ -256,6 +256,20 @@ for f in 1_genre_graph 2_songs; do
 done
 ```
 
+**Staging selection plans.** `benchmarks/staging_plans/genre_selection.py` measures a genre's song selection on staging through both paths (the id array below `SMALL_SELECTION_MAX_SONGS`, the semi-join above it) and for each playable part, with `EXPLAIN (ANALYZE, BUFFERS)` through `vps-read.sh db-query` (read-only role, 30 s statement timeout). It is a manual tool, never run in CI: run it before and after a change to the selection or its threshold, and paste its table in the PR. `GROW_VPS_READ` overrides the `vps-read.sh` path. Its unit tests run with `uv run python -m unittest discover -s benchmarks/staging_plans/tests -t .`.
+
+Staging measurements behind `SMALL_SELECTION_MAX_SONGS` (31.5 M songs, ms, warm runs; `array` is the id array, `semi` the semi-join; `timeout` is the 30 s `statement_timeout`):
+
+| songs | none semi / array | playable semi / array | unplayable semi / array |
+| --- | --- | --- | --- |
+| 20 k | — / 34 | — / 92 | — / 48 |
+| 152 k | 386-409 / 182-189 | timeout / 221-257 | 500-990 / 175-302 |
+| 264 k | 556-769 / 305-323 | timeout / 340 | 500-990 / 318-330 |
+| 422 k | 86-90 / 573-584 | 407-1 448 / 540 | 111 / 535-749 |
+| 550 k | 81-83 / 620-664 | 806-853 / 784 | 81 / 663-823 |
+
+The array costs about 1.2 µs per id, and the semi-join collapses between 100 k and ~300 k songs once filtered by playability.
+
 ## Data sources and licenses
 
 The code in this repository is licensed under Apache 2.0. The data served by the `/v1/*` endpoints is produced by `the-music-tree-pipelines` (a private repository) and keeps the license of its source:

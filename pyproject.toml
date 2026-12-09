@@ -63,6 +63,8 @@ extend-exclude = ["**/migrations"]
 # The benchmark harness suite runs with unittest (CI discovers it outside pytest), so unittest-style assertions are intended.
 "benchmarks/catalogue/qualification.py" = ["PT009"]
 "benchmarks/catalogue/tests/*.py" = ["PT009"]
+# The staging tool configures Django (tests.settings) before importing grow, so its imports are deferred.
+"benchmarks/staging_plans/**" = ["PLC0415", "PT009"]
 
 [tool.mypy]
 files = ["grow", "packages/grow-contracts/src"]
