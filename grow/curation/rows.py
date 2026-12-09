@@ -165,6 +165,13 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         errors["end_year"] = "Must be empty when is_open_ended is true"
     if not errors and list_name == "entity_time_span_overrides" and parsed["is_open_start"] and parsed["start_year"]:
         errors["start_year"] = "Must be empty when is_open_start is true"
+    if (
+        not errors
+        and list_name == "entity_period_splits"
+        and parsed["end_year"].strip()
+        and int(parsed["end_year"]) <= int(parsed["start_year"])
+    ):
+        errors["end_year"] = "Must be after start_year"
     if errors:
         raise InvalidRow(errors)
     key = KEY_SEPARATOR.join(parsed[c] for c in curation_list.key)

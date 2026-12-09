@@ -171,33 +171,47 @@ export const zCurationExport = z.object({
         reason: z.string().min(1)
     })),
     entity_exclusions: z.array(z.object({
-        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         reason: z.string().min(1)
     })),
     entity_lineage_overrides: z.array(z.object({
-        member_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
-        head_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        member_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        head_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         action: z.enum(['add', 'remove']),
         reason: z.string().min(1)
     })),
     entity_succession_removals: z.array(z.object({
-        predecessor_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
-        successor_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        predecessor_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        successor_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         reason: z.string().min(1)
     })),
     historical_periods: z.array(z.object({
-        period_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
-        region_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        period_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        region_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        reason: z.string().min(1)
+    })),
+    entity_period_splits: z.array(z.object({
+        wikidata_id: z.string().regex(/^(?:Q[0-9]+)$/),
+        start_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)$/),
+        end_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
+        entity_kind: z.enum([
+            'cultural_region',
+            'macro_region',
+            'city',
+            'admin_unit',
+            'country',
+            ''
+        ]),
         reason: z.string().min(1)
     })),
     federated_state_overrides: z.array(z.object({
-        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         action: z.enum(['add', 'remove']),
         reason: z.string().min(1)
     })),
     place_relation_overrides: z.array(z.object({
-        child_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
-        parent_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        child_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        parent_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         extent: z.enum([
             'full',
             'partial',
@@ -206,7 +220,7 @@ export const zCurationExport = z.object({
         reason: z.string().min(1)
     })),
     entity_time_span_overrides: z.array(z.object({
-        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         start_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
         end_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
         is_open_ended: z.enum(['true', '']),
@@ -214,7 +228,7 @@ export const zCurationExport = z.object({
         reason: z.string().min(1)
     })),
     region_overrides: z.array(z.object({
-        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         region_id: z.enum([
             'americas',
             'europe',
@@ -234,20 +248,20 @@ export const zCurationExport = z.object({
         reason: z.string().min(1)
     })),
     cultural_place_overrides: z.array(z.object({
-        child_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
-        parent_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        child_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        parent_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         reason: z.string().min(1)
     })),
     tradition_placement_overrides: z.array(z.object({
         wikidata_id: z.string().regex(/^(?:Q[0-9]+)$/),
-        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)?$/),
+        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)?$/),
         start_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
         end_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
         reason: z.string().min(1)
     })),
     tradition_extra_places: z.array(z.object({
         wikidata_id: z.string().regex(/^(?:Q[0-9]+)$/),
-        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$/),
+        entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         reason: z.string().min(1)
     })),
     tradition_link_overrides: z.array(z.object({

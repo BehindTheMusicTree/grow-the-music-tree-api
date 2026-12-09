@@ -613,11 +613,23 @@ class TestCase(AppTestCase):
         assert "period_entity_id" in str(same.json())
         assert bad_region.status_code == status.HTTP_400_BAD_REQUEST
 
+    def test_entity_period_splits_then_end_must_follow_start(self):
+        row = {"wikidata_id": "Q33946", "start_year": "1918", "reason": "testing"}
+        ok = self._create({**row, "end_year": "1939", "entity_kind": "country"}, "entity_period_splits")
+        open_end = self._create({**row, "start_year": "1945", "end_year": ""}, "entity_period_splits")
+        backwards = self._create({**row, "start_year": "1945", "end_year": "1945"}, "entity_period_splits")
+
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert open_end.status_code == status.HTTP_201_CREATED
+        assert backwards.status_code == status.HTTP_400_BAD_REQUEST
+        assert "end_year" in str(backwards.json())
+
     def test_export_then_empty_succession_removals_and_historical_periods_present(self):
         export = self.api_client.get(path=reverse("curation-export")).json()
 
         assert export["entity_succession_removals"] == []
         assert export["historical_periods"] == []
+        assert export["entity_period_splits"] == []
 
     def test_tradition_lists_then_accept_qids_only(self):
         addition = self._create({"wikidata_id": "Q1234", "reason": "testing"}, "tradition_additions")
