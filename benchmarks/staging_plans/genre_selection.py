@@ -97,7 +97,7 @@ def api_path(size: int) -> str:
 
 
 def selection_statement(node_id: int, path: str, part: str, country: str) -> str:
-    """The first page of the songs of one selection path, restricted to one playable part."""
+    """The first page of the songs of one selection path, restricted to one playable part (global nodes only)."""
     setup_django()
     from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode, GraphScope
     from the_music_tree_genre_kit.genre_graph.storage import select_tracks
@@ -137,6 +137,23 @@ def size_statement(node_id: int) -> str:
         .values_list("size", flat=True)
     )
     return render_sql(*sizes.query.sql_with_params())
+
+
+def node_state_statement(node_id: int) -> str:
+    """The state of a genre graph node: selection_statement only models global nodes."""
+    setup_django()
+    from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode
+
+    return render_sql(
+        *GenreGraphNode.objects.filter(id=node_id).values_list("state", flat=True).query.sql_with_params()
+    )
+
+
+def node_state(output: subprocess.CompletedProcess[str], node_id: int) -> str:
+    lines = [line.strip() for line in output.stdout.splitlines() if line.strip()]
+    if output.returncode != 0 or len(lines) != 2 or lines[0] != "state":
+        raise RuntimeError(f"no state for node {node_id}: {output.stdout!r} {output.stderr.strip()[-300:]}")
+    return lines[1]
 
 
 def explain_ms(output: subprocess.CompletedProcess[str]) -> float | None:
@@ -199,6 +216,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"| node | songs | API path | path | part | {run_columns} |")
     print("| --- | ---: | --- | --- | --- | " + " | ".join("---:" for _ in range(args.runs)) + " |")
     for node_id in args.nodes:
+        state = node_state(vps.run(node_state_statement(node_id)), node_id)
+        if state != "global":
+            raise RuntimeError(f"node {node_id} is {state!r}: this tool measures global nodes only")
         size = scalar_size(vps.run(size_statement(node_id)), node_id)
         api = api_path(size)
         for path in args.paths:

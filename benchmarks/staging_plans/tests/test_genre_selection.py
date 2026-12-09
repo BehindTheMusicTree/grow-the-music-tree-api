@@ -62,6 +62,20 @@ class ExplainMsTest(unittest.TestCase):
             tool.explain_ms(_completed(stderr="ERROR: relation does not exist\n", returncode=2))
 
 
+class NodeStateTest(unittest.TestCase):
+    def test_statement_reads_the_node_state(self):
+        sql = tool.node_state_statement(21379)
+        self.assertIn("state", sql)
+        self.assertIn("21379", sql)
+
+    def test_reads_the_state(self):
+        self.assertEqual(tool.node_state(_completed(stdout="state\nglobal\n"), 21379), "global")
+
+    def test_no_row_fails(self):
+        with self.assertRaises(RuntimeError):
+            tool.node_state(_completed(stdout="state\n"), 21379)
+
+
 class ScalarSizeTest(unittest.TestCase):
     def test_reads_the_size(self):
         self.assertEqual(tool.scalar_size(_completed(stdout="size\n152000\n"), 21379), 152000)
