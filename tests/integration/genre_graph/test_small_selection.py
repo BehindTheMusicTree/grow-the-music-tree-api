@@ -12,6 +12,7 @@ from grow.genre_graph import selection
 from grow.genre_graph.selection import _parts_size, _selection_parts, _selection_size
 from grow.genre_graph.service import reference_dataset, write_song_attributions
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from tests.integration.criteria.test_reference_graph import (
     assignment_revision,
     import_graph,
@@ -98,6 +99,31 @@ def test_large_selection_keeps_the_subquery(songs, monkeypatch, params):
     sql = _page_sql(statements)
     assert "= ANY(ARRAY(SELECT" not in sql
     assert "IN (SELECT" in sql
+
+
+@pytest.mark.parametrize("playable", [None, "true"])
+@pytest.mark.parametrize(
+    "size,expects_array",
+    [(selection.SMALL_SELECTION_MAX_SONGS, True), (selection.SMALL_SELECTION_MAX_SONGS + 1, False)],
+)
+def test_selection_path_follows_the_catalogue_size(songs, size, expects_array, playable):
+    """The fixture cannot hold 300k songs, so the catalogue counts carry the size the threshold reads."""
+    reggae = _genre("LOCAL:reggae")
+    GenreCatalogueCount.objects.update(tracks_count=0)
+    GenreCatalogueCount.objects.filter(genre_id=_genre("LOCAL:dub").pk).update(tracks_count=size)
+    sized = Genre.objects.filter(pk=reggae.pk).annotate(size=_parts_size(CriteriaCoverage.AND_DESCENDANTS, None))
+    assert sized.values_list("size", flat=True).get() == size
+    params = {"coverage": "genre_and_subgenres", **({"playable": playable} if playable else {})}
+    titles, statements = _song_list(reggae, **params)
+    assert titles == {"dub"}
+    sql = _page_sql(statements)
+    assert ("= ANY(ARRAY(SELECT" in sql) is expects_array
+    assert ("IN (SELECT" in sql) is not expects_array
+
+
+def test_selection_threshold_is_300k():
+    # Reverting to 100k sends 152k-song playable selections back to the semi-join that times out on staging.
+    assert selection.SMALL_SELECTION_MAX_SONGS == 300_000
 
 
 @pytest.mark.parametrize("scope", list(GraphScope))

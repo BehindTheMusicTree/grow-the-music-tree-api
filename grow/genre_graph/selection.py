@@ -22,8 +22,10 @@ _LEGACY_SCOPES = {
 }
 
 # Below this many songs, a selection is cheaper as a materialized id array than as a semi-join:
-# the planner otherwise scans the whole song table for a small genre (#728).
-SMALL_SELECTION_MAX_SONGS = 100_000
+# the planner otherwise scans the whole song table for a small genre (#728). On staging (31.5 M songs),
+# the playable-filtered semi-join times out at 152k and 264k songs where the array answers in 0.2-0.35 s;
+# the semi-join only wins again from ~400k (staging measurements, see the README Performance section).
+SMALL_SELECTION_MAX_SONGS = 300_000
 
 
 class _InIdArray(Func):

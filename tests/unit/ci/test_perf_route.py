@@ -31,6 +31,7 @@ _spec.loader.exec_module(perf_route)
         (["tests/utils/AppApiClient.py"], "full"),
         (["benchmarks/catalogue/catalogue_restore.py"], "full"),
         (["benchmarks/catalogue/tests/test_x.py"], "skip"),
+        (["benchmarks/staging_plans/genre_selection.py"], "skip"),
     ],
 )
 def test_classify(paths, mode):
