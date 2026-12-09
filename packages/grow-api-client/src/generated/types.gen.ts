@@ -2782,6 +2782,12 @@ export type HiddenRegions = {
 };
 
 export type RegionMap = {
+    /**
+     * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
+     */
+    genreHomes: {
+        [key: string]: Array<string>;
+    };
     tileset: string;
     worldChildIds: RegionMapIds;
     worldZoneIds: RegionMapIds;
@@ -5237,6 +5243,12 @@ export type GrowResponseCriteriaDetailed = {
 };
 
 export type GrowResponseRegionMap = {
+    /**
+     * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
+     */
+    genreHomes: {
+        [key: string]: Array<string>;
+    };
     tileset: string;
     worldChildIds: GrowResponseRegionMapIds;
     worldZoneIds: GrowResponseRegionMapIds;

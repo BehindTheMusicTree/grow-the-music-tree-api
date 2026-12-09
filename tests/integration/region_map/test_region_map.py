@@ -71,6 +71,7 @@ def _index(regions: list[dict] | None = None, **overrides) -> dict:
         "tileset": TILESET,
         "worldChildIds": [],
         "worldZoneIds": [],
+        "genreHomes": {},
         **overrides,
     }
 
@@ -500,6 +501,16 @@ class TestRegionMapImportRun(AppTestCase):
         self._refused(_parts(_index([_region(genres=unknown)])))
         assert not RegionMapSnapshot.objects.exists()
         assert self._sync(_parts(_index([_region(genres=tradition)])))["imported"] == 1
+
+    def test_genre_homes_must_be_grow_genres_and_reach_the_lexicon(self):
+        self._refused(_parts(_index(genreHomes={"Q404": ["Q142"]})))
+        assert not RegionMapSnapshot.objects.exists()
+
+        jazz = self.model_fixture_factory.create_genre("Jazz", wikidata_id="Q8341")
+        assert self._sync(_parts(_index([_region(genres=[])], genreHomes={"Q8341": ["Q142"]})))["imported"] == 1
+        response = APIClient().get(reverse("region-map-genres"))
+        (row,) = assert_response_matches_schema(response, reverse("region-map-genres"))
+        assert (row["itemId"], row["uuid"]) == ("Q8341", str(jazz.uuid))
 
     def test_publishes_and_serves_a_graph_overview_without_a_wikidata_id(self):
         genre = self.model_fixture_factory.create_genre("Music of the region", tree_name=CriteriaTreeName.REGIONAL)

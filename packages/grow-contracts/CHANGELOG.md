@@ -2,6 +2,7 @@
 
 ## 0.7.0
 
+- Breaking: `region_map` requires `genreHomes`, an object mapping a genre item ID to the non-empty, duplicate-free list of the regions selecting it selects (a global genre's countries of origin, a regional genre's own anchor places); `region_map_index_errors` checks that each names a region of the index.
 - Breaking for a strict consumer: `curation_export` carries two new required geohistory lists, `entity_succession_removals` (`predecessor_entity_id, successor_entity_id, reason`, keyed by both, which must differ) and `historical_periods` (`period_entity_id, region_entity_id, reason`, keyed by `period_entity_id`, which must differ from the region). All four columns are entity ids (Glottocode or QID).
 - `region_map` zones accept an optional `periodIds`; `region_map_index_errors` checks that each names a known former state (a `country` without `members`) listed under a single zone.
 - Breaking: `RETIRED_HISTORY_LISTS` is removed: grow's curation history no longer filters by a retired list name, and pipelines clean their Bronze generically.

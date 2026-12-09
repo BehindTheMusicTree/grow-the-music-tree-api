@@ -34,6 +34,7 @@ SAMPLES = {
         ],
         worldChildIds=["Q142", "Q93"],
         worldZoneIds=["Q91"],
+        genreHomes={GENRE: ["Q142"]},
     ),
     "hidden_regions": {"regions": [HIDDEN]},
     "synthesized_overview_alerts": {"alerts": [ALERT]},
@@ -42,7 +43,9 @@ SAMPLES = {
 
 @pytest.mark.parametrize("name", SAMPLES)
 def test_sample_covers_every_schema_property(name):
-    declared, used = property_names(load_schema(name)), keys_used(SAMPLES[name])
+    # `genreHomes` is keyed by genre id: its keys are data, not properties.
+    sample = {key: {} if key == "genreHomes" else value for key, value in SAMPLES[name].items()}
+    declared, used = property_names(load_schema(name)), keys_used(sample)
 
     assert declared == used, {"unused": declared - used, "unknown": used - declared}
 

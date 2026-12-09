@@ -3,8 +3,9 @@ from typing import Any
 
 
 def genre_item_ids(index: dict[str, Any], *, include_traditions: bool = True) -> set[str]:
-    """Collect map genre and overview IDs. Genealogy traditions need not exist in Grow's genre catalogue."""
-    item_ids: set[str] = set()
+    """Collect map genre, overview and genre-home IDs. Genealogy traditions need not exist in Grow's genre catalogue.
+    A genre may only have homes (a global genre listed on no region), and an archived index has no `genreHomes`."""
+    item_ids: set[str] = set(index.get("genreHomes", ()))
     for region in index["regions"]:
         item_ids.update(
             genre["itemId"] for genre in region["genres"] if include_traditions or genre["relation"] != "tradition"

@@ -15,6 +15,7 @@ def region_map_index_errors(index: dict[str, Any]) -> list[str]:
         ):
             errors.append(f"region {region['id']} overviewItemId {overview!r} must be one of its non-tradition genres")
     _check_level_ids(index, set(by_id), errors)
+    _check_genre_homes(index, set(by_id), errors)
     if len(by_id) != len(index["regions"]):
         errors.append("regions list the same id twice")
     _check_years(index, by_id, errors)
@@ -34,6 +35,13 @@ def _check_level_ids(index: dict[str, Any], region_ids: set[str], errors: list[s
     ]:
         if missing := set(ids) - region_ids:
             errors.append(f"{owner} {key} name unknown regions: {_listed(missing)}")
+
+
+def _check_genre_homes(index: dict[str, Any], region_ids: set[str], errors: list[str]) -> None:
+    """Selecting a genre selects its homes, so each must be a drawn region."""
+    for item_id, homes in index["genreHomes"].items():
+        if missing := set(homes) - region_ids:
+            errors.append(f"genre {item_id} genreHomes name unknown regions: {_listed(missing)}")
 
 
 def _check_years(index: dict[str, Any], by_id: dict[str, dict[str, Any]], errors: list[str]) -> None:

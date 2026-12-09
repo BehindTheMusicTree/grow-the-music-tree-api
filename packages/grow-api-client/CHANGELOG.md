@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add the required `genreHomes` (genre item ID to region IDs) to the region map index.
 - Remove `entity_membership_overrides` from the curation list names and from the `curation_export` response.
 - Mark `children` and `ascendants` of the detailed genre read-only, which drops them from the writable genre types; they now include graph-only parents and children.
 - Publish prereleases from each develop push without waiting for develop CI, which re-ran the tree its pull request had already validated.

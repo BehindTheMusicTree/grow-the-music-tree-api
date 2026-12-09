@@ -4,6 +4,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "genreHomes",
     "regions",
     "tileset",
     "worldChildIds",
@@ -673,6 +674,22 @@
     }
   },
   "properties": {
+    "genreHomes": {
+      "description": "The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.",
+      "type": "object",
+      "propertyNames": {
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "tileset": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
