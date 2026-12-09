@@ -66,9 +66,11 @@ jobs:
       - name: makemigrations --check
         run: uv run django-admin makemigrations grow --check --dry-run
 
-  openapi:
-    name: OpenAPI
+  api-schema:
+    name: API schema check
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     env:
       DJANGO_SETTINGS_MODULE: tests.settings
       PYTHONPATH: .
@@ -84,7 +86,7 @@ jobs:
       - name: Sync dependencies
         run: uv sync --all-extras
 
-      - name: Regenerate openapi.yaml
+      - name: Regenerate openapi.yaml (drf-spectacular)
         run: uv run django-admin spectacular --file openapi.yaml --validate
 
       - name: Committed openapi.yaml is current
@@ -116,7 +118,7 @@ jobs:
         run: uv sync --all-extras
 
       - name: Run pytest
-        run: uv run pytest
+        run: uv run pytest --cov-branch --cov-report=xml:coverage-sqlite.xml --cov-fail-under=0
 
       - name: Install PostgreSQL 16 client
         run: |
@@ -125,4 +127,30 @@ jobs:
           echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
 
       - name: Run Postgres-only pytest
-        run: uv run pytest -m postgres --ds=tests.postgres_settings --no-cov
+        run: uv run pytest -m postgres --ds=tests.postgres_settings --cov-branch --cov-report=xml:coverage-postgres.xml --cov-fail-under=0
+
+      - name: Upload coverage reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-pytest
+          path: coverage-*.xml
+          if-no-files-found: error
+
+  coverage:
+    needs: pytest
+    permissions:
+      contents: read
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/coverage.yml@18b90bc9c64b9abab0a86e7ea74f65acac93aec1 # v6.6.0
+    with:
+      line: 85
+
+  tests-success:
+    name: Tests success
+    if: always()
+    needs: [pytest, coverage]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: All test jobs succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"
