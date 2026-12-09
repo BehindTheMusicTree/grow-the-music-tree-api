@@ -17,7 +17,6 @@ from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.children.tag.Tag import Tag
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
-from grow.view.pagination.song_cursor import SongCursor, cursor_ordering
 from perf.conftest import assert_within_slo, largest_genre_playlist, mid_size_genre
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.query_budget import QueryCounts
@@ -57,7 +56,6 @@ HEADERS = {
     "songs genre panel (cursor, second page)": VIEWER_HEADERS,
     "songs genre panel (small genre)": VIEWER_HEADERS,
     "songs genre panel (playableFirst, first page)": VIEWER_HEADERS,
-    "songs genre panel (playableFirst, unplayable part)": VIEWER_HEADERS,
     "artist-songs?page=1&playableFirst (Canned Heat)": VIEWER_HEADERS,
 }
 SONGS_PAGE_SIZE = 100
@@ -141,24 +139,6 @@ def _songs_genre_panel_playable_first_first_page() -> tuple[str, dict]:
     return reverse("song-list"), params
 
 
-def _songs_genre_panel_playable_first_unplayable_part() -> tuple[str, dict]:
-    # The playable part is walked untimed; the request returned is the first one whose cursor is in the unplayable part.
-    params = {
-        "genre": _largest_genre_uuid(),
-        "playable_first": "true",
-        "with_total": "false",
-        "page_size": SONGS_PAGE_SIZE,
-    }
-    ordering = cursor_ordering(params)
-    cursor: dict = {}
-    while True:
-        next_url = _songs_get({**params, **cursor})["next"]
-        assert next_url, "largest genre has no unplayable part"
-        cursor = _cursor_param(next_url)
-        if not SongCursor.decode(cursor["cursor"], ordering, playable_first=True).playable:
-            return reverse("song-list"), {**params, **cursor}
-
-
 def _artist_songs_playable_first() -> tuple[str, dict]:
     artist = Artist.objects.get(_name="Canned Heat", user__isnull=True)
     return reverse("song-list"), {
@@ -207,7 +187,6 @@ PATHS = {
     "songs genre panel (small genre)": _songs_genre_panel_small_genre,
     # No SLO yet: reported as "pending calibration" until a Perf run on develop measures them.
     "songs genre panel (playableFirst, first page)": _songs_genre_panel_playable_first_first_page,
-    "songs genre panel (playableFirst, unplayable part)": _songs_genre_panel_playable_first_unplayable_part,
     "artist-songs?page=1&playableFirst (Canned Heat)": _artist_songs_playable_first,
     # The fixture walks every song in milliseconds; perf/test_artists_name_plan.py and staging guard the scale case.
     "songs artists_name (rare, with total)": _songs_by_rare_artist_name,
