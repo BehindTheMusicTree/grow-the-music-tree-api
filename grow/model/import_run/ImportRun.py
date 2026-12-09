@@ -5,8 +5,10 @@ class ImportRun(models.Model):
     """One data import by the nightly pipeline, for the admin freshness page. Admin manual imports aren't recorded."""
 
     class Kind(models.TextChoices):
-        CANONICAL_TREE = "canonical_tree"
+        # No writer since the legacy tree import was removed (#756): kept until the frontend stops reading them.
+        GLOBAL_TREE = "global_tree"
         REGIONAL_TREE = "regional_tree"
+        GENRE_GRAPH = "genre_graph"
         SONGS = "songs"
         ARTISTS = "artists"
         UNRESOLVED_GENRE_TAGS = "unresolved_genre_tags"

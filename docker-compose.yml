@@ -51,6 +51,7 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/gtmt_api}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      GROW_BACKGROUND_BACKEND: ${GROW_BACKGROUND_BACKEND:-legacy}
     ports:
       - "${APP_PORT:-8001}:${APP_PORT:-8001}"
     depends_on:
@@ -76,8 +77,9 @@ services:
       args:
         APP_NAME: ${APP_NAME:-gtmt-api}
     container_name: gtmt-api-worker
-    command: ["python3", "manage.py", "qcluster"]
+    command: ["python3", "scripts/grow-worker.py"]
     environment:
+      GROW_BACKGROUND_BACKEND: ${GROW_BACKGROUND_BACKEND:-legacy}
       APP_NAME: ${APP_NAME:-gtmt-api}
       APP_PORT: ${APP_PORT:-8001}
       DEBUG: ${DEBUG:-true}

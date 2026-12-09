@@ -1,10 +1,6 @@
 """Output shapes of the curation views (`grow/view/curation.py`), declared only so the OpenAPI schema can describe them."""
 
-from typing import Any
-
 from rest_framework import serializers
-from the_music_tree_grow_contracts import load_schema
-from the_music_tree_grow_contracts.curation_lists import GENRE_ALIAS_LIST, LEGACY_GENRE_ALIAS_COLUMNS
 
 from grow.serializer.model.history.output.curation import CurationHistoryEntrySerializer
 from grow.serializer.schema.common import paginated_serializer
@@ -68,17 +64,6 @@ class CurationStatusSerializer(serializers.Serializer):
     pending_count = serializers.IntegerField()
 
 
-class CurationViolationSerializer(serializers.Serializer):
-    kind = serializers.CharField()
-    message = serializers.CharField()
-    item_ids = serializers.ListField(child=serializers.CharField())
-
-
-class CurationExportConflictSerializer(serializers.Serializer):
-    detail = serializers.CharField()
-    violations = CurationViolationSerializer(many=True)
-
-
 class WikidataResolutionsResultSerializer(serializers.Serializer):
     remapped_count = serializers.IntegerField()
     review_count = serializers.IntegerField()
@@ -98,7 +83,7 @@ class CurationItemsSerializer(serializers.Serializer):
 
 
 class GenreAliasTargetItemSerializer(CurationItemSerializer):
-    tree = serializers.ChoiceField(choices=["canonical", "regional", "local"])
+    tree = serializers.ChoiceField(choices=["global", "regional", "local"])
 
 
 class GenreAliasTargetsSerializer(serializers.Serializer):
@@ -108,8 +93,8 @@ class GenreAliasTargetsSerializer(serializers.Serializer):
 
 
 class CurationReviewItemSerializer(serializers.Serializer):
-    rule_id = serializers.UUIDField(allow_null=True, help_text="Set for an edge rule.")
-    list = serializers.CharField(allow_null=True, help_text="Null for a synthetic overview alert.")
+    rule_id = serializers.CharField(allow_null=True, help_text="An edge rule's decision_id.")
+    list = serializers.CharField(allow_null=True, help_text="Null for an alert about no list or rule.")
     key = serializers.CharField(allow_null=True)
     column = serializers.CharField()
     item_id = serializers.CharField()
@@ -117,43 +102,3 @@ class CurationReviewItemSerializer(serializers.Serializer):
     target = serializers.CharField(allow_null=True)
     evidence = serializers.DictField(allow_null=True)
     reported_on = serializers.DateTimeField()
-
-
-def _openapi_compatible(node: Any) -> Any:
-    """JSON Schema 2020-12 to OpenAPI 3.0: `const` has no equivalent but a one-value `enum`."""
-    if isinstance(node, list):
-        return [_openapi_compatible(n) for n in node]
-    if not isinstance(node, dict):
-        return node
-    converted = {k: _openapi_compatible(v) for k, v in node.items() if k not in ("$schema", "$id", "const")}
-    if "const" in node:
-        converted["enum"] = [node["const"]]
-    return converted
-
-
-def curation_export_schema() -> dict[str, Any]:
-    """The export contract (`genre_alias_version=2`), widened to the default version 1 and the legacy projection.
-
-    A raw schema rather than a serializer: the view renders with `JSONRenderer`, so its keys stay snake_case, which the
-    camelize hook would otherwise rewrite.
-    """
-    schema = _openapi_compatible(load_schema("curation_export"))
-    schema.pop("title", None)
-    schema["required"] = [name for name in schema["required"] if name != "genre_alias_version"]
-    schema["properties"]["genre_alias_version"]["description"] = "Present only with `genre_alias_version=2`."
-    alias_row = schema["properties"][GENRE_ALIAS_LIST]["items"]
-    alias_row["required"] = list(LEGACY_GENRE_ALIAS_COLUMNS)
-    alias_row["description"] = "`target_item_id` is present only with `genre_alias_version=2`."
-    schema["properties"]["overview_status_overrides"] = {
-        "type": "array",
-        "deprecated": True,
-        "description": "Legacy projection of `regional_overview_types`.",
-        "items": {
-            "type": "object",
-            "properties": {name: {"type": "string"} for name in ("item_id", "status", "reason")},
-            "required": ["item_id", "status", "reason"],
-            "additionalProperties": False,
-        },
-    }
-    schema["required"].append("overview_status_overrides")
-    return schema

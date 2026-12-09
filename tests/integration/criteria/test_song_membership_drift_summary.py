@@ -10,7 +10,7 @@ from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import install_song_graph
 
-pytestmark = [pytest.mark.django_db, pytest.mark.postgres]
+pytestmark = [pytest.mark.django_db]
 
 
 def assert_parity():

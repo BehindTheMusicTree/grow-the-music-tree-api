@@ -10,6 +10,7 @@ from unittest.mock import ANY
 import pytest
 from django.conf import settings
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -18,6 +19,8 @@ from rest_framework.test import APIClient
 from grow.artist.bulk_import.ArtistImportStaging import ArtistImportStaging
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.bulk_import.BulkImportRun import BulkImportRun
+from grow.bulk_import.copy_part import FlushingWriter
+from grow.bulk_import.staging_partitions import purge_orphan_staging
 from grow.model.album.Album import Album
 from grow.model.artist.Artist import Artist
 from grow.model.artist_alias.ArtistAlias import ArtistAlias
@@ -29,6 +32,7 @@ from grow.model.song_search.SongSearch import SongSearch
 from grow.model.song_search.SongSearchState import SongSearchState
 from grow.song_search.rebuild import rebuild_song_search
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.staging import ensure_staging_partitions
 
 BAND = "83d91898-7763-47d7-b03b-b92132375c47"
 MEMBER = "e8ff7d2c-9c55-4e2d-8a5e-0e2f1e0d1c11"
@@ -120,9 +124,11 @@ class TestImportRunProtocol(AppTestCase):
             kind=ImportRun.Kind.ARTISTS, committed_on=now - timedelta(seconds=settings.Q_CLUSTER["timeout"] * 1.5)
         )
         for run in (stale, young):
+            ensure_staging_partitions(run.pk)
             ArtistImportStaging.objects.create(run_id=run.pk, part=0, musicbrainz_artist_id=BAND, data={})
 
         new_run = self.api_client.post(path=RUNS).data["run_id"]
+        purge_orphan_staging()  # queued by the request for the worker
 
         assert sorted(BulkImportRun.objects.values_list("pk", flat=True)) == sorted([young.pk, new_run])
         assert list(ArtistImportStaging.objects.values_list("run_id", flat=True)) == [young.pk]
@@ -143,7 +149,6 @@ class TestImportRunProtocol(AppTestCase):
         assert self.api_client.post(path=RUNS).status_code == status.HTTP_401_UNAUTHORIZED
 
 
-@pytest.mark.postgres
 class TestImportRunMerge(AppTestCase):
     def setUp(self):
         super().setUp()
@@ -409,6 +414,20 @@ class TestImportRunMerge(AppTestCase):
         assert self._upload(run_id, 0, _gzip_ndjson([ARTIST])).data["count"] == 1
 
         assert [row["name"] for row in ArtistImportStaging.objects.values_list("data", flat=True)] == ["Pink Floyd"]
+
+    def test_part_upload_streams_through_flushing_writer_with_debug_cursor(self):
+        """DEBUG (dev seed) wraps cursors in CursorDebugWrapper, whose `copy` rejects `writer=`."""
+        run_id = self.api_client.post(path=RUNS).data["run_id"]
+
+        with (
+            CaptureQueriesContext(connection),  # forces the debug cursor like DEBUG=True
+            mock.patch.object(FlushingWriter, "write", autospec=True, side_effect=FlushingWriter.write) as write,
+        ):
+            response = self._upload(run_id, 0, _gzip_ndjson([ARTIST]))
+
+        assert response.data["count"] == 1
+        assert ArtistImportStaging.objects.filter(run_id=run_id, part=0).count() == 1
+        write.assert_called()
 
     def test_part_upload_memory_does_not_grow_with_part_size(self):
         """A server slower than the client must not make the worker buffer the part (prod OOM on 250k-row parts)."""

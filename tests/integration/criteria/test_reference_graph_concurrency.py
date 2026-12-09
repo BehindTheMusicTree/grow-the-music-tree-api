@@ -40,16 +40,15 @@ from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 def reference_configuration(db):
     # Transaction tests flush migration seeds between cases.
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     if not GenrePlaylist.objects.filter(user=None, criteria=None).exists():
         GenrePlaylist.objects.create(user=None, criteria=None, type_id=0)
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_retirements_cannot_overwrite_reviewed_graph():
-    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v4.json").read_text())
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     original = import_graph(payload)
     mapping = deepcopy(GenreGraphImport.objects.get(pk=original.revision).mapping)
     del mapping["LOCAL:french-dub"]
@@ -82,10 +81,9 @@ def test_concurrent_retirements_cannot_overwrite_reviewed_graph():
     assert GenreGraphImport.objects.count() == 2
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_song_import_waits_for_graph_activation_then_rejects_unreviewed_publication():
-    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v4.json").read_text())
+    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
     genre = ModelFixtureFactory(None).create_genre("Legacy genre")
     song = ModelFixtureFactory(None).create_song("Legacy song", genre)
     mapping = {node["id"]: None for node in payload["nodes"]}
@@ -142,11 +140,10 @@ def test_song_import_waits_for_graph_activation_then_rejects_unreviewed_publicat
     assert not ImportReceipt.objects.filter(pk=run.pk).exists()
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_playlist_tree_response_and_etag_share_one_snapshot(monkeypatch):
-    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v4.json").read_text())
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     dataset = import_graph(payload)
     genre = Genre.objects.get(graph_node__dataset=dataset, graph_node__identity="LOCAL:dub")
     original_name = genre.name
@@ -169,24 +166,23 @@ def test_playlist_tree_response_and_etag_share_one_snapshot(monkeypatch):
     monkeypatch.setattr(module, "_tree_rows", rows_after_update)
     client = APIClient()
     path = reverse("genre-playlist-list") + "tree/"
-    response = client.get(path, {"tree_name": "canonical"})
+    response = client.get(path, {"tree_name": "global"})
     assert response.status_code == 200
     names = {row["name"] for row in response.json()}
     assert original_name in names
     assert changed_name not in names
     old_etag = response["ETag"]
     monkeypatch.setattr(module, "_tree_rows", original_rows)
-    response = client.get(path, {"tree_name": "canonical"}, HTTP_IF_NONE_MATCH=old_etag)
+    response = client.get(path, {"tree_name": "global"}, HTTP_IF_NONE_MATCH=old_etag)
     assert response.status_code == 200
     assert response["ETag"] != old_etag
     assert changed_name in {row["name"] for row in response.json()}
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_assignment_api_edits_preserve_the_winners_complete_evidence():
-    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v4.json").read_text())
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     song = ModelFixtureFactory(None).create_song("Concurrent assignment", None)
     import_graph(payload)
     path = reverse("song-attributions", kwargs={"song_id": song.pk})
@@ -223,13 +219,12 @@ def test_concurrent_assignment_api_edits_preserve_the_winners_complete_evidence(
     assert {key: final[key] for key in tokens} == tokens
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("operation", ["insert", "update", "delete"])
 def test_direct_evidence_dml_takes_source_gate_before_dataset(operation):
-    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v4.json").read_text())
+    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
     original = import_graph(payload)
-    genre = Genre.objects.get(semantic_identity="LOCAL:french-dub")
+    genre = Genre.objects.get(genre_graph_id="LOCAL:french-dub")
     song = ModelFixtureFactory(None).create_song("With evidence", None)
     assert set_song_genre(song, genre, provenance=_retirement(None)["provenance"])
     link = GenreGraphAttributionEvidence.objects.get(attribution__track_id=song.pk)
@@ -291,10 +286,9 @@ def test_direct_evidence_dml_takes_source_gate_before_dataset(operation):
     assert set(links.values_list("evidence_id", flat=True)) == expected[operation]
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db
 def test_first_publication_raises_session_limits_for_its_transaction():
-    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v4.json").read_text())
+    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
     import_graph(payload)
     with connections["default"].cursor() as cursor:
         cursor.execute(

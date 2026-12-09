@@ -43,6 +43,633 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "genre": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "itemId",
+        "relation"
+      ],
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "relation": {
+          "enum": [
+            "global",
+            "regional",
+            "tradition"
+          ]
+        }
+      }
+    },
+    "lineageMember": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "startYear",
+        "endYear"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "startYear": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "endYear": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "country": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "parentId",
+        "childIds",
+        "zoneIds",
+        "bbox",
+        "centroid",
+        "overviewItemId",
+        "inheritedOverviewItemId",
+        "genres",
+        "songCount",
+        "genreCount",
+        "startYear",
+        "endYear"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "country"
+        },
+        "isoCode": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "childIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "zoneIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "cityIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/box"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mainBbox": {
+          "$ref": "#/definitions/box"
+        },
+        "centroid": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overviewItemId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "inheritedOverviewItemId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "genres": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/genre"
+          }
+        },
+        "songCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "genreCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "startYear": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "endYear": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "members": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/lineageMember"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "bbox": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "centroid": {
+                "type": "null"
+              },
+              "mainBbox": false
+            }
+          },
+          "else": {
+            "properties": {
+              "centroid": {
+                "type": "array"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "admin_unit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "parentId",
+        "childIds",
+        "zoneIds",
+        "bbox",
+        "centroid",
+        "overviewItemId",
+        "inheritedOverviewItemId",
+        "genres",
+        "songCount",
+        "genreCount"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "admin_unit"
+        },
+        "isoCode": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "childIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "zoneIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "cityIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/box"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mainBbox": {
+          "$ref": "#/definitions/box"
+        },
+        "centroid": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overviewItemId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "inheritedOverviewItemId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "genres": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/genre"
+          }
+        },
+        "songCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "genreCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "startYear": {
+          "type": "integer"
+        },
+        "endYear": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "bbox": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "centroid": {
+                "type": "null"
+              },
+              "mainBbox": false
+            }
+          },
+          "else": {
+            "properties": {
+              "centroid": {
+                "type": "array"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "city": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "parentId",
+        "childIds",
+        "zoneIds",
+        "bbox",
+        "centroid",
+        "overviewItemId",
+        "inheritedOverviewItemId",
+        "genres",
+        "songCount",
+        "genreCount"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "city"
+        },
+        "isoCode": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "childIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "zoneIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "cityIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/box"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mainBbox": {
+          "$ref": "#/definitions/box"
+        },
+        "centroid": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overviewItemId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "inheritedOverviewItemId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "genres": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/genre"
+          }
+        },
+        "songCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "genreCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "startYear": {
+          "type": "integer"
+        },
+        "endYear": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "bbox": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "centroid": {
+                "type": "null"
+              },
+              "mainBbox": false
+            }
+          },
+          "else": {
+            "properties": {
+              "centroid": {
+                "type": "array"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "zone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "parentId",
+        "childIds",
+        "zoneIds",
+        "bbox",
+        "centroid",
+        "overviewItemId",
+        "inheritedOverviewItemId",
+        "genres",
+        "songCount",
+        "genreCount"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "zone"
+        },
+        "isoCode": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "childIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "zoneIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "cityIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "periodIds": {
+          "$ref": "#/definitions/ids"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/box"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mainBbox": {
+          "$ref": "#/definitions/box"
+        },
+        "centroid": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overviewItemId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "inheritedOverviewItemId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "genres": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/genre"
+          }
+        },
+        "songCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "genreCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "bbox": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "centroid": {
+                "type": "null"
+              },
+              "mainBbox": false
+            }
+          },
+          "else": {
+            "properties": {
+              "centroid": {
+                "type": "array"
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "properties": {
@@ -60,160 +687,23 @@
       "type": "array",
       "minItems": 1,
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "name",
-          "kind",
-          "parentId",
-          "childIds",
-          "zoneIds",
-          "bbox",
-          "centroid",
-          "overviewItemId",
-          "inheritedOverviewItemId",
-          "genres",
-          "songCount",
-          "genreCount"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1
-          },
-          "kind": {
-            "enum": [
-              "country",
-              "admin_unit",
-              "zone",
-              "city"
-            ]
-          },
-          "isoCode": {
-            "type": "string",
-            "pattern": "^[A-Z]{2}$"
-          },
-          "parentId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "childIds": {
-            "$ref": "#/definitions/ids"
-          },
-          "zoneIds": {
-            "$ref": "#/definitions/ids"
-          },
-          "cityIds": {
-            "$ref": "#/definitions/ids"
-          },
-          "bbox": {
-            "anyOf": [
-              {
-                "$ref": "#/definitions/box"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "mainBbox": {
-            "$ref": "#/definitions/box"
-          },
-          "centroid": {
-            "anyOf": [
-              {
-                "type": "array",
-                "items": {
-                  "type": "number"
-                },
-                "minItems": 2,
-                "maxItems": 2
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "overviewItemId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "minLength": 1
-          },
-          "inheritedOverviewItemId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "minLength": 1
-          },
-          "genres": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "itemId",
-                "relation"
-              ],
-              "properties": {
-                "itemId": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "relation": {
-                  "enum": [
-                    "canonical",
-                    "regional",
-                    "tradition"
-                  ]
-                }
-              }
-            }
-          },
-          "songCount": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "genreCount": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "allOf": [
+        "oneOf": [
           {
-            "if": {
-              "properties": {
-                "bbox": {
-                  "type": "null"
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "centroid": {
-                  "type": "null"
-                },
-                "mainBbox": false
-              }
-            },
-            "else": {
-              "properties": {
-                "centroid": {
-                  "type": "array"
-                }
-              }
-            }
+            "$ref": "#/definitions/country"
+          },
+          {
+            "$ref": "#/definitions/admin_unit"
+          },
+          {
+            "$ref": "#/definitions/city"
+          },
+          {
+            "$ref": "#/definitions/zone"
           }
-        ]
+        ],
+        "discriminator": {
+          "propertyName": "kind"
+        }
       }
     }
   }

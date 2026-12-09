@@ -1,4 +1,4 @@
-"""Route a PR to the full `Perf` job or to a skip (#543, BehindTheMusicTree/github-config#85).
+"""Route a PR to the full `Perf run` job or to a skip.
 
 Reads NUL-separated changed paths on stdin (`git diff --no-renames -z --name-only`, so a rename lists both names)
 and prints `mode=skip` or `mode=full`. Skip only when every path is explicitly known to have no effect on the perf
@@ -6,15 +6,16 @@ suite; anything unknown, an empty input or a mixed diff runs in full. Stdlib onl
 Add a path here only after checking that `perf/`, `scripts/perf_ab.sh` and what they import do not read it.
 """
 
+import os
+import subprocess
 import sys
 
 SKIP_SUFFIXES = (".md",)
 SKIP_FILES = frozenset(
     {
         "LICENSE",
-        ".github/org-conformance.json",
         ".github/release-policy.json",
-        ".github/workflows/validate.yml",
+        ".github/workflows/ci.yml",
         ".github/workflows/catalogue-benchmark.yml",
         ".github/workflows/agent-drift.yml",
         ".github/workflows/org-conformance.yml",
@@ -46,8 +47,31 @@ def classify(paths: list[str]) -> tuple[str, list[str]]:
     return ("full" if offending else "skip"), offending
 
 
+def git(*args: str) -> bytes:
+    return subprocess.check_output(["git", *args], stderr=subprocess.DEVNULL)
+
+
+def workflow_mode(event: str) -> str:
+    if event != "pull_request":
+        return "full"
+    try:
+        changed = git("diff", "--no-renames", "-z", "--name-only", "HEAD^1", "HEAD", "--")
+    except subprocess.SubprocessError, OSError:
+        return "full"
+    mode, _ = classify(decode_paths(changed))
+    return mode
+
+
+def decode_paths(changed: bytes) -> list[str]:
+    return [p for p in changed.decode("utf-8", "surrogateescape").split("\0") if p]
+
+
 def main() -> None:
-    paths = [p for p in sys.stdin.buffer.read().decode("utf-8", "surrogateescape").split("\0") if p]
+    if sys.argv[1:] == ["--workflow"]:
+        mode = workflow_mode(os.environ["GITHUB_EVENT_NAME"])
+        print(f"mode={mode}")
+        return
+    paths = decode_paths(sys.stdin.buffer.read())
     mode, offending = classify(paths)
     if mode == "full":
         print(f"perf_route: full run ({'; '.join(offending[:5]) or 'no changed files reported'})", file=sys.stderr)

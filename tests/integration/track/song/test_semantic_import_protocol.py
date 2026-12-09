@@ -1,18 +1,26 @@
+import io
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 
 from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
 from grow.bulk_import.BulkImportRun import BulkImportRun
+from grow.bulk_import.ImportAttempt import ImportAttempt
 from grow.bulk_import.ImportPart import ImportPart
+from grow.bulk_import.manifests import StagedPartsChanged, record_part
 from grow.model.song.Song import Song
+from grow.track.bulk_import.merge import merge_song_import_run
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
+from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.integration.track.song.test_song_import_runs import SONG, _gzip_ndjson
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_song_graph
+from tests.utils.staging import ensure_staging_partitions
 
 RUNS = reverse("song-list") + "songs/import-runs/"
 
@@ -53,7 +61,6 @@ class TestSemanticImportProtocol(AppTestCase):
         assert BulkImportRun.objects.count() == 1
         assert BulkImportRun.objects.get().pk == run.data["run_id"]
 
-    @pytest.mark.postgres
     def test_assignment_upload_receipts_completeness_reset_reupload_and_activation_guard(self):
         run_id = self.api_client.post(path=RUNS, data=self.metadata).data["run_id"]
         path = f"{RUNS}{run_id}/assignments/parts/0/"
@@ -82,6 +89,57 @@ class TestSemanticImportProtocol(AppTestCase):
         assert response.status_code == 202
         assert not BulkImportRun.objects.filter(pk=run_id).exists()
         assert Song.objects.filter(musicbrainz_recording_id=SONG["musicbrainz_recording_id"]).exists()
+
+    def test_commit_request_probes_staged_parts_without_counting_them(self):
+        run_id = self.api_client.post(path=RUNS, data=self.metadata).data["run_id"]
+        record_part(run=BulkImportRun.objects.get(pk=run_id), stream="songs", part=0, count=1, body=io.BytesIO(b"x"))
+        record_part(
+            run=BulkImportRun.objects.get(pk=run_id), stream="assignments", part=0, count=1, body=io.BytesIO(b"x")
+        )
+        ensure_staging_partitions(run_id)
+        SongImportStaging.objects.create(
+            run_id=run_id, part=0, musicbrainz_recording_id=SONG["musicbrainz_recording_id"], title="t", artist="a"
+        )
+        SongAssignmentStaging.objects.create(
+            run_id=run_id, part=0, musicbrainz_recording_id=SONG["musicbrainz_recording_id"], assignments={}
+        )
+        with (
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.enqueue_merge"),
+            CaptureQueriesContext(connection) as queries,
+        ):
+            response = self.api_client.post(path=f"{RUNS}{run_id}/commit/")
+        assert response.status_code == 202, response.data
+        staging = [q["sql"] for q in queries if "import_staging" in q["sql"] or "assignment_staging" in q["sql"]]
+        assert staging
+        assert not [sql for sql in staging if "COUNT(" in sql.upper() or "GROUP BY" in sql.upper()]
+
+    def test_count_drift_is_accepted_at_commit_and_fails_in_the_worker(self):
+        run_id = self.api_client.post(path=RUNS, data=self.metadata).data["run_id"]
+        songs = [SONG, {**SONG, "musicbrainz_recording_id": str(uuid4())}]
+        for stream, rows in (
+            ("", songs),
+            ("assignments/", [{"musicbrainz_recording_id": SONG["musicbrainz_recording_id"], "assignments": {}}]),
+        ):
+            response = self.api_client.put(
+                path=f"{RUNS}{run_id}/{stream}parts/0/",
+                data=_gzip_ndjson(rows),
+                format=None,
+                content_type="application/x-ndjson",
+            )
+            assert response.status_code == 200
+        SongImportStaging.objects.filter(run_id=run_id).first().delete()
+        with patch("grow.view.viewset.mixin.BulkImportRunMixin.enqueue_merge") as enqueue:
+            response = self.api_client.post(path=f"{RUNS}{run_id}/commit/")
+        assert response.status_code == 202, response.data
+        run = BulkImportRun.objects.get(pk=run_id)
+        attempt = ImportAttempt.objects.get(run_id=run_id)
+        with pytest.raises(StagedPartsChanged):
+            merge_song_import_run(run.pk, None, False, attempt.pk)
+        enqueue.assert_called_once()
+        status = self.api_client.get(reverse("song-list") + f"songs/import/{response.data['task_id']}/status/").json()
+        assert status["status"] == "failed"
+        assert "Staged parts were lost or changed" in status["error"]
+        assert not BulkImportRun.objects.filter(pk=run_id).exists()
 
     def test_invalid_part_counts_fail_before_abandonment(self):
         for parts in ({"songs": 1}, {"songs": 0, "assignments": 0}, {"songs": True, "assignments": 1}):
@@ -129,7 +187,6 @@ class TestSemanticImportProtocol(AppTestCase):
             enqueue.assert_not_called()
             assert BulkImportRun.objects.get(pk=run_id).committed_on is None
 
-    @pytest.mark.postgres
     def test_delta_deletion_receipt_is_required_and_replaced(self):
         metadata = {**self.metadata, "mode": "delta", "expected_parts": {"songs": 0, "assignments": 0, "deletions": 1}}
         run_id = self.api_client.post(path=RUNS, data=metadata).data["run_id"]

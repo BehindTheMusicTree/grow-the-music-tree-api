@@ -4,16 +4,31 @@
   "title": "Curation export",
   "type": "object",
   "properties": {
-    "canonical_parent_additions": {
+    "genre_additions": {
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "item_id": {
             "type": "string",
-            "pattern": "^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$"
+            "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$"
+          },
+          "is_overview": {
+            "type": "string",
+            "enum": [
+              "true",
+              ""
+            ]
           },
           "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision_source": {
             "type": "string",
             "minLength": 1
           },
@@ -24,7 +39,10 @@
         },
         "required": [
           "item_id",
+          "is_overview",
           "label",
+          "decision_id",
+          "decision_source",
           "reason"
         ],
         "additionalProperties": false
@@ -124,7 +142,7 @@
         "additionalProperties": false
       }
     },
-    "forced_canonical_genres": {
+    "forced_global_genres": {
       "type": "array",
       "items": {
         "type": "object",
@@ -187,51 +205,7 @@
         "additionalProperties": false
       }
     },
-    "local_identities": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "item_id": {
-            "type": "string",
-            "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "genre",
-              "overview"
-            ]
-          },
-          "label": {
-            "type": "string",
-            "minLength": 1
-          },
-          "decision_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "decision_source": {
-            "type": "string",
-            "minLength": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "item_id",
-          "kind",
-          "label",
-          "decision_id",
-          "decision_source",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "canonical_roots": {
+    "global_roots": {
       "type": "array",
       "items": {
         "type": "object",
@@ -255,50 +229,6 @@
         },
         "required": [
           "item_id",
-          "decision_id",
-          "decision_source",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "regional_memberships": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "child_item_id": {
-            "type": "string",
-            "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$"
-          },
-          "parent_item_id": {
-            "type": "string",
-            "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$"
-          },
-          "action": {
-            "type": "string",
-            "enum": [
-              "add",
-              "prohibit"
-            ]
-          },
-          "decision_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "decision_source": {
-            "type": "string",
-            "minLength": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "child_item_id",
-          "parent_item_id",
-          "action",
           "decision_id",
           "decision_source",
           "reason"
@@ -378,42 +308,6 @@
         "additionalProperties": false
       }
     },
-    "genre_derivations": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "item_id": {
-            "type": "string",
-            "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$"
-          },
-          "origin_item_id": {
-            "type": "string",
-            "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$"
-          },
-          "decision_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "decision_source": {
-            "type": "string",
-            "minLength": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "item_id",
-          "origin_item_id",
-          "decision_id",
-          "decision_source",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
-    },
     "regional_overview_types": {
       "type": "array",
       "items": {
@@ -448,32 +342,6 @@
           "overview_type",
           "decision_id",
           "decision_source",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "regional_overview_additions": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "item_id": {
-            "type": "string",
-            "pattern": "^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$"
-          },
-          "label": {
-            "type": "string",
-            "minLength": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "item_id",
-          "label",
           "reason"
         ],
         "additionalProperties": false
@@ -597,7 +465,7 @@
         "additionalProperties": false
       }
     },
-    "canonical_genre_scene": {
+    "global_genre_scene": {
       "type": "array",
       "items": {
         "type": "object",
@@ -668,7 +536,7 @@
         "additionalProperties": false
       }
     },
-    "canonical_genre_pop_side": {
+    "global_genre_pop_side": {
       "type": "array",
       "items": {
         "type": "object",
@@ -709,7 +577,7 @@
           },
           "target_item_id": {
             "type": "string",
-            "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)?$"
+            "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$"
           },
           "reason": {
             "type": "string",
@@ -937,69 +805,6 @@
         "additionalProperties": false
       }
     },
-    "entity_cultural_roles": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "entity_id": {
-            "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
-          },
-          "is_cultural": {
-            "type": "string",
-            "enum": [
-              "true",
-              ""
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "entity_id",
-          "is_cultural",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "cultural_membership_overrides": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "child_entity_id": {
-            "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
-          },
-          "parent_entity_id": {
-            "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
-          },
-          "action": {
-            "type": "string",
-            "enum": [
-              "add",
-              "remove"
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "child_entity_id",
-          "parent_entity_id",
-          "action",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
-    },
     "entity_additions": {
       "type": "array",
       "items": {
@@ -1016,7 +821,7 @@
               "macro_region",
               "city",
               "admin_unit",
-              "historical_country",
+              "country",
               ""
             ]
           },
@@ -1040,7 +845,7 @@
         "properties": {
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "reason": {
             "type": "string",
@@ -1054,22 +859,25 @@
         "additionalProperties": false
       }
     },
-    "entity_membership_overrides": {
+    "entity_lineage_overrides": {
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
-          "child_entity_id": {
+          "member_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
-          "parent_entity_id": {
+          "head_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "action": {
             "type": "string",
-            "minLength": 1
+            "enum": [
+              "add",
+              "remove"
+            ]
           },
           "reason": {
             "type": "string",
@@ -1077,9 +885,104 @@
           }
         },
         "required": [
-          "child_entity_id",
-          "parent_entity_id",
+          "member_entity_id",
+          "head_entity_id",
           "action",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "entity_succession_removals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "predecessor_entity_id": {
+            "type": "string",
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
+          },
+          "successor_entity_id": {
+            "type": "string",
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "predecessor_entity_id",
+          "successor_entity_id",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "historical_periods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "period_entity_id": {
+            "type": "string",
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
+          },
+          "region_entity_id": {
+            "type": "string",
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "period_entity_id",
+          "region_entity_id",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "entity_period_splits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "wikidata_id": {
+            "type": "string",
+            "pattern": "^(?:Q[0-9]+)$"
+          },
+          "start_year": {
+            "type": "string",
+            "pattern": "^(?:\\s*(?:-?[1-9][0-9]*|0)\\s*)$"
+          },
+          "end_year": {
+            "type": "string",
+            "pattern": "^(?:\\s*(?:-?[1-9][0-9]*|0)\\s*)?$"
+          },
+          "entity_kind": {
+            "type": "string",
+            "enum": [
+              "cultural_region",
+              "macro_region",
+              "city",
+              "admin_unit",
+              "country",
+              ""
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "wikidata_id",
+          "start_year",
+          "end_year",
+          "entity_kind",
           "reason"
         ],
         "additionalProperties": false
@@ -1092,7 +995,7 @@
         "properties": {
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "action": {
             "type": "string",
@@ -1121,11 +1024,11 @@
         "properties": {
           "child_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "parent_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "extent": {
             "type": "string",
@@ -1156,7 +1059,7 @@
         "properties": {
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "start_year": {
             "type": "string",
@@ -1165,6 +1068,20 @@
           "end_year": {
             "type": "string",
             "pattern": "^(?:\\s*(?:-?[1-9][0-9]*|0)\\s*)?$"
+          },
+          "is_open_ended": {
+            "type": "string",
+            "enum": [
+              "true",
+              ""
+            ]
+          },
+          "is_open_start": {
+            "type": "string",
+            "enum": [
+              "true",
+              ""
+            ]
           },
           "reason": {
             "type": "string",
@@ -1175,6 +1092,8 @@
           "entity_id",
           "start_year",
           "end_year",
+          "is_open_ended",
+          "is_open_start",
           "reason"
         ],
         "additionalProperties": false
@@ -1187,7 +1106,7 @@
         "properties": {
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "region_id": {
             "type": "string",
@@ -1262,11 +1181,11 @@
         "properties": {
           "child_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "parent_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "reason": {
             "type": "string",
@@ -1292,7 +1211,7 @@
           },
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)?$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)?$"
           },
           "start_year": {
             "type": "string",
@@ -1328,7 +1247,7 @@
           },
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "reason": {
             "type": "string",
@@ -1390,36 +1309,31 @@
       "items": {
         "type": "object",
         "properties": {
-          "relation": {
+          "decision_id": {
             "type": "string",
-            "enum": [
-              "canonical_parent",
-              "regional_genre_parent",
-              "regional_overview",
-              "secondary_parent"
-            ]
+            "minLength": 1
           },
           "item_id": {
             "type": "string",
             "minLength": 1
           },
-          "parent_item_id": {
+          "relation": {
+            "type": "string",
+            "enum": [
+              "classification",
+              "derivation",
+              "influence"
+            ]
+          },
+          "target_item_id": {
             "type": "string",
             "minLength": 1
           },
           "action": {
             "type": "string",
             "enum": [
-              "add",
-              "remove",
-              ""
-            ]
-          },
-          "exclude_other_parents": {
-            "type": "string",
-            "enum": [
-              "true",
-              ""
+              "assert",
+              "prohibit"
             ]
           },
           "reason": {
@@ -1427,11 +1341,11 @@
           }
         },
         "required": [
-          "relation",
+          "decision_id",
           "item_id",
-          "parent_item_id",
+          "relation",
+          "target_item_id",
           "action",
-          "exclude_other_parents",
           "reason"
         ],
         "additionalProperties": false
@@ -1440,64 +1354,30 @@
     "exported_on": {
       "type": "string",
       "format": "date-time"
-    },
-    "genre_alias_version": {
-      "const": 2
-    },
-    "overview_status_overrides": {
-      "deprecated": true,
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "item_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "status": {
-            "type": "string",
-            "minLength": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "item_id",
-          "status",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
     }
   },
   "required": [
-    "canonical_parent_additions",
+    "genre_additions",
     "capitalized_words",
     "duplicate_genres",
     "indigenous_to_exclusions",
     "label_overrides",
-    "forced_canonical_genres",
+    "forced_global_genres",
     "out_of_scope_genres",
     "overview_reclassifications",
-    "local_identities",
-    "canonical_roots",
-    "regional_memberships",
+    "global_roots",
     "regional_anchorings",
     "genre_merges",
-    "genre_derivations",
     "regional_overview_types",
-    "regional_overview_additions",
     "synthetic_overview_resolutions",
     "technique_genres",
     "theme_genres",
     "umbrella_non_stylistic_genres",
     "umbrella_stylistic_genres",
-    "canonical_genre_scene",
+    "global_genre_scene",
     "accepted_non_genre_tags",
     "musicbrainz_free_genre_tags",
-    "canonical_genre_pop_side",
+    "global_genre_pop_side",
     "genre_alias",
     "genre_disambiguation",
     "genre_disambiguation_context",
@@ -1506,11 +1386,12 @@
     "essential_songs",
     "summary_overrides",
     "genre_precedence",
-    "entity_cultural_roles",
-    "cultural_membership_overrides",
     "entity_additions",
     "entity_exclusions",
-    "entity_membership_overrides",
+    "entity_lineage_overrides",
+    "entity_succession_removals",
+    "historical_periods",
+    "entity_period_splits",
     "federated_state_overrides",
     "place_relation_overrides",
     "entity_time_span_overrides",
@@ -1522,8 +1403,7 @@
     "tradition_extra_places",
     "tradition_link_overrides",
     "edges",
-    "exported_on",
-    "genre_alias_version"
+    "exported_on"
   ],
   "additionalProperties": false
 }

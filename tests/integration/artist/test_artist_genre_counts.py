@@ -7,6 +7,7 @@ from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel impor
 
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph, link_extra_parents
 
 
 class TestCase(AppTestCase):
@@ -19,8 +20,10 @@ class TestCase(AppTestCase):
         self.hardcore = self.factory.create_genre("Hardcore", parent=self.punk)
         self.jazz = self.factory.create_genre("Jazz")
         self.artist = self.factory.create_artist("Minor Threat")
+        install_graph_from_parents()
 
     def counts(self, artist=None) -> dict[str, tuple[int, int]]:
+        install_graph_from_parents()
         response = self.api_client.get(path=reverse("artist-genre-counts", kwargs={"pk": (artist or self.artist).uuid}))
         assert response.status_code == status.HTTP_200_OK
         names = {
@@ -101,96 +104,125 @@ class TestCase(AppTestCase):
         self.song("Unavailable", self.punk, youtube_video_id=None)
         playlist = GenrePlaylist.objects.get(criteria=self.punk)
         TrackPlaylistRel.objects.filter(track=playable, playlist=playlist).delete()
+        install_graph_from_parents()
         path = reverse("genre-playlist-list") + "tree/"
-        response = self.api_client.get(path, {"tree_name": "canonical", "artist": str(self.artist.uuid)})
+        response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
 
         assert response.status_code == 200
         rows = {row["name"]: row for row in response.json()}
         assert set(rows) == {"Rock", "Punk"}
         assert rows["Punk"]["catalogue"] == {
             "genreOnlyTracksCount": 2,
-            "genreAndSubgenresTracksCount": {"canonical": 2, "regional": 2, "all": 2},
+            "genreAndSubgenresTracksCount": {"global": 2, "regional": 2, "all": 2},
         }
         assert rows["Punk"]["genreOnlyTracksCount"] == 0
-        assert rows["Punk"]["genreAndSubgenresTracksCount"] == {"canonical": 0, "regional": 0, "all": 0}
+        assert rows["Punk"]["genreAndSubgenresTracksCount"] == {"global": 0, "regional": 0, "all": 0}
         assert rows["Rock"]["genreOnlyTracksCount"] == 0
-        assert rows["Rock"]["genreAndSubgenresTracksCount"] == {"canonical": 1, "regional": 0, "all": 1}
+        assert rows["Rock"]["genreAndSubgenresTracksCount"] == {"global": 1, "regional": 0, "all": 1}
         assert "viewsCount" not in rows["Rock"]
         assert response["Cache-Control"] == "no-store"
-        assert self.api_client.get(path, {"tree_name": "canonical", "artist": "bad"}).status_code == 400
+        assert self.api_client.get(path, {"tree_name": "global", "artist": "bad"}).status_code == 400
         assert (
             self.api_client.get(
-                path, {"tree_name": "canonical", "artist": "0c4b2a83-6a5c-4c1d-9f43-3b9d8f0b2e11"}
+                path, {"tree_name": "global", "artist": "0c4b2a83-6a5c-4c1d-9f43-3b9d8f0b2e11"}
             ).status_code
             == 404
         )
 
     def test_artist_tree_scope_counts_use_actual_parent_memberships(self):
         regional = self.factory.create_genre("Regional", tree_name="regional")
-        regional.additional_primary_parents.add(self.rock)
+        link_extra_parents(regional, self.rock)
+        install_graph_from_parents()
         self.song("Direct", self.rock)
         self.song("Canonical", self.punk)
         regional_song = self.song("Regional song", regional)
         playlist = GenrePlaylist.objects.get(criteria=self.rock)
         TrackPlaylistRel.objects.get_or_create(playlist=playlist, track=regional_song, defaults={"user": None})
+        install_graph_from_parents()
         path = reverse("genre-playlist-list") + "tree/"
-        response = self.api_client.get(path, {"tree_name": "canonical", "artist": str(self.artist.uuid)})
+        response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
         assert response.status_code == 200
         row = next(row for row in response.json() if row["name"] == "Rock")
-        expected = {"canonical": 2, "regional": 2, "all": 3}
+        expected = {"global": 2, "regional": 2, "all": 3}
         assert row["catalogue"]["genreAndSubgenresTracksCount"] == expected
         assert row["genreAndSubgenresTracksCount"] == expected
         TrackPlaylistRel.objects.filter(playlist=playlist, track=regional_song).delete()
-        response = self.api_client.get(path, {"tree_name": "canonical", "artist": str(self.artist.uuid)})
+        response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
         row = next(row for row in response.json() if row["name"] == "Rock")
         assert row["catalogue"]["genreAndSubgenresTracksCount"] == expected
-        assert row["genreAndSubgenresTracksCount"] == {"canonical": 2, "regional": 1, "all": 2}
+        assert row["genreAndSubgenresTracksCount"] == {"global": 2, "regional": 1, "all": 2}
 
     def test_artist_counts_use_actual_membership_and_scoped_catalogue(self):
         regional = self.factory.create_genre("Regional", tree_name="regional")
-        regional.additional_primary_parents.add(self.rock)
+        link_extra_parents(regional, self.rock)
         song = self.song("Regional song", regional)
         playlist = GenrePlaylist.objects.get(criteria=self.rock)
         TrackPlaylistRel.objects.get_or_create(playlist=playlist, track=song, defaults={"user": None})
 
+        install_graph_from_parents()
         path = reverse("artist-genre-counts", kwargs={"pk": self.artist.uuid})
         response = self.api_client.get(path)
         assert response.status_code == 200
         row = next(row for row in response.json() if row["genrePlaylist"] == str(playlist.uuid))
         assert row["songsCount"] == 0
         assert row["tracksCount"] == 0
-        assert row["catalogue"]["genreAndSubgenresTracksCount"] == {"canonical": 0, "regional": 1, "all": 1}
-        assert row["genreAndSubgenresTracksCount"] == {"canonical": 0, "regional": 1, "all": 1}
+        assert row["catalogue"]["genreAndSubgenresTracksCount"] == {"global": 0, "regional": 1, "all": 1}
+        assert row["genreAndSubgenresTracksCount"] == {"global": 0, "regional": 1, "all": 1}
 
         TrackPlaylistRel.objects.filter(playlist=playlist, track=song).delete()
         response = self.api_client.get(path)
         row = next(row for row in response.json() if row["genrePlaylist"] == str(playlist.uuid))
-        assert row["genreAndSubgenresTracksCount"] == {"canonical": 0, "regional": 0, "all": 0}
+        assert row["genreAndSubgenresTracksCount"] == {"global": 0, "regional": 0, "all": 0}
 
     def test_artist_tree_keeps_canonical_genre_with_only_regional_songs(self):
         regional = self.factory.create_genre("Regional", tree_name="regional")
-        regional.additional_primary_parents.add(self.rock)
+        link_extra_parents(regional, self.rock)
         self.song("Regional song", regional)
 
+        install_graph_from_parents()
         path = reverse("genre-playlist-list") + "tree/"
-        response = self.api_client.get(path, {"tree_name": "canonical", "artist": str(self.artist.uuid)})
+        response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
 
         assert response.status_code == 200
         row = next(row for row in response.json() if row["name"] == "Rock")
         assert row["songsCount"] == 0
-        assert row["catalogue"]["genreAndSubgenresTracksCount"] == {"canonical": 0, "regional": 1, "all": 1}
+        assert row["catalogue"]["genreAndSubgenresTracksCount"] == {"global": 0, "regional": 1, "all": 1}
+
+    def test_artist_tree_keeps_display_parents_the_graph_does_not_roll_up_to(self):
+        song = self.song("Song", self.punk)
+        genres = {self.rock: [], self.punk: [song], self.hardcore: [], self.jazz: []}
+        install_song_graph(genres, classifications=[(self.punk, self.jazz)])
+
+        path = reverse("genre-playlist-list") + "tree/"
+        response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
+
+        rows = response.json()
+        assert {row["name"] for row in rows} == {"Rock", "Punk", "Jazz"}
+        assert {row["parent"]["uuid"] for row in rows if row["parent"]} <= {row["uuid"] for row in rows}
+
+    def test_regional_artist_tree_with_a_global_display_parent_then_row_is_top_level(self):
+        regional = self.factory.create_genre("French punk", parent=self.punk, tree_name="regional")
+        self.song("Song", regional)
+        install_graph_from_parents()
+
+        path = reverse("genre-playlist-list") + "tree/"
+        response = self.api_client.get(path, {"tree_name": "regional", "artist": str(self.artist.uuid)})
+
+        assert response.status_code == 200
+        assert "French punk" in {row["name"] for row in response.json()}
 
     def test_artist_tree_does_not_reuse_a_global_etag_or_artist_results(self):
         path = reverse("genre-playlist-list") + "tree/"
         self.song("Song", self.punk)
+        install_graph_from_parents()
         other = self.factory.create_artist("Other")
-        global_response = self.api_client.get(path, {"tree_name": "canonical"})
+        global_response = self.api_client.get(path, {"tree_name": "global"})
         filtered = self.api_client.get(
             path,
-            {"tree_name": "canonical", "artist": str(other.uuid)},
+            {"tree_name": "global", "artist": str(other.uuid)},
             HTTP_IF_NONE_MATCH=global_response["ETag"],
         )
         assert filtered.status_code == 200
         assert filtered.json() == []
-        own = self.api_client.get(path, {"tree_name": "canonical", "artist": str(self.artist.uuid)})
+        own = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
         assert {row["name"] for row in own.json()} == {"Rock", "Punk"}

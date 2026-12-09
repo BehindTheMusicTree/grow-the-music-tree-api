@@ -5,8 +5,13 @@ from django.db import connection, transaction
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAssignmentState, GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import replace_graph, replace_track_attributions
 
+from grow.genre_graph.closure_projection import project_genre_closures
+from grow.genre_graph.parents import project_classification_parents
 from grow.genre_graph.service import DATASET_KEY
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.song.Song import Song
+
+TEST_REGION = "Test region"
 
 
 @contextmanager
@@ -30,16 +35,16 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
 
     assignments maps each graph genre to its directly attributed songs, including
     an empty list for nodes with no direct songs. Repeated songs model polygenre.
-    Every genre without a classification parent is a canonical root unless listed in ``regional``,
-    a mapping of each regional genre to its overview: it adds the ``regional_membership`` edge, which
-    makes a node regional.
+    Every genre without a classification parent is a global root unless listed in ``regional``,
+    a mapping of each regional genre to its overview: it adds a classification edge to that overview,
+    which makes a node regional.
     """
     node_overrides = node_overrides or {}
     regional = regional or {}
     relations = [
         *((child, parent, "classification") for child, parent in classifications),
         *relations,
-        *((genre, overview, "regional_membership") for genre, overview in regional.items()),
+        *((genre, overview, "classification") for genre, overview in regional.items()),
     ]
 
     def identity(genre):
@@ -53,24 +58,24 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         node = {
             "id": identity(genre),
             "name": genre.name,
-            "kind": "genre",
+            "isOverview": False,
             **node_overrides.get(genre, {}),
         }
-        if node["kind"] == "overview":
+        if node["isOverview"]:
             node.update(
                 overviewType="current",
                 overviewProvenance=provenance(f"overview-{genre.pk}"),
                 isUmbrella=True,
             )
         nodes.append(node)
-    non_roots = {child for child, _, kind in relations if kind in {"classification", "regional_membership"}}
+    non_roots = {child for child, _, kind in relations if kind == "classification"}
     roots = [
         genre
         for genre, node in zip(assignments, nodes, strict=True)
-        if genre not in non_roots and node["kind"] == "genre"
+        if genre not in non_roots and not node["isOverview"]
     ]
     payload = {
-        "contractVersion": 4,
+        "contractVersion": 7,
         "curationExportedOn": "2026-11-14T00:00:00Z",
         "nodes": nodes,
         "relations": [
@@ -82,8 +87,8 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
             }
             for child, parent, relation_type in relations
         ],
-        "canonicalRoots": [
-            {"nodeId": identity(genre), "provenance": provenance(f"canonical-root-{genre.pk}")} for genre in roots
+        "globalRoots": [
+            {"nodeId": identity(genre), "provenance": provenance(f"global-root-{genre.pk}")} for genre in roots
         ],
     }
     current = GenreGraphDataset.objects.filter(pk=DATASET_KEY).first()
@@ -91,9 +96,11 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
     songs = defaultdict(dict)
     for genre, attributed in assignments.items():
         node = dataset.nodes.get(identity=identity(genre))
-        Genre.objects.filter(pk=genre.pk).update(graph_node=node, semantic_identity=node.identity)
+        Genre.objects.filter(pk=genre.pk).update(graph_node=node, genre_graph_id=node.identity)
         for song in attributed:
             songs[song.pk][node.identity] = [provenance(f"song-{song.pk}-{node.identity}")]
+    project_classification_parents(payload)
+    project_genre_closures(DATASET_KEY)
     for song_id, attributions in songs.items():
         replace_track_attributions(
             key=DATASET_KEY,
@@ -105,3 +112,51 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
             .first(),
         )
     return dataset
+
+
+_EXTRA_PARENTS: dict[int, dict[int, None]] = {}
+
+
+def link_extra_parents(child, *parents):
+    """Declare graph parents of ``child`` beyond its display ``parent``; every install until the test ends publishes them."""
+    _EXTRA_PARENTS.setdefault(child.pk, {}).update(dict.fromkeys(parent.pk for parent in parents))
+
+
+def unlink_extra_parent(child, parent):
+    _EXTRA_PARENTS.get(child.pk, {}).pop(parent.pk, None)
+
+
+def reset_extra_parents():
+    _EXTRA_PARENTS.clear()
+
+
+def install_graph_from_parents():
+    """Publish a graph mirroring the genres' ``parent``, the ``link_extra_parents`` edges and ``Song.genre``.
+
+    A regional genre with no regional parent joins one extra overview (canonical, so it appears in trees),
+    so its links to canonical genres are expression edges, as in the real graph.
+    """
+    overview = Genre.objects.filter(user__isnull=True, name=TEST_REGION).first()
+    genres = list(Genre.objects.filter(user__isnull=True).exclude(name=TEST_REGION))
+    by_pk = {genre.pk: genre for genre in genres}
+    regional_pks = {genre.pk for genre in genres if genre.tree_name != "global"}
+    classifications, tops = [], []
+    for genre in genres:
+        parent_pks = [
+            *([genre.parent_id] if genre.parent_id else []),
+            *_EXTRA_PARENTS.get(genre.pk, ()),
+        ]
+        parents = [by_pk[pk] for pk in dict.fromkeys(parent_pks) if pk in by_pk]
+        classifications.extend((genre, parent) for parent in parents)
+        if genre.pk in regional_pks and not any(parent.pk in regional_pks for parent in parents):
+            tops.append(genre)
+    assignments = {genre: [] for genre in genres}
+    for song in Song.objects.filter(genre__in=genres):
+        assignments[by_pk[song.genre_id]].append(song)
+    overrides, regional = {}, {}
+    if tops:
+        overview = overview or Genre.objects.create(name=TEST_REGION, user=None, tree_name="regional")
+        assignments[overview] = []
+        overrides[overview] = {"isOverview": True}
+        regional = dict.fromkeys(tops, overview)
+    return install_song_graph(assignments, classifications=classifications, node_overrides=overrides, regional=regional)

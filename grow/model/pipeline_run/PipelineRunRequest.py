@@ -10,7 +10,7 @@ from grow.model.pipeline_run.PipelineRunRequestManager import PipelineRunRequest
 class PipelineRunRequest(models.Model):
     """A pipeline run request, claimed and executed by the pipeline's poller one at a time.
 
-    `curation` rebuilds the canonical tree and songs from current curation; `full` is the nightly run or an
+    `curation` rebuilds the genre trees and songs from current curation; `full` is the nightly run or an
     admin-requested full ingestion; `sync` (admin-only) replays the last complete Gold output into grow. `trigger` records the origin: `manual` (by `requested_by`) or `scheduled`.
     """
 
@@ -18,6 +18,7 @@ class PipelineRunRequest(models.Model):
         CURATION = "curation"
         FULL = "full"
         SYNC = "sync"
+        SYNC_ARTISTS = "sync_artists"
 
     class Trigger(models.TextChoices):
         MANUAL = "manual"
@@ -66,6 +67,11 @@ class PipelineRunRequest(models.Model):
     heartbeat_on = models.DateTimeField(null=True)
     cancel_requested_on = models.DateTimeField(null=True)
     finished_on = models.DateTimeField(null=True)
+
+    source_run = models.ForeignKey("self", null=True, on_delete=models.PROTECT, related_name="artist_recoveries")
+    manifest_sha256 = models.CharField(max_length=64, null=True)
+    songs_snapshot_sha256 = models.CharField(max_length=64, null=True)
+    artists_snapshot_sha256 = models.CharField(max_length=64, null=True)
 
     objects = PipelineRunRequestManager()
 

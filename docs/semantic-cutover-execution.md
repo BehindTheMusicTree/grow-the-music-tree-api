@@ -82,7 +82,7 @@ PostgreSQL concurrency tests must exercise the common lock order and consistent
 response snapshots. Compare returned songs, playable songs and exact/aggregate
 counts across catalogue, playlists, search and artist endpoints.
 
-Run the documented SQLite and PostgreSQL suites, Ruff, mypy and migration checks.
+Run the test suite (PostgreSQL, migration check included), Ruff and mypy.
 Use CI Perf, including its same-runner comparison; never waive red Perf or raise
 budgets. Production-scale investigation is staging read-only through diag-vps.
 Obtain independent review through create-pr-and-fix-ci before pushing nontrivial
@@ -130,19 +130,21 @@ graph and assignments.
 Legacy song runs are removed. Every songs run declares `graph_revision`,
 `membership_revision` and `expected_parts` (`songs`, `assignments`), uploads both
 kinds of parts (`PUT …/import-runs/<runId>/parts/<n>/` and
-`…/assignments/parts/<n>/`) and commits only when both are complete (incomplete
-commit: 400). Each imported song needs exactly one assignment row (`{}` when it
+`…/assignments/parts/<n>/`) and commits only when both are complete (missing
+receipt or wiped staging part: 400; a row count that drifted from the receipts is
+checked by the worker, which fails the attempt and deletes the run). Each imported song needs exactly one assignment row (`{}` when it
 has no genre). A pipelines import without assignments is refused (400); the
 pipelines producer must export the Gold graph and the assignments.
 
 The Perf and dev seeds (`perf/gold_graph.py`, `perf/conftest.py`,
-`scripts/seed_dev_db.py`) bridge the gap: they convert the pinned Gold trees into
-a v2 graph, map identities to genre UUIDs through `wikidata_id` (never by label)
-and derive one assignment per song. The conversion is approximate (no
-polygenre). Resolution is strict: an unknown or ambiguous name is an error, a
-canonical genre wins over a regional one with the same name (`new wave`), and the
-only pinned exception is `UNRESOLVED_GENRE_NAMES = {"deathcore": 5}` (five songs
-without genre; the seed fails if the set differs). Remove the exceptions once the
-producer exports the Gold graph and assignments.
+`scripts/seed_dev_db.py`) post the pinned Gold graph (`perf/fixtures/1_genre_graph.json.gz`)
+to `genres/graph/import-runs/` as the pipeline does, after recording the curation
+export it claims (`perf/curation_export.py`), and derive one assignment per song
+from the song's `genre_name`. Resolution is strict: an unknown or ambiguous name
+is an error, a global node wins over a non-global one with the same name, and the
+exceptions are pinned: `AMBIGUOUS_GENRE_CHOICES = {"new wave": "Q187760"}` and
+`UNRESOLVED_GENRE_NAMES = {"deathcore": 5}` (five songs without a graph node; the
+seed fails if the set differs). Remove them once the producer exports the
+assignments.
 
 A genre's song list includes unassigned songs; `assign-genre` returns an `undoToken`, and `POST library/songs/assign-genre/undo/` restores the snapshot (#505).

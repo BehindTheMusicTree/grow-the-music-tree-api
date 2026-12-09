@@ -59,7 +59,7 @@ There is no automated branch-name enforcement (no `branch-protection.yml` workfl
 uv run pytest
 ```
 
-Tests run against an in-memory SQLite database and need no environment variables. Also run before opening a PR:
+Tests run against PostgreSQL 16, started in Docker by testcontainers, so Docker must be running; no environment variables are needed. The migration check is also a test (`tests/integration/test_migrations.py`). Also run before opening a PR:
 
 ```bash
 uv run ruff check .
@@ -68,9 +68,9 @@ uv run mypy grow packages/grow-contracts/src
 uv run django-admin makemigrations grow --check --dry-run
 ```
 
-The latency SLO suite (README, "Performance") runs in CI (job `Perf`, required, gates auto-merge; skipped, which counts as passing, when a PR only touches non-runtime files, see README "Performance"); don't run it locally before a PR. Run it locally only to debug a red `Perf` or to test a change not meant to merge.
+The latency SLO suite (README, "Performance") runs in CI (required gate `Perf` over job `Perf run`, gates auto-merge; `Perf run` is skipped and the gate passes when a PR only touches non-runtime files, see README "Performance"); don't run it locally before a PR. Run it locally only to debug a red `Perf` or to test a change not meant to merge.
 
-These are the same checks CI runs (`.github/workflows/validate.yml`, jobs `Lint`, `Migration check`, `Pytest`) on every PR to `main` or `develop`.
+These are the same checks CI runs (`.github/workflows/ci.yml`, jobs `lint / check`, `pytest / check`) on every PR to `main` or `develop`.
 
 ### 4. Committing
 

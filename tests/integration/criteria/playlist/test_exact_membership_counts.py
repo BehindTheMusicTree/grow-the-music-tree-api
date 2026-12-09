@@ -5,6 +5,7 @@ from grow.genre_music.artist import playlist_counts
 from grow.genre_music.membership import exact_membership_counts
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents, link_extra_parents
 
 
 class TestExactMembershipCounts(AppTestCase):
@@ -14,11 +15,12 @@ class TestExactMembershipCounts(AppTestCase):
         left = factory.create_genre("Left", parent=root)
         right = factory.create_genre("Right", parent=root)
         shared = factory.create_genre("Shared", parent=left)
-        shared.additional_primary_parents.add(right)
+        link_extra_parents(shared, right)
         regional = factory.create_genre("Regional", tree_name="regional")
-        regional.additional_primary_parents.add(root)
+        link_extra_parents(regional, root)
         artist = factory.create_artist("Artist")
         other = factory.create_artist("Other")
+        install_graph_from_parents()
         direct = factory.create_song("Direct", genre=root, artists=[artist])
         shared_song = factory.create_song("Shared song", genre=shared, artists=[artist])
         regional_song = factory.create_song("Regional song", genre=regional, artists=[artist])
@@ -27,9 +29,11 @@ class TestExactMembershipCounts(AppTestCase):
         TrackPlaylistRel.objects.get_or_create(playlist=playlist, track=regional_song, defaults={"user": None})
         TrackPlaylistRel.objects.filter(playlist=playlist, track=other_song).delete()
 
+        install_graph_from_parents()
+
         # The expected sets are independent of the projection and its graph traversal.
         expected = {
-            "canonical": {direct.pk, shared_song.pk},
+            "global": {direct.pk, shared_song.pk},
             "regional": {direct.pk, regional_song.pk},
             "all": {direct.pk, shared_song.pk, regional_song.pk},
         }
@@ -40,15 +44,18 @@ class TestExactMembershipCounts(AppTestCase):
 
         TrackPlaylistRel.objects.filter(playlist=playlist, track=shared_song).delete()
         counts = playlist_counts(None)[playlist.uuid]
-        assert counts.genre_and_subgenres_tracks_count == {"canonical": 1, "regional": 2, "all": 2}
+        assert counts.genre_and_subgenres_tracks_count == {"global": 1, "regional": 2, "all": 2}
         assert TrackPlaylistRel.objects.filter(playlist__criteria_playlist__criteria=shared, track=shared_song).exists()
 
     def test_global_projection_uses_each_playlists_actual_members(self):
         parent = self.model_fixture_factory.create_genre("Parent")
         child = self.model_fixture_factory.create_genre("Child", parent=parent)
+        install_graph_from_parents()
         song = self.model_fixture_factory.create_song(title="Child song", genre=child)
         parent_playlist = GenrePlaylist.objects.get(criteria=parent)
         child_playlist = GenrePlaylist.objects.get(criteria=child)
+
+        install_graph_from_parents()
 
         assert playlist_counts(None)[parent_playlist.uuid].default_count == 1
         TrackPlaylistRel.objects.filter(track=song, playlist=parent_playlist).delete()

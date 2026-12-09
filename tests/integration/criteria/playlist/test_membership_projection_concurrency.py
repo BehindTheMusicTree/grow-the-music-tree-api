@@ -80,12 +80,11 @@ def exercise_race(second_write):
         assert stored_membership_bucket_counts()[(playlist.pk, new.pk)] == 1
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_genre_move_serializes_with_membership_insert_and_repair():
     # Earlier transaction tests flush migration seed rows. This test commits writes
     # across connections, so establish its own reference configuration explicitly.
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     exercise_race("insert")
     exercise_race("repair")

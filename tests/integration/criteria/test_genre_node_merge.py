@@ -8,7 +8,7 @@ from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphDataset
-from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
+from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict, current_payload
 
 from grow.curation.admin_rules import upsert_admin_rule
 from grow.genre_graph.models import GenreGraphImport
@@ -34,7 +34,7 @@ MB_ID = "11111111-1111-4111-8111-111111111111"
 class TestCase(AppTestCase):
     def setUp(self):
         super().setUp()
-        GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+        GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
         factory = self.model_fixture_factory
         self.root = factory.create_genre("Music", wikidata_id="Q638")
         record_export(datetime(2026, 11, 14, tzinfo=UTC), [f"LOCAL:{self.root.pk}"])
@@ -49,9 +49,16 @@ class TestCase(AppTestCase):
         item_id = f"LOCAL:{genre.pk}"
         CurationEntry.objects.create(
             user=None,
-            list_name="canonical_parent_additions",
+            list_name="genre_additions",
             key=item_id,
-            values={"item_id": item_id, "label": genre.name, "reason": "test"},
+            values={
+                "item_id": item_id,
+                "is_overview": False,
+                "label": genre.name,
+                "decision_id": f"add-{item_id}",
+                "decision_source": "gold",
+                "reason": "test",
+            },
         )
 
     def _install(self):
@@ -94,16 +101,16 @@ class TestCase(AppTestCase):
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
         assert dataset.revision != before.revision
         receipt = GenreGraphImport.objects.get(pk=dataset.revision)
-        assert receipt.mapping[source.semantic_identity] == str(self.source.pk)
+        assert receipt.mapping[source.genre_graph_id] == str(self.source.pk)
         self.target.refresh_from_db()
-        assert receipt.retirements[source.semantic_identity]["target"] == self.target.semantic_identity
+        assert receipt.retirements[source.genre_graph_id]["target"] == self.target.genre_graph_id
         assert GenreTreeVersion.objects.get(pk=1).token != token
         rule = CurationEntry.objects.get(list_name="genre_merges", user=None)
         assert {
             "decisionId": rule.values["decision_id"],
             "source": rule.values["decision_source"],
             "rationale": rule.reason,
-        } == receipt.retirements[source.semantic_identity]["provenance"]
+        } == receipt.retirements[source.genre_graph_id]["provenance"]
 
     def test_alias_of_then_counts_follow_source_attributions(self):
         self._install()
@@ -118,14 +125,14 @@ class TestCase(AppTestCase):
         install_song_graph(
             {self.root: [], self.target: [], self.source: [], self.child: []},
             classifications=[(self.target, self.root), (self.child, self.root)],
-            node_overrides={self.source: {"kind": "overview"}},
+            node_overrides={self.source: {"isOverview": True}},
         )
         revision = GenreGraphDataset.objects.get(pk=DATASET_KEY).revision
 
         response = self._alias()
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "different kinds" in response.json()["detail"]
+        assert "overview and a non-overview" in response.json()["detail"]
         assert GenreGraphDataset.objects.get(pk=DATASET_KEY).revision == revision
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is True
         self.song.refresh_from_db()
@@ -136,7 +143,7 @@ class TestCase(AppTestCase):
         install_song_graph(
             {self.root: [], self.target: [], self.source: [self.song], self.child: [], overview: []},
             classifications=[(self.source, self.root), (self.child, self.source)],
-            node_overrides={overview: {"kind": "overview"}},
+            node_overrides={overview: {"isOverview": True}},
             regional={self.target: overview},
         )
         revision = GenreGraphDataset.objects.get(pk=DATASET_KEY).revision
@@ -157,12 +164,14 @@ class TestCase(AppTestCase):
     def _alias_then_receipt(self):
         before = self._install()
         mapping = {
-            genre.semantic_identity: str(genre.pk)
+            genre.genre_graph_id: str(genre.pk)
             for genre in Genre.objects.filter(pk__in=[self.root.pk, self.target.pk, self.source.pk, self.child.pk])
         }
         # install_song_graph writes no import receipt, which a restore needs.
         GenreGraphImport.objects.create(
-            revision=before.revision, mapping=mapping, curation_exported_on=before.payload["curationExportedOn"]
+            revision=before.revision,
+            mapping=mapping,
+            curation_exported_on=current_payload(before)["curationExportedOn"],
         )
         with reject_scalar_genre_projection():
             assert self._alias().status_code == status.HTTP_200_OK
@@ -190,7 +199,7 @@ class TestCase(AppTestCase):
         _, merged = self._alias_then_receipt()
         archived = GenreGraphImport.objects.get(pk=merged)
         source_identity = f"LOCAL:{self.source.pk}"
-        payload = deepcopy(GenreGraphDataset.objects.get(pk=DATASET_KEY).payload)
+        payload = deepcopy(current_payload(GenreGraphDataset.objects.get(pk=DATASET_KEY)))
         edited = payload["nodes"][0]
         original_name = edited["name"]
         edited["name"] += " (updated)"
@@ -205,7 +214,10 @@ class TestCase(AppTestCase):
             restored = restore_reference_graph(revision=merged, expected_revision=later.revision)
 
         assert restored.revision != later.revision
-        assert next(node["name"] for node in restored.payload["nodes"] if node["id"] == edited["id"]) == original_name
+        assert (
+            next(node["name"] for node in current_payload(restored)["nodes"] if node["id"] == edited["id"])
+            == original_name
+        )
         archived.refresh_from_db()
         assert archived.mapping[source_identity] == str(self.source.pk)
         self.song.refresh_from_db()
@@ -223,16 +235,16 @@ class TestCase(AppTestCase):
 
         with self.assertRaises(GraphValidationError):
             import_reference_graph(
-                payload=before.payload,
+                payload=current_payload(before),
                 mapping=receipt.mapping,
                 expected_revision=current,
-                curation_exported_on=before.payload["curationExportedOn"],
+                curation_exported_on=current_payload(before)["curationExportedOn"],
             )
 
     def test_import_graph_without_merged_source_then_accepted(self):
         _, current = self._alias_then_receipt()
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
-        payload = dataset.payload
+        payload = current_payload(dataset)
         source_identity = f"LOCAL:{self.source.pk}"
         mapping = {
             k: v for k, v in GenreGraphImport.objects.latest("created_on").mapping.items() if k != source_identity
@@ -247,7 +259,7 @@ class TestCase(AppTestCase):
 
         applied = GenreGraphDataset.objects.get(pk=DATASET_KEY)
         assert revision.revision == applied.revision
-        assert source_identity not in {node["id"] for node in applied.payload["nodes"]}
+        assert source_identity not in {node["id"] for node in current_payload(applied)["nodes"]}
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is False
 
     def _merge_rule(self, source, target):
@@ -267,7 +279,7 @@ class TestCase(AppTestCase):
     def test_import_unchanged_graph_naming_merged_source_then_refused(self):
         before = self._install()
         mapping = {
-            genre.semantic_identity: str(genre.pk)
+            genre.genre_graph_id: str(genre.pk)
             for genre in Genre.objects.filter(pk__in=[self.root.pk, self.target.pk, self.source.pk, self.child.pk])
         }
         source_identity = f"LOCAL:{self.source.pk}"
@@ -276,10 +288,10 @@ class TestCase(AppTestCase):
         # The payload equals the current one, so the check must come before the unchanged-graph short-circuit.
         with self.assertRaises(GraphValidationError) as raised:
             import_reference_graph(
-                payload=before.payload,
+                payload=current_payload(before),
                 mapping=mapping,
                 expected_revision=before.revision,
-                curation_exported_on=before.payload["curationExportedOn"],
+                curation_exported_on=current_payload(before)["curationExportedOn"],
             )
 
         assert source_identity in str(raised.exception)

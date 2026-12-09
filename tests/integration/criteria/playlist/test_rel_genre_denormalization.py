@@ -39,8 +39,8 @@ class TestRelGenreDenormalization(AppTestCase):
             cursor.execute(
                 f"UPDATE {connection.ops.quote_name(Track._meta.db_table)} SET genre_id = %s WHERE uuid = %s",
                 [
-                    parent.pk.hex if connection.vendor == "sqlite" else parent.pk,
-                    song.pk.hex if connection.vendor == "sqlite" else song.pk,
+                    parent.pk,
+                    song.pk,
                 ],
             )
         self.assert_in_sync()
@@ -53,7 +53,7 @@ class TestRelGenreDenormalization(AppTestCase):
         TrackPlaylistRel.objects.filter(pk=rel.pk).update(genre=None)
         assert TrackPlaylistRel.objects.get(pk=rel.pk).genre_id is None
         migration = import_module("grow.migrations.0118_maintain_track_playlist_rel_genre")
-        # SQLite's schema editor refuses to run inside the test transaction; the migration only needs these two members.
+        # The migration only needs these two members of the schema editor.
         editor = SimpleNamespace(connection=connection, execute=lambda sql: connection.cursor().execute(sql))
         migration.forwards(None, editor)
         self.assert_in_sync()

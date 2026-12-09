@@ -1,11 +1,14 @@
 import logging
 import time
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.merge_lock import merge_is_live
+from grow.workload.consumer import WORKER_LOCK, try_lock
+from grow.workload.WorkerJob import WorkerJob
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +32,15 @@ def live_attempts() -> list[ImportAttempt]:
     return live + list(pending)
 
 
+def live_durable_jobs() -> list[int]:
+    if settings.GROW_BACKGROUND_BACKEND != "postgres":
+        return []
+    with try_lock(WORKER_LOCK, 0) as free:
+        if free:
+            return []  # No durable consumer: a dispatched row alone is not proof of active work.
+        return list(WorkerJob.objects.filter(state=WorkerJob.State.DISPATCHED).values_list("pk", flat=True))
+
+
 class Command(BaseCommand):
     help = "Wait until no import merge is running, so a deploy does not kill one. Exits 1 on timeout."
 
@@ -40,7 +52,8 @@ class Command(BaseCommand):
         deadline = time.monotonic() + timeout
         while True:
             active = live_attempts()
-            if not active:
+            jobs = live_durable_jobs()
+            if not active and not jobs:
                 self.stdout.write("No import running.")
                 return
             now = timezone.now()
@@ -48,6 +61,8 @@ class Command(BaseCommand):
                 f"run={a.run_id} kind={a.kind} step={a.step} age={int((now - (a.started_at or a.queued_at)).total_seconds())}s"
                 for a in active
             )
+            if jobs:
+                summary = f"{summary}; durable jobs={jobs}" if summary else f"durable jobs={jobs}"
             if time.monotonic() >= deadline:
                 raise CommandError(f"imports still running after {timeout}s: {summary}")
             self.stdout.write(f"Waiting for imports: {summary}")

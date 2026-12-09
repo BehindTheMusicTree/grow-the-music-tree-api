@@ -1,19 +1,16 @@
-from django.db.models import Prefetch
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from the_music_tree_api_kit.serializer.AppInputSerializer import AppInputSerializer
 from the_music_tree_api_kit.serializer.EagerLoadingMixin import EagerLoadingMixin
 from the_music_tree_api_kit.serializer.field.AppCharField import AppCharField
-from the_music_tree_genre_kit.criteria.lineage_rel.Fields import Fields as LineageFields
 from the_music_tree_genre_kit.serializer.model.criteria.output.side import CriteriaSideSerializerMixin
 from the_music_tree_genre_kit.track.Fields import Fields as TrackFields
 
+from grow.genre_graph.lineage import criteria_ascendants
 from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.Fields import Fields as ModelFields
-from grow.model.criteria.lineage_rel.CriteriaLineageRel import CriteriaLineageRel
+from grow.serializer.model.criteria.output.ascendant import CriteriaAscendantSerializer
 from grow.serializer.model.criteria.output.minimum import CriteriaMinimumSerializer
-from grow.serializer.model.criteria_lineage_rel.without_descendant import (
-    CriteriaLineageRelWithoutDescendantSerializer,
-)
 from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer
 
 from .CriteriaOutputFieldKey import CriteriaOutputFieldKey
@@ -44,8 +41,8 @@ class CriteriaDetailedSerializer(
     serializers.ModelSerializer,
 ):
     tracks_count = serializers.IntegerField()
-    parent = CriteriaMinimumSerializer()
-    ascendants = CriteriaLineageRelWithoutDescendantSerializer(source=ModelFields.ASCENDANTS_RELS, many=True)
+    parent = CriteriaMinimumSerializer(allow_null=True, read_only=True)
+    ascendants = serializers.SerializerMethodField()
     root = CriteriaRootSerializer()  # type: ignore
     children = CriteriaMinimumSerializer(many=True)
     criteria_playlist = CriteriaPlaylistMinimumSerializer()
@@ -62,13 +59,18 @@ class CriteriaDetailedSerializer(
             queryset, prefix=f"{prefix}{ModelFields.CRITERIA_PLAYLIST}__"
         )
         return queryset.prefetch_related(
-            Prefetch(
-                f"{prefix}{ModelFields.ASCENDANTS_RELS}",
-                CriteriaLineageRel.objects.select_related(LineageFields.ASCENDANT),
-            ),
-            f"{prefix}{ModelFields.CHILDREN}",
+            *cls.children_prefetches(prefix),
             essential_song_rows_prefetch(f"{prefix}{TrackFields.GENRE}"),
         )
+
+    @classmethod
+    def children_prefetches(cls, prefix=""):
+        return [f"{prefix}{ModelFields.CHILDREN}"]
+
+    @extend_schema_field(CriteriaAscendantSerializer(many=True))
+    def get_ascendants(self, instance):
+        rows = criteria_ascendants(instance.pk, using=instance._state.db or "default")
+        return [{"ascendant": {"uuid": uuid, "name": name}, "degree": degree} for uuid, name, degree in rows]
 
     class Meta:
         model = Criteria

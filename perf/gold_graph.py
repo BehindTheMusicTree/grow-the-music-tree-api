@@ -1,9 +1,7 @@
 """Seed helpers shared by perf/conftest.py and scripts/seed_dev_db.py (pure Python, no Django).
 
-The pinned Gold exports predate any producer of a v4 reference graph or of reviewed song assignments, so
-this module derives both from the Gold trees. The conversion is approximate (regional placement,
-primaryParents, groupings and scene splits are flattened into classification edges, no polygenre): replace
-it with the Gold graph export and exports carrying assignments once the pipelines produce them.
+The pinned Gold graph (`1_genre_graph.json.gz`) is posted as the pipeline posts it, to `genres/graph/import-runs/`.
+Songs carry a genre name only, so the assignments part resolves each name to a graph node.
 """
 
 import gzip
@@ -12,22 +10,22 @@ from collections import defaultdict
 from pathlib import Path
 
 FIXTURES = Path(__file__).parent / "fixtures"
-TREES = ["1_canonical_genre_tree.json.gz", "1_regional_genre_tree.json.gz"]
+GRAPH = "1_genre_graph.json.gz"
 SONGS = "2_songs.json.gz"
-SOURCE = "fixture:perf-gold-trees"
-OVERVIEW_ID = "LOCAL:perf-regions"
+SOURCE = "fixture:perf-gold-songs"
 
-# Gold song exports naming a genre that no Gold tree contains. Pinned exactly: a new anomaly, or one that
+# Gold song exports naming a genre that no graph node carries. Pinned exactly: a new anomaly, or one that
 # disappears after a re-pin, fails the seed instead of silently changing the measured data.
 UNRESOLVED_GENRE_NAMES = {"deathcore": 5}
 
+# Names carried by several graph nodes, with the one the song exports mean ("New wave" the genre, not the French
+# hip hop movement). A pinned name must still be ambiguous, so a re-pin that removes the clash fails the seed.
+AMBIGUOUS_GENRE_CHOICES = {"new wave": "Q187760"}
 
-def load_trees(exported_on: str) -> list[dict]:
-    trees = []
-    for fixture in TREES:
-        with gzip.open(FIXTURES / fixture) as file:
-            trees.append({**json.load(file), "curationExportedOn": exported_on})
-    return trees
+
+def load_graph() -> dict:
+    with gzip.open(FIXTURES / GRAPH) as file:
+        return json.load(file)
 
 
 def load_songs() -> list[dict]:
@@ -39,108 +37,38 @@ def _provenance(decision: str, rationale: str) -> dict:
     return {"decisionId": decision, "source": SOURCE, "rationale": rationale}
 
 
-def _walk(nodes: list[dict], tree: str, parent: str | None, out: list[tuple[str, dict, str | None]]) -> None:
-    for node in nodes:
-        out.append((tree, node, parent))
-        _walk(node["children"], tree, node["id"], out)
-
-
-def flatten(trees: list[dict]) -> list[tuple[str, dict, str | None]]:
-    """(tree name, Gold node, nesting parent id) for every node."""
-    flat: list[tuple[str, dict, str | None]] = []
-    for tree in trees:
-        _walk(tree["tree"], tree["treeName"], None, flat)
-    return flat
-
-
-def build_graph(trees: list[dict]) -> dict:
-    flat = flatten(trees)
-    ids = {node["id"] for _, node, _ in flat}
-    if len(ids) != len(flat):
-        raise ValueError("Gold trees share a node id")
-    parents: dict[str, list[str]] = {}
-    display: dict[str, str] = {}
-    tree_of = {node["id"]: tree for tree, node, _ in flat}
-    for tree, node, nesting in flat:
-        accepted = [nesting] if nesting else []
-        # A regional node reachable from a canonical one would become canonical: keep its regional parents only.
-        accepted += [
-            p
-            for p in node.get("primaryParents", [])
-            if p in ids and p not in accepted and p != node["id"] and (tree == "canonical" or tree_of[p] == tree)
-        ]
-        parents[node["id"]] = accepted
-        if accepted:
-            display[node["id"]] = accepted[0]
-    relations = [
-        {
-            "childId": child,
-            "parentId": parent,
-            "type": "classification",
-            "provenance": _provenance(f"classification-{child}-{parent}", "Gold tree edge, approximate conversion."),
-        }
-        for child, accepted in parents.items()
-        for parent in accepted
-    ]
-    roots = [child for child, accepted in parents.items() if not accepted and tree_of[child] == "canonical"]
-    # Non-canonical nodes must reach an overview: one synthetic overview holds every regional root.
-    relations += [
-        {
-            "childId": child,
-            "parentId": OVERVIEW_ID,
-            "type": "regional_membership",
-            "provenance": _provenance(f"regional-membership-{child}", "Regional tree root, approximate conversion."),
-        }
-        for child, accepted in parents.items()
-        if not accepted and tree_of[child] != "canonical"
-    ]
+def import_body(graph: dict) -> dict:
+    """Every identity maps to null: the importer adopts or creates the genre of each node."""
     return {
-        "contractVersion": 4,
-        "curationExportedOn": trees[0]["curationExportedOn"],
-        "nodes": [
-            {
-                "id": node["id"],
-                "name": node["name"],
-                "kind": "genre",
-                **({"displayParentId": display[node["id"]]} if node["id"] in display else {}),
-            }
-            for tree, node, _ in flat
-        ]
-        + [
-            {
-                "id": OVERVIEW_ID,
-                "name": "Perf regions",
-                "kind": "overview",
-                "overviewType": "current",
-                "overviewProvenance": _provenance("overview-perf-regions", "Synthetic overview for the perf seed."),
-                "isUmbrella": True,
-            }
-        ],
-        "relations": relations,
-        # The importer derives Genre.tree_name from canonicity: only roots listed here (and their descendants) are canonical.
-        "canonicalRoots": [
-            {"nodeId": root, "provenance": _provenance(f"canonical-root-{root}", "Gold tree root.")} for root in roots
-        ],
+        "graph": graph,
+        "mapping": {node["id"]: None for node in graph["nodes"]},
+        "expectedRevision": None,
     }
 
 
-def identity_mapping(graph: dict, genres: list[dict]) -> dict[str, None]:
-    """Every identity maps to null: the importer adopts the genre whose wikidata_id (the Gold id) matches, and
-    creates one for a node with none, like an overview. Fails when a Gold node lacks its imported genre."""
-    imported = {genre["wikidata_id"] for genre in genres if genre.get("wikidata_id")}
-    missing = [node["id"] for node in graph["nodes"] if node["id"] not in imported and node["id"] != OVERVIEW_ID]
-    if missing:
-        raise ValueError(f"{len(missing)} Gold nodes have no imported genre, e.g. {missing[:5]}")
-    return {node["id"]: None for node in graph["nodes"]}
+def _global_ids(graph: dict) -> set[str]:
+    children: dict[str, list[str]] = defaultdict(list)
+    for relation in graph["relations"]:
+        if relation["type"] == "classification":
+            children[relation["parentId"]].append(relation["childId"])
+    seen: set[str] = set()
+    stack = [root["nodeId"] for root in graph["globalRoots"]]
+    while stack:
+        node = stack.pop()
+        if node not in seen:
+            seen.add(node)
+            stack.extend(children[node])
+    return seen
 
 
-def resolve_songs(trees: list[dict], songs: list[dict]) -> dict[str, str | None]:
-    """musicbrainz_recording_id → Gold id. The canonical tree wins over the regional one; a name that is
-    ambiguous inside one tree, or absent from both, is an error unless pinned in UNRESOLVED_GENRE_NAMES."""
-    by_tree: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-    for tree, node, _ in flatten(trees):
-        by_tree[tree][node["name"].lower()].append(node["id"])
-    order = sorted(by_tree, key=lambda tree: tree != "canonical")
+def resolve_songs(graph: dict, songs: list[dict]) -> dict[str, str | None]:
+    """musicbrainz_recording_id → node id. A global node wins over any other; a name that is ambiguous within
+    one of the two groups, or absent from both, is an error unless pinned in UNRESOLVED_GENRE_NAMES."""
+    global_ids = _global_ids(graph)
+    groups: dict[bool, dict[str, list[str]]] = {True: defaultdict(list), False: defaultdict(list)}
+    for node in graph["nodes"]:
+        if not node["isOverview"]:
+            groups[node["id"] in global_ids][node["name"].lower()].append(node["id"])
     resolved: dict[str, str | None] = {}
     unresolved: dict[str, int] = defaultdict(int)
     for song in songs:
@@ -148,10 +76,12 @@ def resolve_songs(trees: list[dict], songs: list[dict]) -> dict[str, str | None]
         if not name:
             resolved[song["musicbrainz_recording_id"]] = None
             continue
-        for tree in order:
-            matches = by_tree[tree].get(name.lower(), [])
+        for is_global in (True, False):
+            matches = groups[is_global].get(name.lower(), [])
+            if len(matches) > 1 and AMBIGUOUS_GENRE_CHOICES.get(name.lower()) in matches:
+                matches = [AMBIGUOUS_GENRE_CHOICES[name.lower()]]
             if len(matches) > 1:
-                raise ValueError(f"Ambiguous genre name in the {tree} tree: {name!r}")
+                raise ValueError(f"Ambiguous genre name among {'global' if is_global else 'other'} nodes: {name!r}")
             if matches:
                 resolved[song["musicbrainz_recording_id"]] = matches[0]
                 break
@@ -175,17 +105,6 @@ def assignments_part(resolved: dict[str, str | None]) -> bytes:
         assignments = {} if identity is None else {identity: evidence}
         lines.append(json.dumps({"musicbrainz_recording_id": recording, "assignments": assignments}) + "\n")
     return gzip.compress("".join(lines).encode())
-
-
-def read_genres(fetch_page) -> list[dict]:
-    """Every ownerless genre as {uuid, wikidata_id}; fetch_page(page) returns one paginated JSON body."""
-    genres, page = [], 1
-    while True:
-        body = fetch_page(page)
-        genres += [{"uuid": row["uuid"], "wikidata_id": row.get("wikidataId")} for row in body["results"]]
-        if not body["next"]:
-            return genres
-        page += 1
 
 
 def run_body(revisions: dict, *, songs: int = 1, assignments: int = 1) -> dict:

@@ -1,0 +1,183 @@
+import pytest
+from django.db import connection, transaction
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIClient
+from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphNode, GraphScope
+from the_music_tree_genre_kit.genre_graph.storage import selected_attributions
+
+from grow.genre_graph import selection
+from grow.genre_graph.selection import _parts_size, _selection_parts, _selection_size
+from grow.genre_graph.service import reference_dataset, write_song_attributions
+from grow.model.criteria.children.genre.Genre import Genre
+from tests.integration.criteria.test_reference_graph import (
+    assignment_revision,
+    import_graph,
+    payload,
+    reference_configuration,
+)
+from tests.utils.ModelFixtureFactory import ModelFixtureFactory
+
+pytestmark = [pytest.mark.django_db(transaction=True)]
+
+PROVENANCE = {"decisionId": "test", "source": "fixture", "rationale": "Explicit test assignment"}
+ASSIGNMENTS = {"dub": "LOCAL:dub", "french dub": "LOCAL:french-dub", "french reggae": "LOCAL:french-reggae"}
+
+
+@pytest.fixture
+def songs(payload):
+    factory = ModelFixtureFactory(None)
+    created = {name: factory.create_song(name, None) for name in (*ASSIGNMENTS, "unassigned")}
+    dataset = import_graph(payload)
+    for name, identity in ASSIGNMENTS.items():
+        dataset = write_song_attributions(
+            song_id=created[name].pk,
+            attributions={identity: [PROVENANCE]},
+            expected_revision=dataset.revision,
+            expected_membership_revision=dataset.membership_revision,
+            expected_assignment_revision=assignment_revision(created[name].pk),
+        )
+    return created
+
+
+def _song_list(genre, **params):
+    query = {"genre": str(genre.pk), "with_total": "false", **params}
+    with CaptureQueriesContext(connection) as queries:
+        response = APIClient().get(reverse("song-list"), query)
+    assert response.status_code == 200, response.content
+    return {row["title"] for row in response.json()["results"]}, [q["sql"] for q in queries]
+
+
+def _page_sql(statements):
+    return next(sql for sql in statements if '"grow_song"' in sql and "LIMIT" in sql)
+
+
+def _genre(identity):
+    return Genre.objects.get(graph_node__identity=identity)
+
+
+def _size(node, scope, include_descendants):
+    """The selection size as select_songs reads it: annotated on the genre lookup."""
+    genres = Genre.objects.filter(graph_node=node).annotate(size=_selection_size(scope, include_descendants))
+    return genres.values_list("size", flat=True).get()
+
+
+@pytest.mark.parametrize(
+    "params,expected",
+    [
+        ({"coverage": "genre_and_subgenres", "subgenres": "all"}, set(ASSIGNMENTS)),
+        ({"coverage": "genre_only"}, set()),
+        ({"coverage": "genre_and_subgenres", "subgenres": "regional"}, {"french dub", "french reggae"}),
+        # No scope: sized for the tree the genre is in (a CASE on its node's state).
+        ({"coverage": "genre_and_subgenres"}, {"dub"}),
+    ],
+)
+def test_small_selection_pages_through_an_id_array(songs, params, expected):
+    reggae = _genre("LOCAL:reggae")
+    titles, statements = _song_list(reggae, **params)
+    assert titles == expected
+    assert "= ANY(ARRAY(SELECT" in _page_sql(statements)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"coverage": "genre_and_subgenres", "subgenres": "all"},
+        {"coverage": "genre_and_subgenres", "subgenres": "regional"},
+        {"coverage": "genre_and_subgenres"},
+    ],
+)
+def test_large_selection_keeps_the_subquery(songs, monkeypatch, params):
+    reggae = _genre("LOCAL:reggae")
+    small_titles, _ = _song_list(reggae, **params)
+    monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
+    titles, statements = _song_list(reggae, **params)
+    assert titles == small_titles
+    sql = _page_sql(statements)
+    assert "= ANY(ARRAY(SELECT" not in sql
+    assert "IN (SELECT" in sql
+
+
+@pytest.mark.parametrize("scope", list(GraphScope))
+@pytest.mark.parametrize("include_descendants", [True, False])
+def test_selection_size_matches_selected_attributions(songs, scope, include_descendants):
+    for node in GenreGraphNode.objects.filter(is_active=True, grow_criteria__isnull=False):
+        expected = selected_attributions(node=node, scope=scope, include_descendants=include_descendants).count()
+        assert _size(node, scope, include_descendants) == expected, node.identity
+
+
+def test_selection_size_follows_a_moved_song(songs):
+    reggae = GenreGraphNode.objects.get(identity="LOCAL:reggae")
+    before = _size(reggae, GraphScope.EXTENDED, True)
+    current = reference_dataset()
+    write_song_attributions(
+        song_id=songs["dub"].pk,
+        attributions={"LOCAL:france": [PROVENANCE]},
+        expected_revision=current.revision,
+        expected_membership_revision=current.membership_revision,
+        expected_assignment_revision=assignment_revision(songs["dub"].pk),
+    )
+    assert _size(reggae, GraphScope.EXTENDED, True) == before - 1
+
+
+@pytest.mark.parametrize(
+    "coverage,subgenres",
+    [
+        (CriteriaCoverage.AND_DESCENDANTS, None),
+        (CriteriaCoverage.AND_DESCENDANTS, "global"),
+        (CriteriaCoverage.AND_DESCENDANTS, "regional"),
+        (CriteriaCoverage.AND_DESCENDANTS, "all"),
+        (CriteriaCoverage.ONLY, None),
+    ],
+)
+def test_parts_size_sums_the_parts_of_the_genre_tree(songs, coverage, subgenres):
+    states = set()
+    for genre in Genre.objects.filter(graph_node__is_active=True).select_related("graph_node"):
+        node = genre.graph_node
+        tree = "global" if node.state == "global" else "regional"
+        try:
+            parts = _selection_parts(coverage, subgenres, tree)
+        except ValidationError:
+            parts = []
+        expected = sum(
+            selected_attributions(node=node, scope=scope, include_descendants=include).count()
+            for scope, include in parts
+        )
+        size = Genre.objects.filter(pk=genre.pk).annotate(size=_parts_size(coverage, subgenres))
+        assert size.values_list("size", flat=True).get() == expected, (node.identity, tree)
+        states.add(tree)
+    assert states == {"global", "regional"}
+
+
+ATTRIBUTION = GenreGraphAttribution._meta.db_table
+
+
+def _plan_nodes(node):
+    yield node
+    for child in node.get("Plans", []):
+        yield from _plan_nodes(child)
+
+
+def test_small_selection_reads_attributions_from_an_index_only_scan(songs):
+    """Cold, each attribution heap page is a random read: a mid-size genre took 17 s on staging (#732)."""
+    _, statements = _song_list(_genre("LOCAL:reggae"), coverage="genre_and_subgenres", subgenres="all")
+    sql = _page_sql(statements)
+    with connection.cursor() as cursor:
+        # Autocommit (transaction=True): VACUUM sets the visibility map an index-only scan relies on.
+        cursor.execute(f"VACUUM (ANALYZE) {ATTRIBUTION}")
+    with transaction.atomic(), connection.cursor() as cursor:
+        # The fixture has a handful of rows, where a sequential or bitmap scan legitimately wins.
+        cursor.execute("SET LOCAL enable_seqscan = off")
+        cursor.execute("SET LOCAL enable_bitmapscan = off")
+        cursor.execute(f"EXPLAIN (ANALYZE, FORMAT JSON) {sql}")
+        plan = cursor.fetchone()[0][0]["Plan"]
+    scans = [node for node in _plan_nodes(plan) if node.get("Relation Name") == ATTRIBUTION]
+    assert scans, plan
+    assert all(
+        node["Node Type"] == "Index Only Scan"
+        and node["Index Name"] == "graph_attribution_node_cover"
+        and node["Heap Fetches"] == 0
+        for node in scans
+    ), plan

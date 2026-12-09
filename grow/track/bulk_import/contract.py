@@ -7,7 +7,7 @@ from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
 
 from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
 from grow.bulk_import.BulkImportRun import BulkImportRun
-from grow.bulk_import.manifests import require_complete_parts
+from grow.bulk_import.manifests import require_complete_parts, require_staged_parts_present
 from grow.model.import_run.ImportRun import ImportRun
 from grow.track.bulk_import.assignment_publication import assignment_write_transaction
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
@@ -77,9 +77,23 @@ def require_declared_part(run: BulkImportRun, stream: str, part: int) -> None:
         raise ValidationError("Part is outside the run's declared import streams")
 
 
-def require_complete_run(run: BulkImportRun) -> None:
+STAGING_MODELS = {"songs": SongImportStaging, "assignments": SongAssignmentStaging, "deletions": BulkImportDeletion}
+
+
+def _declared_streams(run: BulkImportRun) -> dict:
+    metadata = persisted_metadata(run)
+    return {name: (STAGING_MODELS[name], count) for name, count in metadata["expected_parts"].items()}
+
+
+def require_committable_run(run: BulkImportRun) -> None:
+    """Commit-request check: receipts complete and staged parts present, without counting staged rows (#721)."""
     if run.kind != ImportRun.Kind.SONGS:
         return
-    metadata = persisted_metadata(run)
-    models = {"songs": SongImportStaging, "assignments": SongAssignmentStaging, "deletions": BulkImportDeletion}
-    require_complete_parts(run, {name: (models[name], count) for name, count in metadata["expected_parts"].items()})
+    require_staged_parts_present(run, _declared_streams(run))
+
+
+def require_complete_run(run: BulkImportRun) -> None:
+    """Worker check: exact staged row count per part; raises `StagedPartsChanged` on drift."""
+    if run.kind != ImportRun.Kind.SONGS:
+        return
+    require_complete_parts(run, _declared_streams(run))

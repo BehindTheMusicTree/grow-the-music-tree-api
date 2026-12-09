@@ -15,6 +15,7 @@ from the_music_tree_genre_kit.track.Track import Track
 
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportPart import ImportPart
+from grow.genre_graph.closure import genre_selections
 from grow.genre_music.catalogue_verification import (
     catalogue_bucket_counts,
     stored_catalogue_bucket_counts,
@@ -36,8 +37,9 @@ from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import install_song_graph
+from tests.utils.staging import ensure_staging_partitions
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 
 MIGRATION_0115 = "grow.migrations.0115_maintain_genre_catalogue_counts"
 # Later migrations attach their own triggers to 0115's functions; they are reversed (newest first) so the 0115 tests
@@ -98,7 +100,7 @@ def in_connection(operation):
 @pytest.fixture
 def catalogue():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     # Transaction tests flush the migration seeds. Establish their configuration explicitly.
     if not GenrePlaylist.objects.filter(user=None, criteria=None).exists():
         GenrePlaylist.objects.create(user=None, criteria=None, type_id=0)
@@ -125,6 +127,7 @@ def reviewed_import(catalogue, mode, target):
         membership_revision=dataset.membership_revision,
         expected_parts={"songs": 1, "assignments": 1, **({"deletions": 0} if mode == BulkImportRun.Mode.DELTA else {})},
     )
+    ensure_staging_partitions(run.pk)
     SongImportStaging.objects.create(
         run_id=run.pk, part=0, musicbrainz_recording_id=mbid, title="Imported", artist="Artist"
     )
@@ -414,6 +417,7 @@ def test_summary_inputs_use_one_query(catalogue, warm, django_assert_num_queries
     _, a, _, _, _ = catalogue
     playlist = GenrePlaylist.objects.get(criteria=a)
     clear_summary_inputs_cache()
+    genre_selections()  # the closures are cached per tree version, outside the summary's statement
     if warm:
         genre_playlist_summaries([playlist.pk])
     with django_assert_num_queries(1):

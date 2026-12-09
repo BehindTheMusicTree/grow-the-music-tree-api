@@ -1,3 +1,4 @@
+import logging
 import os
 import subprocess
 import sys
@@ -15,16 +16,17 @@ from django.test import override_settings
 from django.utils import timezone
 from django_q.models import Task
 
+from grow.bulk_import import lifecycle
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.lifecycle import execute_merge, queue_attempt
 from grow.bulk_import.merge_lock import IMPORT_LOCK_KEY, hold_merge_lock
-from grow.bulk_import.progress import ProgressReporter, report_step
+from grow.bulk_import.progress import SAMPLE_RING, ProgressReporter, report_step
 from grow.bulk_import.status import MAX_ATTEMPTS, reconcile, sql_activity
 from grow.model.import_run.ImportRun import ImportRun
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 
 
 def wait_for(predicate, timeout=5):
@@ -181,7 +183,7 @@ execute_merge(int(sys.argv[1]), int(sys.argv[2]), SongImportStaging, merge, paus
         [sys.executable, "-c", program, str(run.pk), str(attempt.pk), str(after_commit)],
         env={
             **os.environ,
-            "DJANGO_SETTINGS_MODULE": "tests.postgres_settings",
+            "DJANGO_SETTINGS_MODULE": "tests.child_settings",
             "POSTGRES_TEST_DATABASE_URL": database_url,
         },
         stdout=subprocess.DEVNULL,
@@ -341,3 +343,173 @@ def test_merge_session_checks_client_connection():
     with connection.cursor() as cursor:
         cursor.execute("SHOW client_connection_check_interval")
         assert cursor.fetchone()[0] == "0"
+
+
+LOCK_KEY = 78320
+
+
+def seed_history(**extra):
+    return ImportAttempt.objects.create(
+        run_id=999,
+        task_id="past",
+        kind="songs",
+        mode="full",
+        attempt=1,
+        state="succeeded",
+        input_rows=1,
+        finished_at=timezone.now(),
+        completed_steps=[{"label": "locked_write", "rowcount": 1, "ms": 1}],
+        **extra,
+    )
+
+
+def run_merge(merge, *, hold_lock=False):
+    """Runs execute_merge in a worker thread; returns (attempt, errors) once it finished."""
+    run = BulkImportRun.objects.create(kind="songs", committed_on=timezone.now())
+    attempt = queue_attempt(run)
+    errors = []
+
+    def worker():
+        try:
+            execute_merge(run.pk, attempt.pk, SongImportStaging, merge)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connections.close_all()
+
+    thread = threading.Thread(target=worker)
+    if hold_lock:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_lock(%s)", [LOCK_KEY])
+    try:
+        with patch("grow.bulk_import.progress.HEARTBEAT_SECONDS", 0.05):
+            thread.start()
+            thread.join(timeout=15)
+    finally:
+        if hold_lock:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_unlock(%s)", [LOCK_KEY])
+    assert not thread.is_alive()
+    attempt.refresh_from_db()
+    return attempt, errors
+
+
+def locked_write_merge():
+    with report_step("locked_write"), connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [LOCK_KEY])
+    return {"imported": 0}
+
+
+def test_stalled_step_fails_early_with_a_sample(settings, caplog):
+    settings.IMPORT_PROGRESS_THREADED = True
+    seed_history()
+    caplog.set_level(logging.WARNING)
+    finalize = lifecycle._finalize
+
+    def finalize_with_cleanup_sample(run_id, staging_models, invalidate, reporter):
+        finalize(run_id, staging_models, invalidate, reporter)
+        reporter.samples = [*reporter.samples, {"step": "cleanup"}][-SAMPLE_RING:]
+
+    with (
+        patch("grow.bulk_import.step_budget.FLOOR_S", 1),
+        patch.object(lifecycle, "_finalize", finalize_with_cleanup_sample),
+    ):
+        attempt, errors = run_merge(locked_write_merge, hold_lock=True)
+    assert len(errors) == 1
+    assert attempt.state == "failed"
+    assert attempt.error.startswith("StepBudgetExceeded: step=locked_write rows=")
+    assert "budget=1s" in attempt.error
+    assert attempt.input_rows == 0
+    # The failure cleanup runs under the same heartbeat, so a slow runner can append a later "cleanup" sample.
+    sample = next(s for s in reversed(attempt.sql_samples) if s["step"] == "locked_write")
+    assert sample["wait_event_type"] == "Lock"
+    assert sample["query_age_s"] > 0
+    assert sample["blocker_pids"]
+    assert any("last sql sample" in r.getMessage() and "locked_write" in r.getMessage() for r in caplog.records)
+
+
+def test_statement_timeout_is_restored_after_a_step_within_budget(settings):
+    settings.IMPORT_PROGRESS_THREADED = True
+    seed_history()
+    seen = {}
+
+    def merge():
+        with report_step("locked_write"), connection.cursor() as cursor:
+            cursor.execute("SHOW statement_timeout")
+            seen["inside"] = cursor.fetchone()[0]
+        with report_step("other"), connection.cursor() as cursor:
+            cursor.execute("SHOW statement_timeout")
+            seen["after"] = cursor.fetchone()[0]
+        return {}
+
+    with patch("grow.bulk_import.step_budget.FLOOR_S", 1):
+        attempt, errors = run_merge(merge)
+    assert errors == []
+    assert attempt.state == "succeeded"
+    assert seen["inside"] == "1s"
+    assert seen["after"] == "0"
+
+
+def test_no_history_means_no_statement_timeout(settings):
+    settings.IMPORT_PROGRESS_THREADED = True
+    seen = {}
+
+    def merge():
+        with report_step("locked_write"), connection.cursor() as cursor:
+            cursor.execute("SHOW statement_timeout")
+            seen["inside"] = cursor.fetchone()[0]
+        return {}
+
+    _attempt, errors = run_merge(merge)
+    assert errors == []
+    assert seen["inside"] == "0"
+
+
+def test_a_user_cancel_is_not_a_budget_failure(settings):
+    settings.IMPORT_PROGRESS_THREADED = True
+    seed_history()
+
+    def merge():
+        with report_step("locked_write"), connection.cursor() as cursor:
+            cursor.execute("SELECT pg_cancel_backend(pg_backend_pid())")
+            cursor.execute("SELECT pg_sleep(5)")
+        return {}
+
+    attempt, _errors = run_merge(merge)
+    assert attempt.state == "failed"
+    assert not attempt.error.startswith("StepBudgetExceeded")
+
+
+def test_sample_ring_is_capped(settings):
+    settings.IMPORT_PROGRESS_THREADED = True
+    run = BulkImportRun.objects.create(kind="songs", committed_on=timezone.now())
+    attempt = queue_attempt(run)
+    reporter = ProgressReporter(attempt)
+    with patch("grow.bulk_import.progress.HEARTBEAT_SECONDS", 0):
+        reporter.start()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_backend_pid(), backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()"
+                )
+                reporter.watch_backend(*cursor.fetchone())
+            with reporter.step("sampled"):
+                for _ in range(SAMPLE_RING + 5):
+                    reporter.publish(last_progress_at=timezone.now())
+                    time.sleep(0.01)
+        finally:
+            reporter.close()
+    assert 1 <= len(reporter.samples) <= SAMPLE_RING
+    stored = ImportAttempt.objects.get(pk=attempt.pk).sql_samples
+    assert len(stored) <= SAMPLE_RING
+
+
+def test_reconcile_logs_the_last_sample_of_a_killed_attempt(caplog):
+    run = BulkImportRun.objects.create(kind="songs", started_on=timezone.now(), committed_on=timezone.now())
+    attempt = queue_attempt(run)
+    attempt.state = "running"
+    attempt.sql_samples = [{"step": "update_songs", "wait_event_type": "Lock"}]
+    attempt.save()
+    caplog.set_level(logging.WARNING)
+    reconcile(attempt)
+    assert any("last sql sample" in r.getMessage() and "update_songs" in r.getMessage() for r in caplog.records)

@@ -1,12 +1,15 @@
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from django.db import transaction
+from django.db.models import F
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
+from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 from the_music_tree_genre_kit.track.AbstractTrackManager import AbstractTrackManager
 
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
+from grow.query_expressions import InSubquery
 
 if TYPE_CHECKING:
     from the_music_tree_genre_kit.track.Track import Track
@@ -42,26 +45,42 @@ class TrackManager(AbstractTrackManager[T]):
         instance.refresh_from_db(using=self.db)
         return super().delete_instance(instance, actor=actor)
 
+    def _genre_playlists(self, instance: T, genre) -> dict[Any, Any]:
+        if genre is None:
+            return super()._genre_playlists(instance, genre)
+        from grow.genre_graph.closure import genre_and_ancestors_query
+
+        query = genre_and_ancestors_query(genre.pk, using=self.db)
+        playlists = self.criteria_playlist_model.objects.filter(InSubquery(F("criteria_id"), query))
+        return {playlist.pk: playlist for playlist in playlists}
+
+    def _update_genre_playlists(self, instance: T, old_genre) -> None:
+        self._sync_genre_playlists(instance, self._genre_playlists(instance, instance.genre))
+
+    def _remove_from_playlists(self, instance: T, playlists: dict[Any, Any], old_genre) -> None:
+        # The kit calls this when a track stops being playable.
+        self._sync_genre_playlists(instance, {})
+
+    def _sync_genre_playlists(self, instance: T, desired: dict[Any, Any]) -> None:
+        # Diff against the rows that exist: a graph publication changes ancestors without rewriting memberships.
+        present = {
+            rel.playlist_id: rel.playlist
+            for rel in TrackPlaylistRel.objects.filter(
+                user=instance.user, track=instance, playlist__criteria_playlist__type_id=CriteriaTypePks.GENRE
+            ).select_related("playlist")
+        }
+        for playlist_pk in desired.keys() - present.keys():
+            TrackPlaylistRel.objects.create(user=instance.user, playlist=desired[playlist_pk], track=instance)
+        for playlist_pk in present.keys() - desired.keys():
+            TrackPlaylistRel.objects.delete_instance(user=instance.user, playlist=present[playlist_pk], track=instance)
+
     def record_semantic_genre_change(self, instance: T, *, old_genre, actor: Any = None) -> None:
         """Side effects of a genre change made through attributions, where no column changed."""
         from grow.genre_graph.service import song_genre
 
         self._on_track_genre_changed(instance, old_genre=old_genre, actor=actor)
         if self._is_playable(instance):
-            old_playlists = super()._genre_playlists(instance, old_genre)
-            new_playlists = super()._genre_playlists(instance, song_genre(instance))
-            present = set(
-                TrackPlaylistRel.objects.filter(user=instance.user, track=instance).values_list(
-                    "playlist_id", flat=True
-                )
-            )
-            for playlist_pk in new_playlists.keys() - old_playlists.keys() - present:
-                TrackPlaylistRel.objects.create(user=instance.user, playlist=new_playlists[playlist_pk], track=instance)
-            self._remove_from_playlists(
-                instance,
-                {pk: old_playlists[pk] for pk in (old_playlists.keys() - new_playlists.keys()) & present},
-                old_genre,
-            )
+            self._sync_genre_playlists(instance, self._genre_playlists(instance, song_genre(instance)))
         self._refresh_search(instance)
 
     def _on_updated(self, old_instance: T, updated_instance: T) -> None:

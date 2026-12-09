@@ -43,7 +43,7 @@ candidates receive access. No production schema policy or backup is approved.
 `catalogue-schema.tsv` is the `information_schema` inventory of the migrated
 `develop` schema (same query as `inventory_sql()`). The Postgres test
 `tests/integration/benchmarks/test_catalogue_schema_contract.py` runs in the
-required `Pytest` job and fails with a diff when a migration changes it:
+`pytest / check` job (required through `Tests success`) and fails with a diff when a migration changes it:
 apply the diff, then classify any new table as RETAIN, EMPTY, REBUILD or DERIVED.
 Staging tables are UNLOGGED and `pg_dump` skips their data, so
 `relation_inventory_sql()` tolerates UNLOGGED only for EMPTY tables. The
@@ -100,15 +100,16 @@ first failure, logging a timestamped line per step:
 3. `rebuild_song_search --if-stale`, `rebuild_artist_song --if-stale`: a stale fingerprint rebuilds, there is no
    fallback for an image without `--if-stale`;
 4. `verify_genre_membership_counts --repair`, then `verify_genre_catalogue_counts --repair`;
-5. `VACUUM (ANALYZE)` of every `public` table, then a check that none lacks `last_analyze`. PostgreSQL 16 restores
-   neither planner statistics nor the visibility map, and without them plans and index-only scans differ from prod.
+5. `VACUUM (ANALYZE)` of every `public` table, then a check that none lacks `last_analyze` (partitioned parents excluded:
+   PostgreSQL never sets it on them). PostgreSQL 16 restores neither planner statistics nor the visibility map, and
+   without them plans and index-only scans differ from prod.
 
 The job timeout is the time left before the manifest deadline, so a long rebuild ends as an
 `infrastructure_failure` with cause `deadline`; a failing script is cause `preparation`. Two restores plus a song
 search rebuild may not fit a 6 h hosted runner: calibration decides.
 `Preparation.script_sha256` and `settings_sha256` are the sha256 of these files at the harness SHA.
-`tests/integration/benchmarks/test_catalogue_prepare.py` runs the script on PostgreSQL 16 in the `Pytest` job,
-and `tests/unit/test_catalogue_prepare_script.py` covers its step order and gates there too: `prepare.py` imports
+`tests/integration/benchmarks/test_catalogue_prepare.py` runs the script on PostgreSQL 16,
+and `tests/unit/test_catalogue_prepare_script.py` covers its step order and gates, both in `pytest / check`: `prepare.py` imports
 Django, which the stdlib-only harness suite below does not install.
 
 ## Runtime-independent benchmark core
@@ -169,21 +170,21 @@ CI qualifies it with `tests/test_hosted.py` (fake Docker),
 
 `synthetic/generate.sh <database-url> [scale-divisor]` fills a migrated, empty database with a synthetic catalogue
 calibrated on aggregates read from staging (`synthetic/profile.json`, no row data): songs per artist, tracks per genre,
-49% untagged tracks, genre graph depth and lineage size, playlist rel volume. Divisor 1 is the staging scale (31M songs);
+49% untagged tracks, genre graph depth, playlist rel volume. Divisor 1 is the staging scale (31M songs);
 `generate.sql` is seeded (`setseed`), so the same variables give the same rows. It is an alternative to a prod bundle
 for catalogue benchmarks; it carries no prod data and is generated on the current schema, so a migration does not invalidate
 it, though one that adds a required column breaks the generator loudly until it is updated.
 
 `tests/test_synthetic_catalogue.py` generates at 1/1000 scale twice into the database named by
 `GROW_SYNTHETIC_DATABASE_URL` (migrated, empty; it is truncated) and checks determinism and the shape within 1.5x. The
-children and subtree percentiles of the graph are not matched (the generator hits depth, lineage and max children, not
+children and subtree percentiles of the graph are not matched (the generator hits depth and max children, not
 the p99 of children per genre). Fidelity at full scale (plans of the heavy queries against staging) needs a runner
 sized like the capacity probe, not a laptop.
 
 ## Validation
 
 From the repository root (the suite uses `unittest`, not pytest, and stays out of
-`tests/` so Grow's pytest-django, SQLite and coverage settings do not apply):
+`tests/` so Grow's pytest-django, PostgreSQL and coverage settings do not apply):
 
 ```sh
 uv run python -m unittest discover -s benchmarks/catalogue/tests -t .

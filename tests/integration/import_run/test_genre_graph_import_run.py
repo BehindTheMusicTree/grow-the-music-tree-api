@@ -1,14 +1,18 @@
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from datetime import timedelta
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from django.db import connection
+from django.db import connection, connections
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 from the_music_tree_genre_graph import GraphValidationError
@@ -28,9 +32,14 @@ from grow.genre_graph.bulk_import.merge import (
     merge_reference_graph_import_run,
 )
 from grow.genre_graph.models import GenreGraphAssignmentBackup, GenreGraphImport
+from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
+from grow.model.import_run.ImportRun import ImportRun
+from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
+from grow.workload.consumer import WORKER_LOCK, consume_once, try_lock
+from grow.workload.WorkerJob import WorkerJob
 from tests.integration.criteria.test_reference_graph import _retirement, _without_identity
 from tests.utils.curation_export import record_graph_export
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
@@ -41,14 +50,14 @@ pytestmark = pytest.mark.django_db(transaction=True)
 @pytest.fixture(autouse=True)
 def reference_configuration(db):
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     if not GenrePlaylist.objects.filter(user=None, criteria=None).exists():
         GenrePlaylist.objects.create(user=None, criteria=None, type_id=0)
 
 
 @pytest.fixture
 def payload():
-    path = Path(__file__).parents[2] / "fixtures/genre_graph/regional-v4.json"
+    path = Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json"
     payload = json.loads(path.read_text())
     record_graph_export(payload)
     return payload
@@ -76,6 +85,38 @@ def status_of(api, task_id):
     return api.get(reverse("genre-list") + f"graph/import/{task_id}/status/").json()
 
 
+def test_graph_import_rejects_an_artists_recovery_request(payload):
+    source = PipelineRunRequest.objects.create(kind="sync", status="failed")
+    recovery = PipelineRunRequest.objects.create(kind="sync_artists", status="running", source_run=source)
+    response = client("pipeline").post(
+        runs_url(), body(payload), format="json", HTTP_X_PIPELINE_RUN_REQUEST=str(recovery.uuid)
+    )
+    assert response.status_code == status.HTTP_409_CONFLICT, response.content
+    assert not BulkImportRun.objects.filter(kind=GENRE_GRAPH_KIND).exists()
+
+
+@pytest.mark.parametrize("published", [False, True])
+def test_public_revision_reads_only_the_graph_token(payload, published):
+    revision = None
+    if published:
+        response = client("pipeline").post(runs_url(), body(payload), format="json")
+        assert response.status_code == status.HTTP_202_ACCEPTED
+        polled = status_of(client("pipeline"), response.json()["taskId"])
+        assert polled["status"] == "success"
+        revision = polled["result"]["revision"]
+
+    with CaptureQueriesContext(connection) as queries:
+        response = APIClient().get(reverse("reference-graph-revision"))
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"revision": revision}
+    assert response["Cache-Control"] == "no-store"
+    assert len(queries) == 1
+    columns, source = queries[0]["sql"].split(" FROM ", 1)
+    assert source.startswith(f'"{GenreGraphDataset._meta.db_table}"')
+    assert columns.removesuffix(' AS "revision"') == f'SELECT "{GenreGraphDataset._meta.db_table}"."revision"'
+
+
 def test_bootstrap_import_then_success_with_both_revisions_and_initial_backup(payload):
     song = ModelFixtureFactory(None).create_song("Unassigned", None)
 
@@ -96,6 +137,57 @@ def test_bootstrap_import_then_success_with_both_revisions_and_initial_backup(pa
     assert not GenreGraphImportPayload.objects.exists()
     attempt = ImportAttempt.objects.get(kind=GENRE_GRAPH_KIND)
     assert {step["label"] for step in attempt.completed_steps} >= {"backup_assignments", "migrate_assignments"}
+
+
+def test_two_lineage_parents_then_import_succeeds_with_cardinality_alerts(payload):
+    payload["relations"].append(
+        {
+            "childId": "LOCAL:roots",
+            "parentId": "LOCAL:dub",
+            "type": "classification",
+            "provenance": {"decisionId": "extra-parent", "source": "test", "rationale": "second parent"},
+        }
+    )
+
+    response = client("pipeline").post(runs_url(), body(payload), format="json")
+
+    polled = status_of(client("pipeline"), response.json()["taskId"])
+    assert polled["status"] == "success", polled
+    alerts = CurationReviewItem.objects.filter(reason=CurationReviewItem.Reason.CLASSIFICATION_CARDINALITY)
+    assert list(alerts.values_list("item_id", flat=True)) == ["LOCAL:roots"]
+
+
+def import_and_wait(api, payload, revision=None):
+    response = api.post(runs_url(), body(payload, revision), format="json")
+    assert response.status_code == status.HTTP_202_ACCEPTED, response.content
+    polled = status_of(api, response.json()["taskId"])
+    assert polled["status"] == "success", polled
+    return polled["result"]["revision"]
+
+
+def test_pipeline_import_then_freshness_run_and_unchanged_reimport_counts_every_node_skipped(payload):
+    api = client("pipeline")
+    nodes = len(payload["nodes"])
+
+    revision = import_and_wait(api, payload)
+    mapping = GenreGraphImport.objects.get(pk=revision).mapping
+    response = api.post(runs_url(), body(payload, revision, mapping), format="json")
+    assert response.status_code == status.HTTP_202_ACCEPTED, response.content
+    assert status_of(api, response.json()["taskId"])["status"] == "success"
+
+    runs = list(ImportRun.objects.order_by("imported_on", "pk").values_list("kind", "count", "skipped_count"))
+    assert runs == [("genre_graph", nodes, None), ("genre_graph", nodes, nodes)]
+    latest = APIClient()
+    latest.force_authenticate(user=PipelineUser(), token=Principal(role="admin", email=None, sub=None))
+    runs_latest = latest.get(reverse("import-runs-latest")).json()
+    assert (runs_latest["genreGraph"]["count"], runs_latest["genreGraph"]["skippedCount"]) == (nodes, nodes)
+    assert runs_latest["globalTree"] is None and runs_latest["regionalTree"] is None
+
+
+def test_admin_import_then_no_freshness_run(payload):
+    import_and_wait(client("admin"), payload)
+
+    assert not ImportRun.objects.exists()
 
 
 def test_permissions(payload):
@@ -131,6 +223,62 @@ def test_second_post_while_one_is_queued_then_409(payload):
     assert BulkImportRun.objects.filter(kind=GENRE_GRAPH_KIND).count() == 1
 
 
+@pytest.mark.parametrize("applied", [False, True])
+def test_retained_graph_run_blocks_new_submission(payload, settings, applied):
+    settings.GROW_BACKGROUND_BACKEND = "postgres"
+    api = client("pipeline")
+    response = api.post(runs_url(), body(payload), format="json")
+    assert response.status_code == status.HTTP_202_ACCEPTED
+    attempt = ImportAttempt.objects.get(task_id=response.json()["taskId"])
+    BulkImportRun.objects.filter(pk=attempt.run_id).update(committed_on=timezone.now() - timedelta(days=10))
+    ImportAttempt.objects.filter(pk=attempt.pk).update(state=ImportAttempt.State.FAILED)
+    WorkerJob.objects.filter(import_attempt=attempt).update(state=WorkerJob.State.FAILED)
+    if applied:
+        ImportReceipt.objects.create(run_id=attempt.run_id, result={})
+
+    conflict = api.post(runs_url(), body(payload), format="json")
+    assert conflict.status_code == status.HTTP_409_CONFLICT
+    assert ("still needs cleanup" if applied else "discard_failed_import") in conflict.json()["detail"]
+    assert GenreGraphImportPayload.objects.filter(run_id=attempt.run_id).exists()
+
+
+def test_durable_worker_publishes_graph_without_django_q(payload, settings):
+    settings.GROW_BACKGROUND_BACKEND = "postgres"
+    api = client("pipeline")
+    first = api.post(runs_url(), body(payload), format="json")
+    assert first.status_code == status.HTTP_202_ACCEPTED
+    task_id = first.json()["taskId"]
+    with try_lock(WORKER_LOCK, 0) as held:
+        assert held
+        assert consume_once(lambda job: None)
+    assert status_of(api, task_id)["status"] == "success"
+    assert WorkerJob.objects.get(import_attempt__task_id=task_id).state == WorkerJob.State.SUCCEEDED
+
+
+def test_concurrent_posts_queue_only_one_attempt(payload):
+    barrier = Barrier(2)
+
+    def submit():
+        try:
+            api = client("pipeline")
+            with connection.cursor() as cursor:
+                cursor.execute("SET statement_timeout = '10s'")
+            barrier.wait(timeout=10)
+            return api.post(runs_url(), body(payload), format="json")
+        finally:
+            connections.close_all()
+
+    with patch("grow.view.genre_graph.enqueue_merge") as enqueue, ThreadPoolExecutor(max_workers=2) as pool:
+        responses = [pool.submit(submit) for _ in range(2)]
+        results = [pending.result(timeout=20) for pending in responses]
+
+    assert sorted(response.status_code for response in results) == [202, 409]
+    assert BulkImportRun.objects.filter(kind=GENRE_GRAPH_KIND).count() == 1
+    assert GenreGraphImportPayload.objects.count() == 1
+    assert ImportAttempt.objects.filter(kind=GENRE_GRAPH_KIND).count() == 1
+    enqueue.assert_called_once()
+
+
 def test_revision_changed_between_post_and_merge_then_failed_with_conflict_and_cleaned_up(payload):
     api = client("pipeline")
     first = api.post(runs_url(), body(payload), format="json")
@@ -152,8 +300,8 @@ def test_revision_changed_between_post_and_merge_then_failed_with_conflict_and_c
     assert not GenreGraphImportPayload.objects.exists()
 
 
-def test_unmapped_existing_genre_then_failed_with_the_validation_message(payload):
-    ModelFixtureFactory(None).create_genre("Orphan")
+def test_unmapped_existing_genre_then_kept_with_alert(payload):
+    orphan = ModelFixtureFactory(None).create_genre("Orphan")
     api = client("pipeline")
 
     with patch("grow.view.genre_graph.enqueue_merge"):
@@ -161,14 +309,13 @@ def test_unmapped_existing_genre_then_failed_with_the_validation_message(payload
     run = BulkImportRun.objects.get()
     attempt = ImportAttempt.objects.get()
 
-    with pytest.raises(GraphValidationError):
-        merge_reference_graph_import_run(run.pk, run.user_id, run.record, attempt_id=attempt.pk)
+    merge_reference_graph_import_run(run.pk, run.user_id, run.record, attempt_id=attempt.pk)
 
-    failed = status_of(api, response.json()["taskId"])
-    assert failed["status"] == "failed"
-    assert failed["error"].startswith("GraphValidationError: Unmapped existing genre UUIDs: [")
-    assert not GenreGraphDataset.objects.exists()
-    assert not ImportReceipt.objects.filter(pk=run.pk).exists()
+    assert status_of(api, response.json()["taskId"])["status"] != "failed"
+    orphan.refresh_from_db()
+    assert orphan.graph_node_id is None
+    item = CurationReviewItem.objects.get(reason="genre_not_in_graph")
+    assert item.evidence["genreUuid"] == str(orphan.pk)
 
 
 def test_unlisted_merge_error_then_failed_with_the_generic_message(payload):
@@ -190,7 +337,6 @@ def test_unlisted_merge_error_then_failed_with_the_generic_message(payload):
     assert failed["error"].startswith("RuntimeError: import merge failed")
 
 
-@pytest.mark.postgres
 def test_tables_written_by_the_import_are_all_analyzed(payload):
     factory = ModelFixtureFactory(None)
     source = factory.create_genre("Existing genre")
@@ -204,6 +350,12 @@ def test_tables_written_by_the_import_are_all_analyzed(payload):
             response = api.post(runs_url(), request, format="json")
         assert response.status_code == 202, response.content
         run = BulkImportRun.objects.get()
+        assert GenreGraphImportPayload.objects.get(run_id=run.pk).payload == {
+            "graph": request["graph"],
+            "mapping": request["mapping"],
+            "expected_revision": request["expectedRevision"],
+            "retirements": request.get("retirements"),
+        }
         attempt = ImportAttempt.objects.get(run_id=run.pk)
         with CaptureQueriesContext(connection) as queries:
             result = merge_reference_graph_import_run(run.pk, run.user_id, run.record, attempt_id=attempt.pk)
@@ -225,6 +377,7 @@ def test_tables_written_by_the_import_are_all_analyzed(payload):
         "grow_import_part",
         "grow_bulk_import_run",
         "grow_bulk_import_deletion",
+        "grow_import_run",
     }
     written -= {"grow_genre_graph_import_payload", "django_q_ormq", "django_q_task"}
     written.discard("grow_song")  # The bootstrap UPDATE changed zero rows.
@@ -285,5 +438,6 @@ def test_committed_graph_run_retries_cleanup_without_republication(payload):
     merge.assert_not_called()
     assert result == receipt.result
     assert GenreGraphImport.objects.count() == 1
+    assert ImportRun.objects.filter(kind=ImportRun.Kind.GENRE_GRAPH).count() == 1
     assert not BulkImportRun.objects.exists()
     assert not GenreGraphImportPayload.objects.exists()

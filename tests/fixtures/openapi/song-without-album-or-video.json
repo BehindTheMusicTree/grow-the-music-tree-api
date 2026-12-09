@@ -1,0 +1,24 @@
+{
+  "uuid": "00000000-0000-4000-8000-000000000001",
+  "relativeUrl": "library/songs/00000000-0000-4000-8000-000000000001/",
+  "title": "Bare",
+  "artists": [],
+  "album": null,
+  "trackNumber": null,
+  "genre": {
+    "uuid": "00000000-0000-4000-8000-000000000002",
+    "name": "Root"
+  },
+  "rating": null,
+  "language": null,
+  "playlists": [],
+  "playCount": 0,
+  "youtubeVideo": null,
+  "youtubeVideoId": null,
+  "musicbrainzRecordingId": null,
+  "youtubeUnplayableReason": null,
+  "createdOn": "2026-01-02T03:04:05.000000+00:00",
+  "updatedOn": null,
+  "firstReleaseYear": null,
+  "essentialGenres": []
+}

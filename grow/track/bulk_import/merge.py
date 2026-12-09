@@ -2,6 +2,7 @@ from contextlib import ExitStack
 from time import perf_counter
 from typing import Any
 
+from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection, transaction
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
@@ -20,6 +21,7 @@ from grow.artist_song.rebuild import queue_artist_song_build_if_needed
 from grow.bulk_import.analyze import analyze_steps
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.lifecycle import execute_merge
+from grow.bulk_import.manifests import StagedPartsChanged
 from grow.bulk_import.progress import report_step
 from grow.bulk_import.run_steps import run_steps
 from grow.genre_graph.service import DATASET_KEY
@@ -44,6 +46,7 @@ from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 
 SKIP_VIEWS_COUNT_SONG_UPDATE = "grow.skip_views_count_song_update"
+SONG_GENRE_UNCHANGED = "grow.song_genre_unchanged"
 
 TEMP_TABLES = "song_import, changed_song, views_delta, genre_playlist, genreless_playlist, track_change, desired_rel, new_rel, touched_playlist, stale, desired_artist, current_artist, count_artist"
 
@@ -74,11 +77,11 @@ WITH staged AS (
 ), adopted AS (
     SELECT c.mbid, l.track_id, l.is_manually_edited FROM candidate c JOIN legacy l USING (youtube_video_id)
 ), genre_by_qid AS (
-    -- A QID imported in both trees resolves to its canonical genre.
+    -- A QID imported in both trees resolves to its global genre.
     SELECT DISTINCT ON (g.wikidata_id) g.wikidata_id, c.uuid
     FROM grow_criteria c JOIN grow_genre g ON g.criteria_ptr_id = c.uuid
     WHERE g.wikidata_id IS NOT NULL AND c.user_id IS NOT DISTINCT FROM %(user)s
-    ORDER BY g.wikidata_id, c.tree_name <> 'canonical', c.uuid
+    ORDER BY g.wikidata_id, c.tree_name <> 'global', c.uuid
 )
 SELECT m.mbid, m.title, m.artist, m.artist_mbid, CASE WHEN COALESCE(m.is_manually_edited, a.is_manually_edited, false) THEN locked.youtube_video_id ELSE m.youtube_video_id END AS youtube_video_id,
     CASE WHEN COALESCE(m.is_manually_edited, a.is_manually_edited, false) THEN locked.youtube_unplayable_reason ELSE m.youtube_unplayable_reason END AS youtube_unplayable_reason,
@@ -387,19 +390,21 @@ AFTER_STALE_STEPS = [
     ),
     ("delete_stale_songs", "DELETE FROM grow_song WHERE track_id IN (SELECT track_id FROM stale)"),
     ("delete_stale_tracks", "DELETE FROM the_music_tree_genre_kit_track WHERE uuid IN (SELECT track_id FROM stale)"),
-    # Each genre's playlists: its own and every primary ascendant's; genreless songs get the genreless playlist.
+    # Each genre's playlists: its own and every graph ancestor's; genreless songs get the genreless playlist.
     (
         "genre_playlist",
         """CREATE TEMP TABLE genre_playlist AS
-    WITH RECURSIVE primary_parent AS (
-        SELECT uuid AS child, parent_id AS parent FROM grow_criteria WHERE parent_id IS NOT NULL
-        UNION SELECT from_criteria_id, to_criteria_id FROM grow_criteria_additional_primary_parents
-    ), ascendant (genre_id, ascendant_id) AS (
-        SELECT genre_id, genre_id FROM (SELECT genre_id FROM changed_song UNION SELECT new_genre_id FROM track_change) g
+    WITH g AS (
+        SELECT genre_id FROM (SELECT genre_id FROM changed_song UNION SELECT new_genre_id FROM track_change) x
         WHERE genre_id IS NOT NULL
-        UNION SELECT a.genre_id, p.parent FROM ascendant a JOIN primary_parent p ON p.child = a.ascendant_id
     )
-    SELECT a.genre_id, cp.playlist_id FROM ascendant a JOIN grow_criteria_playlist cp ON cp.criteria_id = a.ascendant_id""",
+    SELECT g.genre_id, cp.playlist_id FROM g
+    JOIN grow_criteria c ON c.uuid = g.genre_id
+    JOIN the_music_tree_genre_kit_genregraphaccess a ON a.descendant_id = c.graph_node_id
+        AND a.dataset_id = 'grow' AND a.scope = 'extended'
+    JOIN grow_criteria anc ON anc.graph_node_id = a.ancestor_id
+    JOIN grow_criteria_playlist cp ON cp.criteria_id = anc.uuid
+    UNION SELECT g.genre_id, cp.playlist_id FROM g JOIN grow_criteria_playlist cp ON cp.criteria_id = g.genre_id""",
     ),
     (
         "genreless_playlist",
@@ -537,13 +542,18 @@ def merge_song_import_run(
     def merge() -> dict[str, Any]:
         nonlocal live
         result, live = _merge(run_id, params, record)
+        if settings.GROW_BACKGROUND_BACKEND == "postgres":
+            if not live:
+                queue_song_search_build()
+            queue_artist_song_build_if_needed()
         return result
 
     def after_commit() -> None:
         invalidate_search_cache()
-        if not live:
-            queue_song_search_build()
-        queue_artist_song_build_if_needed()
+        if settings.GROW_BACKGROUND_BACKEND == "legacy":
+            if not live:
+                queue_song_search_build()
+            queue_artist_song_build_if_needed()
 
     return execute_merge(
         run_id,
@@ -552,6 +562,7 @@ def merge_song_import_run(
         merge,
         after_commit,
         extra_staging_models=(SongAssignmentStaging,),
+        public_errors=(StagedPartsChanged,),
     )
 
 
@@ -561,7 +572,13 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
     with transaction.atomic(), ExitStack() as stack:
         # Serialize graph activation with publication, including runs uploaded before activation.
         lock_catalogue_sources()
-        require_complete_run(run)
+        with report_step("validate_parts"):
+            require_complete_run(run)
+        if not CriteriaPlaylist.objects.filter(
+            user_id=params["user"], criteria__isnull=True, type_id=params["genre_type"]
+        ).exists():
+            # Without it the song import files no genreless song in any playlist, and says nothing.
+            raise ValueError("genre tree not imported: genreless playlist missing")
         dataset = stack.enter_context(
             assignment_write_transaction(expected_graph=run.graph_revision, expected_membership=run.membership_revision)
         )
@@ -594,11 +611,18 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
                 if step[0] not in {"delete_artist_song_links", "upsert_artist_song", "delete_artist_song"}
             ]
         cut = [label for label, _ in steps].index(PUBLISH_AFTER) + 1
-        timings += run_steps(cursor, steps[:cut], params)
-        started = perf_counter()
-        # The publication rewrites attributions in bulk: the song triggers stand down and one set-based step
-        # materialises the new genres for the songs this run touched.
+        # No step before the publication writes grow_song.genre_id. Under this flag the genre statement triggers, which
+        # Postgres cannot scope to the genre_id column, skip those updates instead of joining their transition tables
+        # against every playlist rel (#709); the grow_song guard rejects a genre change while it is on.
+        cursor.execute("SELECT set_config(%s, 'on', true)", [SONG_GENRE_UNCHANGED])
+        timings += run_steps(cursor, steps[: cut - 1], params)
+        cursor.execute("SELECT set_config(%s, 'off', true)", [SONG_GENRE_UNCHANGED])
+        # The song triggers stand down from the song inserts to the materialisation, which recomputes every genre this
+        # run touched (new songs included) in one set-based step: per-row, the fill trigger derived each new song's
+        # genre before its attribution existed, a lookup per row on a first load of 31M songs.
         cursor.execute("SELECT set_config('grow.membership_maintenance', 'on', true)")
+        timings += run_steps(cursor, steps[cut - 1 : cut], params)
+        started = perf_counter()
         with report_step("publish_assignments"):
             publish_assignments(run_id=run_id, dataset=dataset)
         with report_step("materialize_song_genres"):

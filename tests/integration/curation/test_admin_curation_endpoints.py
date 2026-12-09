@@ -14,6 +14,8 @@ from grow.youtube import YoutubeLookupError
 from tests.integration.permission.test_google_id_token_auth import VERIFY, VIEWER_CLAIMS
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.essential_songs import add_essential_song
+from tests.utils.openapi import assert_response_matches_schema
+from tests.utils.song_graph import install_song_graph
 
 FETCH = "grow.model.song.SongCurationManager.fetch_video_metadata"
 MB_ID = "11111111-1111-4111-8111-111111111111"
@@ -58,7 +60,7 @@ class TestCase(AppTestCase):
         response = self._assign([song], rock)
 
         assert response.status_code == status.HTTP_200_OK
-        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": None}]
+        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": None, "undoable": False}]
         song.refresh_from_db()
         assert song.genre.pk == rock.pk
         assert song.is_manually_edited
@@ -111,8 +113,8 @@ class TestCase(AppTestCase):
         response = self._assign([a, b], jazz)
 
         assert response.json()["previous"] == [
-            {"uuid": str(a.uuid), "genre": str(rock.uuid)},
-            {"uuid": str(b.uuid), "genre": None},
+            {"uuid": str(a.uuid), "genre": str(rock.uuid), "undoable": False},
+            {"uuid": str(b.uuid), "genre": None, "undoable": False},
         ]
         assert self._undo(response).status_code == status.HTTP_204_NO_CONTENT
         a.refresh_from_db()
@@ -126,7 +128,7 @@ class TestCase(AppTestCase):
 
         response = self._assign([song], self._rock())
 
-        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": str(local.uuid)}]
+        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": str(local.uuid), "undoable": False}]
         assert self._undo(response).status_code == status.HTTP_204_NO_CONTENT
         song.refresh_from_db()
         assert song.genre.pk == local.pk
@@ -292,45 +294,30 @@ class TestCase(AppTestCase):
     def test_link_suggestions_then_401_and_403(self):
         self._forbidden_and_unauthorized("get", reverse("genre-link-suggestions", kwargs={"pk": uuid_lib.uuid4()}))
 
-    def _secondary(self, method: str, genre: Genre, parent: Genre):
-        url = reverse("genre-secondary-parent", kwargs={"pk": genre.uuid, "parent_uuid": parent.uuid})
-        return getattr(self.api_client, method)(url)
+    def test_link_suggestions_then_read_graph_subtree_not_legacy_lineage(self):
+        overview = self.model_fixture_factory.create_genre("Overview", tree_name="regional")
+        style = self.model_fixture_factory.create_genre("Style", tree_name="regional")
+        # Display parent elsewhere, the overview is only a graph parent.
+        child = self.model_fixture_factory.create_genre("Child", parent=style, tree_name="regional")
+        legacy_child = self.model_fixture_factory.create_genre("Legacy child", tree_name="regional")
+        graph_artist = self.model_fixture_factory.create_artist("Graph artist")
+        legacy_artist = self.model_fixture_factory.create_artist("Legacy artist")
+        known = self._song("Known", child)
+        known.artists.add(graph_artist)
+        legacy_known = self._song("Legacy known", legacy_child, "77777777-7777-4777-8777-777777777777")
+        legacy_known.artists.add(legacy_artist)
+        install_song_graph(
+            {overview: [], style: [], child: [known], legacy_child: [legacy_known]},
+            classifications=[(child, style), (child, overview)],
+        )
+        suggested = self._song("Suggested", None, "44444444-4444-4444-8444-444444444444")
+        suggested.artists.add(graph_artist)
+        self._song("Legacy suggested", None, "55555555-5555-4555-8555-555555555555").artists.add(legacy_artist)
 
-    def test_secondary_parent_add_then_remove(self):
-        root = self.model_fixture_factory.create_genre("Music", wikidata_id="Q638")
-        genre = self.model_fixture_factory.create_genre("Grunge", wikidata_id="Q11366", parent=root)
-        other = self.model_fixture_factory.create_genre("Punk", wikidata_id="Q3071", parent=root)
-
-        response = self._secondary("post", genre, other)
+        response = self.api_client.get(reverse("genre-link-suggestions", kwargs={"pk": overview.uuid}))
 
         assert response.status_code == status.HTTP_200_OK
-        assert [g.pk for g in genre.secondary_parents.all()] == [other.pk]
-        [rule] = GenreEdgeRule.objects.filter(relation="secondary_parent")
-        assert (rule.item_id, rule.parent_item_id, rule.action) == ("Q11366", "Q3071", "add")
-        genre.refresh_from_db()
-        assert genre.is_manually_edited
-
-        undo = self._secondary("delete", genre, other)
-
-        assert undo.status_code == status.HTTP_200_OK
-        assert not genre.secondary_parents.exists()
-        [rule] = GenreEdgeRule.objects.filter(relation="secondary_parent")
-        assert rule.action == "remove"
-
-    def test_secondary_parent_invalid_then_400(self):
-        root = self.model_fixture_factory.create_genre("Music", wikidata_id="Q638")
-        genre = self.model_fixture_factory.create_genre("Grunge", wikidata_id="Q11366", parent=root)
-        local = self.model_fixture_factory.create_genre("Local")
-
-        assert self._secondary("post", genre, genre).status_code == status.HTTP_400_BAD_REQUEST
-        assert self._secondary("post", genre, root).status_code == status.HTTP_400_BAD_REQUEST
-        assert self._secondary("post", genre, local).status_code == status.HTTP_400_BAD_REQUEST
-        assert not CurationEntry.objects.filter(list_name="secondary_parents").exists()
-
-    def test_secondary_parent_then_401_and_403(self):
-        url = reverse("genre-secondary-parent", kwargs={"pk": uuid_lib.uuid4(), "parent_uuid": uuid_lib.uuid4()})
-        self._forbidden_and_unauthorized("post", url)
-        self._forbidden_and_unauthorized("delete", url)
+        assert [r["uuid"] for r in response.json()] == [str(suggested.uuid)]
 
     def test_alias_of_then_rule_and_everything_moved(self):
         root = self.model_fixture_factory.create_genre("Music", wikidata_id="Q638")
@@ -378,6 +365,20 @@ class TestCase(AppTestCase):
         assert Genre.objects.filter(pk=source.pk).exists()
         assert not CurationEntry.objects.filter(list_name="genre_alias").exists()
 
+    def test_alias_of_graph_only_descendant_then_400(self):
+        root = self.model_fixture_factory.create_genre("Music", wikidata_id="Q638")
+        source = self.model_fixture_factory.create_genre("alt rock", parent=root)
+        descendant = self.model_fixture_factory.create_genre("Sub", wikidata_id="Q1", parent=root)
+        install_song_graph(
+            {root: [], source: [], descendant: []}, classifications=[(descendant, root), (descendant, source)]
+        )
+
+        response = self.api_client.get(
+            reverse("genre-alias-of-preview", kwargs={"pk": source.uuid}), {"target": str(descendant.uuid)}
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
     def test_alias_of_not_allowed_then_400(self):
         wikidata = self.model_fixture_factory.create_genre("Rock", wikidata_id="Q11399")
         other = self.model_fixture_factory.create_genre("Jazz", wikidata_id="Q8341")
@@ -409,10 +410,23 @@ class TestCase(AppTestCase):
         self.api_client.put(url, {"essentialSongs": [str(a.uuid), str(b.uuid)]}, format="json")
         response = self.api_client.put(url, {"essentialSongs": [str(b.uuid), str(a.uuid)]}, format="json")
 
-        assert [s["uuid"] for s in response.json()["essentialSongs"]] == [str(b.uuid), str(a.uuid)]
+        assert response.status_code == status.HTTP_200_OK
+        payload = assert_response_matches_schema(response, "/v1/genres/{uuid}/", method="put")
+        assert payload["uuid"] == str(genre.uuid)
+        assert [s["uuid"] for s in payload["essentialSongs"]] == [str(b.uuid), str(a.uuid)]
         history = HistoryEntry.objects.count()
         self.api_client.put(url, {"essentialSongs": [str(b.uuid), str(a.uuid)]}, format="json")
         assert HistoryEntry.objects.count() == history
+
+    def test_patch_genre_is_not_allowed(self):
+        genre = self._rock()
+        url = reverse("genre-detail", kwargs={"pk": genre.uuid})
+
+        response = self.api_client.patch(url, {"summary": "Updated summary"}, format="json")
+
+        assert response.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
+        assert "PUT" in response.headers["Allow"]
+        assert "PATCH" not in response.headers["Allow"]
 
     def test_put_summary_and_essential_songs_then_rules(self):
         genre = self._rock()

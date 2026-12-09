@@ -3,9 +3,9 @@ import tomllib
 from pathlib import Path
 from urllib.parse import urlparse
 
-import dj_database_url
 from the_music_tree_api_kit.utils.allowed_hosts import add_loopback_hosts
 
+from grow.database_settings import postgres_database
 from grow.middleware_settings import MIDDLEWARE
 from grow.rest_framework_settings import JSON_CAMEL_CASE, REST_FRAMEWORK, SPECTACULAR_SETTINGS
 
@@ -50,11 +50,10 @@ ROOT_URLCONF = "grow.urls"
 WSGI_APPLICATION = "grow.wsgi.application"
 
 DATABASES = {
-    "default": dj_database_url.parse(os.environ["DATABASE_URL"], conn_max_age=600),
+    "default": postgres_database("DATABASE_URL", conn_max_age=600),
 }
 # The tracks-count subquery's inflated cost estimate makes Postgres JIT-compile the tree query (~3-4 s, ~0.6 s real work).
-if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
-    DATABASES["default"]["OPTIONS"] = {"options": "-c jit=off"}
+DATABASES["default"]["OPTIONS"] = {"options": "-c jit=off"}
 
 _redis_url = urlparse(os.environ["REDIS_URL"])
 
@@ -70,8 +69,16 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "loggers": {"grow.bulk_import": {"handlers": ["console"], "level": "INFO"}},
+    "loggers": {
+        name: {"handlers": ["console"], "level": "INFO"}
+        for name in ("grow.bulk_import", "grow.workload", "grow.management.commands.run_grow_worker")
+    },
 }
+
+# Durable dispatch stays opt-in until both producers and workers have been migrated.
+GROW_BACKGROUND_BACKEND = os.environ.get("GROW_BACKGROUND_BACKEND", "legacy")
+if GROW_BACKGROUND_BACKEND not in {"legacy", "postgres"}:
+    raise ValueError("GROW_BACKGROUND_BACKEND must be legacy or postgres")
 
 Q_CLUSTER = {
     "name": "gtmt_api",
@@ -79,8 +86,9 @@ Q_CLUSTER = {
     "workers": 1,
     # The songs import merge takes ~10 min per 1M songs on Postgres, ~10M songs per full sync; retry must
     # exceed timeout, and max_attempts=1 stops a timed-out import from being re-run (default 0 = retry forever).
-    "timeout": 14400,
-    "retry": 15000,
+    # The first genre graph import (one-shot, ~16M assignments) takes ~5-5.5 h.
+    "timeout": 28800,
+    "retry": 30000,
     "max_attempts": 1,
     "redis": {
         "host": _redis_url.hostname,

@@ -1,16 +1,13 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
-from the_music_tree_genre_kit.serializer.model.criteria.input.tree_import.serializer import CriteriaTreeImportSerializer
+from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 
+from grow.openapi.documents import component_ref
+from grow.serializer.model.criteria.output.simple import CriteriaSimpleSerializer
+from grow.serializer.model.playlist.children.criteria.genre.output.simple import GenrePlaylistSimpleSerializer
 from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer
-from grow.serializer.model.playlist.children.criteria.output.simple import CriteriaPlaylistSimpleSerializer
 from grow.serializer.model.song.output.without_playlists import SongWithoutPlaylistsSerializer
-
-
-class GenreTreeNodeSerializer(serializers.Serializer):
-    name = serializers.CharField()
-    children = serializers.ListField(
-        child=serializers.DictField(), help_text="Nodes of this same shape (`name`, `children`), recursively."
-    )
+from grow.serializer.schema.genre_counts import GenreCountsByScopeSerializer, GenreTreeCatalogueSerializer
 
 
 class GenreLinkSuggestionSerializer(SongWithoutPlaylistsSerializer):
@@ -33,8 +30,8 @@ class GenreAliasCountsSerializer(serializers.Serializer):
 
 class GenreCataloguePlaylistSerializer(CriteriaPlaylistMinimumSerializer):
     name = serializers.CharField()
-    genre_only_tracks_count = serializers.DictField(child=serializers.IntegerField())
-    genre_and_subgenres_tracks_count = serializers.DictField(child=serializers.IntegerField())
+    genre_only_tracks_count = serializers.IntegerField()
+    genre_and_subgenres_tracks_count = GenreCountsByScopeSerializer()
 
     class Meta(CriteriaPlaylistMinimumSerializer.Meta):  # type: ignore[name-defined]
         fields = [
@@ -44,23 +41,19 @@ class GenreCataloguePlaylistSerializer(CriteriaPlaylistMinimumSerializer):
         ]
 
 
-class GenreTreeImportFileSerializer(CriteriaTreeImportSerializer):
-    """A Gold tree file: the import pops `curationExportedOn` before the tree serializer validates the rest."""
+class GenrePlaylistTreeCriteriaSerializer(CriteriaSimpleSerializer):
+    """The tree rows are built from `.values()` and leave out the genre summary, a long text."""
 
-    curation_exported_on = serializers.DateTimeField(required=False)
-
-
-class GenreTreeCatalogueSerializer(serializers.Serializer):
-    genre_only_tracks_count = serializers.DictField(child=serializers.IntegerField())
-    genre_and_subgenres_tracks_count = serializers.DictField(child=serializers.IntegerField())
+    class Meta(CriteriaSimpleSerializer.Meta):  # type: ignore[name-defined]
+        fields = [field for field in CriteriaSimpleSerializer.Meta.fields if field != "summary"]  # type: ignore[name-defined]
 
 
-class GenrePlaylistTreeRowSerializer(CriteriaPlaylistSimpleSerializer):
+class GenrePlaylistTreeRowSerializer(GenrePlaylistSimpleSerializer):
     """`genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`."""
 
+    criteria = GenrePlaylistTreeCriteriaSerializer(allow_null=True)
     songs_count = serializers.IntegerField()
-    catalogue = GenreTreeCatalogueSerializer()
     views_count = serializers.IntegerField(required=False)
 
-    class Meta(CriteriaPlaylistSimpleSerializer.Meta):
-        fields = [*CriteriaPlaylistSimpleSerializer.Meta.fields, "songs_count", "catalogue"]
+    class Meta(GenrePlaylistSimpleSerializer.Meta):
+        fields = [*GenrePlaylistSimpleSerializer.Meta.fields, "songs_count"]

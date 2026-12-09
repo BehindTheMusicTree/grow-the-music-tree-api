@@ -12,7 +12,6 @@ from psycopg import sql
 from grow.model.artist.Artist import Artist
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_search_norm_migration_preserves_results_and_dependencies():
     migration = importlib.import_module("grow.migrations.0101_qualify_search_norm")
@@ -47,7 +46,6 @@ def test_search_norm_migration_preserves_results_and_dependencies():
         assert cursor.fetchall() == expected == [("bjork",), ("ecole",), ("",), (None,)]
 
 
-@pytest.mark.postgres
 @pytest.mark.django_db(transaction=True)
 def test_custom_archive_restores_generated_artist_columns(tmp_path):
     artist = Artist.objects.create(name="Björk")

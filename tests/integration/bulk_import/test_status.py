@@ -10,6 +10,7 @@ from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.lifecycle import queue_attempt
 from grow.bulk_import.status import reconcile
+from grow.workload.WorkerJob import WorkerJob
 from tests.utils.AppTestCase import AppTestCase
 
 PREFIX = reverse("song-list") + "songs/"
@@ -58,9 +59,38 @@ class TestProgressStatus(AppTestCase):
         assert response["progress"]["dataApplied"]
         assert response["error"] == "cleanup failed"
 
+    def test_postgres_acceptance_does_not_depend_on_redis(self):
+        with (
+            self.settings(GROW_BACKGROUND_BACKEND="postgres"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_committable_run"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_reviewed_contract"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.async_task", side_effect=RuntimeError("broker down")),
+        ):
+            response = self.api_client.post(f"{PREFIX}import-runs/{self.run.pk}/commit/")
+        assert response.status_code == 202
+        assert response.json()["taskId"] == self.attempt.task_id
+        self.run.refresh_from_db()
+        assert self.run.committed_on is not None
+        attempt = ImportAttempt.objects.filter(run_id=self.run.pk).latest("attempt")
+        assert attempt.state == ImportAttempt.State.QUEUED
+        assert WorkerJob.objects.get(import_attempt=attempt).state == WorkerJob.State.PENDING
+
+    def test_postgres_acceptance_rolls_back_if_job_cannot_be_saved(self):
+        with (
+            self.settings(GROW_BACKGROUND_BACKEND="postgres"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_committable_run"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_reviewed_contract"),
+            patch("grow.bulk_import.lifecycle.WorkerJob.objects.create", side_effect=RuntimeError("write failed")),
+        ):
+            response = self.api_client.post(f"{PREFIX}import-runs/{self.run.pk}/commit/")
+        assert response.status_code == 500
+        self.run.refresh_from_db()
+        assert self.run.committed_on is None
+        assert ImportAttempt.objects.filter(run_id=self.run.pk).count() == 1
+
     def test_enqueue_failure_is_durable(self):
         with (
-            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_complete_run"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_committable_run"),
             patch("grow.view.viewset.mixin.BulkImportRunMixin.require_reviewed_contract"),
             patch("grow.view.viewset.mixin.BulkImportRunMixin.async_task", side_effect=RuntimeError("broker down")),
         ):
@@ -83,6 +113,22 @@ class TestProgressStatus(AppTestCase):
         assert retry.finished_at is not None
         assert "enqueue" in retry.error
         assert self.api_client.get(self.path).json()["status"] == "failed"
+
+    def test_enqueue_ack_loss_does_not_fail_a_claimed_attempt(self):
+        def claim_then_lose_ack(*args, attempt_id, **kwargs):
+            ImportAttempt.objects.filter(pk=attempt_id).update(state=ImportAttempt.State.RUNNING)
+            raise RuntimeError("broker acknowledgement lost")
+
+        with (
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_committable_run"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_reviewed_contract"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.async_task", side_effect=claim_then_lose_ack),
+        ):
+            response = self.api_client.post(f"{PREFIX}import-runs/{self.run.pk}/commit/")
+        assert response.status_code == 500
+        attempt = ImportAttempt.objects.filter(run_id=self.run.pk).latest("attempt")
+        assert attempt.state == ImportAttempt.State.RUNNING
+        assert attempt.finished_at is None
 
     def test_legacy_recovery_enqueue_failure_is_durable(self):
         ImportAttempt.objects.all().delete()

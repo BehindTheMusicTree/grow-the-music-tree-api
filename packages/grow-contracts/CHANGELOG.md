@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.7.0
+
+- Breaking for a strict consumer: `curation_export` carries two new required geohistory lists, `entity_succession_removals` (`predecessor_entity_id, successor_entity_id, reason`, keyed by both, which must differ) and `historical_periods` (`period_entity_id, region_entity_id, reason`, keyed by `period_entity_id`, which must differ from the region). All four columns are entity ids (Glottocode or QID).
+- `region_map` zones accept an optional `periodIds`; `region_map_index_errors` checks that each names a known former state (a `country` without `members`) listed under a single zone.
+- Breaking: `RETIRED_HISTORY_LISTS` is removed: grow's curation history no longer filters by a retired list name, and pipelines clean their Bronze generically.
+- `entity_time_span_overrides` gains the boolean column `is_open_ended` (before `reason`): true removes the sourced end of the entity and excludes an `end_year`.
+- Breaking for a strict consumer: `curation_export` carries a new required geohistory list `entity_period_splits` (`wikidata_id, start_year, end_year, entity_kind, reason`, keyed by `wikidata_id` and `start_year`): one Wikidata item stands for dated entities `<QID>@<start_year>`. `ENTITY_ID_PATTERN` accepts those period ids.
+- Breaking for a strict consumer: `entity_time_span_overrides` gains the boolean column `is_open_start` (after `is_open_ended`): true removes the sourced start of the entity and excludes a `start_year`.
+
+## 0.6.0
+
+- Expose `region_map_index_errors` so exporters and Grow can apply the same semantic checks to schema-valid region map indexes.
+
+## 0.5.0
+
+- `entity_additions.entity_kind` accepts `country`: a former state (civilization, colony) drawn from a historical source, dated by its time span. `historical_country` is removed from the choices (breaking): a former state is a dated `country`; migration `0182` of the API renamed existing rows.
+
+## 0.4.0
+
+- Breaking: `global_parent_additions`, `regional_overview_additions` and `local_identities` are replaced by one list, `genre_additions` (`item_id`, `is_overview`, `label`, `decision_id`, `decision_source`, `reason`). `item_id` is a `LOCAL:` id or, for an overview, a QID. The three old names join `RETIRED_HISTORY_LISTS`; `genre_additions` is a graph list and the only member of `ADDITION_LISTS`. `is_overview` is a boolean column, and the `kind` column (with `expression`) is gone.
+
+## 0.3.0
+
+- Breaking for a strict consumer: `curation_export` carries a new required geohistory list `entity_lineage_overrides` (`member_entity_id, head_entity_id, action, reason`, keyed by `(member_entity_id, head_entity_id)`, `action` is `add` or `remove`). `member_entity_id` and `head_entity_id` are entity ids (Glottocode or QID).
+- Breaking: `region_map` regions are a union discriminated by `kind` (`country`, `admin_unit`, `city`, `zone`). A `country` requires `startYear` and `endYear` (integer or null) and may carry `members`, its lineage (`id`, `name`, `startYear`, `endYear`, all required, at least one). `admin_unit` and `city` accept optional `startYear` (integer) and `endYear`; `zone` has no dates.
+- A `country` with `members` is a head (the present-day country, last member is itself); a `country` without `members` is a former state (non-null `endYear`, no children), which several heads may list.
+
+## 0.2.0
+
+- Breaking: `curation_export` no longer carries `genre_alias_version` (the export is always the id-based genre alias contract) nor the deprecated `overview_status_overrides`; `target_item_id` is a required, non-empty `genre_alias` column; `LEGACY_GENRE_ALIAS_COLUMNS` is removed and `is_optional_column` takes the column only.
+- Breaking: genre edge rows of `curation_export` are `decision_id, item_id, relation, target_item_id, action, reason`; `relation` is `classification`, `derivation` or `influence`, `action` is `assert` or `prohibit` (required). `parent_item_id` and `exclude_other_parents` are gone. `EDGE_RELATIONS` and `EDGE_ACTIONS` are exported.
+- Breaking: lists renamed `canonical_roots` → `global_roots` (`CANONICAL_ROOTS_LIST` → `GLOBAL_ROOTS_LIST`), `canonical_parent_additions` → `global_parent_additions`, `canonical_genre_scene` → `global_genre_scene`, `canonical_genre_pop_side` → `global_genre_pop_side`, `forced_canonical_genres` → `forced_global_genres`.
+- Breaking: `regional_memberships` and `genre_derivations` are folded into the genre edges; `EDGE_PROJECTION_LISTS` is removed (its names join `RETIRED_HISTORY_LISTS`).
+- Breaking: `curation_resolutions` no longer accepts the `exclusive_parent_regional` review reason.
+- Breaking: `region_map` genre `relation` `canonical` is renamed `global`.
+
 ## 0.1.1
 
 - Release only: 0.1.0 was tagged by no run (the release policy was new on `main`), so this is the first version published to PyPI. No contract change.

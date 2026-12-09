@@ -13,12 +13,6 @@ T = TypeVar("T", bound="Criteria")
 class CriteriaManager(AbstractCriteriaManager[T]):
     model: type[T]
 
-    @property
-    def lineage_rel_model(self) -> type[models.Model]:
-        from .lineage_rel.CriteriaLineageRel import CriteriaLineageRel
-
-        return CriteriaLineageRel
-
     def _on_created(self, instance: T, *, actor: Any = None) -> None:
         from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 

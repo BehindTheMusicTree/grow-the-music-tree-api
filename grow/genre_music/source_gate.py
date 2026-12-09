@@ -7,9 +7,8 @@ def lock_catalogue_sources(*, using: str = "default") -> None:
     Canonical lock order for every writer, so no two can deadlock: this source gate, then the genre dataset row
     (`FOR UPDATE`), then the curation write lock (`lock_writes`), then track rows. Network calls happen before the gate.
     """
-    if connections[using].vendor == "postgresql":
-        with connections[using].cursor() as cursor:
-            cursor.execute("SHOW transaction_isolation")
-            if cursor.fetchone()[0] != "read committed":
-                raise ValueError("Catalogue writes require READ COMMITTED isolation")
-            cursor.execute("SELECT pg_advisory_xact_lock(716731928417)")
+    with connections[using].cursor() as cursor:
+        cursor.execute("SHOW transaction_isolation")
+        if cursor.fetchone()[0] != "read committed":
+            raise ValueError("Catalogue writes require READ COMMITTED isolation")
+        cursor.execute("SELECT pg_advisory_xact_lock(716731928417)")

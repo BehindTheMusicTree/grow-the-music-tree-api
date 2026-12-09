@@ -8,6 +8,8 @@ from typing import Any
 from jsonschema import Draft7Validator, Draft202012Validator
 from jsonschema.protocols import Validator
 
+from .region_map_index import region_map_index_errors as region_map_index_errors
+
 SCHEMAS_DIR = Path(__file__).parent / "schemas"
 SCHEMA_NAMES = (
     "artist",

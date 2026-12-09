@@ -10,7 +10,7 @@ from grow.model.user.UserProfile import UserProfile
 from tests.integration.criteria.playlist.test_catalogue_projection_concurrency import in_connection
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 
 
 def test_curation_and_song_assignment_take_locks_in_one_order():

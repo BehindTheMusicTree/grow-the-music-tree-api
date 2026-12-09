@@ -20,7 +20,7 @@ _spec.loader.exec_module(perf_route)
         ([".github/workflows/perf.yml"], "full"),
         (["scripts/perf_route.py"], "full"),
         (["scripts/perf_ab.sh"], "full"),
-        ([".github/workflows/validate.yml"], "skip"),
+        ([".github/workflows/ci.yml"], "skip"),
         (["grow/x.py", "docs/x.py"], "full"),  # rename grow/x.py -> docs/x.py lists both names
         (["docs/deleted.md"], "skip"),
         ([], "full"),
@@ -51,3 +51,42 @@ def test_allowlist_entries_exist():
 def test_cli(stdin, line):
     out = subprocess.run([sys.executable, str(SCRIPT)], input=stdin, capture_output=True, check=True).stdout
     assert out.decode().strip() == line
+
+
+@pytest.fixture
+def repository(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.com")
+    git("config", "commit.gpgsign", "false")
+
+    def commit(path=None, content=None):
+        if path is not None:
+            Path(path).write_text(content)
+        git("add", "--all")
+        git("commit", "-qm", str(path), "--allow-empty")
+        return git("rev-parse", "HEAD")
+
+    return git, commit
+
+
+def test_workflow_mode_routes_pull_requests_only(repository):
+    git, commit = repository
+    commit("service.py", "base")
+    commit("README.md", "docs")
+    assert perf_route.workflow_mode("pull_request") == "skip"
+
+    commit("service.py", "runtime change")
+    assert perf_route.workflow_mode("pull_request") == "full"
+
+    git("mv", "service.py", "service.md")
+    commit()
+    assert perf_route.workflow_mode("pull_request") == "full"
+
+    assert perf_route.workflow_mode("push") == "full"
+    assert perf_route.workflow_mode("workflow_dispatch") == "full"

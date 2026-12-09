@@ -11,15 +11,14 @@ import psycopg
 import pytest
 from psycopg import sql
 
-pytestmark = pytest.mark.postgres
-
 ROOT = Path(__file__).resolve().parents[3]
 APPROVED = ROOT / "benchmarks" / "catalogue"
 
 
 @pytest.fixture
-def scratch_database():
+def scratch_database(django_db_modify_db_settings):
     admin = dj_database_url.parse(os.environ["POSTGRES_TEST_DATABASE_URL"])
+    admin["NAME"] = "postgres"
     name = f"prepare_{uuid.uuid4().hex[:12]}"
     connection = psycopg.connect(
         dbname=admin["NAME"],
@@ -69,5 +68,6 @@ def test_prepare_migrates_fingerprints_projections_and_analyzes_every_table(scra
     assert query(scratch_database, "SELECT count(*) FROM grow_genre_tree_version") == [(1,)]
     assert query(
         scratch_database,
-        "SELECT count(*) FROM pg_stat_user_tables WHERE schemaname = 'public' AND last_analyze IS NULL",
+        "SELECT count(*) FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid "
+        "WHERE s.schemaname = 'public' AND s.last_analyze IS NULL AND c.relkind <> 'p'",
     ) == [(0,)]

@@ -16,7 +16,6 @@ from tests.utils.AppTestCase import AppTestCase
 NO_DRIFT = {"missing": 0, "orphaned": 0, "stale": 0}
 
 
-@pytest.mark.postgres
 class TestArtistSongProjection(AppTestCase):
     def setUp(self):
         super().setUp()

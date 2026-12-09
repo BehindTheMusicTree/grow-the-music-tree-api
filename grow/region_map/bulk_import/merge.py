@@ -3,7 +3,7 @@ import json
 from typing import Any
 
 from django.db import transaction
-from the_music_tree_grow_contracts import first_error
+from the_music_tree_grow_contracts import first_error, region_map_index_errors
 
 from grow.bulk_import.lifecycle import execute_merge
 from grow.bulk_import.progress import report_step
@@ -14,6 +14,7 @@ from grow.model.region_map.RegionMapFile import RegionMapFile
 from grow.model.region_map.RegionMapSnapshot import RegionMapSnapshot
 from grow.region_map.bulk_import.part_loader import SHA256
 from grow.region_map.bulk_import.RegionMapFileStaging import RegionMapFileStaging
+from grow.region_map.genre_lexicon import genre_item_ids
 
 INDEX_PATH = "index.json"
 # Hidden regions are curation-only targets, so they ship beside the index instead of inflating the map's document.
@@ -28,7 +29,6 @@ SCHEMA_NAMES = {
     HIDDEN_REGIONS_PATH: "hidden_regions",
     OVERVIEW_ALERTS_PATH: "synthesized_overview_alerts",
 }
-UNRESOLVED_RELATION = "tradition"
 LISTED_MAX = 20
 _ALERT_PREFIX = "synthetic_overview_"
 
@@ -67,19 +67,11 @@ def _load(run_id: int, path: str) -> Any:
 
 
 def _check_index(index: dict[str, Any], hidden: list[dict[str, Any]]) -> None:
-    """What the schema cannot say: references between regions, and against grow's own genres."""
-    item_ids: set[str] = set()
-    for region in index["regions"]:
-        listed = {genre["itemId"] for genre in region["genres"] if genre["relation"] != UNRESOLVED_RELATION}
-        item_ids |= listed
-        overview = region["overviewItemId"]
-        if overview is not None and overview not in listed:
-            raise ValueError(
-                f"region {region['id']} overviewItemId {overview!r} must be one of its non-tradition genres"
-            )
-    _check_level_ids(index)
+    if errors := region_map_index_errors(index):
+        raise ValueError(errors[0])
     _check_hidden_regions(index, hidden)
-    if unknown := item_ids - set(Genre.objects.filter(wikidata_id__in=item_ids).values_list("wikidata_id", flat=True)):
+    item_ids = genre_item_ids(index, include_traditions=False)
+    if unknown := item_ids - set(Genre.objects.region_map_genres(item_ids).values_list("item_id", flat=True)):
         raise ValueError(f"region genres missing from grow: {_listed(unknown)}")
 
 
@@ -97,17 +89,6 @@ def _replace_overview_alerts(alerts: list[dict[str, Any]]) -> None:
             for alert in alerts
         ]
     )
-
-
-def _check_level_ids(index: dict[str, Any]) -> None:
-    """Every level a region (or the world) opens onto must name regions that exist, so a click never drills nowhere."""
-    region_ids = {region["id"] for region in index["regions"]}
-    for owner, key, ids in [
-        *((r["id"], key, r[key]) for r in index["regions"] for key in ("childIds", "zoneIds", "cityIds") if key in r),
-        *(("world", key, index[key]) for key in ("worldChildIds", "worldZoneIds")),
-    ]:
-        if missing := set(ids) - region_ids:
-            raise ValueError(f"{owner} {key} name unknown regions: {_listed(missing)}")
 
 
 def _check_hidden_regions(index: dict[str, Any], hidden: list[dict[str, Any]]) -> None:

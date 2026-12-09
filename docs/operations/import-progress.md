@@ -49,6 +49,14 @@ avec 2 secondes d’attente de verrou et une file de 128 événements. Une erreu
 connexion initiale empêche la fusion ; une panne ultérieure conserve la transaction
 métier et laisse le suivi devenir périmé. Le reporter est joint avant de quitter le worker.
 
+La requête de commit d’un run de chansons ne compte pas les lignes de staging (un run
+complet en compte environ 30 M par flux, au-delà du `statement_timeout` web de 30 s, #721).
+Elle vérifie les reçus d’upload (`ImportPart`) et, par partie non vide, qu’une ligne de staging
+existe encore (une sonde d’index) ; un reçu manquant ou une table de staging vidée par un crash
+répondent 400. Le décompte exact par partie tourne dans le worker, étape `validate_parts` : un écart
+fait échouer la tentative avec « Staged parts were lost or changed; upload the declared parts
+again » (lisible via le statut), n’applique rien et supprime le run, donc le pipeline renvoie les parties.
+
 `ImportReceipt` est écrit dans la transaction métier. Il rend le commit vérifiable
 même si le worker disparaît avant son résultat django-q ou pendant le nettoyage.
 Une livraison en double retrouve le reçu et ne fusionne pas une seconde fois.
@@ -86,16 +94,43 @@ d’une tentative, si leur run temporaire a été supprimé. Les traces d’un r
 présent restent disponibles pour son diagnostic. `ImportRun.step_timings` conserve
 l’historique métier des succès du pipeline.
 
+## Échantillons SQL et budget par étape
+
+Le thread du reporter (sa propre connexion, mode PostgreSQL seulement) lit
+`pg_stat_activity` pour le backend du merge à chaque réveil de 30 s, tant qu’une
+étape tourne, et garde les 20 derniers échantillons dans `ImportAttempt.sql_samples`
+(clés : `at`, `step`, `step_elapsed_s`, `budget_s`, `session_present`, `state`,
+`wait_event_type`, `wait_event`, `query_age_s`, `blocker_pids`, `query` tronquée à
+200 caractères). Ils survivent à la mort du worker. L’API ne les expose pas (la
+requête peut contenir des valeurs) : lecture par `diag-vps`,
+`SELECT sql_samples FROM grow_import_attempt WHERE run_id = …`. Limite :
+`pg_stat_activity.query` est l’instruction de plus haut niveau ; une instruction
+imbriquée (trigger) ne se voit que par `wait_event` et la durée.
+
+Chaque étape du merge a un budget calculé sur l’historique, sans table à maintenir :
+`min(timeout django-q, max(600 s, 10 × max(durée_i × max(1, lignes / lignes_i))))`
+sur les 5 dernières tentatives réussies du même `(kind, mode)` ayant `input_rows`
+(lignes de parts + suppressions du run, enregistrées au claim). Une étape sans
+historique n’a pas de budget (seul le timeout django-q de 8 h s’applique) : premiers
+runs après déploiement, nouvelles étapes et bascule du graphe de genres. Le budget
+est posé en `statement_timeout` local à la transaction pendant l’étape (triggers et
+attentes de verrou inclus) puis restauré. Un dépassement échoue la tentative avec
+`StepBudgetExceeded: step=<étape> rows=<n> budget=<s>s`, visible dans `error`. Une
+annulation manuelle (`pg_cancel_backend`) n’est pas traduite.
+
+Le dernier échantillon est journalisé en WARNING (`last sql sample …`) à l’échec
+dans le process, ou par `reconcile()` quand le worker a été tué.
+
 ## Validation
 
-`uv run pytest` garde les tests SQLite. Les tests avec transaction externe utilisent
+`uv run pytest` exécute toute la suite sur PostgreSQL. Les tests avec transaction externe utilisent
 `IMPORT_PROGRESS_THREADED=False` dans `tests/settings.py` ; la production utilise
 `True`. Les tests PostgreSQL de concurrence activent le reporter réel et vérifient
 la visibilité avant commit, le heartbeat pendant une attente de verrou, le rollback,
 les pertes du reporter et les interruptions SIGKILL avant et après commit.
 
 ```bash
-POSTGRES_TEST_DATABASE_URL=postgres://... uv run pytest -m postgres --ds=tests.postgres_settings --no-cov
+uv run pytest tests/integration/bulk_import --no-cov
 ```
 
 La mesure full sur environ 32 millions de songs et la comparaison delta à export,

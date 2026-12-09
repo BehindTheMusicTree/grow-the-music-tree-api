@@ -14,15 +14,19 @@ from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.play.Play import Play
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents, link_extra_parents
 
-TRACKED_TABLES = set(import_module("grow.migrations.0133_graph_node_tree_version").TRACKED_TABLES)
+TRACKED_TABLES = {
+    *import_module("grow.migrations.0177_graph_dataset_tree_version").TRACKED_TABLES,
+    import_module("grow.migrations.0178_genre_classification_parent").TABLE,
+}
 TREE_PATH = reverse("genre-playlist-list") + "tree/"
 # Read by the tree but deliberately untriggered, with the reason.
 UNTRACKED_READS = {
     "grow_genre_membership_count": "derived from tracked membership sources in migration 0108",
     "grow_genre_catalogue_count": "derived from the song/track sources whose triggers bump the token (migration 0115)",
     "grow_genre_tree_version": "holds the token the triggers bump",
-    "grow_criteria_lineage_rel": "derived from the parent links of grow_criteria, which is tracked",
+    "the_music_tree_genre_kit_genregraphaccess": "derived from the dataset payload, whose revision is tracked",
 }
 
 
@@ -54,9 +58,9 @@ class TestCase(AppTestCase):
 
     def test_etag_changes_with_git_commit(self):
         with override_settings(GIT_COMMIT="aaa"):
-            first = self.api_client.get(TREE_PATH, {"tree_name": "canonical"})
+            first = self.api_client.get(TREE_PATH, {"tree_name": "global"})
         with override_settings(GIT_COMMIT="bbb"):
-            second = self.api_client.get(TREE_PATH, {"tree_name": "canonical"}, HTTP_IF_NONE_MATCH=first["ETag"])
+            second = self.api_client.get(TREE_PATH, {"tree_name": "global"}, HTTP_IF_NONE_MATCH=first["ETag"])
 
         assert second.status_code == status.HTTP_200_OK
         assert second["ETag"] != first["ETag"]
@@ -68,7 +72,7 @@ class TestCase(AppTestCase):
             patch("django.core.cache.cache.set", side_effect=down),
             self.assertLogs(level="WARNING"),
         ):
-            response = self.api_client.get(TREE_PATH, {"tree_name": "canonical"})
+            response = self.api_client.get(TREE_PATH, {"tree_name": "global"})
 
         assert response.status_code == status.HTTP_200_OK
         assert "Rock" in [row["criteria"] and row["criteria"]["name"] for row in response.json()]
@@ -76,14 +80,14 @@ class TestCase(AppTestCase):
     def test_tree_matches_list_except_tree_only_payload_omissions(self):
         metal = self.model_fixture_factory.create_genre("Metal", summary="Heavy", wikidata_id="Q38848")
         punk = Genre.objects.get(name="Punk")
-        punk.secondary_parents.add(metal, self.rock)
         regional = Genre.objects.get(name="Italian progressive rock")
-        regional.additional_primary_parents.add(self.rock, metal)
+        link_extra_parents(regional, self.rock, metal)
         self.model_fixture_factory.create_genre("Zeuhl", parent=regional, tree_name="regional")
         self.model_fixture_factory.create_song(title="Song", genre=punk)
         self.model_fixture_factory.create_tag("Live")
 
-        for tree_name in ("canonical", "regional"):
+        for tree_name in ("global", "regional"):
+            install_graph_from_parents()
             tree = self.api_client.get(TREE_PATH, {"tree_name": tree_name})
             listed = self.api_client.get(reverse("genre-playlist-list"), {"tree_name": tree_name, "page_size": 1000})
 
@@ -97,11 +101,23 @@ class TestCase(AppTestCase):
                 if row["criteria"] is not None:
                     assert "summary" not in row["criteria"]
 
+    def test_tree_lists_every_graph_parent_as_primary(self):
+        metal = self.model_fixture_factory.create_genre("Metal")
+        punk = Genre.objects.get(name="Punk")
+        link_extra_parents(punk, metal)
+        install_graph_from_parents()
+
+        rows = self.api_client.get(TREE_PATH, {"tree_name": "global"}).json()
+        criteria = next(row["criteria"] for row in rows if row["criteria"] and row["criteria"]["name"] == "Punk")
+
+        assert sorted(parent["name"] for parent in criteria["primaryParents"]) == ["Metal", "Rock"]
+        assert "secondaryParents" not in criteria
+
     def test_tree_flags_unaccepted_roots(self):
         Genre.objects.filter(pk=self.rock.pk).update(is_unaccepted_root=True)
         self.model_fixture_factory.create_genre("Jazz")
 
-        rows = self.api_client.get(TREE_PATH, {"tree_name": "canonical"}).json()
+        rows = self.api_client.get(TREE_PATH, {"tree_name": "global"}).json()
         flags = {row["criteria"]["name"] if row["criteria"] else None: row["isUnacceptedRoot"] for row in rows}
 
         assert flags == {"Rock": True, "Punk": False, "Jazz": False, None: False}
@@ -119,22 +135,22 @@ class TestCase(AppTestCase):
         assert self.api_client.get(TREE_PATH, {"tree_name": "bogus"}).status_code == status.HTTP_400_BAD_REQUEST
 
     def test_tree_returns_304_when_etag_matches(self):
-        first = self.api_client.get(TREE_PATH, {"tree_name": "canonical"})
-        second = self.api_client.get(TREE_PATH, {"tree_name": "canonical"}, HTTP_IF_NONE_MATCH=first["ETag"])
+        first = self.api_client.get(TREE_PATH, {"tree_name": "global"})
+        second = self.api_client.get(TREE_PATH, {"tree_name": "global"}, HTTP_IF_NONE_MATCH=first["ETag"])
 
         assert second.status_code == status.HTTP_304_NOT_MODIFIED
         assert second["ETag"] == first["ETag"]
 
     def test_tree_returns_304_when_weak_etag_matches(self):
-        first = self.api_client.get(TREE_PATH, {"tree_name": "canonical"})
-        second = self.api_client.get(TREE_PATH, {"tree_name": "canonical"}, HTTP_IF_NONE_MATCH=f"W/{first['ETag']}")
+        first = self.api_client.get(TREE_PATH, {"tree_name": "global"})
+        second = self.api_client.get(TREE_PATH, {"tree_name": "global"}, HTTP_IF_NONE_MATCH=f"W/{first['ETag']}")
 
         assert second.status_code == status.HTTP_304_NOT_MODIFIED
 
     def test_tree_reflects_writes_after_cache_fill(self):
-        first = self.api_client.get(TREE_PATH, {"tree_name": "canonical"})
+        first = self.api_client.get(TREE_PATH, {"tree_name": "global"})
         self.model_fixture_factory.create_genre("Jazz")
-        second = self.api_client.get(TREE_PATH, {"tree_name": "canonical"}, HTTP_IF_NONE_MATCH=first["ETag"])
+        second = self.api_client.get(TREE_PATH, {"tree_name": "global"}, HTTP_IF_NONE_MATCH=first["ETag"])
 
         assert second.status_code == status.HTTP_200_OK
         assert "Jazz" in [row["criteria"] and row["criteria"]["name"] for row in second.json()]
@@ -144,7 +160,7 @@ class TestCase(AppTestCase):
         punk = Genre.objects.get(name="Punk")
         Genre.objects.filter(pk=punk.pk).update(parent=jazz, root=jazz)
 
-        rows = self.api_client.get(TREE_PATH, {"tree_name": "canonical"}).json()
+        rows = self.api_client.get(TREE_PATH, {"tree_name": "global"}).json()
         punk_row = next(row for row in rows if row["criteria"] and row["criteria"]["name"] == "Punk")
         jazz_playlist_uuid = str(GenrePlaylist.objects.get(criteria=jazz).uuid)
 
@@ -153,13 +169,6 @@ class TestCase(AppTestCase):
 
     def test_token_bumps_on_queryset_update(self):
         self._assert_bumps(lambda: Genre.objects.filter(pk=self.rock.pk).update(summary="Loud"))
-
-    def test_token_bumps_on_bulk_create(self):
-        punk = Genre.objects.get(name="Punk")
-        through = Genre.secondary_parents.through
-        self._assert_bumps(
-            lambda: through.objects.bulk_create([through(from_criteria_id=punk.pk, to_criteria_id=self.rock.pk)])
-        )
 
     def test_token_bumps_on_track_add_and_delete(self):
         track = None
@@ -174,14 +183,14 @@ class TestCase(AppTestCase):
     def test_track_genre_update_invalidates_cached_tree_without_membership_changes(self):
         track = self.model_fixture_factory.create_song(title="Song", genre=self.rock)
         punk = Genre.objects.get(name="Punk")
-        first = self.api_client.get(TREE_PATH, {"tree_name": "canonical"})
+        first = self.api_client.get(TREE_PATH, {"tree_name": "global"})
         with connection.cursor() as cursor:
             cursor.execute(
                 "UPDATE the_music_tree_genre_kit_track SET genre_id = %s WHERE uuid = %s",
                 [punk.pk.hex, track.pk.hex],
             )
 
-        second = self.api_client.get(TREE_PATH, {"tree_name": "canonical"}, HTTP_IF_NONE_MATCH=first["ETag"])
+        second = self.api_client.get(TREE_PATH, {"tree_name": "global"}, HTTP_IF_NONE_MATCH=first["ETag"])
         assert second.status_code == status.HTTP_200_OK
         assert second["ETag"] != first["ETag"]
 
@@ -206,11 +215,13 @@ class TestCase(AppTestCase):
 
     def test_every_table_the_tree_reads_has_a_trigger(self):
         with CaptureQueriesContext(connection) as queries:
-            self.api_client.get(TREE_PATH, {"tree_name": "canonical"})
+            self.api_client.get(TREE_PATH, {"tree_name": "global"})
         read = {t for q in queries.captured_queries for t in re.findall(r'(?:FROM|JOIN) "(\w+)"', q["sql"])}
 
         assert read - UNTRACKED_READS.keys() <= TRACKED_TABLES
         with connection.cursor() as cursor:
-            cursor.execute("SELECT tbl_name FROM sqlite_master WHERE type = 'trigger'")
+            cursor.execute(
+                "SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE NOT t.tgisinternal"
+            )
             triggered = {row[0] for row in cursor.fetchall()}
         assert triggered >= TRACKED_TABLES

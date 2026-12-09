@@ -2,6 +2,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
+from unittest import mock
 from uuid import uuid4
 
 import pytest
@@ -20,21 +21,23 @@ from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
+from grow.track.bulk_import import assignment_publication
 from grow.track.bulk_import.assignment_publication import assignment_write_transaction, publish_assignments
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from tests.integration.criteria.test_reference_graph import import_graph
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
+from tests.utils.staging import ensure_staging_partitions
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 EVIDENCE = {"decisionId": "import-test", "source": "fixture", "rationale": "Reviewed complete set"}
 
 
 @pytest.fixture
 def population():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     GenrePlaylist.objects.get_or_create(user=None, criteria=None, type_id=0)
-    payload = json.loads((Path(__file__).parents[3] / "fixtures/genre_graph/regional-v4.json").read_text())
+    payload = json.loads((Path(__file__).parents[3] / "fixtures/genre_graph/regional-v6.json").read_text())
     dataset = import_graph(payload)
     factory = ModelFixtureFactory(None)
     songs = [factory.create_song(f"Song {i}", None, musicbrainz_recording_id=uuid4()) for i in range(3)]
@@ -42,6 +45,7 @@ def population():
 
 
 def stage(songs, assignments):
+    ensure_staging_partitions(1)
     SongAssignmentStaging.objects.bulk_create(
         [
             SongAssignmentStaging(run_id=1, part=i, musicbrainz_recording_id=s.musicbrainz_recording_id, assignments=a)
@@ -64,6 +68,17 @@ def publish(dataset, songs, *, locked=(), graph=None, membership=None):
             [(s.musicbrainz_recording_id, s.pk, s.pk in locked) for s in songs],
         )
         publish_assignments(run_id=1, dataset=locked_dataset)
+
+
+def test_publication_is_chunked(population):
+    dataset, songs = population
+    stage(songs, [{}, {"LOCAL:roots": [EVIDENCE]}, {}])
+    with mock.patch.object(
+        assignment_publication, "publish_staged_attributions", wraps=assignment_publication.publish_staged_attributions
+    ) as spy:
+        publish(dataset, songs)
+    assert spy.call_args.kwargs["chunk_size"] == 1_000_000
+    assert set(assignment_snapshot(dataset=dataset, track_id=songs[1].pk)) == {"LOCAL:roots"}
 
 
 def test_multiple_evidence_empty_sets_locked_songs_and_idempotent_retry(population):

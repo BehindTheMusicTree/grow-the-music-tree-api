@@ -12,10 +12,12 @@ from the_music_tree_genre_kit.track.Track import Track
 
 from grow.genre_music.membership import membership_bucket_counts, stored_membership_bucket_counts
 from grow.genre_music.summary import genre_playlist_summaries
+from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.playlist.GenreMembershipCount import GenreMembershipCount
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestMembershipProjection(AppTestCase):
@@ -65,7 +67,7 @@ class TestMembershipProjection(AppTestCase):
         with connection.cursor() as cursor:
             cursor.execute(
                 f"UPDATE {table} SET genre_id = NULL WHERE uuid = %s",
-                [song.pk.hex if connection.vendor == "sqlite" else song.pk],
+                [song.pk],
             )
         self.assert_projection()
         GenreMembershipCount.objects.filter(playlist=playlist).update(tracks_count=99)
@@ -90,13 +92,14 @@ class TestMembershipProjection(AppTestCase):
         TrackPlaylistRel.objects.filter(playlist=playlist, track=song).delete()
         expected = {
             "genreOnlyTracksCount": 0,
-            "genreAndSubgenresTracksCount": {"canonical": 0, "regional": 0, "all": 0},
+            "genreAndSubgenresTracksCount": {"global": 0, "regional": 0, "all": 0},
         }
         catalogue = {
             "genreOnlyTracksCount": 0,
-            "genreAndSubgenresTracksCount": {"canonical": 1, "regional": 0, "all": 1},
+            "genreAndSubgenresTracksCount": {"global": 1, "regional": 0, "all": 1},
         }
         for route in ("genre-playlist-detail", "playlist-detail"):
+            install_graph_from_parents()
             response = self.api_client.get(reverse(route, kwargs={"pk": playlist.pk}))
             assert response.status_code == 200, response.content
             data = response.json()
@@ -108,7 +111,7 @@ class TestMembershipProjection(AppTestCase):
             row = next(row for row in data if row["uuid"] == str(playlist.pk))
             assert {key: row[key] for key in expected} == expected
             assert row["catalogue"] == catalogue
-        tree = self.api_client.get(reverse("genre-playlist-tree"), {"tree_name": "canonical"}).json()
+        tree = self.api_client.get(reverse("genre-playlist-tree"), {"tree_name": "global"}).json()
         row = next(row for row in tree if row["uuid"] == str(playlist.pk))
         assert {key: row[key] for key in expected} == expected
         assert row["catalogue"] == catalogue
@@ -119,6 +122,7 @@ class TestMembershipProjection(AppTestCase):
         playlist = GenrePlaylist.objects.get(criteria=parent)
 
         def summary():
+            install_graph_from_parents()
             return genre_playlist_summaries({playlist.pk})[playlist.pk]
 
         assert summary()["catalogue"]["genre_and_subgenres_tracks_count"]["all"] == 0
@@ -132,8 +136,7 @@ class TestMembershipProjection(AppTestCase):
             transaction.set_rollback(True)
         assert summary()["tracks_count"] == 1
         with transaction.atomic():
-            child.parent = None
-            child.save()
+            Genre.objects.filter(pk=child.pk).update(parent=None)
             assert summary()["catalogue"]["genre_and_subgenres_tracks_count"]["all"] == 0
             transaction.set_rollback(True)
         assert summary()["catalogue"]["genre_and_subgenres_tracks_count"]["all"] == 1

@@ -7,7 +7,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.urls import reverse
 from rest_framework import status
-from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS, EDGE_PROJECTION_LISTS
+from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS
 
 from grow.curation.rows import WRITE_LOCK_ID, InvalidRow
 from grow.model.curation.CurationEntry import CurationEntry
@@ -16,6 +16,7 @@ from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from tests.integration.permission.test_google_id_token_auth import VERIFY, VIEWER_CLAIMS
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
 ITEM = {"item_id": "Q999999991", "reason": "testing"}
 PROVENANCE = {"decision_id": "d-1", "decision_source": "gold", "reason": "testing"}
@@ -32,6 +33,13 @@ class TestCase(AppTestCase):
     def _create(self, row: dict, list_name: str = "theme_genres"):
         return self.api_client.post(path=self._entries_url(list_name), data={"row": row})
 
+    def _edge(self, item_id: str, target_item_id: str, action: str = "assert", relation: str = "classification"):
+        return self.api_client.post(
+            path=reverse("curation-edges"),
+            data={"relation": relation, "itemId": item_id, "targetItemId": target_item_id, "action": action},
+            format="json",
+        )
+
     def _history(self, uuid) -> list[HistoryEntry]:
         return list(
             HistoryEntry.objects.filter(
@@ -45,7 +53,7 @@ class TestCase(AppTestCase):
         assert response.status_code == status.HTTP_200_OK
         lists = {lst["name"]: lst for lst in response.json()}
         assert set(lists) == set(CURATION_LISTS)
-        assert lists["canonical_genre_pop_side"]["keyColumns"] == ["root_item_id", "pop_child_item_id"]
+        assert lists["global_genre_pop_side"]["keyColumns"] == ["root_item_id", "pop_child_item_id"]
 
     def test_cultural_place_override_round_trip(self):
         name = "cultural_place_overrides"
@@ -134,10 +142,10 @@ class TestCase(AppTestCase):
         self.model_fixture_factory.create_genre("Rock", wikidata_id="Q999999991")
         self.model_fixture_factory.create_genre("Blues", wikidata_id="Q999999992")
         self._create(
-            {"root_item_id": "Q999999991", "pop_child_item_id": "Q999999992", "reason": "r"}, "canonical_genre_pop_side"
+            {"root_item_id": "Q999999991", "pop_child_item_id": "Q999999992", "reason": "r"}, "global_genre_pop_side"
         )
 
-        response = self.api_client.get(path=self._entries_url("canonical_genre_pop_side"), data={"q": "Q99999999"})
+        response = self.api_client.get(path=self._entries_url("global_genre_pop_side"), data={"q": "Q99999999"})
 
         labels = response.json()["labels"]
 
@@ -146,10 +154,15 @@ class TestCase(AppTestCase):
     def test_rules_then_entries_referencing_item_by_key_value_and_composite_key(self):
         self.model_fixture_factory.create_genre("Rock", wikidata_id="Q999999991")
         self._create(ITEM)
-        GenreEdgeRule.objects.upsert(
-            "canonical_parent", "Q999999992", "Q999999991", exclude_other_parents=False, reason="r"
+        # Stored directly: the validated paths refuse an edge into an excluded genre.
+        GenreEdgeRule.objects.bulk_create(
+            [
+                GenreEdgeRule(
+                    user=None, relation=relation, item_id=item, target_item_id="Q999999991", action="assert", reason="r"
+                )
+                for relation, item in (("classification", "Q999999992"), ("influence", "Q999999993"))
+            ]
         )
-        GenreEdgeRule.objects.upsert("secondary_parent", "Q999999993", "Q999999991", action="add", reason="r")
         self._create({**ITEM, "item_id": "Q9999999910"})
 
         response = self.api_client.get(path=reverse("curation-rules"), data={"item_id": "Q999999991"})
@@ -159,8 +172,8 @@ class TestCase(AppTestCase):
             ("theme_genres", "Q999999991"),
         ]
         assert [(r["row"]["relation"], r["row"]["item_id"]) for r in response.json()["edges"]] == [
-            ("canonical_parent", "Q999999992"),
-            ("secondary_parent", "Q999999993"),
+            ("classification", "Q999999992"),
+            ("influence", "Q999999993"),
         ]
         assert response.json()["labels"] == {"Q999999991": "Rock"}
 
@@ -218,19 +231,17 @@ class TestCase(AppTestCase):
     def test_composite_key_then_split_back(self):
         row = {"root_item_id": "Q11399", "pop_child_item_id": "LOCAL:test-pop-child", "reason": "r"}
 
-        response = self._create(row, "canonical_genre_pop_side")
+        response = self._create(row, "global_genre_pop_side")
 
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json()["row"] == row
         assert CurationEntry.objects.get(uuid=response.json()["uuid"]).key == "Q11399\tLOCAL:test-pop-child"
 
     def test_second_pop_child_for_root_then_400(self):
-        self._create(
-            {"root_item_id": "Q11399", "pop_child_item_id": "Q484641", "reason": "r"}, "canonical_genre_pop_side"
-        )
+        self._create({"root_item_id": "Q11399", "pop_child_item_id": "Q484641", "reason": "r"}, "global_genre_pop_side")
 
         response = self._create(
-            {"root_item_id": "Q11399", "pop_child_item_id": "Q1072283", "reason": "r"}, "canonical_genre_pop_side"
+            {"root_item_id": "Q11399", "pop_child_item_id": "Q1072283", "reason": "r"}, "global_genre_pop_side"
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
@@ -238,10 +249,10 @@ class TestCase(AppTestCase):
 
     def test_patch_pop_child_of_same_root_then_200(self):
         row = {"root_item_id": "Q11399", "pop_child_item_id": "Q484641", "reason": "r"}
-        uuid = self._create(row, "canonical_genre_pop_side").json()["uuid"]
+        uuid = self._create(row, "global_genre_pop_side").json()["uuid"]
 
         response = self.api_client.patch(
-            self._entry_url(uuid, "canonical_genre_pop_side"),
+            self._entry_url(uuid, "global_genre_pop_side"),
             {"row": {**row, "pop_child_item_id": "Q1072283"}},
             format="json",
         )
@@ -250,12 +261,12 @@ class TestCase(AppTestCase):
 
     def test_upsert_second_pop_child_for_root_then_invalid(self):
         CurationEntry.objects.upsert(
-            "canonical_genre_pop_side", {"root_item_id": "Q11399", "pop_child_item_id": "Q484641", "reason": "r"}
+            "global_genre_pop_side", {"root_item_id": "Q11399", "pop_child_item_id": "Q484641", "reason": "r"}
         )
 
         with self.assertRaises(InvalidRow):
             CurationEntry.objects.upsert(
-                "canonical_genre_pop_side",
+                "global_genre_pop_side",
                 {"root_item_id": "Q11399", "pop_child_item_id": "Q1072283", "reason": "r"},
             )
 
@@ -330,13 +341,13 @@ class TestCase(AppTestCase):
 
     def test_entity_lists_then_accept_glottocodes_and_qids(self):
         exclusion = self._create({"entity_id": "bret1244", "reason": "testing"}, "entity_exclusions")
-        membership = self._create(
-            {"child_entity_id": "Q1", "parent_entity_id": "bret1244", "action": "add", "reason": "testing"},
-            "entity_membership_overrides",
+        lineage = self._create(
+            {"member_entity_id": "Q1", "head_entity_id": "bret1244", "action": "add", "reason": "testing"},
+            "entity_lineage_overrides",
         )
 
         assert exclusion.status_code == status.HTTP_201_CREATED
-        assert membership.status_code == status.HTTP_201_CREATED
+        assert lineage.status_code == status.HTTP_201_CREATED
 
     def test_entity_id_then_rejects_other_shapes(self):
         response = self._create({"entity_id": "Genre", "reason": "testing"}, "entity_exclusions")
@@ -363,10 +374,16 @@ class TestCase(AppTestCase):
         former_state = self._create(
             {"entity_id": "Q11768", "entity_kind": "historical_country", "reason": "testing"}, "entity_additions"
         )
-        bad = self._create({"entity_id": "Q128011", "entity_kind": "country", "reason": "testing"}, "entity_additions")
+        country = self._create(
+            {"entity_id": "Q207353", "entity_kind": "country", "reason": "testing"}, "entity_additions"
+        )
+        bad = self._create(
+            {"entity_id": "Q128011", "entity_kind": "continent", "reason": "testing"}, "entity_additions"
+        )
 
-        assert former_state.status_code == status.HTTP_201_CREATED
-        assert former_state.json()["row"]["entity_kind"] == "historical_country"
+        assert former_state.status_code == status.HTTP_400_BAD_REQUEST
+        assert country.status_code == status.HTTP_201_CREATED
+        assert country.json()["row"]["entity_kind"] == "country"
         assert admin.status_code == status.HTTP_201_CREATED
         assert admin.json()["row"]["entity_kind"] == "admin_unit"
         assert city.status_code == status.HTTP_201_CREATED
@@ -406,17 +423,124 @@ class TestCase(AppTestCase):
 
     def test_time_span_override_then_years_optional_integers(self):
         ok = self._create(
-            {"entity_id": "Q153836", "start_year": "-3500", "end_year": "", "reason": "testing"},
+            {
+                "entity_id": "Q153836",
+                "start_year": "-3500",
+                "end_year": "",
+                "is_open_ended": "",
+                "is_open_start": "",
+                "reason": "testing",
+            },
             "entity_time_span_overrides",
         )
         bad = self._create(
-            {"entity_id": "Q153837", "start_year": "early", "end_year": "", "reason": "testing"},
+            {
+                "entity_id": "Q153837",
+                "start_year": "early",
+                "end_year": "",
+                "is_open_ended": "",
+                "is_open_start": "",
+                "reason": "testing",
+            },
             "entity_time_span_overrides",
         )
 
         assert ok.status_code == status.HTTP_201_CREATED
         assert ok.json()["row"]["start_year"] == "-3500"
         assert bad.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_time_span_override_then_open_ended_excludes_end_year(self):
+        ok = self._create(
+            {
+                "entity_id": "Q13703",
+                "start_year": "",
+                "end_year": "",
+                "is_open_ended": True,
+                "is_open_start": "",
+                "reason": "testing",
+            },
+            "entity_time_span_overrides",
+        )
+        bad = self._create(
+            {
+                "entity_id": "Q13704",
+                "start_year": "",
+                "end_year": "1521",
+                "is_open_ended": True,
+                "is_open_start": "",
+                "reason": "testing",
+            },
+            "entity_time_span_overrides",
+        )
+        plain = self._create(
+            {
+                "entity_id": "Q13705",
+                "start_year": "",
+                "end_year": "1521",
+                "is_open_ended": "",
+                "is_open_start": "",
+                "reason": "testing",
+            },
+            "entity_time_span_overrides",
+        )
+        legacy_key = "Q13706"
+        CurationEntry.objects.create(
+            list_name="entity_time_span_overrides",
+            key=legacy_key,
+            values={"start_year": "100", "end_year": ""},
+            reason="legacy",
+        )
+        export = self.api_client.get(path=reverse("curation-export")).json()
+        rows = {r["entity_id"]: r for r in export["entity_time_span_overrides"]}
+
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert ok.json()["row"]["is_open_ended"] is True
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+        assert "end_year" in str(bad.json())
+        assert plain.status_code == status.HTTP_201_CREATED
+        assert rows["Q13703"]["is_open_ended"] == "true"
+        assert rows["Q13705"]["is_open_ended"] == ""
+        assert rows[legacy_key]["is_open_ended"] == ""
+
+    def test_time_span_override_then_open_start_excludes_start_year(self):
+        ok = self._create(
+            {
+                "entity_id": "Q13707",
+                "start_year": "",
+                "end_year": "",
+                "is_open_ended": True,
+                "is_open_start": True,
+                "reason": "testing",
+            },
+            "entity_time_span_overrides",
+        )
+        bad = self._create(
+            {
+                "entity_id": "Q13708",
+                "start_year": "1620",
+                "end_year": "",
+                "is_open_ended": "",
+                "is_open_start": True,
+                "reason": "testing",
+            },
+            "entity_time_span_overrides",
+        )
+        legacy_key = "Q13709"
+        CurationEntry.objects.create(
+            list_name="entity_time_span_overrides",
+            key=legacy_key,
+            values={"start_year": "100", "end_year": ""},
+            reason="legacy",
+        )
+        export = self.api_client.get(path=reverse("curation-export")).json()
+        rows = {r["entity_id"]: r for r in export["entity_time_span_overrides"]}
+
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert ok.json()["row"]["is_open_start"] is True
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+        assert "start_year" in str(bad.json())
+        assert rows["Q13707"]["is_open_start"] == "true"
+        assert rows[legacy_key]["is_open_start"] == ""
 
     def test_region_override_then_region_id_enumerated(self):
         ok = self._create({"entity_id": "Q12560", "region_id": "asia", "reason": "testing"}, "region_overrides")
@@ -434,6 +558,78 @@ class TestCase(AppTestCase):
 
         assert export["region_overrides"] == []
         assert list(CURATION_LISTS["region_overrides"].columns) == ["entity_id", "region_id", "reason"]
+
+    def test_lineage_override_then_action_enumerated(self):
+        row = {"member_entity_id": "Q713750", "head_entity_id": "Q183", "reason": "testing"}
+        ok = self._create({**row, "action": "add"}, "entity_lineage_overrides")
+        bad = self._create({**row, "member_entity_id": "Q713751", "action": "replace"}, "entity_lineage_overrides")
+
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_lineage_override_then_entity_ids_validated(self):
+        bad = self._create(
+            {"member_entity_id": "Q713750", "head_entity_id": "Germany", "action": "add", "reason": "testing"},
+            "entity_lineage_overrides",
+        )
+
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+        assert "Glottocode" in str(bad.json())
+
+    def test_export_then_empty_entity_lineage_overrides_list_present(self):
+        export = self.api_client.get(path=reverse("curation-export")).json()
+
+        assert export["entity_lineage_overrides"] == []
+        assert list(CURATION_LISTS["entity_lineage_overrides"].columns) == [
+            "member_entity_id",
+            "head_entity_id",
+            "action",
+            "reason",
+        ]
+
+    def test_succession_removal_then_distinct_entity_ids_required(self):
+        row = {"predecessor_entity_id": "Q713750", "successor_entity_id": "Q183", "reason": "testing"}
+        ok = self._create(row, "entity_succession_removals")
+        same = self._create({**row, "successor_entity_id": "Q713750"}, "entity_succession_removals")
+        bad = self._create({**row, "successor_entity_id": "Germany"}, "entity_succession_removals")
+
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert same.status_code == status.HTTP_400_BAD_REQUEST
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_historical_period_then_region_must_differ_from_period(self):
+        row = {"period_entity_id": "Q713750", "region_entity_id": "Q183", "reason": "testing"}
+        ok = self._create(row, "historical_periods")
+        same = self._create(
+            {"period_entity_id": "Q1", "region_entity_id": "Q1", "reason": "testing"}, "historical_periods"
+        )
+
+        bad_region = self._create(
+            {**row, "period_entity_id": "Q2", "region_entity_id": "Germany"}, "historical_periods"
+        )
+
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert same.status_code == status.HTTP_400_BAD_REQUEST
+        assert "period_entity_id" in str(same.json())
+        assert bad_region.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_entity_period_splits_then_end_must_follow_start(self):
+        row = {"wikidata_id": "Q33946", "start_year": "1918", "reason": "testing"}
+        ok = self._create({**row, "end_year": "1939", "entity_kind": "country"}, "entity_period_splits")
+        open_end = self._create({**row, "start_year": "1945", "end_year": ""}, "entity_period_splits")
+        backwards = self._create({**row, "start_year": "1945", "end_year": "1945"}, "entity_period_splits")
+
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert open_end.status_code == status.HTTP_201_CREATED
+        assert backwards.status_code == status.HTTP_400_BAD_REQUEST
+        assert "end_year" in str(backwards.json())
+
+    def test_export_then_empty_succession_removals_and_historical_periods_present(self):
+        export = self.api_client.get(path=reverse("curation-export")).json()
+
+        assert export["entity_succession_removals"] == []
+        assert export["historical_periods"] == []
+        assert export["entity_period_splits"] == []
 
     def test_tradition_lists_then_accept_qids_only(self):
         addition = self._create({"wikidata_id": "Q1234", "reason": "testing"}, "tradition_additions")
@@ -501,12 +697,12 @@ class TestCase(AppTestCase):
         self._create(
             {
                 "item_id": "LOCAL:region-europe",
-                "kind": "overview",
+                "is_overview": True,
                 "label": "Europe",
                 **PROVENANCE,
                 "decision_id": "d-0",
             },
-            "local_identities",
+            "genre_additions",
         )
         local = self._create({**row, "item_id": "LOCAL:region-europe", "decision_id": "d-2"}, name)
         duplicate = self._create(row, name)
@@ -520,13 +716,13 @@ class TestCase(AppTestCase):
         for rejected in (duplicate, bad_type, no_reason, no_decision, bad_id):
             assert rejected.status_code == status.HTTP_400_BAD_REQUEST
 
-    def test_export_then_overview_type_rows_and_deprecated_projection(self):
+    def test_export_then_overview_type_rows(self):
         self._create(OVERVIEW_TYPE, "regional_overview_types")
 
         export = self.api_client.get(path=reverse("curation-export")).json()
 
         assert export["regional_overview_types"] == [OVERVIEW_TYPE]
-        assert export["overview_status_overrides"] == [{"item_id": "Q1", "status": "current", "reason": "testing"}]
+        assert "overview_status_overrides" not in export
 
     def test_b13_undeclared_local_then_rejected_without_substitution(self):
         anchoring = {"item_id": "Q1", "overview_item_id": "LOCAL:ghost", **PROVENANCE}
@@ -536,60 +732,40 @@ class TestCase(AppTestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "LOCAL:ghost" in str(response.json())
 
-    def test_r21_contradicting_pair_and_reused_decision_then_rejected(self):
-        name = "regional_memberships"
-        pair = {"child_item_id": "Q1", "parent_item_id": "Q2", "action": "add", **PROVENANCE}
-
-        added = self._create(pair, name)
-        prohibited = self._create({**pair, "action": "prohibit", "decision_id": "d-9"}, name)
-        reused = self._create({**pair, "child_item_id": "Q3"}, name)
+    def test_r21_contradicting_pair_then_rejected(self):
+        added = self._edge("Q1", "Q2")
+        prohibited = self._edge("Q1", "Q2", action="prohibit")
 
         assert added.status_code == status.HTTP_201_CREATED
         assert prohibited.status_code == status.HTTP_400_BAD_REQUEST
-        assert reused.status_code == status.HTTP_400_BAD_REQUEST
-        assert "d-1" in str(reused.json())
 
     def test_local_genre_membership_exported_without_expression_styles(self):
-        declare = {"item_id": "LOCAL:french-dub", "kind": "genre", "label": "French dub", **PROVENANCE}
-        membership = {
-            "child_item_id": "LOCAL:french-dub",
-            "parent_item_id": "Q2",
-            "action": "add",
-            **PROVENANCE,
-            "decision_id": "d-2",
-        }
+        declare = {"item_id": "LOCAL:french-dub", "is_overview": False, "label": "French dub", **PROVENANCE}
 
-        rejected = self._create({**declare, "kind": "expression"}, "local_identities")
+        rejected = self._create({**declare, "is_overview": "expression"}, "genre_additions")
         assert rejected.status_code == status.HTTP_400_BAD_REQUEST
-        assert self._create(declare, "local_identities").status_code == status.HTTP_201_CREATED
-        assert self._create(membership, "regional_memberships").status_code == status.HTTP_201_CREATED
+        assert self._create(declare, "genre_additions").status_code == status.HTTP_201_CREATED
+        assert self._edge("LOCAL:french-dub", "Q2").status_code == status.HTTP_201_CREATED
         retired_list = self.api_client.get(path=reverse("curation-entries", kwargs={"list_name": "expression_styles"}))
         assert retired_list.status_code == status.HTTP_404_NOT_FOUND
         export = self.api_client.get(path=reverse("curation-export"))
         assert export.status_code == status.HTTP_200_OK
         payload = export.json()
         assert "expression_styles" not in payload
-        assert [r["child_item_id"] for r in payload["regional_memberships"]] == ["LOCAL:french-dub"]
+        assert [r["target_item_id"] for r in payload["edges"] if r["item_id"] == "LOCAL:french-dub"] == ["Q2"]
 
     def _declared_and_referenced_local(self):
         declare = self._create(
-            {"item_id": "LOCAL:x", "kind": "overview", "label": "X", **PROVENANCE}, "local_identities"
+            {"item_id": "LOCAL:x", "is_overview": True, "label": "X", **PROVENANCE}, "genre_additions"
         )
-        membership = {
-            "child_item_id": "Q1",
-            "parent_item_id": "LOCAL:x",
-            "action": "add",
-            **PROVENANCE,
-            "decision_id": "d-2",
-        }
         assert declare.status_code == status.HTTP_201_CREATED
-        assert self._create(membership, "regional_memberships").status_code == status.HTTP_201_CREATED
+        assert self._edge("Q1", "LOCAL:x").status_code == status.HTTP_201_CREATED
         return declare.json()["uuid"]
 
     def test_delete_referenced_local_identity_then_rejected_and_kept(self):
         uuid = self._declared_and_referenced_local()
 
-        response = self.api_client.delete(path=self._entry_url(uuid, "local_identities"))
+        response = self.api_client.delete(path=self._entry_url(uuid, "genre_additions"))
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert CurationEntry.objects.filter(uuid=uuid).exists()
@@ -598,18 +774,25 @@ class TestCase(AppTestCase):
         uuid = self._declared_and_referenced_local()
 
         response = self.api_client.patch(
-            path=self._entry_url(uuid, "local_identities"), data={"row": {"item_id": "LOCAL:y"}}, format="json"
+            path=self._entry_url(uuid, "genre_additions"), data={"row": {"item_id": "LOCAL:y"}}, format="json"
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert CurationEntry.objects.get(uuid=uuid).key == "LOCAL:x"
 
-    def _addition(self, list_name: str = "canonical_parent_additions") -> CurationEntry:
+    def _addition(self) -> CurationEntry:
         return CurationEntry.objects.create(
             user=None,
-            list_name=list_name,
+            list_name="genre_additions",
             key="LOCAL:x",
-            values={"item_id": "LOCAL:x", "label": "X", "reason": "r"},
+            values={
+                "item_id": "LOCAL:x",
+                "is_overview": False,
+                "label": "X",
+                "decision_id": "d-add",
+                "decision_source": "gold",
+                "reason": "r",
+            },
             reason="r",
         )
 
@@ -622,25 +805,106 @@ class TestCase(AppTestCase):
             reason="r",
         )
 
+    def _held_local(self) -> CurationEntry:
+        ModelFixtureFactory(None).create_genre("X", wikidata_id="LOCAL:x", user=None)
+        return self._addition()
+
+    def test_delete_addition_of_held_local_genre_then_rejected_and_kept(self):
+        addition = self._held_local()
+
+        response = self.api_client.delete(path=self._entry_url(addition.uuid, "genre_additions"))
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "LOCAL:x" in str(response.json())
+        assert CurationEntry.objects.filter(uuid=addition.uuid).exists()
+
+    def test_rename_addition_of_held_local_genre_then_rejected(self):
+        addition = self._held_local()
+
+        response = self.api_client.patch(
+            path=self._entry_url(addition.uuid, "genre_additions"),
+            data={"row": {"item_id": "LOCAL:y"}},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert CurationEntry.objects.get(uuid=addition.uuid).key == "LOCAL:x"
+
+    def test_flip_addition_of_held_local_genre_to_overview_then_rejected(self):
+        addition = self._held_local()
+
+        response = self.api_client.patch(
+            path=self._entry_url(addition.uuid, "genre_additions"),
+            data={"row": {"is_overview": True}},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert not CurationEntry.objects.get(uuid=addition.uuid).values.get("is_overview")
+
+    def test_delete_root_placing_held_local_genre_then_rejected(self):
+        self._held_local()
+        root = CurationEntry.objects.create(
+            user=None,
+            list_name="global_roots",
+            key="LOCAL:x",
+            values={"decision_id": "d-1", "decision_source": "gold"},
+            reason="r",
+        )
+
+        response = self.api_client.delete(path=self._entry_url(root.uuid, "global_roots"))
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert CurationEntry.objects.filter(uuid=root.uuid).exists()
+
+    def test_delete_addition_of_removed_local_genre_then_accepted(self):
+        addition = self._addition()
+
+        response = self.api_client.delete(path=self._entry_url(addition.uuid, "genre_additions"))
+
+        assert response.status_code == status.HTTP_204_NO_CONTENT
+
+    def test_delete_edge_placing_held_local_genre_then_rejected(self):
+        self._held_local()
+        rule = GenreEdgeRule.objects.create(
+            user=None, relation="classification", item_id="LOCAL:x", target_item_id="Q1", action="assert"
+        )
+
+        response = self.api_client.delete(path=reverse("curation-edge", kwargs={"uuid": rule.uuid}))
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert GenreEdgeRule.objects.filter(pk=rule.pk).exists()
+
+    def test_unparent_edge_of_held_local_genre_then_rejected(self):
+        self._held_local()
+        rule = GenreEdgeRule.objects.create(
+            user=None, relation="classification", item_id="LOCAL:x", target_item_id="Q1", action="assert"
+        )
+
+        response = self.api_client.patch(
+            path=reverse("curation-edge", kwargs={"uuid": rule.uuid}), data={"targetItemId": None}, format="json"
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        rule.refresh_from_db()
+        assert rule.target_item_id == "Q1"
+
     def test_delete_addition_named_by_merge_then_rejected_and_kept(self):
-        for list_name in ("canonical_parent_additions", "regional_overview_additions"):
-            with self.subTest(list_name=list_name):
-                CurationEntry.objects.filter(user=None).delete()
-                addition = self._addition(list_name)
-                self._merge_from_local()
+        addition = self._addition()
+        self._merge_from_local()
 
-                response = self.api_client.delete(path=self._entry_url(addition.uuid, list_name))
+        response = self.api_client.delete(path=self._entry_url(addition.uuid, "genre_additions"))
 
-                assert response.status_code == status.HTTP_400_BAD_REQUEST
-                assert "genre merge" in str(response.json())
-                assert CurationEntry.objects.filter(uuid=addition.uuid).exists()
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "genre merge" in str(response.json())
+        assert CurationEntry.objects.filter(uuid=addition.uuid).exists()
 
     def test_rename_addition_named_by_merge_then_rejected(self):
         addition = self._addition()
         self._merge_from_local()
 
         response = self.api_client.patch(
-            path=self._entry_url(addition.uuid, "canonical_parent_additions"),
+            path=self._entry_url(addition.uuid, "genre_additions"),
             data={"row": {"item_id": "LOCAL:y"}},
             format="json",
         )
@@ -653,29 +917,20 @@ class TestCase(AppTestCase):
         self._merge_from_local()
 
         response = self.api_client.patch(
-            path=self._entry_url(addition.uuid, "canonical_parent_additions"),
+            path=self._entry_url(addition.uuid, "genre_additions"),
             data={"row": {"label": "Y"}},
             format="json",
         )
 
         assert response.status_code == status.HTTP_200_OK
 
-    def test_delete_one_of_two_declarations_named_by_merge_then_accepted(self):
-        first = self._addition("canonical_parent_additions")
-        self._addition("regional_overview_additions")
-        self._merge_from_local()
-
-        response = self.api_client.delete(path=self._entry_url(first.uuid, "canonical_parent_additions"))
-
-        assert response.status_code == status.HTTP_204_NO_CONTENT
-
     def test_delete_addition_named_by_edge_then_rejected(self):
         addition = self._addition()
         GenreEdgeRule.objects.create(
-            user=None, relation="canonical_parent", item_id="Q1", parent_item_id="LOCAL:x", exclude_other_parents=False
+            user=None, relation="classification", item_id="Q1", target_item_id="LOCAL:x", action="assert"
         )
 
-        response = self.api_client.delete(path=self._entry_url(addition.uuid, "canonical_parent_additions"))
+        response = self.api_client.delete(path=self._entry_url(addition.uuid, "genre_additions"))
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert CurationEntry.objects.filter(uuid=addition.uuid).exists()
@@ -683,7 +938,7 @@ class TestCase(AppTestCase):
     def test_delete_or_relabel_unreferenced_addition_then_accepted(self):
         addition = self._addition()
         relabel = self.api_client.patch(
-            path=self._entry_url(addition.uuid, "canonical_parent_additions"),
+            path=self._entry_url(addition.uuid, "genre_additions"),
             data={"row": {"label": "Y"}},
             format="json",
         )
@@ -691,22 +946,15 @@ class TestCase(AppTestCase):
 
         self._merge_from_local()
         CurationEntry.objects.filter(list_name="genre_merges").delete()
-        response = self.api_client.delete(path=self._entry_url(addition.uuid, "canonical_parent_additions"))
+        response = self.api_client.delete(path=self._entry_url(addition.uuid, "genre_additions"))
 
         assert response.status_code == status.HTTP_204_NO_CONTENT
 
     def test_graph_lists_round_trip_and_validation(self):
         rows = {
-            "local_identities": {"item_id": "LOCAL:x", "kind": "overview", "label": "X", **PROVENANCE},
-            "canonical_roots": {"item_id": "Q1", **PROVENANCE},
-            "regional_memberships": {
-                "child_item_id": "Q1",
-                "parent_item_id": "LOCAL:x",
-                "action": "add",
-                **PROVENANCE,
-            },
+            "genre_additions": {"item_id": "LOCAL:x", "is_overview": True, "label": "X", **PROVENANCE},
+            "global_roots": {"item_id": "Q1", **PROVENANCE},
             "regional_anchorings": {"item_id": "Q4", "overview_item_id": "LOCAL:x", **PROVENANCE},
-            "genre_derivations": {"item_id": "Q6", "origin_item_id": "Q7", **PROVENANCE},
         }
         for index, (name, row) in enumerate(rows.items()):
             assert self._create({**row, "decision_id": f"ok-{index}"}, name).status_code == status.HTTP_201_CREATED
@@ -714,32 +962,28 @@ class TestCase(AppTestCase):
             assert self._create({**row, "decision_source": ""}, name).status_code == status.HTTP_400_BAD_REQUEST
         assert (
             self._create(
-                {**rows["local_identities"], "item_id": "Q5", "decision_id": "z"}, "local_identities"
+                {**rows["genre_additions"], "item_id": "Q5", "is_overview": False, "decision_id": "z"},
+                "genre_additions",
             ).status_code
             == status.HTTP_400_BAD_REQUEST
         )
-        for name in ("regional_memberships", "regional_anchorings", "genre_derivations"):
+        for name in ("regional_anchorings",):
             row = rows[name]
             first_column = CURATION_LISTS[name].key[0]
             second_column = CURATION_LISTS[name].key[1]
             same = {**row, second_column: row[first_column], "decision_id": "same"}
             assert self._create(same, name).status_code == status.HTTP_400_BAD_REQUEST
 
-    def test_regional_memberships_contradiction_cycle_and_undeclared_local_rejected(self):
-        name = "regional_memberships"
-        add = {"child_item_id": "Q1", "parent_item_id": "Q2", "action": "add", **PROVENANCE}
-        assert self._create({**add, "decision_id": "m1"}, name).status_code == status.HTTP_201_CREATED
+    def test_classification_edges_contradiction_cycle_and_undeclared_local_rejected(self):
+        assert self._edge("Q1", "Q2").status_code == status.HTTP_201_CREATED
 
-        prohibit = self._create({**add, "action": "prohibit", "decision_id": "m2"}, name)
-        cycle = self._create({**add, "child_item_id": "Q2", "parent_item_id": "Q1", "decision_id": "m3"}, name)
-        undeclared = self._create(
-            {**add, "child_item_id": "Q3", "parent_item_id": "LOCAL:nowhere", "decision_id": "m4"}, name
-        )
-        reused = self._create({**add, "child_item_id": "Q5", "decision_id": "m1"}, name)
+        prohibit = self._edge("Q1", "Q2", action="prohibit")
+        cycle = self._edge("Q2", "Q1")
+        undeclared = self._edge("Q3", "LOCAL:nowhere")
 
-        for rejected in (prohibit, cycle, undeclared, reused):
-            assert rejected.status_code in (status.HTTP_400_BAD_REQUEST, status.HTTP_409_CONFLICT)
-        assert CurationEntry.objects.filter(list_name=name).count() == 1
+        for rejected in (prohibit, cycle, undeclared):
+            assert rejected.status_code in (status.HTTP_400_BAD_REQUEST, status.HTTP_409_CONFLICT), rejected.content
+        assert GenreEdgeRule.objects.filter(user=None, item_id__in=["Q1", "Q2", "Q3"]).count() == 1
 
     def test_tradition_link_override_then_kind_and_action_enumerated(self):
         row = {
@@ -794,27 +1038,27 @@ class TestCase(AppTestCase):
         assert self.api_client.get(path=reverse("curation-lists")).status_code == status.HTTP_403_FORBIDDEN
 
     def test_export_then_csv_rows_snake_case(self):
-        GenreEdgeRule.objects.upsert(
-            "canonical_parent", ITEM["item_id"], "Q11399", exclude_other_parents=False, reason="r"
-        )
+        GenreEdgeRule.objects.upsert("classification", ITEM["item_id"], "Q11399", action="assert", reason="r")
 
         export = self.api_client.get(path=reverse("curation-export")).json()
 
-        assert set(export) == {*CURATION_LISTS, "edges", "exported_on", "overview_status_overrides"}
+        assert set(export) == {*CURATION_LISTS, "edges", "exported_on"}
         assert not {
             "canonical_parent",
-            "accepted_canonical_roots",
+            "accepted_global_roots",
             "regional_genre_parent",
             "regional_overviews",
             "secondary_parents",
+            "regional_memberships",
+            "genre_derivations",
         } & set(export)
         edge = next(e for e in export["edges"] if e["item_id"] == ITEM["item_id"])
         assert edge == {
-            "relation": "canonical_parent",
+            "decision_id": edge["decision_id"],
             "item_id": ITEM["item_id"],
-            "parent_item_id": "Q11399",
-            "action": "",
-            "exclude_other_parents": "",
+            "relation": "classification",
+            "target_item_id": "Q11399",
+            "action": "assert",
             "reason": "r",
         }
 
@@ -943,7 +1187,7 @@ class TestCase(AppTestCase):
             finally:
                 connection.close()
 
-        self._precedence("test a", "test b")
+        self._precedence("Q101", "Q102")
 
         with ThreadPoolExecutor(max_workers=1) as executor:
             assert executor.submit(try_lock_from_other_connection).result() is False

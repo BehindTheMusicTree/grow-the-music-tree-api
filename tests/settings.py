@@ -20,11 +20,13 @@ INSTALLED_APPS = [
     "grow",
 ]
 
+GROW_BACKGROUND_BACKEND = "legacy"
+
 Q_CLUSTER = {
     "name": "gtmt_api_test",
     "sync": True,
-    "timeout": 14400,
-    "retry": 15000,
+    "timeout": 28800,
+    "retry": 30000,
 }
 
 CACHES = {
@@ -47,8 +49,9 @@ API_ROOT_BASE = f"{API_VERSION}/"
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": ":memory:",
+        # The session fixture in tests/conftest.py fills in HOST, PORT, USER and PASSWORD from its container.
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": "grow_test",
     }
 }
 

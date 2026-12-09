@@ -1,6 +1,7 @@
 import gzip
 import hashlib
 import json
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
@@ -10,19 +11,24 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset, GenreGraphNode
 
 from grow.bulk_import.BulkImportRun import BulkImportRun
+from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.region_map.RegionMapFile import RegionMapFile
 from grow.model.region_map.RegionMapSnapshot import RegionMapSnapshot
+from grow.region_map.bulk_import.merge import _check_index
 from grow.region_map.bulk_import.part_loader import canonical_bytes
 from grow.region_map.bulk_import.RegionMapFileStaging import RegionMapFileStaging
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.openapi import assert_response_matches_schema, committed_schema, wire_fixture, wire_validator
 
 INDEX = reverse("region-map-index")
 RUNS = INDEX + "import-runs/"
 GENRE = "Q11399"
+LOCAL_OVERVIEW = "LOCAL:region-q10690"
 TRADITION = "Q1062400"
 TILESET = "a" * 64
 
@@ -31,8 +37,15 @@ def _sha256(document: dict) -> str:
     return hashlib.sha256(canonical_bytes(document)).hexdigest()
 
 
+def _member(member_id: str, start: int | None = 1900, end: int | None = None) -> dict:
+    return {"id": member_id, "name": member_id, "startYear": start, "endYear": end}
+
+
 def _region(region_id: str = "Q142", genres: list[dict] | None = None, **overrides) -> dict:
-    return {
+    """A country is a head with its own one-member lineage unless `overrides` change it; pass `members=None` to drop it."""
+    kind = overrides.get("kind", "country")
+    dates = {"startYear": 1900, "endYear": None, "members": [_member(region_id)]} if kind == "country" else {}
+    region = {
         "id": region_id,
         "name": region_id,
         "kind": "country",
@@ -43,11 +56,13 @@ def _region(region_id: str = "Q142", genres: list[dict] | None = None, **overrid
         "centroid": [0.5, 0.5],
         "overviewItemId": None,
         "inheritedOverviewItemId": None,
-        "genres": [{"itemId": GENRE, "relation": "canonical"}] if genres is None else genres,
+        "genres": [{"itemId": GENRE, "relation": "global"}] if genres is None else genres,
         "songCount": 1,
         "genreCount": 1,
+        **dates,
         **overrides,
     }
+    return {key: value for key, value in region.items() if key != "members" or value is not None}
 
 
 def _index(regions: list[dict] | None = None, **overrides) -> dict:
@@ -79,6 +94,39 @@ def _gzip_ndjson(lines: list[dict]) -> bytes:
     return gzip.compress("".join(json.dumps(line) + "\n" for line in lines).encode())
 
 
+def _bind_graph_genre(genre: Genre, item_id: str, *, active: bool = True) -> None:
+    dataset, _ = GenreGraphDataset.objects.get_or_create(
+        key="grow", defaults={"contract_version": 7, "curation_exported_on": datetime(2026, 1, 1, tzinfo=UTC)}
+    )
+    node = GenreGraphNode.objects.create(
+        dataset=dataset, identity=item_id, is_active=active, is_umbrella=False, is_overview=False
+    )
+    Genre.objects.filter(pk=genre.pk).update(graph_node=node, genre_graph_id=item_id)
+
+
+def test_check_index_raises_the_first_semantic_error():
+    head = _region("Q1009", startYear=1972, members=[_member("Q60023785", 1972, 1960), _member("Q1009", 1972)])
+    with pytest.raises(ValueError, match="world worldZoneIds name unknown regions: Q3"):
+        _check_index(_index([head], worldZoneIds=["Q3"]), [])
+
+
+def test_ndjson_wire_schema_matches_the_gzip_part_and_document_paths():
+    document = committed_schema()
+    operation = document["paths"][f"{RUNS}{{run_id}}/parts/{{part}}/"]["put"]
+    media = operation["requestBody"]["content"]["application/x-ndjson"]
+    validator = wire_validator(document, media["x-ndjson-item-schema"])
+    fixture_by_path = {
+        "index.json": "region-map",
+        "hidden_regions.json": "hidden-regions",
+        "synthesized_overview_alerts.json": "synthesized-overview-alerts",
+    }
+    lines = [_line(path, wire_fixture(fixture)) for path, fixture in fixture_by_path.items()]
+
+    for line in gzip.decompress(_gzip_ndjson(lines)).splitlines():
+        validator.validate(json.loads(line))
+    assert not validator.is_valid(_line("index.json", lines[1]["document"]))
+
+
 def _file(body: bytes) -> str:
     sha256 = hashlib.sha256(body).hexdigest()
     compressed = gzip.compress(body)
@@ -101,7 +149,9 @@ class TestRegionMapReads(AppTestCase):
         self.public = APIClient()
 
     def test_index_without_snapshot_then_404(self):
-        assert self.public.get(INDEX).status_code == status.HTTP_404_NOT_FOUND
+        response = self.public.get(INDEX)
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert_response_matches_schema(response, INDEX)
 
     def test_index_served_gzip_with_etag_then_304(self):
         snapshot = _snapshot(b'{"regions":[]}')
@@ -119,6 +169,24 @@ class TestRegionMapReads(AppTestCase):
         )
         assert revalidated.status_code == status.HTTP_304_NOT_MODIFIED
         assert revalidated["ETag"] == f'"{snapshot.checksum}-gzip"'
+
+    def test_index_fixture_matches_both_public_representations(self):
+        document = wire_fixture("region-map")
+        _snapshot(json.dumps(document).encode())
+
+        for encoding in ("identity", "gzip"):
+            response = self.public.get(INDEX, HTTP_ACCEPT_ENCODING=encoding)
+            assert response.status_code == status.HTTP_200_OK
+            assert assert_response_matches_schema(response, INDEX) == document
+            assert response.get("Content-Encoding") == ("gzip" if encoding == "gzip" else None)
+            revalidated = self.public.get(INDEX, HTTP_ACCEPT_ENCODING=encoding, HTTP_IF_NONE_MATCH=response["ETag"])
+            assert revalidated.status_code == status.HTTP_304_NOT_MODIFIED
+            assert_response_matches_schema(revalidated, INDEX)
+
+    def test_legacy_inline_hidden_region_with_only_id_matches_schema(self):
+        document = {"tileset": TILESET, "regions": [], "hiddenRegions": [{"id": "Q1"}]}
+        _snapshot(json.dumps(document).encode())
+        assert assert_response_matches_schema(self.public.get(INDEX), INDEX) == document
 
     def test_each_encoding_revalidates_only_with_its_own_etag(self):
         snapshot = _snapshot(b'{"regions":[]}')
@@ -166,19 +234,32 @@ class TestRegionMapReads(AppTestCase):
         assert self.public.post(path=RUNS).status_code == status.HTTP_401_UNAUTHORIZED
 
 
-@pytest.mark.postgres
 class TestRegionMapAttachable(AppTestCase):
     def test_without_snapshot_then_404(self):
-        assert APIClient().get(reverse("region-map-attachable")).status_code == status.HTTP_404_NOT_FOUND
+        url = reverse("region-map-attachable")
+        response = APIClient().get(url)
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert_response_matches_schema(response, url)
 
     def test_lists_drawn_then_hidden_regions(self):
-        drawn = {"id": "Q1356", "name": "Maharashtra", "kind": "admin_unit", "genres": []}
+        drawn = {
+            "id": "Q1356",
+            "name": "Maharashtra",
+            "kind": "admin_unit",
+            "genres": [{"itemId": GENRE, "relation": "canonical"}],
+        }
         hidden = {"id": "Q18677875", "name": "Normandy", "kind": "admin_unit", "parentId": "Q142", "centroid": [1, 49]}
-        _snapshot(json.dumps(_index(regions=[drawn], hiddenRegions=[hidden])).encode())
+        index = _index(regions=[drawn], hiddenRegions=[hidden])
+        _snapshot(json.dumps(index).encode())
+
+        assert assert_response_matches_schema(APIClient().get(INDEX), INDEX) == index
+        assert not wire_validator(committed_schema(), {"$ref": "#/components/schemas/RegionMapImportRow"}).is_valid(
+            _line("index.json", index)
+        )
 
         response = APIClient().get(reverse("region-map-attachable"))
 
-        assert response.json() == [
+        assert assert_response_matches_schema(response, reverse("region-map-attachable")) == [
             {"id": "Q1356", "name": "Maharashtra", "kind": "admin_unit", "hidden": False},
             {"id": "Q18677875", "name": "Normandy", "kind": "admin_unit", "hidden": True},
         ]
@@ -209,14 +290,16 @@ class TestRegionMapGenres(AppTestCase):
     def _index_with(self, *, genres: list[str], overview: str | None = None) -> None:
         region = {
             "id": "france",
-            "genres": [{"itemId": item_id, "rule": "anchor", "relation": "canonical"} for item_id in genres],
+            "genres": [{"itemId": item_id, "rule": "anchor", "relation": "global"} for item_id in genres],
             "overviewItemId": overview,
             "inheritedOverviewItemId": None,
         }
         _snapshot(json.dumps({"regions": [region], "tileset": TILESET}).encode())
 
     def test_without_snapshot_then_404(self):
-        assert self.public.get(self.URL).status_code == status.HTTP_404_NOT_FOUND
+        response = self.public.get(self.URL)
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert_response_matches_schema(response, self.URL)
 
     def test_lists_referenced_genres_only_and_skips_unknown_ids(self):
         chanson = self.model_fixture_factory.create_genre("Chanson", user=None, wikidata_id="Q1")
@@ -226,12 +309,12 @@ class TestRegionMapGenres(AppTestCase):
         response = self.public.get(self.URL)
 
         assert response.status_code == status.HTTP_200_OK
-        assert response.json() == [
+        assert assert_response_matches_schema(response, self.URL) == [
             {
-                "wikidataId": "Q1",
+                "itemId": "Q1",
                 "uuid": str(chanson.uuid),
                 "name": "Chanson",
-                "treeName": CriteriaTreeName.CANONICAL,
+                "treeName": CriteriaTreeName.GLOBAL,
                 "genrePlaylistUuid": str(chanson.criteria_playlist.uuid),
                 "isUmbrella": False,
                 "viewsCount": 0,
@@ -242,7 +325,18 @@ class TestRegionMapGenres(AppTestCase):
         self.model_fixture_factory.create_genre("Music of France", user=None, wikidata_id="Q9")
         self._index_with(genres=[], overview="Q9")
 
-        assert [row["wikidataId"] for row in self.public.get(self.URL).json()] == ["Q9"]
+        assert [row["itemId"] for row in self.public.get(self.URL).json()] == ["Q9"]
+
+    def test_graph_identity_takes_precedence_over_legacy_wikidata_ids(self):
+        bound = self.model_fixture_factory.create_genre("Published regional genre", wikidata_id="Q3")
+        _bind_graph_genre(bound, "Q1")
+        retired = self.model_fixture_factory.create_genre("Retired regional genre", wikidata_id="Q4")
+        _bind_graph_genre(retired, "Q2", active=False)
+        self.model_fixture_factory.create_genre("Legacy Q1", wikidata_id="Q1")
+        self.model_fixture_factory.create_genre("Legacy Q2", wikidata_id="Q2")
+        self._index_with(genres=["Q1", "Q2", "Q3", "Q4"])
+
+        assert [(row["itemId"], row["uuid"]) for row in self.public.get(self.URL).json()] == [("Q1", str(bound.uuid))]
 
     def test_conditional_response_skips_cached_payload_and_serialization(self):
         self.model_fixture_factory.create_genre("Chanson", user=None, wikidata_id="Q1")
@@ -256,7 +350,7 @@ class TestRegionMapGenres(AppTestCase):
             for validator in (initial["ETag"], "W/" + initial["ETag"], '"other", ' + initial["ETag"], "*"):
                 response = self.public.get(self.URL, HTTP_IF_NONE_MATCH=validator)
                 assert response.status_code == status.HTTP_304_NOT_MODIFIED
-                assert response.content == b""
+                assert_response_matches_schema(response, self.URL)
                 for header in ("ETag", "Cache-Control"):
                     assert response[header] == initial[header]
 
@@ -283,7 +377,6 @@ class TestRegionMapGenres(AppTestCase):
         assert response.json()[0]["name"] == "Chanson française"
 
 
-@pytest.mark.postgres
 class TestRegionMapImportRun(AppTestCase):
     def setUp(self):
         super().setUp()
@@ -313,7 +406,8 @@ class TestRegionMapImportRun(AppTestCase):
         assert response.status_code == status.HTTP_202_ACCEPTED
         task = self.api_client.get(path=INDEX + f"import/{response.data['task_id']}/status/")
         assert task.data["status"] == "success", task.data
-        return task.data["result"]
+        body = assert_response_matches_schema(task, INDEX + "import/{task_id}/status/")
+        return body["result"]
 
     def test_round_trip_serves_index(self):
         result = self._sync(_parts())
@@ -353,6 +447,7 @@ class TestRegionMapImportRun(AppTestCase):
             [files[:2]],
             [[*files, _line("geometry/world.geojson", {"type": "FeatureCollection"})]],
             [[*files[:2], _line("other.json", _index())]],
+            [[_line("index.json", files[1]["document"]), *files[1:]]],
             _parts(_index(tileset=None)),
             _parts(_index(tileset="nope")),
             _parts(_index(files={"geometry/world.geojson": TILESET})),
@@ -399,17 +494,67 @@ class TestRegionMapImportRun(AppTestCase):
         assert not RegionMapSnapshot.objects.exists()
 
     def test_unknown_genre_fails_but_tradition_allowed(self):
-        unknown = [{"itemId": "Q404", "relation": "canonical"}]
+        unknown = [{"itemId": "Q404", "relation": "global"}]
         tradition = [{"itemId": TRADITION, "relation": "tradition"}]
 
         self._refused(_parts(_index([_region(genres=unknown)])))
         assert not RegionMapSnapshot.objects.exists()
         assert self._sync(_parts(_index([_region(genres=tradition)])))["imported"] == 1
 
+    def test_publishes_and_serves_a_graph_overview_without_a_wikidata_id(self):
+        genre = self.model_fixture_factory.create_genre("Music of the region", tree_name=CriteriaTreeName.REGIONAL)
+        _bind_graph_genre(genre, LOCAL_OVERVIEW)
+        index = _index(
+            [
+                _region(genres=[{"itemId": LOCAL_OVERVIEW, "relation": "regional"}], overviewItemId=LOCAL_OVERVIEW),
+                _region("Q2", genres=[], inheritedOverviewItemId=LOCAL_OVERVIEW),
+            ]
+        )
+
+        assert self._sync(_parts(index))["imported"] == 2
+        response = APIClient().get(reverse("region-map-genres"))
+        (row,) = assert_response_matches_schema(response, reverse("region-map-genres"))
+        assert (row["itemId"], row["uuid"]) == (LOCAL_OVERVIEW, str(genre.uuid))
+        assert "wikidataId" not in row
+
+        kept = RegionMapSnapshot.objects.get()
+        index["regions"][1]["inheritedOverviewItemId"] = "LOCAL:missing-overview"
+        self._refused(_parts(index))
+        assert list(RegionMapSnapshot.objects.all()) == [kept]
+
     def test_overview_item_id_must_be_a_listed_non_tradition_genre(self):
         self._refused(_parts(_index([_region(overviewItemId="Q404")])))
         assert not RegionMapSnapshot.objects.exists()
         assert self._sync(_parts(_index([_region(overviewItemId=GENRE)])))["imported"] == 1
+
+    def test_dated_lineages_sharing_a_former_state_are_imported(self):
+        ottoman = _member("Q12560", 1299, 1922)
+        regions = [
+            _region("Q12560", startYear=1299, endYear=1922, members=None),
+            _region("Q43", startYear=1299, members=[ottoman, _member("Q43", 1923)]),
+            _region("Q41", startYear=1299, members=[ottoman, _member("Q41", 1830)]),
+        ]
+
+        assert self._sync(_parts(_index(regions)))["imported"] == len(regions)
+        assert json.loads(APIClient().get(INDEX).content)["regions"] == regions
+
+    def test_inconsistent_lineage_is_refused(self):
+        former = _region("Q12560", startYear=1299, endYear=1922, members=None)
+        head = _region("Q43", startYear=1299, members=[_member("Q12560", 1299, 1922), _member("Q43", 1923)])
+
+        self._refused(_parts(_index([former, {**head, "startYear": 1923}])))
+        self._refused(_parts(_index([{**former, "endYear": None}, head])))
+        assert not RegionMapSnapshot.objects.exists()
+
+    def test_inverted_member_span_keeps_existing_snapshot(self):
+        self._sync(_parts())
+        kept = RegionMapSnapshot.objects.get()
+        head = _region("Q1009", startYear=1972, members=[_member("Q60023785", 1972, 1960), _member("Q1009", 1972)])
+
+        self._refused(_parts(_index([head])))
+
+        assert RegionMapSnapshot.objects.get() == kept
+        assert json.loads(APIClient().get(INDEX).content) == _index()
 
     def test_alerts_replace_the_synthetic_overview_review_items(self):
         self._sync(_parts(alerts=[ALERT]))
@@ -438,7 +583,7 @@ class TestRegionMapImportRun(AppTestCase):
         assert "synthesizedOverviewAlerts" not in json.loads(APIClient().get(INDEX).content)
 
     def test_region_without_boundary_retains_identity_and_genres(self):
-        region = _region("JO", bbox=None, centroid=None)
+        region = _region("JO", kind="zone", bbox=None, centroid=None)
 
         assert self._sync(_parts(_index([region], worldZoneIds=["JO"])))["imported"] == 1
         assert json.loads(APIClient().get(INDEX).content)["regions"] == [region]

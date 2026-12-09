@@ -8,14 +8,6 @@ from grow.model.import_run.ImportRun import ImportRun
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.curation_export import export_curation
 
-POP = {Fields.ID: "Q373342", Fields.NAME_PUBLIC: "Mainstream Pop", Fields.CHILDREN: []}
-CANONICAL_TREE = [POP, {Fields.ID: "Q11399", Fields.NAME_PUBLIC: "Rock", Fields.CHILDREN: []}]
-FOLK = {Fields.ID: "Q1342372", Fields.NAME_PUBLIC: "Breton folk", Fields.CHILDREN: []}
-REGIONAL_TREE = [
-    {Fields.ID: "Q1059", Fields.NAME_PUBLIC: "Music of Brittany", Fields.CHILDREN: [FOLK]},
-    {Fields.ID: "Q1060", Fields.NAME_PUBLIC: "Music of France", Fields.CHILDREN: []},
-]
-
 
 class TestImportRun(AppTestCase):
     def setUp(self):
@@ -23,31 +15,8 @@ class TestImportRun(AppTestCase):
         self.pipeline = APIClient()
         self.pipeline.credentials(HTTP_X_API_KEY=settings.PIPELINE_API_KEY)
 
-    def _import_tree(self, client, tree_name: str, tree: list):
-        data = {Fields.TREE_NAME: tree_name, Fields.TREE: tree}
-        if client is self.pipeline:
-            data["curationExportedOn"] = export_curation(client)
-        return client.post(path=reverse("genre-list") + "tree/import/", data=data, format="json")
-
     def _runs(self) -> list[tuple[str, int, int | None]]:
         return list(ImportRun.objects.order_by("pk").values_list("kind", "count", "skipped_count"))
-
-    def test_pipeline_tree_imports_then_recorded_with_node_count(self):
-        assert self._import_tree(self.pipeline, "canonical", CANONICAL_TREE).status_code == status.HTTP_201_CREATED
-        assert self._import_tree(self.pipeline, "regional", REGIONAL_TREE).status_code == status.HTTP_201_CREATED
-
-        assert self._runs() == [("canonical_tree", 2, None), ("regional_tree", 3, None)]
-
-    def test_admin_tree_import_then_not_recorded(self):
-        assert self._import_tree(self.api_client, "canonical", CANONICAL_TREE).status_code == status.HTTP_201_CREATED
-
-        assert self._runs() == []
-
-    def test_failed_tree_import_then_not_recorded(self):
-        response = self._import_tree(self.pipeline, "canonical", CANONICAL_TREE[1:])
-
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert self._runs() == []
 
     def test_report_unresolved_genre_tags_then_201(self):
         response = self.pipeline.post(
@@ -82,7 +51,7 @@ class TestImportRun(AppTestCase):
     def test_latest_then_newest_run_per_kind(self):
         ImportRun.objects.create(kind=ImportRun.Kind.SONGS, count=1, skipped_count=0)
         ImportRun.objects.create(kind=ImportRun.Kind.SONGS, count=2, skipped_count=3)
-        ImportRun.objects.create(kind=ImportRun.Kind.CANONICAL_TREE, count=10)
+        ImportRun.objects.create(kind=ImportRun.Kind.GENRE_GRAPH, count=10)
 
         response = self.api_client.get(path=reverse("import-runs-latest"))
 
@@ -90,12 +59,12 @@ class TestImportRun(AppTestCase):
         body = response.json()
         assert body["regionalTree"] is None and body["unresolvedGenreTags"] is None
         assert (body["songs"]["count"], body["songs"]["skippedCount"]) == (2, 3)
-        assert (body["canonicalTree"]["kind"], body["canonicalTree"]["count"]) == ("canonical_tree", 10)
+        assert (body["genreGraph"]["kind"], body["genreGraph"]["count"]) == ("genre_graph", 10)
 
     def test_list_then_newest_first_and_filtered_by_kind(self):
         for count in (1, 2):
             ImportRun.objects.create(kind=ImportRun.Kind.SONGS, count=count, skipped_count=0)
-        ImportRun.objects.create(kind=ImportRun.Kind.CANONICAL_TREE, count=3)
+        ImportRun.objects.create(kind=ImportRun.Kind.GENRE_GRAPH, count=3)
 
         all_runs = self.api_client.get(path=reverse("import-runs")).json()
         songs = self.api_client.get(path=reverse("import-runs"), data={"kind": "songs"}).json()

@@ -43,7 +43,7 @@ Every `Criteria` node has a 1:1 shadow `CriteriaPlaylist`, kept in sync automati
 
 `GenrePlaylist`/`TagPlaylist` (`grow/model/playlist/children/criteria/genre/`, `.../tag/`) are further specializations of `CriteriaPlaylist` backing the read-only genre/tag playlist endpoints.
 
-Net picture: one self-referential `Criteria` tree (parent/children + `CriteriaLineageRel` for precomputed ascendant/descendant lookups), `type` discriminating Genre vs Tag, with an auto-maintained shadow playlist per node that tracks attach to and get queried through.
+Net picture: one self-referential `Criteria` tree (`parent` is the display parent: API readers take parents from the reference genre graph, `grow/genre_graph/parents.py`; the lineage tables were dropped in migration 0193), `type` discriminating Genre vs Tag, with an auto-maintained shadow playlist per node that tracks attach to and get queried through.
 
 ## Required root genre labels
 
@@ -79,7 +79,7 @@ Identity (`request.user`, `request.auth`) decides what a caller may do; `get_own
 
 One thing this trace surfaces that's easy to miss: `AppModelViewSet` (api-kit) defaults **every** action (`list`/`create`/`retrieve`/`update`/`destroy`) to `MethodNotAllowed`. A concrete viewset gets nothing for free — `CriteriaViewSet` has to explicitly implement each one it wants to expose. If a new viewset silently 405s on an action you expected to work, this is why.
 
-`CriteriaDetailedSerializer` (`grow/serializer/model/criteria/output/detailed.py`) is a good example of the composition style used throughout: it nests `CriteriaMinimumSerializer` (parent/root/children), `CriteriaLineageRelWithoutDescendantSerializer` for ascendants, and `CriteriaPlaylistMinimumSerializer` for the shadow playlist. It returns a track count without embedding the tracks or descendants.
+`CriteriaDetailedSerializer` (`grow/serializer/model/criteria/output/detailed.py`) is a good example of the composition style used throughout: it nests `CriteriaMinimumSerializer` (parent/root/children), `CriteriaAscendantSerializer` for ascendants, and `CriteriaPlaylistMinimumSerializer` for the shadow playlist. It returns a track count without embedding the tracks or descendants.
 
 ## Settings model
 
@@ -94,7 +94,7 @@ ALBUM_MODEL = "grow.Album"
 
 There's no `PLAYLIST_MODEL` or `TAG_MODEL`/`GENRE_MODEL` — Tag/Genre are proxy models of `Criteria` (see above), and Playlist variants resolve through `CRITERIA_MODEL`'s FK graph rather than their own setting.
 
-`tests/settings.py` is independently maintained, not inherited from `grow/settings.py` (see `CLAUDE.md` for the general warning about this). Concrete divergences: in-memory SQLite instead of Postgres, no CORS/Host-validation/CamelCase middleware, hardcoded dummy secrets (`SECRET_KEY`, `PIPELINE_API_KEY`, `CURATION_API_KEY`), and no `GIT_COMMIT` build arg.
+`tests/settings.py` is independently maintained, not inherited from `grow/settings.py` (see `CLAUDE.md` for the general warning about this). Concrete divergences: a fixed test database (the host and port come from the testcontainers fixture) instead of `DATABASE_URL`, no CORS/Host-validation/CamelCase middleware, hardcoded dummy secrets (`SECRET_KEY`, `PIPELINE_API_KEY`, `CURATION_API_KEY`), and no `GIT_COMMIT` build arg.
 
 ## Exception handling
 
@@ -111,4 +111,4 @@ Consequences for migration authors:
 
 ## Testing & CI
 
-Pytest config (`pyproject.toml`): `DJANGO_SETTINGS_MODULE = "tests.settings"`, `--cov-fail-under=85`. CI (`.github/workflows/test.yml`) runs three jobs on PRs into `main`/`develop`: **Lint** (`ruff check`, `ruff format --check`, and `mypy grow` all as steps within this one job — not a separate mypy job), **Migration check** (`makemigrations --check --dry-run`), **Pytest**.
+Pytest config (`pyproject.toml`): `DJANGO_SETTINGS_MODULE = "tests.settings"`, `--cov-fail-under=85`. CI (`.github/workflows/ci.yml`) runs `lint / check` (pre-commit: ruff and mypy), `api-schema` and `pytest / check` (PostgreSQL, includes the migration check), aggregated with `coverage` by `Tests success`.

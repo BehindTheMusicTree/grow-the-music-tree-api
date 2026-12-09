@@ -1,0 +1,150 @@
+name: Grow API client prerelease
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Prerelease version (MAJOR.MINOR.PATCH-next.N)'
+        required: true
+        type: string
+      publish:
+        description: Publish the approved tarball to public npm
+        default: false
+        type: boolean
+      expected_sha:
+        description: Approved develop commit (required to publish)
+        type: string
+      expected_integrity:
+        description: Approved tarball SHA-512 integrity (required to publish)
+        type: string
+
+concurrency:
+  group: api-client-next-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/grow-api-client
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@v5.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+      - name: Select and set the temporary package version
+        id: prepare
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          EXPECTED_INTEGRITY: ${{ inputs.expected_integrity }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            VERSION=$(node release/next.mjs version)
+            if [[ -z "$VERSION" ]]; then exit 0; fi
+            export VERSION
+          fi
+          node release/next.mjs prepare
+          npm pkg set "version=$VERSION" "growApiSource=$GITHUB_SHA"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v4
+        if: steps.prepare.outputs.version != ''
+        with:
+          package_json_file: packages/grow-api-client/package.json
+      - name: Build and test the client
+        if: steps.prepare.outputs.version != ''
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm generate
+          test -z "$(git status --porcelain --untracked-files=all -- src/generated)"
+          pnpm build
+          pnpm test
+      - name: Pack and test the prerelease
+        id: pack
+        if: steps.prepare.outputs.version != ''
+        env:
+          VERSION: ${{ steps.prepare.outputs.version }}
+          EXPECTED_INTEGRITY: ${{ inputs.expected_integrity }}
+        run: |
+          destination="$RUNNER_TEMP/grow-api-client"
+          bash test/pack.sh "$destination"
+          tarball="$destination/behindthemusictree-grow-api-$VERSION.tgz"
+          tar -xOf "$tarball" package/package.json |
+            jq -e --arg version "$VERSION" '.name == "@behindthemusictree/grow-api" and .version == $version'
+          integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
+          if [[ -n "$EXPECTED_INTEGRITY" && "$integrity" != "$EXPECTED_INTEGRITY" ]]; then
+            echo "Built integrity $integrity differs from approved integrity $EXPECTED_INTEGRITY" >&2
+            exit 1
+          fi
+          echo "integrity=$integrity" >> "$GITHUB_OUTPUT"
+          {
+            echo "Grow API client \`$VERSION\`"
+            echo
+            echo "- Source SHA \`$GITHUB_SHA\`"
+            echo "- Integrity \`$integrity\`"
+            echo "- [Workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: steps.prepare.outputs.version != ''
+        with:
+          name: grow-api-client-next
+          path: ${{ runner.temp }}/grow-api-client/*.tgz
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    if: (github.event_name == 'push' || inputs.publish) && github.ref == 'refs/heads/develop' && needs.build.outputs.version != ''
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    environment: npm-next
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          name: grow-api-client-next
+          path: ${{ runner.temp }}/grow-api-client
+      - name: Publish and verify the approved tarball
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          EXPECTED_INTEGRITY: ${{ github.event_name == 'push' && needs.build.outputs.integrity || inputs.expected_integrity }}
+          BUILT_INTEGRITY: ${{ needs.build.outputs.integrity }}
+        run: |
+          tarball="$RUNNER_TEMP/grow-api-client/behindthemusictree-grow-api-$VERSION.tgz"
+          integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
+          test "$integrity" = "$BUILT_INTEGRITY"
+          test "$integrity" = "$EXPECTED_INTEGRITY"
+          node packages/grow-api-client/release/next.mjs publish "$tarball"

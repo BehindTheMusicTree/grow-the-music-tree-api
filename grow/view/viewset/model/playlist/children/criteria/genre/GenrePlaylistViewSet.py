@@ -31,18 +31,20 @@ from the_music_tree_genre_kit.playlist.Playlist import Playlist
 from the_music_tree_genre_kit.track.Track import Track
 from the_music_tree_genre_kit.view.viewset.playlist.PlaylistTracksActionMixin import FROM_QUERY_PARAM
 
+from grow.genre_graph.closure import genre_selections, selected_genres_query
+from grow.genre_graph.parents import classification_parents
 from grow.genre_graph.snapshot import graph_snapshot
 from grow.genre_music.artist import artist_catalogue_counts, playlist_counts
 from grow.genre_music.catalogue import GenreScopedCounts, catalogue_counts
-from grow.genre_music.selection import genre_tree_snapshot, parse_subgenres
-from grow.genre_music.selection_query import selected_genres_query
+from grow.genre_music.selection import parse_subgenres
 from grow.genre_music.summary_inputs import catalogue_count_annotation
 from grow.model.artist.Artist import Artist
-from grow.model.criteria.Criteria import Criteria
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.playlist.GenreMembershipCount import GenreMembershipCount
 from grow.query_expressions import InSubquery
+from grow.serializer.model.playlist.children.criteria.genre.output.detailed import GenrePlaylistDetailedSerializer
+from grow.serializer.model.playlist.children.criteria.genre.output.simple import GenrePlaylistSimpleSerializer
 from grow.serializer.model.playlist.children.criteria.output.simple import CriteriaPlaylistSimpleSerializer
 from grow.serializer.model.track_playlist_rel.output.in_page import TrackPlaylistRelInPageSerializer
 from grow.serializer.schema.genre import GenrePlaylistTreeRowSerializer
@@ -61,21 +63,8 @@ logger = logging.getLogger(__name__)
 _datetime = serializers.DateTimeField().to_representation
 
 
-def _parents_by_child(m2m) -> tuple[dict, list]:
-    parents: dict = {}
-    edges = []
-    for child_id, parent_id, uuid, name in m2m.through.objects.order_by(
-        "from_criteria_id", "to_criteria_id"
-    ).values_list("from_criteria_id", "to_criteria_id", "to_criteria__uuid", "to_criteria___name"):
-        parents.setdefault(child_id, []).append({"uuid": uuid, "name": name})
-        edges.append((parent_id, child_id))
-    return parents, edges
-
-
-def _tree_rows(queryset, artist_id: UUID | None = None) -> list[dict]:
+def _tree_rows(queryset, artist_id: UUID | None = None, *, closure_token: UUID | None = None) -> list[dict]:
     """CriteriaPlaylistSimpleSerializer's output from plain .values() rows: hydrating ~1.7k model graphs cost ~2s."""
-    additional, extra_edges = _parents_by_child(Criteria.additional_primary_parents)
-    secondary, _ = _parents_by_child(Criteria.secondary_parents)
     playlists = list(
         queryset.annotate(tracks_count=tracks_count_annotation()).values(
             "uuid",
@@ -101,22 +90,18 @@ def _tree_rows(queryset, artist_id: UUID | None = None) -> list[dict]:
             "criteria__genre__scene",
         )
     )
+    selections = genre_selections(closure_token)
     if artist_id is not None:
-        snapshot = genre_tree_snapshot()
-        songs_counts = artist_catalogue_counts(artist_id, snapshot)
-        graph: tuple = snapshot.tree_names, snapshot.primary_edges
+        songs_counts = artist_catalogue_counts(artist_id, selections)
     else:
         all_genres = list(
             GenrePlaylist.objects.filter(user__isnull=True)
             .annotate(catalogue_count=catalogue_count_annotation())
-            .values_list("criteria_id", "catalogue_count", "criteria__tree_name", "criteria__parent_id")
+            .values_list("criteria_id", "catalogue_count")
         )
-        trees = {genre: tree for genre, _, tree, _ in all_genres if genre is not None}
-        edges = [(parent, genre) for genre, _, _, parent in all_genres if genre is not None and parent in trees]
-        edges.extend((parent, child) for parent, child in extra_edges if parent in trees and child in trees)
-        graph = trees, edges
-        songs_counts = catalogue_counts({genre: count for genre, count, _, _ in all_genres}, graph)
-    membership_counts = playlist_counts(artist_id, graph)
+        songs_counts = catalogue_counts({genre: count for genre, count in all_genres}, selections.selections)
+    membership_counts = playlist_counts(artist_id, selections)
+    parents = classification_parents()
     rows = []
     for r in playlists:
         criteria_id = r["criteria_id"]
@@ -137,8 +122,7 @@ def _tree_rows(queryset, artist_id: UUID | None = None) -> list[dict]:
                 "side": r["criteria__genre__side"],
                 "wikidata_id": r["criteria__genre__wikidata_id"],
                 "tree_name": r["criteria__tree_name"],
-                "primary_parents": ([criteria_parent] if criteria_parent else []) + additional.get(criteria_id, []),
-                "secondary_parents": secondary.get(criteria_id, []),
+                "primary_parents": parents.get(criteria_id, []),
             }
         rows.append(
             {
@@ -165,8 +149,8 @@ def _tree_rows(queryset, artist_id: UUID | None = None) -> list[dict]:
         counts = membership_counts.get(row["uuid"])
         if counts is None:
             empty_scopes = {"all": 0}
-            if row["criteria"] and row["criteria"]["tree_name"] == "canonical":
-                empty_scopes.update(canonical=0, regional=0)
+            if row["criteria"] and row["criteria"]["tree_name"] == "global":
+                empty_scopes.update({"global": 0, "regional": 0})
             counts = GenreScopedCounts(0, empty_scopes)
         row["genre_only_tracks_count"] = counts.genre_only_tracks_count
         row["genre_and_subgenres_tracks_count"] = counts.genre_and_subgenres_tracks_count
@@ -182,6 +166,14 @@ def _tree_rows(queryset, artist_id: UUID | None = None) -> list[dict]:
         }
         core = {row["uuid"] for row in rows if row["uuid"] in kept and row["name"] == "Core electronic"}
         kept.update(row["uuid"] for row in rows if row["parent"] and row["parent"]["uuid"] in core)
+        # Rows are placed under their display parent, which the graph roll-up may not reach (a genre without a node,
+        # an edit not yet published): keep that chain so no row points to a pruned parent.
+        by_uuid = {row["uuid"]: row for row in rows}
+        for uuid in list(kept):
+            parent = by_uuid[uuid]["parent"]
+            while parent and parent["uuid"] in by_uuid and parent["uuid"] not in kept:
+                kept.add(parent["uuid"])
+                parent = by_uuid[parent["uuid"]]["parent"]
         rows = [row for row in rows if row["uuid"] in kept]
     return rows
 
@@ -214,7 +206,12 @@ def _tree_rows(queryset, artist_id: UUID | None = None) -> list[dict]:
 )
 class GenrePlaylistViewSet(CriteriaPlaylistViewSet):
     def __init__(self, **kwargs):
-        super().__init__(model_class=GenrePlaylist, **kwargs)
+        super().__init__(
+            model_class=GenrePlaylist,
+            simple_serializer_class=GenrePlaylistSimpleSerializer,
+            detailed_serializer_class=GenrePlaylistDetailedSerializer,
+            **kwargs,
+        )
 
     @action(detail=True, methods=["get"], url_path="tracks", pagination_class=PlaylistTracksPagination)
     def tracks(self, request, *args, **kwargs):
@@ -240,12 +237,10 @@ class GenrePlaylistViewSet(CriteriaPlaylistViewSet):
                 raise ValidationError({"subgenres": "Genreless has no subgenres."})
             return Q(**{f"{field}__isnull": True})
         if coverage == CriteriaCoverage.ONLY:
-            parse_subgenres(self.request.query_params.get("subgenres"), coverage, "canonical")
+            parse_subgenres(self.request.query_params.get("subgenres"), coverage, "global")
             return Q(**{field: playlist.criteria_id})
         scope = parse_subgenres(self.request.query_params.get("subgenres"), coverage, playlist.criteria.tree_name)
-        selected = selected_genres_query(
-            playlist.criteria_id, playlist.criteria.tree_name, scope, using=TrackPlaylistRel.objects.db
-        )
+        selected = selected_genres_query(playlist.criteria_id, scope, using=TrackPlaylistRel.objects.db)
         return InSubquery(F(field), selected)
 
     def get_track_playlist_rel_queryset(self, playlist):
@@ -317,7 +312,7 @@ class GenrePlaylistViewSet(CriteriaPlaylistViewSet):
             body = self.get_renderers()[0].render(_tree_rows(queryset, artist_id))
             return HttpResponse(body, content_type="application/json", headers={"Cache-Control": "no-store"})
 
-        token = GenreTreeVersion.current_token()
+        token, closure_token = GenreTreeVersion.current_tokens()
         version = f"scoped-v3-{tree_name}-{settings.GIT_COMMIT}-{token}"
         etag = f'"{version}"'
         headers = {"ETag": etag, "Cache-Control": "no-cache"}
@@ -334,7 +329,7 @@ class GenrePlaylistViewSet(CriteriaPlaylistViewSet):
             queryset = CriteriaPlaylistFilterSet(queryset=self.get_queryset()).filter_tree_name(
                 self.get_queryset(), FilterFields.TREE_NAME, tree_name
             )
-            body = self.get_renderers()[0].render(_tree_rows(queryset))
+            body = self.get_renderers()[0].render(_tree_rows(queryset, closure_token=closure_token))
             try:
                 cache.set(cache_key, body, TREE_CACHE_TTL)
             except RedisError:

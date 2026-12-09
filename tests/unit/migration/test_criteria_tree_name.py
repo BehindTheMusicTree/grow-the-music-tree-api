@@ -14,7 +14,7 @@ class TestCase(AppTestCase):
         # Recreates the mid-migration schema/state: `tree_name` added, `allows_multiple_primary_parents` not yet removed.
         with connection.cursor() as cursor:
             cursor.execute(
-                "ALTER TABLE grow_criteria ADD COLUMN allows_multiple_primary_parents bool NOT NULL DEFAULT 0"
+                "ALTER TABLE grow_criteria ADD COLUMN allows_multiple_primary_parents bool NOT NULL DEFAULT false"
             )
         state = MigrationLoader(connection).project_state(("grow", "0032_historyentry_actor"))
         migration_module.Migration.operations[0].state_forwards("grow", state)
@@ -31,7 +31,7 @@ class TestCase(AppTestCase):
 
     def test_flag_maps_to_tree_name_and_back(self):
         migration_module.flag_to_tree_name(self.apps, None)
-        assert self._values("tree_name") == ["canonical", "regional"]
+        assert self._values("tree_name") == ["global", "regional"]
 
         self.Criteria.objects.update(allows_multiple_primary_parents=False)
         migration_module.tree_name_to_flag(self.apps, None)

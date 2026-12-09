@@ -1,31 +1,52 @@
-import unicodedata
+import os
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
-from django.db import connection
-from django.db.backends.signals import connection_created
+from django.conf import settings
+from django.db import connection, transaction
+from testcontainers.community.postgres import PostgresContainer
+from the_music_tree_genre_kit.genre_graph import storage
 
+from grow.genre_graph import snapshot
 from tests.utils.restore_kit_seeded_data import restore_kit_seeded_data, snapshot_kit_seeded_data
+from tests.utils.song_graph import reset_extra_parents
 
 
-def _grow_search_norm(value: str | None) -> str | None:
-    if value is None:
-        return None
-    return "".join(c for c in unicodedata.normalize("NFKD", value) if not unicodedata.combining(c)).lower()
+@pytest.fixture(scope="session")
+def postgres_container():
+    """One PostgreSQL 16 server per test session, like prod, staging and perf."""
+    with PostgresContainer("postgres:16-alpine", driver=None) as container:
+        yield container
 
 
-def _register_search_norm(sender, connection, **kwargs):
-    if connection.vendor == "sqlite":
-        connection.connection.create_function("grow_search_norm", 1, _grow_search_norm, deterministic=True)
-
-
-connection_created.connect(_register_search_norm)
+@pytest.fixture(scope="session")
+def django_db_modify_db_settings(postgres_container, django_db_modify_db_settings_xdist_suffix):
+    """Point the fixed `DATABASES` of tests.settings at the session container before Django creates the test database."""
+    default = settings.DATABASES["default"]
+    default.update(
+        HOST=postgres_container.get_container_host_ip(),
+        PORT=str(postgres_container.get_exposed_port(5432)),
+        USER=postgres_container.username,
+        PASSWORD=postgres_container.password,
+    )
+    # Tests that start a child interpreter or a scratch database rebuild their connection from this URL.
+    os.environ["POSTGRES_TEST_DATABASE_URL"] = (
+        f"postgres://{default['USER']}:{default['PASSWORD']}@{default['HOST']}:{default['PORT']}/{default['NAME']}"
+    )
 
 
 @pytest.fixture(scope="session")
 def migration_seed_snapshot(django_db_setup, django_db_blocker):
     with django_db_blocker.unblock():
         return snapshot_kit_seeded_data()
+
+
+@pytest.fixture(autouse=True)
+def reset_declared_graph_parents():
+    """Extra graph parents declared by a test are published by its next install only."""
+    yield
+    reset_extra_parents()
 
 
 @pytest.fixture(autouse=True)
@@ -49,26 +70,31 @@ def restore_flushed_migration_seeds(request):
     restore_kit_seeded_data(snapshot)
 
 
-@pytest.fixture(scope="session", autouse=True)
-def sqlite_flush_graph_guards(django_db_setup):
-    if connection.vendor != "sqlite":
-        yield
-        return
+@pytest.fixture(autouse=True)
+def graph_read_snapshot_in_test_case(monkeypatch):
+    """`graph_read_snapshot` refuses to start inside an atomic block, and a Django `TestCase` wraps every test in two.
 
-    original = connection.ops.sql_flush
+    Only those test blocks count as outside: the snapshot then runs in a savepoint, without REPEATABLE READ, which
+    cannot be set after the test's first query. An atomic block opened by the code under test is still refused, and
+    transactional tests (query budgets, concurrency) keep the real protocol."""
+    kit_snapshot = storage.graph_read_snapshot
 
-    def sql_flush(style, tables, **kwargs):
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'")
-            guards = cursor.fetchall()
-        drops = [f"DROP TRIGGER {connection.ops.quote_name(name)}" for name, _ in guards]
-        return drops + original(style, tables, **kwargs) + [sql for _, sql in guards]
+    @contextmanager
+    def graph_read_snapshot():
+        blocks = connection.atomic_blocks
+        if getattr(connection, "graph_snapshot_depth", 0) or not blocks or not all(b._from_testcase for b in blocks):
+            with kit_snapshot():
+                yield
+            return
+        with transaction.atomic():
+            connection.graph_snapshot_depth = 1
+            try:
+                yield
+            finally:
+                connection.graph_snapshot_depth = 0
 
-    connection.ops.sql_flush = sql_flush
-    try:
-        yield
-    finally:
-        connection.ops.sql_flush = original
+    monkeypatch.setattr(storage, "graph_read_snapshot", graph_read_snapshot)
+    monkeypatch.setattr(snapshot, "graph_read_snapshot", graph_read_snapshot)
 
 
 @pytest.fixture(autouse=True)

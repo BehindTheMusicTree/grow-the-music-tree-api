@@ -1,0 +1,15 @@
+{
+  "release_branch": "main",
+  "version": {
+    "path": "packages/grow-api-client/package.json",
+    "format": "json",
+    "key": "version"
+  },
+  "mirrors": [],
+  "tag_prefix": "api-client-v",
+  "changelog": "packages/grow-api-client/CHANGELOG.md",
+  "outputs": {
+    "github_release": false,
+    "packages": ["@behindthemusictree/grow-api"]
+  }
+}

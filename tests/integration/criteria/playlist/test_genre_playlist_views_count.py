@@ -6,6 +6,7 @@ from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlayl
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 TREE_PATH = reverse("genre-playlist-list") + "tree/"
 
@@ -15,6 +16,7 @@ class TestCase(AppTestCase):
         super().setUp()
         self.rock = self.model_fixture_factory.create_genre("Rock")
         self.punk = self.model_fixture_factory.create_genre("Punk", parent=self.rock)
+        install_graph_from_parents()
 
     def _views(self, genre: Genre) -> int:
         return GenrePlaylist.objects.get(criteria=genre).views_count
@@ -75,7 +77,7 @@ class TestCase(AppTestCase):
     def test_tree_exposes_views_count(self):
         self.model_fixture_factory.create_song(title="A", genre=self.punk, youtube_view_count=40)
 
-        rows = self.api_client.get(TREE_PATH, {"tree_name": "canonical"}).json()
+        rows = self.api_client.get(TREE_PATH, {"tree_name": "global"}).json()
         views = {row["criteria"]["name"]: row["viewsCount"] for row in rows if row["criteria"]}
 
         assert views == {"Rock": 40, "Punk": 40}

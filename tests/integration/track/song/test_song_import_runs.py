@@ -6,7 +6,7 @@ from unittest.mock import ANY, patch
 
 import pytest
 from django.conf import settings
-from django.db import connection
+from django.db import IntegrityError, connection, transaction
 from django.http import UnreadablePostError
 from django.urls import reverse
 from django.utils import timezone
@@ -20,6 +20,7 @@ from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt
 from grow.bulk_import.run_steps import run_steps
+from grow.bulk_import.staging_partitions import purge_orphan_staging
 from grow.genre_music.catalogue_verification import stored_catalogue_bucket_counts, verify_catalogue_counts
 from grow.genre_music.membership import membership_bucket_counts, stored_membership_bucket_counts
 from grow.model.artist.Artist import Artist
@@ -39,7 +40,8 @@ from grow.track.bulk_import.merge import _merge
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.essential_songs import add_essential_song
-from tests.utils.song_graph import install_song_graph
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph, link_extra_parents
+from tests.utils.staging import ensure_staging_partitions
 
 MBID = "b1a9c0e9-d987-4042-ae91-78d6a3267d69"
 OTHER_MBID = "0c4b2a83-6a5c-4c1d-9f43-3b9d8f0b2e11"
@@ -89,16 +91,19 @@ class TestImportRunProtocol(AppTestCase):
 
     def test_create_run_abandons_earlier_runs(self):
         first = self._create_run()
+        ensure_staging_partitions(first)
         SongImportStaging.objects.create(
             run_id=first, part=0, musicbrainz_recording_id=MBID, title="t", artist="a", genre_name=None
         )
 
         committed = BulkImportRun.objects.create(kind=ImportRun.Kind.SONGS, committed_on=timezone.now())
+        ensure_staging_partitions(committed.pk)
         SongImportStaging.objects.create(
             run_id=committed.pk, part=0, musicbrainz_recording_id=MBID, title="t", artist="a", genre_name=None
         )
 
         second = self._create_run()
+        purge_orphan_staging()  # queued by the request for the worker
 
         assert sorted(BulkImportRun.objects.values_list("pk", flat=True)) == [committed.pk, second]
         assert list(SongImportStaging.objects.values_list("run_id", flat=True)) == [committed.pk]
@@ -115,7 +120,6 @@ class TestImportRunProtocol(AppTestCase):
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
-    @pytest.mark.postgres
     def test_invalid_deletion_then_400_and_nothing_staged(self):
         run_id = self._create_run("delta")
 
@@ -191,7 +195,6 @@ class TestImportRunProtocol(AppTestCase):
         assert sorted(track["title"] for track in response.json()["results"]) == ["Kept", "No genre", "No video"]
 
 
-@pytest.mark.postgres
 class TestImportRunMerge(AppTestCase):
     def setUp(self):
         super().setUp()
@@ -219,14 +222,9 @@ class TestImportRunMerge(AppTestCase):
 
     def _review(self, songs: list[dict]) -> tuple[dict, list[dict]]:
         """Installs a graph mirroring the stored genres and derives the reviewed assignments from `genre_name`."""
-        genres = list(Genre.objects.filter(user__isnull=True))
-        by_pk = {genre.pk: genre for genre in genres}
-        stored: dict = {genre: [] for genre in genres}
-        for song in Song.objects.filter(genre__in=genres):
-            stored[by_pk[song.genre_id]].append(song)
-        dataset = install_song_graph(stored)
+        dataset = install_graph_from_parents()
         dataset.refresh_from_db()  # attributions bump the membership revision after the graph is installed
-        by_name = {genre.name.lower(): genre for genre in genres}
+        by_name = {genre.name.lower(): genre for genre in Genre.objects.filter(user__isnull=True)}
         rows = []
         for song in songs:
             name = song.get("genre_name")
@@ -450,9 +448,82 @@ class TestImportRunMerge(AppTestCase):
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_setting('grow.skip_views_count_song_update', true)")
             assert cursor.fetchone()[0] != "on"
+            cursor.execute("SELECT current_setting('grow.song_genre_unchanged', true)")
+            assert cursor.fetchone()[0] != "on"
         song = Song.objects.get(musicbrainz_recording_id=OTHER_MBID)
         Song.objects.update_instance(song, actor=None, youtube_view_count=100)
         assert CriteriaPlaylist.objects.get(criteria=rock).views_count == 125
+
+    def _song_update_triggers(self, unchanged: bool) -> set[str]:
+        song = Song.objects.get(musicbrainz_recording_id=MBID)
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SELECT set_config('grow.song_genre_unchanged', %s, true)", ["on" if unchanged else "off"])
+            cursor.execute(
+                "EXPLAIN (ANALYZE, FORMAT JSON) UPDATE grow_song SET youtube_view_count = 42 WHERE track_id = %s",
+                [song.pk],
+            )
+            plan = cursor.fetchone()[0]
+            transaction.set_rollback(True)
+        plan = json.loads(plan) if isinstance(plan, str) else plan
+        return {trigger["Trigger Name"] for trigger in plan[0].get("Triggers", [])}
+
+    def test_genre_statement_triggers_skip_song_updates_under_genre_unchanged_flag(self):
+        self.model_fixture_factory.create_genre("Rock")
+        self._sync([SONG])
+        gated = {"genre_catalogue_s_update", "genre_membership_s_update", "sync_rel_genre_from_track"}
+
+        assert gated <= self._song_update_triggers(unchanged=False)
+        assert not gated & self._song_update_triggers(unchanged=True)
+
+    def test_merge_sets_genre_unchanged_flag_for_update_songs_only(self):
+        self.model_fixture_factory.create_genre("Rock")
+        self._sync([SONG])
+        flag_by_step: dict[str, str | None] = {}
+
+        def recording_run_steps(cursor, steps, params):
+            steps = list(steps)
+            cursor.execute("SELECT current_setting('grow.song_genre_unchanged', true)")
+            flag = cursor.fetchone()[0]
+            for label, _ in steps:
+                flag_by_step[label] = flag
+            return run_steps(cursor, steps, params)
+
+        with patch("grow.track.bulk_import.merge.run_steps", recording_run_steps):
+            self._sync([{**SONG, "youtube_view_count": 3}], mode="delta")
+
+        assert flag_by_step["update_songs"] == "on"
+        assert flag_by_step["insert_songs"] != "on"
+
+    def test_genre_change_under_genre_unchanged_flag_is_rejected(self):
+        self.model_fixture_factory.create_genre("Rock")
+        pop = self.model_fixture_factory.create_genre("Pop")
+        self._sync([SONG])
+        song = Song.objects.get(musicbrainz_recording_id=MBID)
+
+        def move_song_under_flag() -> None:
+            with transaction.atomic(), connection.cursor() as cursor:
+                cursor.execute("SELECT set_config('grow.song_genre_unchanged', 'on', true)")
+                cursor.execute("SELECT set_config('grow.membership_maintenance', 'on', true)")
+                cursor.execute("UPDATE grow_song SET genre_id = %s WHERE track_id = %s", [pop.pk, song.pk])
+
+        with pytest.raises(IntegrityError, match=r"grow\.song_genre_unchanged is on"):
+            move_song_under_flag()
+
+    def test_delta_moving_and_reviewing_songs_keeps_rels_and_counts_exact(self):
+        rock = self.model_fixture_factory.create_genre("Rock")
+        pop = self.model_fixture_factory.create_genre("Pop")
+        other = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other", "youtube_video_id": "othervideo1"}
+        self._sync([{**SONG, "youtube_view_count": 10}, {**other, "youtube_view_count": 5}])
+
+        self._sync(
+            [{**SONG, "genre_name": "Pop", "youtube_view_count": 20}, {**other, "youtube_view_count": 6}], mode="delta"
+        )
+
+        assert self._playlist_tracks(rock) == ["Other"]
+        assert self._playlist_tracks(pop) == [SONG["title"]]
+        assert self._assert_views_count_matches_rels() == {"Rock": 6, "Pop": 20}
+        counts = self._assert_catalogue_counts_exact()
+        assert (counts[rock.pk], counts[pop.pk]) == (1, 1)
 
     def test_playlist_views_count_follows_playability_and_video_change(self):
         rock = self.model_fixture_factory.create_genre("Rock")
@@ -484,6 +555,22 @@ class TestImportRunMerge(AppTestCase):
         self._sync([{**SONG, "genre_name": "progressive rock"}])
 
         assert self._playlist_tracks(prog) == self._playlist_tracks(rock) == ["Comfortably Numb"]
+
+    def test_import_lists_song_in_every_graph_ancestor_playlist(self):
+        rock = self.model_fixture_factory.create_genre("Rock")
+        jazz = self.model_fixture_factory.create_genre("Jazz")
+        music = self.model_fixture_factory.create_genre("Music")
+        rock.parent = music
+        rock.save()
+        fusion = self.model_fixture_factory.create_genre("Fusion", parent=rock)
+        link_extra_parents(fusion, jazz)
+        pop = self.model_fixture_factory.create_genre("Pop")
+
+        self._sync([{**SONG, "genre_name": "Fusion"}])
+
+        for genre in (fusion, rock, jazz, music):
+            assert self._playlist_tracks(genre) == ["Comfortably Numb"], genre.name
+        assert self._playlist_tracks(pop) == []
 
     def test_reimport_updates_in_place_and_moves_playlists(self):
         rock = self.model_fixture_factory.create_genre("Rock")
@@ -795,6 +882,16 @@ class TestImportRunMerge(AppTestCase):
         assert Song.objects.get(musicbrainz_recording_id=MBID).title == SONG["title"]
         assert all(report.valid for report in verify_catalogue_counts().values())
         assert stored_membership_bucket_counts() == membership_bucket_counts()
+
+    def test_missing_genreless_playlist_then_merge_fails_and_commits_nothing(self):
+        run_id = self._create_run([SONG])
+        GenrePlaylist.objects.filter(user=None, criteria=None).delete()
+
+        response = self.api_client.post(path=f"{RUNS}{run_id}/commit/")
+
+        assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+        assert ImportAttempt.objects.get(run_id=run_id).state == ImportAttempt.State.FAILED
+        assert not Song.objects.exists()
 
     def test_delta_run_upserts_without_deleting_unlisted_tracks(self):
         rock = self.model_fixture_factory.create_genre("Rock")

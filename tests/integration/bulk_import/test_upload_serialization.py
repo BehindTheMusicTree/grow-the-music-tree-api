@@ -19,8 +19,9 @@ from grow.model.import_run.ImportRun import ImportRun
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from grow.view.viewset.mixin.BulkImportRunMixin import assignment_part_upload_action, bulk_import_run_actions
+from tests.utils.staging import ensure_staging_partitions
 
-pytestmark = [pytest.mark.postgres, pytest.mark.django_db(transaction=True)]
+pytestmark = [pytest.mark.django_db(transaction=True)]
 MODULE = "grow.view.viewset.mixin.BulkImportRunMixin"
 
 
@@ -33,7 +34,9 @@ def reviewed_data(**parts):
 
 
 def request(body=b"", data=None):
-    return SimpleNamespace(data=data or {}, body=body, user=None, owner=None, auth=SimpleNamespace(role="pipeline"))
+    return SimpleNamespace(
+        data=data or {}, body=body, user=None, owner=None, auth=SimpleNamespace(role="pipeline"), headers={}
+    )
 
 
 def actions(loader):
@@ -75,6 +78,7 @@ def test_inflight_part_is_serialized_with_commit_abandonment_and_replacement(ope
             held.set()
             if not release.wait(10):
                 raise TimeoutError("Upload test did not release loader")
+        ensure_staging_partitions(run_id)
         SongImportStaging.objects.filter(run_id=run_id, part=part).delete()
         SongImportStaging.objects.create(
             run_id=run_id, part=part, musicbrainz_recording_id=mbid, title="Song", artist="Artist"
@@ -99,7 +103,7 @@ def test_inflight_part_is_serialized_with_commit_abandonment_and_replacement(ope
     with (
         patch(f"{MODULE}.spooled_body", side_effect=lambda req: io.BytesIO(req.body)),
         patch(f"{MODULE}.require_reviewed_contract"),
-        patch(f"{MODULE}.require_complete_run"),
+        patch(f"{MODULE}.require_committable_run"),
         patch(f"{MODULE}.enqueue_merge"),
         ThreadPoolExecutor(max_workers=2) as pool,
     ):
@@ -177,6 +181,7 @@ def test_assignment_upload_serializes_with_publication_and_abandonment(operation
             held.set()
             if not release.wait(10):
                 raise TimeoutError("Assignment upload test did not release loader")
+        ensure_staging_partitions(run_id)
         SongAssignmentStaging.objects.filter(run_id=run_id, part=part).delete()
         SongAssignmentStaging.objects.create(run_id=run_id, part=part, musicbrainz_recording_id=mbid, assignments={})
         return 1
@@ -245,7 +250,7 @@ def test_assignment_upload_rechecks_run_after_spooling(operation):
 
     with (
         patch(f"{MODULE}.spooled_body", side_effect=spool),
-        patch(f"{MODULE}.require_complete_run"),
+        patch(f"{MODULE}.require_committable_run"),
         patch(f"{MODULE}.require_reviewed_contract"),
         patch(f"{MODULE}.enqueue_merge"),
         patch(f"{MODULE}.load_assignment_part", side_effect=lambda *args: pytest.fail("Late assignments loaded")),

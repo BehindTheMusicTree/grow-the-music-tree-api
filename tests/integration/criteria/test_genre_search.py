@@ -19,7 +19,6 @@ from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.restore_kit_seeded_data import restore_kit_seeded_data, snapshot_kit_seeded_data
 
 
-@pytest.mark.postgres
 class TestGenreSearch(TransactionTestCase):
     @classmethod
     def setUpClass(cls):
@@ -31,7 +30,7 @@ class TestGenreSearch(TransactionTestCase):
         cache.clear()
         restore_kit_seeded_data(self.seed_snapshot)
         CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
-        GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4()})
+        GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
         self.api_client = AppApiClient()
         self.api_client.credentials()
         self.factory = ModelFixtureFactory(None)
@@ -59,7 +58,7 @@ class TestGenreSearch(TransactionTestCase):
             "uuid": str(punk.uuid),
             "name": "Punk rock",
             "wikidata_id": "Q3071",
-            "tree_name": CriteriaTreeName.CANONICAL,
+            "tree_name": CriteriaTreeName.GLOBAL,
             "genre_playlist_uuid": str(punk.criteria_playlist.uuid),
             "is_umbrella": False,
             "root": {"uuid": str(rock.uuid), "name": "Rock"},
@@ -101,7 +100,7 @@ class TestGenreSearch(TransactionTestCase):
         self.genre("Jazz in France", tree_name=CriteriaTreeName.REGIONAL)
 
         assert self.names("jazz", tree_name=CriteriaTreeName.REGIONAL) == ["Jazz in France"]
-        assert self.names("jazz", tree_name=CriteriaTreeName.CANONICAL) == ["Jazz"]
+        assert self.names("jazz", tree_name=CriteriaTreeName.GLOBAL) == ["Jazz"]
         assert sorted(self.names("jazz")) == ["Jazz", "Jazz in France"]
 
     def test_unaccepted_root_subtree_excluded(self):

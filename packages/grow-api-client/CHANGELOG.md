@@ -1,0 +1,21 @@
+# Changelog
+
+## [Unreleased]
+
+- Remove `entity_membership_overrides` from the curation list names and from the `curation_export` response.
+- Mark `children` and `ascendants` of the detailed genre read-only, which drops them from the writable genre types; they now include graph-only parents and children.
+- Publish prereleases from each develop push without waiting for develop CI, which re-ran the tree its pull request had already validated.
+- Type integer response fields as numbers within their database column range (`playCount`, `position`, `degree`, `recordingCount`, `firstReleaseYear`, artist `beginYear`/`endYear`) instead of `bigint`, which rejected the numbers JSON parsing yields. A test fails if a generated schema uses `bigint` again.
+- Type `essentialSongs` and `catalogue` of the detailed genre instead of untyped records.
+- Add `redirect_self_edge` to the `GET curation/review/` reasons, and document the curation history `list` filter as matching a list's former names.
+
+- Split Zod schemas into one module per schema and mark the package side-effect free, so consumers bundle only the schemas they import.
+
+- Publish pending client changes from the next validated develop commit, even when CI was cancelled on the push that introduced them.
+
+- Generate TypeScript types and Zod schemas from grow’s OpenAPI contract.
+- Preserve future response enum strings so older clients can display a fallback.
+
+## [0.0.0]
+
+- Establish the release-policy baseline for the package.

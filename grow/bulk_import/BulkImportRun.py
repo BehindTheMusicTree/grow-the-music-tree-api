@@ -2,9 +2,7 @@ from django.db import models
 
 from grow.model.import_run.ImportRun import ImportRun
 
-# Not an `ImportRun.Kind`: its runs are recorded per tree (canonical / regional), so `/imports/latest/` never lists it.
-GENRE_TREES_KIND = "genre_trees"
-GENRE_GRAPH_KIND = "genre_graph"
+GENRE_GRAPH_KIND = ImportRun.Kind.GENRE_GRAPH
 
 
 class BulkImportRun(models.Model):
@@ -14,9 +12,7 @@ class BulkImportRun(models.Model):
         FULL = "full"
         DELTA = "delta"
 
-    kind = models.TextField(
-        choices=[*ImportRun.Kind.choices, (GENRE_TREES_KIND, "Genre Trees"), (GENRE_GRAPH_KIND, "Genre Graph")]
-    )
+    kind = models.TextField(choices=ImportRun.Kind.choices)
     # `full`: the run is the whole catalog, so owner rows missing from it are deleted. `delta`: only changed rows plus
     # explicit deletions (`BulkImportDeletion`), nothing else is deleted.
     mode = models.TextField(choices=Mode.choices, default=Mode.FULL)
@@ -32,6 +28,10 @@ class BulkImportRun(models.Model):
     graph_revision = models.UUIDField(null=True)
     membership_revision = models.UUIDField(null=True)
     expected_parts = models.JSONField(null=True)
+    # The pipeline run this import was made for (`X-Pipeline-Run-Request`), copied onto each attempt.
+    pipeline_run_request = models.ForeignKey(
+        "grow.PipelineRunRequest", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
 
     class Meta:
         db_table = "grow_bulk_import_run"
@@ -43,6 +43,12 @@ class BulkImportRun(models.Model):
                         kind=ImportRun.Kind.SONGS,
                         graph_revision__isnull=False,
                         membership_revision__isnull=False,
+                        expected_parts__isnull=False,
+                    )
+                    | models.Q(
+                        kind=ImportRun.Kind.ARTISTS,
+                        graph_revision__isnull=True,
+                        membership_revision__isnull=True,
                         expected_parts__isnull=False,
                     )
                 ),

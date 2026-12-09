@@ -1,0 +1,123 @@
+[
+  {
+    "uuid": "00000000-0000-4000-8000-000000000001",
+    "name": "Genreless",
+    "criteria": null,
+    "parent": null,
+    "root": {
+      "uuid": "00000000-0000-4000-8000-000000000001",
+      "name": "Genreless"
+    },
+    "tracksCount": 0,
+    "viewsCount": 0,
+    "songsCount": 0,
+    "catalogue": {
+      "genreOnlyTracksCount": 0,
+      "genreAndSubgenresTracksCount": {
+        "all": 0
+      }
+    },
+    "isUnacceptedRoot": false,
+    "isUmbrella": false,
+    "scene": null,
+    "createdOn": "2026-01-02T03:04:05.000000+00:00",
+    "updatedOn": null,
+    "genreOnlyTracksCount": 0,
+    "genreAndSubgenresTracksCount": {
+      "all": 0
+    }
+  },
+  {
+    "uuid": "00000000-0000-4000-8000-000000000002",
+    "name": "Root",
+    "criteria": {
+      "uuid": "00000000-0000-4000-8000-000000000003",
+      "name": "Root",
+      "parent": null,
+      "createdOn": "2026-01-02T03:04:05.000000+00:00",
+      "side": null,
+      "wikidataId": null,
+      "treeName": "global",
+      "primaryParents": []
+    },
+    "parent": null,
+    "root": {
+      "uuid": "00000000-0000-4000-8000-000000000002",
+      "name": "Root"
+    },
+    "tracksCount": 0,
+    "viewsCount": 0,
+    "songsCount": 0,
+    "catalogue": {
+      "genreOnlyTracksCount": 0,
+      "genreAndSubgenresTracksCount": {
+        "global": 0,
+        "regional": 0,
+        "all": 0
+      }
+    },
+    "isUnacceptedRoot": false,
+    "isUmbrella": false,
+    "scene": null,
+    "createdOn": "2026-01-02T03:04:05.000000+00:00",
+    "updatedOn": null,
+    "genreOnlyTracksCount": 0,
+    "genreAndSubgenresTracksCount": {
+      "all": 0,
+      "global": 0,
+      "regional": 0
+    }
+  },
+  {
+    "uuid": "00000000-0000-4000-8000-000000000004",
+    "name": "Child",
+    "criteria": {
+      "uuid": "00000000-0000-4000-8000-000000000005",
+      "name": "Child",
+      "parent": {
+        "uuid": "00000000-0000-4000-8000-000000000003",
+        "name": "Root"
+      },
+      "createdOn": "2026-01-02T03:04:05.000000+00:00",
+      "side": null,
+      "wikidataId": null,
+      "treeName": "global",
+      "primaryParents": [
+        {
+          "uuid": "00000000-0000-4000-8000-000000000003",
+          "name": "Root"
+        }
+      ]
+    },
+    "parent": {
+      "uuid": "00000000-0000-4000-8000-000000000002",
+      "name": "Root"
+    },
+    "root": {
+      "uuid": "00000000-0000-4000-8000-000000000002",
+      "name": "Root"
+    },
+    "tracksCount": 0,
+    "viewsCount": 0,
+    "songsCount": 0,
+    "catalogue": {
+      "genreOnlyTracksCount": 0,
+      "genreAndSubgenresTracksCount": {
+        "global": 0,
+        "regional": 0,
+        "all": 0
+      }
+    },
+    "isUnacceptedRoot": false,
+    "isUmbrella": false,
+    "scene": null,
+    "createdOn": "2026-01-02T03:04:05.000000+00:00",
+    "updatedOn": null,
+    "genreOnlyTracksCount": 0,
+    "genreAndSubgenresTracksCount": {
+      "all": 0,
+      "global": 0,
+      "regional": 0
+    }
+  }
+]

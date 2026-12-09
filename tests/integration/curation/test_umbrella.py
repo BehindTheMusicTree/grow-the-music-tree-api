@@ -5,6 +5,7 @@ from django.urls import reverse
 from rest_framework import status
 
 from grow.curation.rows import InvalidRow
+from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_song_graph
@@ -49,6 +50,23 @@ class TestCase(AppTestCase):
 
         assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q9")) == "created"
 
+    def test_umbrella_entry_for_graph_genre_follows_graph_children(self):
+        techno = self._genre("Techno", "Q9")
+        house = self._genre("House", "Q8")
+        detroit = self._genre("Detroit techno", "Q10", parent=house)
+        install_song_graph({techno: [], house: [], detroit: []}, classifications=[(detroit, techno)])
+
+        with self.assertRaises(InvalidRow):
+            CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q8"))
+        assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q9")) == "created"
+
+    def test_umbrella_entry_for_graph_genre_with_child_lacking_a_node_then_created(self):
+        techno = self._genre("Techno", "Q9")
+        install_song_graph({techno: []})
+        self._genre("Detroit techno", "Q10", parent=techno)
+
+        assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q9")) == "created"
+
     def test_umbrella_entry_for_unknown_genre_then_created(self):
         assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q404")) == "created"
 
@@ -59,7 +77,7 @@ class TestCase(AppTestCase):
         fine = self.model_fixture_factory.create_song("Fine", detroit)
         install_song_graph(
             {techno: [coarse], detroit: [fine]},
-            node_overrides={techno: {"kind": "overview"}},
+            node_overrides={techno: {"isOverview": True}},
             regional={detroit: techno},
         )
 
@@ -75,11 +93,15 @@ class TestCase(AppTestCase):
         self._genre("Punk rock", "Q3071", parent=rock)
         reason = "r"
         CurationEntry.objects.create(
-            user=None, list_name="genre_alias", key="punk", values={"wikidata_genre_name": "Punk rock"}
+            user=None,
+            list_name="genre_alias",
+            key="punk",
+            values={"wikidata_genre_name": "Punk rock", "target_item_id": "Q3071"},
         )
         for key in ("pop rock\tpop", "pop rock\trock", "punk\tpop", "punk\trock"):
             CurationEntry.objects.create(user=None, list_name="genre_precedence", key=key, values={}, reason=reason)
 
+        Genre.objects.update(tree_name="canonical")  # migration 0065 predates the rename to `global`
         migration.convert_precedence(apps, None)
 
         keys = sorted(CurationEntry.objects.filter(list_name="genre_precedence").values_list("key", flat=True))
@@ -91,6 +113,7 @@ class TestCase(AppTestCase):
         for key in ("nope\trock", "pop punk\tpunk rock"):
             CurationEntry.objects.create(user=None, list_name="genre_precedence", key=key, values={}, reason="r")
 
+        Genre.objects.update(tree_name="canonical")  # migration 0065 predates the rename to `global`
         migration.convert_precedence(apps, None)
 
         assert list(CurationEntry.objects.filter(list_name="genre_precedence").values_list("key", flat=True)) == []
@@ -102,6 +125,7 @@ class TestCase(AppTestCase):
             user=None, list_name="genre_precedence", key="punk rock\trock", values={}, reason="r"
         )
 
+        Genre.objects.update(tree_name="canonical")  # migration 0065 predates the rename to `global`
         migration.convert_precedence(apps, None)
 
         assert list(CurationEntry.objects.filter(list_name="genre_precedence").values_list("key", flat=True)) == [

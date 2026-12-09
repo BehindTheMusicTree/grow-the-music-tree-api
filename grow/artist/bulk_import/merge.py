@@ -1,5 +1,6 @@
 from typing import Any
 
+from django.conf import settings
 from django.db import connection, transaction
 
 from grow.artist.bulk_import.ArtistImportStaging import ArtistImportStaging
@@ -58,7 +59,7 @@ EXPANDED_STEPS = [
     SELECT i.mbid AS group_mbid, (e->>'musicbrainz_artist_id')::uuid AS member_mbid,
         {YEAR.format("e->>'begin_year'")} AS begin_year, {YEAR.format("e->>'end_year'")} AS end_year,
         (e->>'ended')::boolean AS ended, e->'roles' AS roles
-    FROM artist_import i JOIN grow_artist_import_staging s ON s.id = i.staging_id
+    FROM artist_import i JOIN grow_artist_import_staging s ON s.run_id = %(run)s AND s.id = i.staging_id
     CROSS JOIN jsonb_array_elements(s.data->'members') e""",
     ),
     ("analyze_membership_import", "ANALYZE membership_import"),
@@ -66,7 +67,7 @@ EXPANDED_STEPS = [
         "link_import",
         """CREATE TEMP TABLE link_import AS
     SELECT DISTINCT i.mbid AS artist_mbid, e->>'kind' AS kind, e->>'url' AS url
-    FROM artist_import i JOIN grow_artist_import_staging s ON s.id = i.staging_id
+    FROM artist_import i JOIN grow_artist_import_staging s ON s.run_id = %(run)s AND s.id = i.staging_id
     CROSS JOIN jsonb_array_elements(s.data->'links') e""",
     ),
     ("analyze_link_import", "ANALYZE link_import"),
@@ -75,7 +76,7 @@ EXPANDED_STEPS = [
         "alias_import",
         """CREATE TEMP TABLE alias_import AS
     SELECT DISTINCT i.mbid AS artist_mbid, e AS name
-    FROM artist_import i JOIN grow_artist_import_staging s ON s.id = i.staging_id
+    FROM artist_import i JOIN grow_artist_import_staging s ON s.run_id = %(run)s AND s.id = i.staging_id
     CROSS JOIN jsonb_array_elements_text(COALESCE(s.data->'aliases', '[]'::jsonb)) e""",
     ),
     ("analyze_alias_import", "ANALYZE alias_import"),
@@ -84,7 +85,7 @@ EXPANDED_STEPS = [
         """CREATE TEMP TABLE release_group_row AS
     SELECT i.mbid AS artist_mbid, (e->>'musicbrainz_release_group_id')::uuid AS mbid, e->>'title' AS title,
         e->>'primary_type' AS primary_type, e->'secondary_types' AS secondary_types, e->>'first_release_year' AS year
-    FROM artist_import i JOIN grow_artist_import_staging s ON s.id = i.staging_id
+    FROM artist_import i JOIN grow_artist_import_staging s ON s.run_id = %(run)s AND s.id = i.staging_id
     CROSS JOIN jsonb_array_elements(s.data->'release_groups') e""",
     ),
     (
@@ -372,13 +373,18 @@ def merge_artist_import_run(
     def merge() -> dict[str, Any]:
         nonlocal live
         result, live = _merge(run_id, {"run": run_id, "user": user_id}, record)
+        if settings.GROW_BACKGROUND_BACKEND == "postgres":
+            if not live:
+                queue_song_search_build()
+            queue_artist_song_build_if_needed()
         return result
 
     def after_commit() -> None:
         invalidate_search_cache()
-        if not live:
-            queue_song_search_build()
-        queue_artist_song_build_if_needed()
+        if settings.GROW_BACKGROUND_BACKEND == "legacy":
+            if not live:
+                queue_song_search_build()
+            queue_artist_song_build_if_needed()
 
     return execute_merge(run_id, attempt_id, ArtistImportStaging, merge, after_commit)
 

@@ -47,8 +47,9 @@ class ImportRunSerializer(serializers.Serializer):
 class ImportRunLatestSerializer(serializers.Serializer):
     """The newest run of each kind, `null` when the kind never ran."""
 
-    canonical_tree = ImportRunSerializer(allow_null=True)
-    regional_tree = ImportRunSerializer(allow_null=True)
+    global_tree = ImportRunSerializer(allow_null=True, help_text="Deprecated: always null, the tree import is gone.")
+    regional_tree = ImportRunSerializer(allow_null=True, help_text="Deprecated: always null, the tree import is gone.")
+    genre_graph = ImportRunSerializer(allow_null=True)
     songs = ImportRunSerializer(allow_null=True)
     artists = ImportRunSerializer(allow_null=True)
     unresolved_genre_tags = ImportRunSerializer(allow_null=True)
@@ -57,6 +58,24 @@ class ImportRunLatestSerializer(serializers.Serializer):
 
 
 ImportRunPageSerializer = paginated_serializer("ImportRunPage", ImportRunSerializer)
+
+
+class ArtistsRecoverySerializer(serializers.Serializer):
+    eligible = serializers.BooleanField()
+    reason = serializers.CharField(allow_null=True)
+    songs_applied = serializers.BooleanField()
+    songs_run_id = serializers.IntegerField()
+    artists_applied = serializers.BooleanField()
+    snapshots_finalized = serializers.BooleanField()
+    artists_run_id = serializers.IntegerField(allow_null=True)
+    artists_task_id = serializers.CharField(allow_null=True)
+
+
+class ArtistsRecoveryExecutionSerializer(ArtistsRecoverySerializer):
+    source_run_uuid = serializers.UUIDField()
+    manifest_sha256 = serializers.CharField()
+    songs_snapshot_sha256 = serializers.CharField()
+    artists_snapshot_sha256 = serializers.CharField(allow_null=True)
 
 
 class PipelineRunSerializer(serializers.Serializer):
@@ -75,6 +94,22 @@ class PipelineRunSerializer(serializers.Serializer):
     finished_on = serializers.DateTimeField(allow_null=True)
     requested_by = serializers.EmailField(allow_null=True)
     cancel_requested = serializers.BooleanField()
+    source_run_uuid = serializers.UUIDField(required=False)
+    manifest_sha256 = serializers.CharField(required=False)
+    songs_snapshot_sha256 = serializers.CharField(required=False)
 
 
-PipelineRunPageSerializer = paginated_serializer("PipelineRunPage", PipelineRunSerializer)
+class PipelineRunLatestSerializer(PipelineRunSerializer):
+    active_import = serializers.JSONField(
+        allow_null=True, help_text="Progress of the newest import attempt made for the run, plus `bootstrap`."
+    )
+    typical_stage_seconds = serializers.JSONField(
+        allow_null=True, help_text="Median seconds per stage by telemetry chain over recent succeeded full runs."
+    )
+
+
+class PipelineRunHistorySerializer(PipelineRunSerializer):
+    artists_recovery = ArtistsRecoverySerializer(allow_null=True)
+
+
+PipelineRunPageSerializer = paginated_serializer("PipelineRunPage", PipelineRunHistorySerializer)

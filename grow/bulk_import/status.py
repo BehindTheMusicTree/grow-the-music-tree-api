@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 def sql_activity(attempt: ImportAttempt) -> dict[str, Any]:
-    if connection.vendor != "postgresql" or attempt.backend_pid is None:
+    if attempt.backend_pid is None:
         return {"availability": "unavailable"}
     try:
         with transaction.atomic(), connection.cursor() as cursor:
@@ -144,8 +144,6 @@ def reconcile(attempt: ImportAttempt) -> ImportAttempt | None:
             ImportAttempt.objects.filter(pk=attempt.pk).update(**fields)
         if not resume:
             return None
-    if connection.vendor != "postgresql":
-        return None
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_try_advisory_lock(%s, %s)", [IMPORT_LOCK_KEY, attempt.run_id])
         if not cursor.fetchone()[0]:
@@ -193,6 +191,21 @@ def reconcile(attempt: ImportAttempt) -> ImportAttempt | None:
                 current.error = "Worker session ended before a durable result was recorded"
             current.finished_at = timezone.now()
             current.save()
+            if (
+                receipt is None
+                and current.sql_samples
+                and current.state
+                in (
+                    ImportAttempt.State.FAILED,
+                    ImportAttempt.State.INTERRUPTED,
+                )
+            ):
+                logger.warning(
+                    "import run=%s attempt=%s last sql sample %s",
+                    current.run_id,
+                    current.attempt,
+                    current.sql_samples[-1],
+                )
             if run is not None and task is None and (receipt is None or finalize):
                 BulkImportRun.objects.filter(pk=run.pk).update(started_on=None)
                 return queue_attempt(run)

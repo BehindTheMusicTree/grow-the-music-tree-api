@@ -1,6 +1,6 @@
 # Builds the image on GitHub-hosted runners (this repo is public, so minutes are free) and pushes it
 # to GHCR, keeping Docker builds off the CPU-bound VPS. One image serves both Coolify apps: gtmt-api
-# and its django-q2 worker (same image, qcluster entrypoint override set in the infrastructure repo).
+# and its worker (same image, worker entrypoint override set in the infrastructure repo).
 # Coolify deploys the moving `staging` / `prod` tag. Requires org-level vars COOLIFY_API_SUBDOMAIN,
 # DOMAIN_NAME, DEPLOY_SSH_HOST, APP_ORIGIN_IP and org-level secret COOLIFY_API_TOKEN. The api health check passes
 # health_check_origin_ip (APP_ORIGIN_IP) to curl --resolve straight to the origin, bypassing
@@ -22,8 +22,8 @@ permissions:
 
 # Serializes build+deploy per branch so an older run can't overwrite a newer :staging/:prod tag.
 concurrency:
-  group: build-and-deploy-${{ github.ref }}
-  cancel-in-progress: false
+  group: build-and-deploy-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -84,7 +84,7 @@ jobs:
     steps:
       - name: Wait for import drain
         if: ${{ !inputs.skip_import_drain }}
-        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v4.6.0
+        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.6.0
         with:
           app_name: gtmt-api
           coolify_environment: staging
@@ -103,7 +103,7 @@ jobs:
       # healthcheck window (a slow one would otherwise roll the deploy back). App containers only
       # run `migrate --check`.
       - name: Run migrations
-        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v4.6.0
+        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.6.0
         with:
           app_name: gtmt-api
           coolify_environment: staging
@@ -120,7 +120,7 @@ jobs:
 
       # api first: the worker's tasks depend on the migrated schema.
       - name: Trigger gtmt-api deploy
-        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v4.5.0
+        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.6.0
         with:
           app_name: gtmt-api
           coolify_environment: staging
@@ -135,7 +135,7 @@ jobs:
           health_check_origin_ip: ${{ vars.APP_ORIGIN_IP }}
 
       - name: Trigger worker deploy
-        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v4.5.0
+        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.6.0
         with:
           app_name: worker
           coolify_environment: staging
@@ -156,7 +156,7 @@ jobs:
     steps:
       - name: Wait for import drain
         if: ${{ !inputs.skip_import_drain }}
-        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v4.6.0
+        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.6.0
         with:
           app_name: gtmt-api
           coolify_environment: production
@@ -175,7 +175,7 @@ jobs:
       # healthcheck window (a slow one would otherwise roll the deploy back). App containers only
       # run `migrate --check`.
       - name: Run migrations
-        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v4.6.0
+        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.6.0
         with:
           app_name: gtmt-api
           coolify_environment: production
@@ -191,7 +191,7 @@ jobs:
           discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL_STATUS_ALERTS_PROD }}
 
       - name: Trigger gtmt-api deploy
-        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v4.5.0
+        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.6.0
         with:
           app_name: gtmt-api
           coolify_environment: production
@@ -206,7 +206,7 @@ jobs:
           health_check_origin_ip: ${{ vars.APP_ORIGIN_IP }}
 
       - name: Trigger worker deploy
-        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v4.5.0
+        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.6.0
         with:
           app_name: worker
           coolify_environment: production

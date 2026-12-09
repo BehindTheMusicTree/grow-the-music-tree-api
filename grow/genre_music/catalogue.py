@@ -1,6 +1,8 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
+from uuid import UUID
 
-from grow.genre_music.selection import all_genre_selections, genre_graph
+from grow.genre_music.selection import SubgenreScope
 
 
 @dataclass
@@ -11,15 +13,16 @@ class GenreScopedCounts:
     @property
     def default_count(self):
         values = self.genre_and_subgenres_tracks_count
-        return values.get("canonical", values["all"])
+        return values.get("global", values["all"])
 
 
-def catalogue_counts(exact: dict, graph=None, *, selections=None) -> dict:
-    """Project exact catalogue counts onto each distinct primary-path selection."""
-    trees, edges = graph if graph is not None else genre_graph()
+def catalogue_counts(
+    exact: dict, closures: Mapping[UUID, Mapping[SubgenreScope, frozenset[UUID]]], *, genres=None
+) -> dict:
+    """Project exact catalogue counts onto each genre's graph closures (all genres unless `genres` is given)."""
     result = {}
-    closures = selections if selections is not None else all_genre_selections(trees, edges)
-    for genre, scopes in closures.items():
+    for genre in closures if genres is None else genres:
+        scopes = closures[genre]
         values = {scope.value: sum(exact[node] for node in exact.keys() & nodes) for scope, nodes in scopes.items()}
         result[genre] = GenreScopedCounts(exact.get(genre, 0), values)
     genreless = exact.get(None, 0)

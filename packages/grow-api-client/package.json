@@ -1,0 +1,39 @@
+{
+  "name": "@behindthemusictree/grow-api",
+  "version": "0.0.0",
+  "type": "module",
+  "sideEffects": false,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BehindTheMusicTree/grow-the-music-tree-api.git",
+    "directory": "packages/grow-api-client"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "packageManager": "pnpm@11.5.2",
+  "peerDependencies": {
+    "zod": "^4.6.0"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0",
+    "@types/node": "26.6.11",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "generate": "tsc --ignoreConfig --strict --types node --skipLibCheck --module NodeNext --target ES2022 --noEmit openapi-ts.config.ts && tsc --ignoreConfig --strict --types node --skipLibCheck --module NodeNext --target ES2022 --noEmit --allowImportingTsExtensions split-zod.ts && openapi-ts && node split-zod.ts",
+    "build": "tsc && node --input-type=module -e \"import { copyFileSync } from 'node:fs'; copyFileSync('../../LICENSE', 'dist/LICENSE')\"",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test"
+  }
+}

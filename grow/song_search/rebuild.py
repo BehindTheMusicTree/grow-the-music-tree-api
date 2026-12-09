@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
 from django_q.tasks import async_task
@@ -9,6 +10,8 @@ from grow.projection.fingerprint import fingerprint
 from grow.search.cache import SearchCache, invalidate_search_cache
 from grow.song_search.projection import COLUMNS, FUNCTIONS, PROJECTION, TABLE
 from grow.workload.admission import admitted
+from grow.workload.queue import request_maintenance
+from grow.workload.WorkerJob import WorkerJob
 
 NEW_TABLE = f"{TABLE}_new"
 NEW_SUFFIX = "_new"
@@ -25,8 +28,6 @@ def rebuild_song_search(*, only_if_not_ready: bool = False) -> int | None:
     concurrent builds, so duplicate queued builds are no-ops). Searches keep reading the old table until the swap;
     merges and ORM writes wait for it, then land in the new table, so no change made during the rebuild is lost.
     """
-    if connection.vendor != "postgresql":
-        raise RuntimeError("The song search projection is Postgres-only")
     with transaction.atomic(), connection.cursor() as cursor:
         # EXCLUSIVE still admits searches (ACCESS SHARE) but blocks every writer until the swap commits.
         cursor.execute(f"LOCK TABLE {TABLE} IN EXCLUSIVE MODE")
@@ -105,7 +106,8 @@ def _retarget(definition: str, name: str) -> str:
 
 def queue_song_search_build() -> None:
     """Queues the bulk build in its own task, so it gets a full task timeout apart from the merge that asked for it."""
-    if connection.vendor != "postgresql":
+    if settings.GROW_BACKGROUND_BACKEND == "postgres":
+        request_maintenance(WorkerJob.Kind.SONG_SEARCH)
         return
     logger.info("Song search projection not built: queueing its bulk build")
     try:
