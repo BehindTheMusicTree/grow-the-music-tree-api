@@ -117,8 +117,8 @@ def test_selection_path_follows_the_catalogue_size(songs, size, expects_array, p
     titles, statements = _song_list(reggae, **params)
     assert titles == {"dub"}
     sql = _page_sql(statements)
+    # The array marker alone decides the path: the array SQL also holds other IN (SELECT ...) subqueries.
     assert ("= ANY(ARRAY(SELECT" in sql) is expects_array
-    assert ("IN (SELECT" in sql) is not expects_array
 
 
 def test_selection_threshold_is_300k():
