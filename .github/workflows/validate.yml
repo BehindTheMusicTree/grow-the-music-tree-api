@@ -5,9 +5,6 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
-  # Nightly run: catches dependency drift without a grow commit.
-  schedule:
-    - cron: "17 5 * * *"
 
 concurrency:
   group: validate-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
@@ -15,7 +12,6 @@ concurrency:
 
 jobs:
   lint:
-    if: github.event_name != 'schedule'
     name: Lint
     runs-on: ubuntu-latest
     # Dummy config only, no DB/secrets: mypy just needs settings.py importable via the django-stubs plugin.
@@ -50,7 +46,6 @@ jobs:
         run: uv run mypy grow packages/grow-contracts/src
 
   migration-check:
-    if: github.event_name != 'schedule'
     name: Migration check
     runs-on: ubuntu-latest
     env:
@@ -72,7 +67,6 @@ jobs:
         run: uv run django-admin makemigrations grow --check --dry-run
 
   openapi:
-    if: github.event_name != 'schedule'
     name: OpenAPI
     runs-on: ubuntu-latest
     env:
@@ -97,7 +91,6 @@ jobs:
         run: git diff --exit-code openapi.yaml
 
   pytest:
-    if: github.event_name != 'schedule'
     name: Pytest
     runs-on: ubuntu-24.04
     services:
