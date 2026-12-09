@@ -29,8 +29,8 @@ ITEM_ID_COLUMNS = frozenset(
 )
 GRAPH_ITEM_ID_PATTERN = r"Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*"
 """The regional graph contract's item id (genre-kit `genre_graph.schema.json`): stricter than `ITEM_ID_PATTERN`."""
-ENTITY_ID_PATTERN = r"[a-z]{4}[0-9]{4}|Q[0-9]+"
-"""A Glottocode, or the QID of a Wikidata-only cultural entity."""
+ENTITY_ID_PATTERN = r"[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?"
+"""A Glottocode, the QID of a Wikidata-only cultural entity, or one dated period of a split QID (`Q33946@1918`)."""
 
 ENTITY_ID_COLUMNS = frozenset(
     {
@@ -59,6 +59,7 @@ COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
     "regional_overview_types": {"overview_type": ("current", "historical")},
     "region_overrides": {"region_id": ("americas", "europe", "africa", "asia", "oceania", "religions")},
     "entity_additions": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
+    "entity_period_splits": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
 }
 """Per list, the closed set of values of its enumerated columns."""
 INT_COLUMNS = frozenset({"start_year", "end_year"})
@@ -317,6 +318,15 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("period_entity_id", "region_entity_id", "reason"),
         "A former state that is a historical period of a living cultural region: the period borrows the region's "
         "footprint when it has none, and the region map lists it under the zone. The region keeps no dates.",
+    ),
+    "entity_period_splits": CurationList(
+        "geohistory",
+        ("wikidata_id", "start_year"),
+        ("wikidata_id", "start_year", "end_year", "entity_kind", "reason"),
+        "A Wikidata item that stands for several dated cultural entities: each period is the entity `<QID>@<start_year>` "
+        "(BCE negative, no year 0), running from its start year to its end year. The next period starts at that end "
+        "year (a shared year is a handover, not an overlap); a blank `end_year` leaves the last period open. A blank "
+        "`entity_kind` keeps the QID's own kind. The periods replace the QID's own dates.",
     ),
     "federated_state_overrides": CurationList(
         "geohistory",

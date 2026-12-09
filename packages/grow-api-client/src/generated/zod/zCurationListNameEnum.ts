@@ -37,6 +37,7 @@ import * as z from 'zod';
  * * `entity_lineage_overrides` - entity_lineage_overrides
  * * `entity_succession_removals` - entity_succession_removals
  * * `historical_periods` - historical_periods
+ * * `entity_period_splits` - entity_period_splits
  * * `federated_state_overrides` - federated_state_overrides
  * * `place_relation_overrides` - place_relation_overrides
  * * `entity_time_span_overrides` - entity_time_span_overrides
@@ -84,6 +85,7 @@ export const zCurationListNameEnum = z.enum([
     'entity_lineage_overrides',
     'entity_succession_removals',
     'historical_periods',
+    'entity_period_splits',
     'federated_state_overrides',
     'place_relation_overrides',
     'entity_time_span_overrides',

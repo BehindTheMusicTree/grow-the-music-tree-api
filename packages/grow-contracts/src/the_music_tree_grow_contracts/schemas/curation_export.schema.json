@@ -845,7 +845,7 @@
         "properties": {
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "reason": {
             "type": "string",
@@ -866,11 +866,11 @@
         "properties": {
           "member_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "head_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "action": {
             "type": "string",
@@ -900,11 +900,11 @@
         "properties": {
           "predecessor_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "successor_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "reason": {
             "type": "string",
@@ -926,11 +926,11 @@
         "properties": {
           "period_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "region_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "reason": {
             "type": "string",
@@ -945,6 +945,49 @@
         "additionalProperties": false
       }
     },
+    "entity_period_splits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "wikidata_id": {
+            "type": "string",
+            "pattern": "^(?:Q[0-9]+)$"
+          },
+          "start_year": {
+            "type": "string",
+            "pattern": "^(?:\\s*(?:-?[1-9][0-9]*|0)\\s*)$"
+          },
+          "end_year": {
+            "type": "string",
+            "pattern": "^(?:\\s*(?:-?[1-9][0-9]*|0)\\s*)?$"
+          },
+          "entity_kind": {
+            "type": "string",
+            "enum": [
+              "cultural_region",
+              "macro_region",
+              "city",
+              "admin_unit",
+              "country",
+              ""
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "wikidata_id",
+          "start_year",
+          "end_year",
+          "entity_kind",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
     "federated_state_overrides": {
       "type": "array",
       "items": {
@@ -952,7 +995,7 @@
         "properties": {
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "action": {
             "type": "string",
@@ -981,11 +1024,11 @@
         "properties": {
           "child_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "parent_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "extent": {
             "type": "string",
@@ -1016,7 +1059,7 @@
         "properties": {
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "start_year": {
             "type": "string",
@@ -1063,7 +1106,7 @@
         "properties": {
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "region_id": {
             "type": "string",
@@ -1138,11 +1181,11 @@
         "properties": {
           "child_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "parent_entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "reason": {
             "type": "string",
@@ -1168,7 +1211,7 @@
           },
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)?$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)?$"
           },
           "start_year": {
             "type": "string",
@@ -1204,7 +1247,7 @@
           },
           "entity_id": {
             "type": "string",
-            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+)$"
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
           },
           "reason": {
             "type": "string",
@@ -1348,6 +1391,7 @@
     "entity_lineage_overrides",
     "entity_succession_removals",
     "historical_periods",
+    "entity_period_splits",
     "federated_state_overrides",
     "place_relation_overrides",
     "entity_time_span_overrides",

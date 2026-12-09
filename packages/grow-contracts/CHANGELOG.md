@@ -6,6 +6,7 @@
 - `region_map` zones accept an optional `periodIds`; `region_map_index_errors` checks that each names a known former state (a `country` without `members`) listed under a single zone.
 - Breaking: `RETIRED_HISTORY_LISTS` is removed: grow's curation history no longer filters by a retired list name, and pipelines clean their Bronze generically.
 - `entity_time_span_overrides` gains the boolean column `is_open_ended` (before `reason`): true removes the sourced end of the entity and excludes an `end_year`.
+- Breaking for a strict consumer: `curation_export` carries a new required geohistory list `entity_period_splits` (`wikidata_id, start_year, end_year, entity_kind, reason`, keyed by `wikidata_id` and `start_year`): one Wikidata item stands for dated entities `<QID>@<start_year>`. `ENTITY_ID_PATTERN` accepts those period ids.
 - Breaking for a strict consumer: `entity_time_span_overrides` gains the boolean column `is_open_start` (after `is_open_ended`): true removes the sourced start of the entity and excludes a `start_year`.
 
 ## 0.6.0
