@@ -114,6 +114,7 @@ jobs:
     if: always()
     needs: [route, perf-run]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Require the selected perf run to succeed
         env:

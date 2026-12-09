@@ -63,6 +63,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The release workflows adopt `github-workflows` v6.9.0: `release-tag.yml` gains a `workflow_dispatch` recovery run (`release-commit`) that replays the validation of a release push GitHub created no run for, and its concurrency group keys on that commit.
 - `AGENTS.md` states that a merge into `develop` changing the API client inputs publishes its `next` prerelease automatically, so agents report the published version instead of asking to publish it (#683).
 - `Perf` runs on pull requests only: the develop push run, which replayed the tree its pull request had already measured, is gone, and `scripts/perf_ab.sh` now requires a base. Covered by tests in `tests/unit/ci/test_perf_route.py` and `tests/unit/perf/test_perf_ab.py`.
+- Jobs that run on a runner declare a literal `timeout-minutes`, so a hung job is cancelled within a bound; no job or trigger changes.
 
 ### Added
 
