@@ -3,14 +3,17 @@ from contextlib import contextmanager
 
 from django.db import connection, transaction
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAssignmentState, GenreGraphDataset
-from the_music_tree_genre_kit.genre_graph.storage import replace_graph, replace_track_attributions
 
-from grow.genre_graph.closure_projection import project_genre_closures
-from grow.genre_graph.parents import project_classification_parents
-from grow.genre_graph.service import DATASET_KEY, set_song_genre, song_genre
-from grow.genre_graph.tmt_ids import mint_tmt_id
+from grow.genre_graph.service import (
+    DATASET_KEY,
+    import_reference_graph,
+    set_song_genre,
+    song_genre,
+    write_song_attributions,
+)
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.song.Song import Song
+from tests.utils.curation_export import record_graph_export
 
 TEST_REGION = "Test region"
 
@@ -32,13 +35,14 @@ def reject_scalar_genre_projection():
 
 
 def install_song_graph(assignments, *, classifications=(), node_overrides=None, relations=(), regional=None):
-    """Install explicit test semantics independently of Song.genre and display parents.
+    """Publish explicit test semantics through the real reference graph import.
 
     assignments maps each graph genre to its directly attributed songs, including
     an empty list for nodes with no direct songs. Repeated songs model polygenre.
     Every genre without a classification parent is a global root unless listed in ``regional``,
     a mapping of each regional genre to its overview: it adds a classification edge to that overview,
-    which makes a node regional.
+    which makes a node regional. A genre's ``parent`` is its display parent when the edge to it is declared,
+    so the import keeps the display tree the test built.
     """
     node_overrides = node_overrides or {}
     regional = regional or {}
@@ -54,6 +58,10 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
     def provenance(decision):
         return {"decisionId": decision, "source": "fixture:song-graph", "rationale": "Synthetic test decision."}
 
+    # Compared by primary key: ``genre.parent`` is a Criteria, which never equals a Genre instance.
+    declared = {(child.pk, parent.pk) for child, parent, _kind in relations}
+    classified_parents = {parent.pk for _child, parent, kind in relations if kind == "classification"}
+    assigned = {genre.pk for genre in assignments}
     nodes = []
     for genre in assignments:
         node = {
@@ -68,6 +76,10 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
                 overviewProvenance=provenance(f"overview-{genre.pk}"),
                 isUmbrella=True,
             )
+        elif genre.is_umbrella and genre.pk in classified_parents:
+            node["isUmbrella"] = True
+        if genre.parent_id in assigned and (genre.pk, genre.parent_id) in declared:
+            node["displayParentId"] = f"LOCAL:{genre.parent_id}"
         nodes.append(node)
     non_roots = {child for child, _, kind in relations if kind == "classification"}
     roots = [
@@ -93,26 +105,33 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         ],
     }
     current = GenreGraphDataset.objects.filter(pk=DATASET_KEY).first()
-    dataset = replace_graph(key=DATASET_KEY, payload=payload, expected_revision=current.revision if current else None)
+    listed = {node["id"] for node in nodes}
+    active = current.nodes.filter(is_active=True).values_list("identity", flat=True) if current else []
+    retirements = {
+        node_id: {"target": None, "provenance": provenance(f"retire-{node_id}")}
+        for node_id in active
+        if node_id not in listed
+    }
+    record_graph_export(payload)
+    dataset = import_reference_graph(
+        payload=payload,
+        mapping={identity(genre): str(genre.pk) for genre in assignments},
+        expected_revision=current.revision if current else None,
+        curation_exported_on=payload["curationExportedOn"],
+        retirements=retirements,
+    )
     songs = defaultdict(dict)
     for genre, attributed in assignments.items():
-        node = dataset.nodes.get(identity=identity(genre))
-        Genre.objects.filter(pk=genre.pk).update(graph_node=node, genre_graph_id=node.identity)
-        # Binding mints the stable id once; a re-install keeps the id the genre already holds.
-        Genre.objects.filter(pk=genre.pk, tmt_id__isnull=True).update(tmt_id=mint_tmt_id(node.identity))
         for song in attributed:
-            songs[song.pk][node.identity] = [provenance(f"song-{song.pk}-{node.identity}")]
-    project_classification_parents(payload)
-    project_genre_closures(DATASET_KEY)
+            songs[song.pk][identity(genre)] = [provenance(f"song-{song.pk}-{identity(genre)}")]
     for song_id, attributions in songs.items():
-        replace_track_attributions(
-            key=DATASET_KEY,
-            track_id=song_id,
+        state = GenreGraphAssignmentState.objects.filter(dataset=dataset, track_id=song_id).first()
+        dataset = write_song_attributions(
+            song_id=song_id,
             attributions=attributions,
             expected_revision=dataset.revision,
-            expected_assignment_revision=GenreGraphAssignmentState.objects.filter(dataset=dataset, track_id=song_id)
-            .values_list("revision", flat=True)
-            .first(),
+            expected_membership_revision=dataset.membership_revision,
+            expected_assignment_revision=state.revision if state else None,
         )
     return dataset
 
