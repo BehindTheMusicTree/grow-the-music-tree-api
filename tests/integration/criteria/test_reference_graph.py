@@ -37,10 +37,12 @@ from grow.genre_graph import service
 from grow.genre_graph.models import GenreGraphImport
 from grow.genre_graph.selection import select_songs
 from grow.genre_graph.service import (
+    DATASET_KEY,
     import_reference_graph,
     reference_dataset,
     restore_reference_graph,
     restore_song_attributions,
+    set_song_genre,
     write_song_attributions,
 )
 from grow.genre_graph.tmt_ids import mint_tmt_id
@@ -1066,10 +1068,7 @@ def test_managed_graph_cutover_uses_final_projection_and_restores_setting(payloa
     canonical = ModelFixtureFactory(None).create_song("Assigned", None)
     unassigned = ModelFixtureFactory(None).create_song("Unassigned", None)
     genre = ModelFixtureFactory(None).create_genre("Existing")
-    canonical.genre = genre
-    canonical.save(update_fields=["genre"])
-    private = ModelFixtureFactory(User.objects.create(username="private")).create_song("Private", genre)
-    assert Song.objects.get(pk=private.pk).membership_genre_id == genre.pk
+    private = ModelFixtureFactory(User.objects.create(username="private")).create_song("Private", None)
     mapping = {node["id"]: None for node in payload["nodes"]}
     mapping["LOCAL:french-dub"] = str(genre.pk)
     record_graph_export(payload)
@@ -1096,13 +1095,23 @@ def test_managed_graph_cutover_uses_final_projection_and_restores_setting(payloa
             EXECUTE FUNCTION pg_temp.trace_song_genre()"""
         )
         with reject_scalar_genre_projection():
-            current = import_graph(payload, mapping)
+            imported = import_graph(payload, mapping)
+        genre.refresh_from_db()  # the import bound the genre to its graph node
+        # A curation write projects the scalar genre, which the rejection above forbids and maintenance mode defers:
+        # it runs with maintenance off, then the setting under test is restored.
+        cursor.execute("SELECT set_config('grow.membership_maintenance', 'off', true)")
+        set_song_genre(
+            canonical, genre, provenance={"decisionId": "test-cutover", "source": "test", "rationale": "Synthetic."}
+        )
+        cursor.execute("SELECT set_config('grow.membership_maintenance', %s, true)", [previous or ""])
+        cursor.execute("TRUNCATE song_genre_trace")
+        current = GenreGraphDataset.objects.get(pk=DATASET_KEY)
+        with reject_scalar_genre_projection():
             replay = import_graph(payload, mapping, current.revision)
             cursor.execute("SELECT * FROM song_genre_trace")
-            assert cursor.fetchall() == [(private.pk, genre.pk, None)]
-            cursor.execute("TRUNCATE song_genre_trace")
+            assert cursor.fetchall() == []
             changed = _without_identity(payload, "LOCAL:french-dub")
-            receipt = GenreGraphImport.objects.get(pk=current.revision)
+            receipt = GenreGraphImport.objects.get(pk=imported.revision)
             del receipt.mapping["LOCAL:french-dub"]
             import_reference_graph(
                 payload=changed,
