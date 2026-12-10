@@ -1,3 +1,4 @@
+import logging
 from uuid import UUID
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
@@ -55,6 +56,9 @@ from grow.youtube_regions import viewer_country
 
 ARTIST_CURSOR_PARAMS = {"artist", "ordering", "cursor", "pagination", "page_size", "with_total", "from"}
 ARTIST_PAGE_PARAMS = {"page", "playable", "playable_first", "genre", "coverage", "subgenres"}
+
+
+logger = logging.getLogger(__name__)
 
 
 @extend_schema_view(
@@ -247,8 +251,12 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
             previous, undo_token = SongCurationManager().assign_genre(
                 serializer.validated_data["songs"], serializer.validated_data["genre"], request.user
             )
-        except GraphValidationError as error:
-            return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        except GraphValidationError:
+            # The message can carry internal detail, so the client gets a fixed one and the cause goes to the log.
+            logger.warning("Song genre assignment refused by the reference graph", exc_info=True)
+            return Response(
+                {"detail": "The reference graph refused this genre assignment."}, status=status.HTTP_400_BAD_REQUEST
+            )
         return Response({"previous": previous, "undo_token": undo_token})
 
     @action(detail=False, methods=["post"], url_path="assign-genre/undo", permission_classes=[IsAdmin])
