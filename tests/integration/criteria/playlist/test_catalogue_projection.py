@@ -9,6 +9,7 @@ from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, IntegrityError, connection, transaction
+from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAssignmentState, GenreGraphAttribution
 from the_music_tree_genre_kit.track.AbstractTrackManager import AbstractTrackManager
@@ -234,7 +235,7 @@ class TestCatalogueProjection(AppTestCase):
         install_graph_from_parents()
         # A graph-bound genre is permanent (0132): the delete is refused and leaves the counts untouched.
         for genre in (child, parent):
-            with pytest.raises(IntegrityError, match="Permanent graph genre cannot be deleted"), transaction.atomic():
+            with pytest.raises(AppValidationException, match="bound to the reference graph"), transaction.atomic():
                 Genre.objects.delete_instance(Genre.objects.get(pk=genre.pk))
         self.assert_projection()
         assert catalogue_bucket_counts() == {child.pk: 1}

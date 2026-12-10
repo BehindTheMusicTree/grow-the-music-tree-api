@@ -8,7 +8,8 @@ from uuid import uuid4
 import pytest
 from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
-from django.db import IntegrityError, OperationalError, ProgrammingError, close_old_connections, connection, transaction
+from django.db import OperationalError, ProgrammingError, close_old_connections, connection, transaction
+from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 from the_music_tree_genre_kit.track.Track import Track
@@ -250,7 +251,7 @@ def test_genre_delete_waits_for_song_assignment_then_is_refused(catalogue, rollb
 
     def delete_genre():
         # A graph-bound genre is permanent (0132): the delete still waits for the move, then is refused.
-        with pytest.raises(IntegrityError, match="Permanent graph genre cannot be deleted"), transaction.atomic():
+        with pytest.raises(AppValidationException, match="bound to the reference graph"), transaction.atomic():
             Genre.objects.delete_instance(a)
 
     race(move, delete_genre)

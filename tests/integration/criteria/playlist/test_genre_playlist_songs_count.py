@@ -6,6 +6,7 @@ from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 from rest_framework import status
+from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_genre_kit.criteria.playlist.bootstrap_criterialess_playlists_for_user import (
     bootstrap_criterialess_playlists_for_user,
 )
@@ -169,11 +170,15 @@ class TestCase(AppTestCase):
         self.factory.create_song(title="Punk song", genre=self.punk)
         install_graph_from_parents()
 
-        with self.assertRaisesRegex(IntegrityError, "Permanent graph genre cannot be deleted"), transaction.atomic():
+        with self.assertRaisesRegex(AppValidationException, "bound to the reference graph"):
             Genre.objects.delete_instance(self.punk)
 
         assert self.stored()["Punk"] == 1
         self.assert_exact()
+
+        # The manager refuses before any write; the 0132 trigger still guards a raw delete.
+        with self.assertRaisesRegex(IntegrityError, "Permanent graph genre cannot be deleted"), transaction.atomic():
+            Genre.objects.filter(pk=self.punk.pk).delete()
 
     def test_root_genre_delete_moves_its_songs_to_genreless(self):
         self.factory.create_song(title="Jazz song", genre=self.jazz)
