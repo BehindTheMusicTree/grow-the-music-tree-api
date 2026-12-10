@@ -3,6 +3,7 @@
 import * as z from 'zod';
 
 export const zV1GenrePlaylistsTracksListQuery = z.object({
+    after: z.uuid().optional(),
     artist: z.uuid().optional(),
     coverage: z.string().optional(),
     from: z.uuid().optional(),

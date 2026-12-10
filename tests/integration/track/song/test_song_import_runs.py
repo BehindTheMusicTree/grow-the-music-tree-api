@@ -293,7 +293,7 @@ class TestImportRunMerge(AppTestCase):
     def _playlist_tracks(self, genre) -> list[str]:
         return list(
             TrackPlaylistRel.objects.filter(playlist=genre.criteria_playlist)
-            .order_by("position")
+            .order_by("track_id")
             .values_list("track__title", flat=True)
         )
 
@@ -591,9 +591,9 @@ class TestImportRunMerge(AppTestCase):
         assert self._playlist_tracks(pop) == []
         assert list(
             TrackPlaylistRel.objects.filter(playlist=rock.criteria_playlist).values_list("position", flat=True)
-        ) == [1]
+        ) == [None]
 
-    def test_playability_change_adds_or_drops_rels_and_closes_gaps(self):
+    def test_playability_change_adds_or_drops_rels(self):
         rock = self.model_fixture_factory.create_genre("Rock")
         prog = self.model_fixture_factory.create_genre("Progressive Rock", parent=rock)
         third = {**SONG, "musicbrainz_recording_id": str(uuid.uuid4()), "title": "Third", "genre_name": "Rock"}
@@ -606,7 +606,7 @@ class TestImportRunMerge(AppTestCase):
         assert self._playlist_tracks(prog) == []
         assert list(
             TrackPlaylistRel.objects.filter(playlist=rock.criteria_playlist).values_list("position", flat=True)
-        ) == [1]
+        ) == [None]
 
         self._sync(
             [
@@ -618,10 +618,13 @@ class TestImportRunMerge(AppTestCase):
         assert sorted(self._playlist_tracks(rock)) == ["Comfortably Numb", "Other"]
         assert self._playlist_tracks(prog) == []
 
+    def _in_track_id_order(self, titles: list[str]) -> list[str]:
+        return list(Song.objects.filter(title__in=titles).order_by("pk").values_list("title", flat=True))
+
     def _genreless_tracks(self) -> list[str]:
         return list(
             TrackPlaylistRel.objects.filter(playlist=GenrePlaylist.objects.get(user=None, criteria=None))
-            .order_by("position")
+            .order_by("track_id")
             .values_list("track__title", flat=True)
         )
 
@@ -635,8 +638,7 @@ class TestImportRunMerge(AppTestCase):
         assert self._genreless_tracks() == ["Comfortably Numb"]
 
         self._sync([playable, {**no_video, "youtube_video_id": "zzz123defgh"}, {**rocker, "genre_name": None}])
-        genreless = self._genreless_tracks()
-        assert sorted(genreless[:2]) == ["No video", "Rocker"] and genreless[2] == "Comfortably Numb"
+        assert self._genreless_tracks() == self._in_track_id_order(["Comfortably Numb", "No video", "Rocker"])
         assert self._playlist_tracks(rock) == []
 
         self._sync(
@@ -652,15 +654,32 @@ class TestImportRunMerge(AppTestCase):
             TrackPlaylistRel.objects.filter(playlist=GenrePlaylist.objects.get(user=None, criteria=None)).values_list(
                 "position", flat=True
             )
-        ) == [1]
+        ) == [None]
 
-    def test_new_tracks_take_first_positions(self):
+    def _genre_rel_rows(self, genre) -> dict[int, tuple[int | None, int]]:
+        """Position and row version of each rel; an UPDATE of a row changes its xmin."""
+        rels = TrackPlaylistRel.objects.filter(playlist=genre.criteria_playlist).extra(
+            select={"xmin": "xmin::text::bigint"}
+        )
+        return {rel.pk: (rel.position, rel.xmin) for rel in rels}
+
+    def test_merge_adding_a_member_updates_no_other_rel(self):
         rock = self.model_fixture_factory.create_genre("Rock")
-        self._sync([SONG])
+        self._sync([SONG, {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other"}])
+        before = self._genre_rel_rows(rock)
 
-        self._sync([SONG, {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Newer"}])
+        self._sync(
+            [
+                SONG,
+                {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other"},
+                {**SONG, "musicbrainz_recording_id": str(uuid.uuid4()), "title": "Third"},
+            ]
+        )
 
-        assert self._playlist_tracks(rock) == ["Newer", "Comfortably Numb"]
+        after = self._genre_rel_rows(rock)
+        assert {pk: after[pk] for pk in before} == before
+        [added] = after.keys() - before.keys()
+        assert after[added][0] is None
 
     @staticmethod
     def _steps(result: dict) -> dict[str, int]:
