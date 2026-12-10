@@ -2,6 +2,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode
 
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.integration.criteria.GenreTestCase import GenreTestCase
@@ -92,6 +93,39 @@ class TestCriteriaDetail(GenreTestCase):
         response = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid}))
 
         assert [child["name"] for child in response.json()["children"]] == ["Created since the import"]
+
+    def test_detail_flags_overviews_on_the_genre_its_parent_and_children(self):
+        france = self.model_fixture_factory.create_genre("Music of France", tree_name="regional")
+        brittany = self.model_fixture_factory.create_genre("Music of Brittany", parent=france, tree_name="regional")
+        chanson = self.model_fixture_factory.create_genre("Chanson", parent=france, tree_name="regional")
+        breton = self.model_fixture_factory.create_genre("Breton folk", parent=brittany, tree_name="regional")
+        install_song_graph(
+            {france: [], brittany: [], chanson: [], breton: []},
+            classifications=[(brittany, france)],
+            node_overrides={france: {"isOverview": True}, brittany: {"isOverview": True}},
+            regional={chanson: france, breton: brittany},
+        )
+        self.model_fixture_factory.create_genre("Created since the import", parent=france, tree_name="regional")
+
+        def get(genre):
+            response = self.api_client.get(reverse("genre-detail", kwargs={"pk": genre.uuid}))
+            assert response.status_code == 200
+            return response.json()
+
+        overview = get(france)
+        assert overview["isOverview"] is True
+        assert {child["name"]: child["isOverview"] for child in overview["children"]} == {
+            "Music of Brittany": True,
+            "Chanson": False,
+            "Created since the import": False,
+        }
+        with CaptureQueriesContext(connection) as queries:
+            genre = get(breton)
+        node_table = f'FROM "{GenreGraphNode._meta.db_table}"'
+        assert not [query["sql"] for query in queries if node_table in query["sql"]], "graph_node loaded lazily"
+        assert genre["isOverview"] is False
+        assert genre["parent"] == {"uuid": str(brittany.uuid), "name": "Music of Brittany", "isOverview": True}
+        assert get(chanson)["parent"]["isOverview"] is True
 
     def test_detail_lineage_of_a_genre_unknown_to_the_graph_is_its_display_parent(self):
         parent = self.model_fixture_factory.create_genre("Parent")
