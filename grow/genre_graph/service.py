@@ -71,8 +71,6 @@ def _normalized_graph(payload: dict) -> GenreGraph:
 
 
 def _curation_state() -> CurationSyncState:
-    # No migration seeds the curation singleton: its first load creates it, as CurationSyncState.load() does.
-    CurationSyncState.load()
     try:
         state = CurationSyncState.objects.select_for_update().get(pk=1)
         GenreTreeVersion.objects.select_for_update().get(pk=1)
