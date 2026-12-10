@@ -103,8 +103,9 @@ class TestCase(AppTestCase):
         playable = self.song("Playable", self.punk)
         self.song("Unavailable", self.punk, youtube_video_id=None)
         playlist = GenrePlaylist.objects.get(criteria=self.punk)
-        TrackPlaylistRel.objects.filter(track=playable, playlist=playlist).delete()
         install_graph_from_parents()
+        # After the install: its genre playlist sync re-creates the membership this test removes.
+        TrackPlaylistRel.objects.filter(track=playable, playlist=playlist).delete()
         path = reverse("genre-playlist-list") + "tree/"
         response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
 
@@ -188,10 +189,11 @@ class TestCase(AppTestCase):
         assert row["songsCount"] == 0
         assert row["catalogue"]["genreAndSubgenresTracksCount"] == {"global": 0, "regional": 1, "all": 1}
 
-    def test_artist_tree_keeps_display_parents_the_graph_does_not_roll_up_to(self):
+    def test_artist_tree_keeps_two_classification_parents_of_a_genre(self):
         song = self.song("Song", self.punk)
         genres = {self.rock: [], self.punk: [song], self.hardcore: [], self.jazz: []}
-        install_song_graph(genres, classifications=[(self.punk, self.jazz)])
+        # A display parent must be a transmitting parent of the import, so the rock link is a classification too.
+        install_song_graph(genres, classifications=[(self.punk, self.jazz), (self.punk, self.rock)])
 
         path = reverse("genre-playlist-list") + "tree/"
         response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
