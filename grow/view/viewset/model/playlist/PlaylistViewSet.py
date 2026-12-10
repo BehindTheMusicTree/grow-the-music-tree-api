@@ -14,7 +14,7 @@ class PlaylistViewSet(RegionPlaylistTracksMixin, GrowModelViewSet[Playlist]):
     track_playlist_rel_serializer_class = TrackPlaylistRelInPageSerializer
 
     def get_queryset(self):
-        return (
+        queryset = (
             super()
             .get_queryset()
             .exclude(
@@ -22,6 +22,10 @@ class PlaylistViewSet(RegionPlaylistTracksMixin, GrowModelViewSet[Playlist]):
                 criteria_playlist__criteria__graph_node__is_active=False,
             )
         )
+        if self.action == "tracks":
+            # The tracks ordering reads the criteria link of the playlist (see is_genre_playlist).
+            queryset = queryset.select_related("criteria_playlist")
+        return queryset
 
     def __init__(self, **kwargs):
         super().__init__(

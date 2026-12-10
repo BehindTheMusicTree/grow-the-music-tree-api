@@ -82,7 +82,7 @@ class Song(KitTrack):
         return f"{self.uuid} | '{self.title}' by {artists_str}"
 
     @property
-    def playlists_with_positions(self) -> list[tuple[str, int]]:
+    def playlists_with_positions(self) -> list[tuple[str, int | None]]:
         from the_music_tree_genre_kit.criteria.track_playlist_rel.Fields import Fields as TrackPlaylistRelFields
         from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 

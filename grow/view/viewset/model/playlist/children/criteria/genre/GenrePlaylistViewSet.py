@@ -29,7 +29,10 @@ from the_music_tree_genre_kit.criteria.track_playlist_rel.tracks_count_annotatio
 from the_music_tree_genre_kit.filtering.set.criteria_playlist.CriteriaPlaylistFilterSet import CriteriaPlaylistFilterSet
 from the_music_tree_genre_kit.playlist.Playlist import Playlist
 from the_music_tree_genre_kit.track.Track import Track
-from the_music_tree_genre_kit.view.viewset.playlist.PlaylistTracksActionMixin import FROM_QUERY_PARAM
+from the_music_tree_genre_kit.view.viewset.playlist.PlaylistTracksActionMixin import (
+    AFTER_QUERY_PARAM,
+    FROM_QUERY_PARAM,
+)
 
 from grow.genre_graph.closure import genre_selections, selected_genres_query
 from grow.genre_graph.parents import classification_parents
@@ -51,6 +54,7 @@ from grow.serializer.schema.genre import GenrePlaylistTreeRowSerializer
 from grow.view.pagination.PlaylistTracksPagination import PlaylistTracksPagination
 from grow.view.viewset.model.playlist.children.criteria.CriteriaPlaylistViewSet import CriteriaPlaylistViewSet
 from grow.view.viewset.model.playlist.RegionPlaylistTracksMixin import (
+    AFTER_TRACK_PARAMETER,
     FROM_TRACK_PARAMETER,
     TRACKS_DESCRIPTION,
     blocked_restricted_songs,
@@ -188,6 +192,7 @@ def _tree_rows(queryset, artist_id: UUID | None = None, *, closure_token: UUID |
             OpenApiParameter("subgenres", bool, required=False),
             OpenApiParameter("artist", OpenApiTypes.UUID, required=False),
             FROM_TRACK_PARAMETER,
+            AFTER_TRACK_PARAMETER,
         ],
         responses=TrackPlaylistRelInPageSerializer(many=True),
         filters=False,
@@ -266,10 +271,14 @@ class GenrePlaylistViewSet(CriteriaPlaylistViewSet):
 
         Membership is playable-only, so the list is the selected buckets minus the restricted members blocked for
         this viewer. Counting rows instead probes every member's song, which exceeds the statement timeout
-        on the largest genres. `artist` and `from` narrow the list to a bounded, row-level count.
+        on the largest genres. `artist`, `from` and `after` narrow the list to a bounded, row-level count.
         """
         params = self.request.query_params
-        if params.get("artist") is not None or params.get(FROM_QUERY_PARAM) is not None:
+        if (
+            params.get("artist") is not None
+            or params.get(FROM_QUERY_PARAM) is not None
+            or params.get(AFTER_QUERY_PARAM) is not None
+        ):
             return None
         playlist = self._tracks_playlist
         in_buckets = (

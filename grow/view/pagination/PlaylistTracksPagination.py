@@ -22,7 +22,8 @@ class _MembershipPaginator(Paginator):
         # Without this LIMIT boundary PostgreSQL can hydrate the entire catalogue first.
         ids = object_list.prefetch_related(None).values("pk")
         page = TrackPlaylistRel.objects.using(object_list.db).filter(InSubquery(F("pk"), Subquery(ids)))
-        page = TrackPlaylistRelInPageSerializer.setup_queryset(page).order_by(F("position").asc(nulls_last=True), "pk")
+        # The outer queryset carries the list's ordering (play order or track id), so the page keeps it.
+        page = TrackPlaylistRelInPageSerializer.setup_queryset(page).order_by(*object_list.query.order_by)
         return super()._get_page(page, number, paginator)
 
 

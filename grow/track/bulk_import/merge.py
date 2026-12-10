@@ -48,7 +48,7 @@ from grow.track.bulk_import.SongImportStaging import SongImportStaging
 SKIP_VIEWS_COUNT_SONG_UPDATE = "grow.skip_views_count_song_update"
 SONG_GENRE_UNCHANGED = "grow.song_genre_unchanged"
 
-TEMP_TABLES = "song_import, changed_song, views_delta, genre_playlist, genreless_playlist, track_change, desired_rel, new_rel, touched_playlist, stale, desired_artist, current_artist, count_artist"
+TEMP_TABLES = "song_import, changed_song, views_delta, genre_playlist, genreless_playlist, track_change, desired_rel, touched_playlist, stale, desired_artist, current_artist, count_artist"
 
 # One song per MBID (a re-uploaded part's latest copy wins), matched to the owner's track by MBID, else a legacy
 # MBID-less track adopted by video id (one song per video), else a new track id.
@@ -355,10 +355,12 @@ AFTER_STALE_STEPS = [
     UNION SELECT ta.artist_id FROM the_music_tree_genre_kit_track_artists ta JOIN stale s ON s.track_id = ta.track_id""",
     ),
     ("analyze_count_artist", "ANALYZE count_artist"),
+    # Only manual playlists are renumbered after a removal: genre playlists hold no positions.
     (
         "touched_playlist",
         """CREATE TEMP TABLE touched_playlist AS SELECT DISTINCT playlist_id FROM the_music_tree_genre_kit_track_playlist_rel
-    WHERE track_id IN (SELECT track_id FROM stale)""",
+    WHERE track_id IN (SELECT track_id FROM stale)
+        AND playlist_id NOT IN (SELECT playlist_id FROM grow_criteria_playlist WHERE type_id = %(genre_type)s)""",
     ),
     (
         "delete_stale_playlist_rels",
@@ -430,43 +432,30 @@ AFTER_STALE_STEPS = [
     ),
     (
         "delete_playlist_rels",
-        """WITH removed AS (
-        DELETE FROM the_music_tree_genre_kit_track_playlist_rel r USING track_change c
+        """DELETE FROM the_music_tree_genre_kit_track_playlist_rel r USING track_change c
         WHERE r.track_id = c.track_id
             AND r.playlist_id IN (SELECT playlist_id FROM grow_criteria_playlist WHERE type_id = %(genre_type)s)
-            AND NOT EXISTS (SELECT 1 FROM desired_rel d WHERE d.track_id = r.track_id AND d.playlist_id = r.playlist_id)
-        RETURNING r.playlist_id
-    )
-    INSERT INTO touched_playlist SELECT DISTINCT playlist_id FROM removed""",
+            AND NOT EXISTS (SELECT 1 FROM desired_rel d WHERE d.track_id = r.track_id AND d.playlist_id = r.playlist_id)""",
     ),
-    ("new_rel", """CREATE TEMP TABLE new_rel (id bigint, playlist_id uuid)"""),
-    # LIFO like a single-row insert: new rels take positions 1..n (last inserted first), kept rels follow in order.
-    # Positions are set at insert time: updating a row inserted in the same transaction re-runs its FK checks.
+    # Genre memberships carry no position: inserting never rewrites an existing row (a renumbering would).
     (
         "insert_playlist_rels",
-        """WITH inserted AS (
-        INSERT INTO the_music_tree_genre_kit_track_playlist_rel
+        """INSERT INTO the_music_tree_genre_kit_track_playlist_rel
             (created_on, playlist_id, track_id, user_id, position, genre_id)
-        SELECT now(), d.playlist_id, d.track_id, %(user)s,
-            row_number() OVER (PARTITION BY d.playlist_id ORDER BY d.track_id DESC), d.genre_id
+        SELECT now(), d.playlist_id, d.track_id, %(user)s, NULL::integer, d.genre_id
         FROM desired_rel d
         WHERE NOT EXISTS (
             SELECT 1 FROM the_music_tree_genre_kit_track_playlist_rel r
             WHERE r.track_id = d.track_id AND r.playlist_id = d.playlist_id
         )
-        ORDER BY d.playlist_id, d.track_id
-        RETURNING id, playlist_id
-    )
-    INSERT INTO new_rel SELECT id, playlist_id FROM inserted""",
+        ORDER BY d.playlist_id, d.track_id""",
     ),
     (
         "reposition_playlist_rels",
         """UPDATE the_music_tree_genre_kit_track_playlist_rel r SET position = o.position FROM (
-        SELECT r.id, coalesce(n.added, 0) + row_number() OVER (PARTITION BY r.playlist_id ORDER BY r.position) AS position
+        SELECT r.id, row_number() OVER (PARTITION BY r.playlist_id ORDER BY r.position) AS position
         FROM the_music_tree_genre_kit_track_playlist_rel r
-        LEFT JOIN (SELECT playlist_id, count(*) AS added FROM new_rel GROUP BY playlist_id) n USING (playlist_id)
-        WHERE r.playlist_id IN (SELECT playlist_id FROM touched_playlist UNION SELECT playlist_id FROM new_rel)
-            AND r.position IS NOT NULL AND NOT EXISTS (SELECT 1 FROM new_rel x WHERE x.id = r.id)
+        WHERE r.playlist_id IN (SELECT playlist_id FROM touched_playlist) AND r.position IS NOT NULL
     ) o WHERE r.id = o.id AND r.position IS DISTINCT FROM o.position""",
     ),
     # Time-ordered ids append to the pkey btree instead of evicting a random index page per row, as uuid4 did.
