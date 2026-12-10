@@ -1521,3 +1521,81 @@ def test_two_local_sources_into_one_target_leave_redirects_and_keep_the_target_i
     redirects = {row.tmt_id: row.genre.genre_graph_id for row in GenreTmtIdRedirect.objects.select_related("genre")}
     assert redirects == {ids["LOCAL:french-dub"]: "Q222", ids["LOCAL:jamaican-dub"]: "Q222"}
     assert _tmt_ids()["Q222"] == ids["Q222"]
+
+
+def _retired_french_dub(payload):
+    """The import that retires `LOCAL:french-dub`: its revision is what a retry of the same import must answer."""
+    original = import_graph(payload)
+    changed = _without_identity(payload, "LOCAL:french-dub")
+    mapping = dict(GenreGraphImport.objects.get(pk=original.revision).mapping)
+    del mapping["LOCAL:french-dub"]
+    retirements = {"LOCAL:french-dub": _retirement(None)}
+    updated = import_reference_graph(
+        payload=changed,
+        mapping=mapping,
+        expected_revision=original.revision,
+        curation_exported_on=changed["curationExportedOn"],
+        retirements=retirements,
+    )
+    return SimpleNamespace(
+        original=original, updated=updated, changed=changed, mapping=mapping, retirements=retirements
+    )
+
+
+def _replay(state, **overrides):
+    options = {
+        "payload": state.changed,
+        "mapping": state.mapping,
+        "expected_revision": state.original.revision,
+        "curation_exported_on": state.changed["curationExportedOn"],
+        "retirements": state.retirements,
+    }
+    return import_reference_graph(**(options | overrides))
+
+
+def test_replay_at_stale_revision_answers_the_import_that_produced_current(payload):
+    state = _retired_french_dub(payload)
+    stats = service.GraphPublicationStats()
+
+    replay = _replay(state, publication_stats=stats)
+
+    assert (replay.revision, replay.membership_revision) == (state.updated.revision, state.updated.membership_revision)
+    assert stats.unchanged
+    assert GenreGraphImport.objects.count() == 2
+
+
+@pytest.mark.parametrize("retirements", [None, {"LOCAL:french-dub": _retirement("LOCAL:reggae")}])
+def test_stale_replay_with_other_retirements_conflicts(payload, retirements):
+    state = _retired_french_dub(payload)
+
+    with pytest.raises(GraphRevisionConflict):
+        _replay(state, retirements=retirements)
+    assert GenreGraphImport.objects.count() == 2
+
+
+def test_stale_replay_that_rebinds_an_identity_is_rejected(payload):
+    state = _retired_french_dub(payload)
+    mapping = {**state.mapping, "LOCAL:dub": state.mapping["LOCAL:reggae"]}
+
+    with pytest.raises(GraphValidationError, match="rebind"):
+        _replay(state, mapping=mapping)
+
+
+def test_stale_import_of_a_changed_graph_conflicts(payload):
+    state = _retired_french_dub(payload)
+
+    with pytest.raises(GraphRevisionConflict):
+        import_reference_graph(
+            payload=payload,
+            mapping=dict(GenreGraphImport.objects.get(pk=state.original.revision).mapping),
+            expected_revision=state.original.revision,
+            curation_exported_on=payload["curationExportedOn"],
+        )
+
+
+def test_stale_replay_without_a_receipt_conflicts(payload):
+    state = _retired_french_dub(payload)
+    GenreGraphDataset.objects.filter(pk=service.DATASET_KEY).update(revision=uuid4())
+
+    with pytest.raises(GraphRevisionConflict):
+        _replay(state)
