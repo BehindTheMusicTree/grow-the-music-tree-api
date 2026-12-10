@@ -105,7 +105,9 @@ class TestCriteriaDetail(GenreTestCase):
             node_overrides={france: {"isOverview": True}, brittany: {"isOverview": True}},
             regional={chanson: france, breton: brittany},
         )
-        self.model_fixture_factory.create_genre("Created since the import", parent=france, tree_name="regional")
+        since_import = self.model_fixture_factory.create_genre(
+            "Created since the import", parent=france, tree_name="regional"
+        )
 
         def get(genre):
             response = self.api_client.get(reverse("genre-detail", kwargs={"pk": genre.uuid}))
@@ -124,6 +126,7 @@ class TestCriteriaDetail(GenreTestCase):
         node_table = f'FROM "{GenreGraphNode._meta.db_table}"'
         assert not [query["sql"] for query in queries if node_table in query["sql"]], "graph_node loaded lazily"
         assert genre["isOverview"] is False
+        assert get(since_import)["isOverview"] is False
         assert genre["parent"] == {"uuid": str(brittany.uuid), "name": "Music of Brittany", "isOverview": True}
         assert get(chanson)["parent"]["isOverview"] is True
 
