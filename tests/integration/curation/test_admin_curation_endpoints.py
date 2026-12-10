@@ -345,7 +345,7 @@ class TestCase(AppTestCase):
         response = self.api_client.post(url, {"target": str(target.uuid)}, format="json")
 
         assert preview.json() == {"songs": 1, "essentialSongs": 1, "children": 1}
-        assert response.status_code == status.HTTP_200_OK
+        assert response.status_code == status.HTTP_200_OK, response.json()
         assert not Genre.objects.filter(pk=source.pk).exists()
         song.refresh_from_db()
         child.refresh_from_db()
