@@ -1,6 +1,7 @@
 from django.contrib.auth.models import User
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 
+from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 
@@ -29,6 +30,9 @@ def snapshot_kit_seeded_data():
             CriteriaPlaylist.objects.filter(criteria=None).values("pk", "uuid", "user_id", "type_id")
         ),
         "genre_tree_versions": list(GenreTreeVersion.objects.values("pk", "token", "closure_token")),
+        "curation_sync_states": list(
+            CurationSyncState.objects.values("pk", "applied_export_on", "genre_alias_publication")
+        ),
     }
 
 
@@ -50,4 +54,13 @@ def restore_kit_seeded_data(snapshot):
     for row in snapshot["genre_tree_versions"]:
         GenreTreeVersion.objects.get_or_create(
             pk=row["pk"], defaults={"token": row["token"], "closure_token": row["closure_token"]}
+        )
+
+    for row in snapshot["curation_sync_states"]:
+        CurationSyncState.objects.get_or_create(
+            pk=row["pk"],
+            defaults={
+                "applied_export_on": row["applied_export_on"],
+                "genre_alias_publication": row["genre_alias_publication"],
+            },
         )
