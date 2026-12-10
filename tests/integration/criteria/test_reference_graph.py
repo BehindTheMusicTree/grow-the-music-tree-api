@@ -1305,7 +1305,14 @@ def test_backfill_mints_live_identities_and_redirects_retired_ones(payload):
 
     backfill = import_module("grow.migrations.0197_criteria_tmt_id").backfill
     historical = MigrationLoader(connection).project_state(("grow", "0197_criteria_tmt_id")).apps
-    backfill(historical, SimpleNamespace(connection=connection))
+    # Migration 0198 dropped GenreGraphImport.has_initial_assignment_backup, so the 0197 state would select a missing column;
+    # the backfill only reads the live table's retirements and created_on.
+    historical_only = SimpleNamespace(
+        get_model=lambda app, name: (
+            apps.get_model(app, name) if name == "GenreGraphImport" else historical.get_model(app, name)
+        )
+    )
+    backfill(historical_only, SimpleNamespace(connection=connection))
 
     ids = _tmt_ids()
     assert ids["Q222"] == mint_tmt_id("Q222")
