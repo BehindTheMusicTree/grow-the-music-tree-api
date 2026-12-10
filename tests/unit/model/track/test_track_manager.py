@@ -82,10 +82,12 @@ class TestCase(AppTestCase):
     def test_create_into_genre_leaves_existing_members_untouched(self):
         rock = self.model_fixture_factory.create_genre(name="Rock")
         older = self.model_fixture_factory.create_song(title="Older", genre=rock)
+        install_graph_from_parents()
         older_rel = TrackPlaylistRel.objects.filter(track=older, playlist=rock.criteria_playlist)
         row = older_rel.extra(select={"xmin": "xmin::text::bigint"}).values("position", "xmin").get()
 
-        self.model_fixture_factory.create_song(title="Newer", genre=rock)
+        newer = self.model_fixture_factory.create_song(title="Newer", genre=rock)
+        self._move_song(newer, None, rock)
 
         assert older_rel.extra(select={"xmin": "xmin::text::bigint"}).values("position", "xmin").get() == row
 

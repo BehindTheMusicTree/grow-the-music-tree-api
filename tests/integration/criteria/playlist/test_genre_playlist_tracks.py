@@ -86,6 +86,7 @@ class TestCase(AppTestCase):
         rock_criteria = self.model_fixture_factory.create_genre(name="rock")
         for title in ("A", "B", "C", "D", "E"):
             self.model_fixture_factory.create_song(title=title, genre=rock_criteria)
+        install_graph_from_parents()
         playlist = GenrePlaylist.objects.get(criteria=rock_criteria)
         path = reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid})
         expected = [
@@ -228,6 +229,7 @@ class TestCase(AppTestCase):
         punk = factory.create_genre("Punk", parent=rock)
         jazz = factory.create_genre("Jazz")
         song = factory.create_song(title="Punk song", genre=punk)
+        install_graph_from_parents()
 
         Genre.objects.update_instance(punk, parent=jazz)
 
