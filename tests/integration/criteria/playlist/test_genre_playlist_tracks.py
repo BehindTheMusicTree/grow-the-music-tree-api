@@ -3,6 +3,7 @@ from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
+from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_graph_from_parents, link_extra_parents
@@ -214,3 +215,32 @@ class TestCase(AppTestCase):
             }
         for scope in ("global", "regional"):
             assert self.api_client.get(path, {"subgenres": scope}).status_code == 400
+
+    def test_reparenting_adds_unpositioned_rels_to_gained_ascendants(self):
+        factory = self.model_fixture_factory
+        rock = factory.create_genre("Rock")
+        punk = factory.create_genre("Punk", parent=rock)
+        jazz = factory.create_genre("Jazz")
+        song = factory.create_song(title="Punk song", genre=punk)
+
+        Genre.objects.update_instance(punk, parent=jazz)
+
+        [rel] = TrackPlaylistRel.objects.filter(playlist__uuid=GenrePlaylist.objects.get(criteria=jazz).uuid)
+        assert rel.track_id == song.pk
+        assert rel.position is None
+        assert not TrackPlaylistRel.objects.filter(
+            playlist__in=GenrePlaylist.objects.all(), position__isnull=False
+        ).exists()
+
+    def test_root_delete_moves_rels_to_genreless_unpositioned(self):
+        factory = self.model_fixture_factory
+        jazz = factory.create_genre("Jazz")
+        song = factory.create_song(title="Jazz song", genre=jazz)
+        # Simulates a position written by the previous container during the deploy window (#694).
+        TrackPlaylistRel.objects.filter(playlist__uuid=GenrePlaylist.objects.get(criteria=jazz).uuid).update(position=1)
+
+        Genre.objects.delete_instance(jazz)
+
+        [rel] = TrackPlaylistRel.objects.filter(playlist__uuid=GenrePlaylist.objects.get(criteria=None).uuid)
+        assert rel.track_id == song.pk
+        assert rel.position is None

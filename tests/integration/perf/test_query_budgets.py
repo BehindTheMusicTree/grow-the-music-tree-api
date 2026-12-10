@@ -258,7 +258,8 @@ def test_genre_tree_query_count_is_constant_and_within_budget():
     assert counts == TREE_BUDGETS
 
 
-REPARENT_BUDGET = 25
+# Genre playlists take no position shift on prepend (#694): one query less than the kit's 25.
+REPARENT_BUDGET = 24
 
 
 def _count_reparent_queries(track_count: int) -> int:
