@@ -2,6 +2,7 @@ from rest_framework import status
 
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.integration.criteria.GenreTestCase import GenreTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestCase(GenreTestCase):
@@ -16,6 +17,7 @@ class TestCase(GenreTestCase):
         indie_track_added_fourth = self.model_fixture_factory.create_song(title="indie fourth", genre=indie_criteria)
         rock_track_added_fifth = self.model_fixture_factory.create_song(title="rock fifth", genre=rock_criteria)
 
+        install_graph_from_parents()
         response = self._delete_genre(uuid=rock_criteria.uuid)
 
         assert response.status_code == status.HTTP_204_NO_CONTENT

@@ -1,6 +1,7 @@
 from grow.model.artist.Artist import Artist
 from grow.serializer.model.artist.detailed import ArtistDetailedSerializer
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestCase(AppTestCase):
@@ -15,6 +16,7 @@ class TestCase(AppTestCase):
         album = factory.create_album(name="The Wall", year="1979", primary_type="Album", secondary_types=["Live"])
         album.album_artists.set([band])
         factory.create_song(title="Comfortably Numb", genre=factory.create_genre("Rock"), artists=[band])
+        install_graph_from_parents()
 
         def serialize(artist):
             return ArtistDetailedSerializer(

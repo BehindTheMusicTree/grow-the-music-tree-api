@@ -125,6 +125,7 @@ class TestCase(AppTestCase):
         factory.create_song(
             title="Blocked", genre=prog, artists=[self.band], youtube_unplayable_reason="embedding_disabled"
         )
+        install_graph_from_parents()
 
         response = self.api_client.get(path=reverse("artist-detail", kwargs={"pk": self.band.uuid}))
 
