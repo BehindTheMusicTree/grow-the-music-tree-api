@@ -101,9 +101,6 @@ class TrackManager(AbstractTrackManager[T]):
                 [TrackPlaylistRel(user=instance.user, playlist=playlist, track=instance) for playlist in playlists]
             )
 
-    def _add_to_genre_playlists(self, instance: T) -> None:
-        self._insert_genre_rels(instance, list(self._genre_playlists(instance, instance.genre).values()))
-
     def _decrease_position_of_next_tracks_in_old_track_playlists(
         self, user: Any, playlists_with_old_position: list
     ) -> None:
