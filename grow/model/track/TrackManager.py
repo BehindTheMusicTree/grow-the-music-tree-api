@@ -53,7 +53,11 @@ class TrackManager(AbstractTrackManager[T]):
 
     def _genre_playlists(self, instance: T, genre) -> dict[Any, Any]:
         if genre is None:
-            return super()._genre_playlists(instance, genre)
+            # The owner's Genreless playlist, created on demand: the kit's lookup raises for an owner that was never bootstrapped.
+            playlist, _ = self.criteria_playlist_model.objects.get_or_create(
+                user=instance.user, criteria=None, type_id=CriteriaTypePks.GENRE.value
+            )
+            return {playlist.pk: playlist}
         from grow.genre_graph.closure import genre_and_ancestors_query
 
         query = genre_and_ancestors_query(genre.pk, using=self.db)
