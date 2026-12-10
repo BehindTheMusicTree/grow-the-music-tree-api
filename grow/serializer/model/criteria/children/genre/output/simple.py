@@ -1,3 +1,4 @@
+from rest_framework import serializers
 from the_music_tree_genre_kit.serializer.model.criteria.output.simple import build_criteria_simple_serializer
 
 from grow.model.criteria.children.genre.Genre import Genre
@@ -10,6 +11,8 @@ _GenreBaseSimpleSerializer = build_criteria_simple_serializer(Genre)
 
 class GenreSimpleSerializer(GraphPrimaryParentsMixin, _GenreBaseSimpleSerializer):  # type: ignore[valid-type,misc]
     parent = CriteriaMinimumSerializer(allow_null=True)
+    # Assigned by the graph import only: a read-only field keeps it out of the writable genre payload.
+    tmt_id = serializers.CharField(read_only=True, allow_null=True)
 
     @classmethod
     def setup_queryset(cls, queryset, prefix=""):
@@ -20,6 +23,7 @@ class GenreSimpleSerializer(GraphPrimaryParentsMixin, _GenreBaseSimpleSerializer
             *_GenreBaseSimpleSerializer.Meta.fields,
             "primary_parents",
             "wikidata_id",
+            "tmt_id",
             "has_name_conflict",
             "is_unaccepted_root",
             "is_umbrella",

@@ -58,6 +58,8 @@ class GraphPrimaryParentsMixin(serializers.Serializer):
 
 
 class CriteriaSimpleSerializer(GraphPrimaryParentsMixin, _KitCriteriaSimpleSerializer):  # type: ignore[valid-type,misc]
+    tmt_id = serializers.CharField(read_only=True, allow_null=True)
+
     @classmethod
     def setup_queryset(cls, queryset, prefix=""):
         # The kit also prefetches the legacy parent links, which this serializer no longer reads.
@@ -70,4 +72,4 @@ class CriteriaSimpleSerializer(GraphPrimaryParentsMixin, _KitCriteriaSimpleSeria
         return queryset
 
     class Meta(_KitCriteriaSimpleSerializer.Meta):  # type: ignore[name-defined]
-        fields = [*_KitCriteriaSimpleSerializer.Meta.fields, "primary_parents"]  # type: ignore[name-defined]
+        fields = [*_KitCriteriaSimpleSerializer.Meta.fields, "primary_parents", "tmt_id"]  # type: ignore[name-defined]

@@ -8,6 +8,7 @@ from the_music_tree_genre_kit.genre_graph.storage import replace_graph, replace_
 from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.parents import project_classification_parents
 from grow.genre_graph.service import DATASET_KEY
+from grow.genre_graph.tmt_ids import mint_tmt_id
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.song.Song import Song
 
@@ -97,6 +98,8 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
     for genre, attributed in assignments.items():
         node = dataset.nodes.get(identity=identity(genre))
         Genre.objects.filter(pk=genre.pk).update(graph_node=node, genre_graph_id=node.identity)
+        # Binding mints the stable id once; a re-install keeps the id the genre already holds.
+        Genre.objects.filter(pk=genre.pk, tmt_id__isnull=True).update(tmt_id=mint_tmt_id(node.identity))
         for song in attributed:
             songs[song.pk][node.identity] = [provenance(f"song-{song.pk}-{node.identity}")]
     project_classification_parents(payload)

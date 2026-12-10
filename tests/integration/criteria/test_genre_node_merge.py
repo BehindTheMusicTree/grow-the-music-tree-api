@@ -19,7 +19,9 @@ from grow.genre_graph.service import (
     restore_reference_graph,
     song_genre,
 )
+from grow.genre_graph.tmt_ids import mint_tmt_id
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.song.Song import Song
@@ -111,6 +113,36 @@ class TestCase(AppTestCase):
             "source": rule.values["decision_source"],
             "rationale": rule.reason,
         } == receipt.retirements[source.genre_graph_id]["provenance"]
+
+    def test_alias_of_local_into_local_keeps_the_target_id_and_redirects_the_source(self):
+        self._install()
+        source = Genre.objects.get(pk=self.source.pk)
+        target = Genre.objects.get(pk=self.target.pk)
+        source_id, target_id = source.tmt_id, target.tmt_id
+        assert source_id == mint_tmt_id(source.genre_graph_id)
+
+        response = self._alias()
+
+        assert response.status_code == status.HTTP_200_OK, response.content
+        source.refresh_from_db()
+        target.refresh_from_db()
+        assert target.tmt_id == target_id
+        assert source.tmt_id is None
+        assert GenreTmtIdRedirect.objects.get(tmt_id=source_id).genre_id == target.pk
+        by_id = self.api_client.get(reverse("genre-by-tmt-id", kwargs={"tmt_id": source_id}))
+        assert by_id.status_code == status.HTTP_200_OK
+        assert by_id.json()["uuid"] == str(target.pk)
+
+    def test_absorbing_genre_cannot_be_deleted_while_its_redirect_holds(self):
+        self._install()
+        target = Genre.objects.get(pk=self.target.pk)
+        self._alias()
+
+        response = self.api_client.delete(reverse("genre-detail", kwargs={"pk": target.pk}))
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        assert Genre.objects.filter(pk=target.pk).exists()
+        assert GenreTmtIdRedirect.objects.filter(genre_id=target.pk).exists()
 
     def test_alias_of_then_counts_follow_source_attributions(self):
         self._install()

@@ -21,5 +21,6 @@ export const zGrowResponseGenrePlaylistTreeCriteria = z.object({
     ]),
     wikidataId: z.string().readonly().nullable(),
     treeName: zGrowResponseTreeNameEnum,
-    primaryParents: z.array(zGrowResponseCriteriaMinimum).readonly()
+    primaryParents: z.array(zGrowResponseCriteriaMinimum).readonly(),
+    tmtId: z.string().readonly().nullable()
 });

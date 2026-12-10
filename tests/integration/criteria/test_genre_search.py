@@ -10,6 +10,7 @@ from rest_framework import status
 from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 
+from grow.genre_graph.tmt_ids import mint_tmt_id
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
@@ -49,6 +50,7 @@ class TestGenreSearch(TransactionTestCase):
     def test_anonymous_search_then_result_shape(self):
         rock = self.genre("Rock")
         punk = self.genre("Punk rock", parent=rock, wikidata_id="Q3071")
+        Genre.objects.filter(pk=punk.pk).update(tmt_id=mint_tmt_id("Q3071"))
 
         response = self.search("punk")
 
@@ -58,6 +60,7 @@ class TestGenreSearch(TransactionTestCase):
             "uuid": str(punk.uuid),
             "name": "Punk rock",
             "wikidata_id": "Q3071",
+            "tmt_id": mint_tmt_id("Q3071"),
             "tree_name": CriteriaTreeName.GLOBAL,
             "genre_playlist_uuid": str(punk.criteria_playlist.uuid),
             "is_umbrella": False,

@@ -19,5 +19,6 @@ import * as z from 'zod';
 export const zGrowResponseCriteriaRoot = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    wikidataId: z.string().readonly().nullable()
+    wikidataId: z.string().readonly().nullable(),
+    tmtId: z.string().readonly().nullable()
 });

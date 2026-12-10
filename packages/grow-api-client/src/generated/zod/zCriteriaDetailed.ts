@@ -29,6 +29,7 @@ export const zCriteriaDetailed = z.object({
     uuid: z.uuid().readonly(),
     name: z.string(),
     wikidataId: z.string().readonly().nullable(),
+    tmtId: z.string().readonly().nullable(),
     summary: z.string().nullable(),
     parent: zCriteriaMinimum.nullable(),
     ascendants: z.array(zCriteriaAscendant).readonly(),

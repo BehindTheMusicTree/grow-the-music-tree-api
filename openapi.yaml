@@ -1830,6 +1830,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/CriteriaOverview'
           description: ''
+  /v1/genres/by-tmt-id/{tmt_id}/:
+    get:
+      operationId: v1_genres_by_tmt_id_retrieve
+      parameters:
+      - in: path
+        name: tmt_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreDetailed'
+          description: ''
   /v1/genres/graph/:
     get:
       operationId: v1_genres_graph_retrieve
@@ -5416,6 +5437,11 @@ components:
           - string
           - 'null'
           readOnly: true
+        tmtId:
+          type:
+          - string
+          - 'null'
+          readOnly: true
         summary:
           type:
           - string
@@ -5470,6 +5496,7 @@ components:
       - root
       - side
       - summary
+      - tmtId
       - tracksCount
       - updatedOn
       - uuid
@@ -5774,8 +5801,14 @@ components:
           - string
           - 'null'
           readOnly: true
+        tmtId:
+          type:
+          - string
+          - 'null'
+          readOnly: true
       required:
       - name
+      - tmtId
       - uuid
       - wikidataId
     CriteriaScene:
@@ -5836,6 +5869,11 @@ components:
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
+        tmtId:
+          type:
+          - string
+          - 'null'
+          readOnly: true
       required:
       - createdOn
       - name
@@ -5843,6 +5881,7 @@ components:
       - primaryParents
       - side
       - summary
+      - tmtId
       - treeName
       - uuid
       - wikidataId
@@ -6545,6 +6584,11 @@ components:
           - string
           - 'null'
           readOnly: true
+        tmtId:
+          type:
+          - string
+          - 'null'
+          readOnly: true
         summary:
           type:
           - string
@@ -6616,6 +6660,7 @@ components:
       - root
       - side
       - summary
+      - tmtId
       - tracksCount
       - updatedOn
       - uuid
@@ -6975,12 +7020,18 @@ components:
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
+        tmtId:
+          type:
+          - string
+          - 'null'
+          readOnly: true
       required:
       - createdOn
       - name
       - parent
       - primaryParents
       - side
+      - tmtId
       - treeName
       - uuid
       - wikidataId
@@ -7137,6 +7188,10 @@ components:
           type:
           - string
           - 'null'
+        tmtId:
+          type:
+          - string
+          - 'null'
         treeName:
           type: string
         genrePlaylistUuid:
@@ -7155,6 +7210,7 @@ components:
       - isUmbrella
       - name
       - root
+      - tmtId
       - treeName
       - uuid
       - viewsCount
@@ -7212,6 +7268,11 @@ components:
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
+        tmtId:
+          type:
+          - string
+          - 'null'
+          readOnly: true
         hasNameConflict:
           type: boolean
         isUnacceptedRoot:
@@ -7234,6 +7295,7 @@ components:
       - scene
       - side
       - summary
+      - tmtId
       - treeName
       - uuid
       - wikidataId

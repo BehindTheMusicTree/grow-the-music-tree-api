@@ -3,12 +3,14 @@ from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from importlib import import_module
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from django.apps import apps
 from django.contrib.auth.models import User
 from django.db import DatabaseError, IntegrityError, connection, transaction
+from django.db.migrations.loader import MigrationLoader
 from django.urls import reverse
 from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import ValidationError
@@ -42,10 +44,12 @@ from grow.genre_graph.service import (
     restore_song_attributions,
     write_song_attributions,
 )
+from grow.genre_graph.tmt_ids import mint_tmt_id
 from grow.genre_music.catalogue_verification import derived_song_genres, verify_catalogue_counts
 from grow.genre_music.membership import verify_membership_counts
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.children.genre.GenreManager import GenreManager
+from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationExport import CurationExport
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
@@ -1311,3 +1315,209 @@ def test_graph_parents_lists_non_overview_classification_parents(payload):
     import_graph(payload)
     assert GenreManager._graph_parents("LOCAL:roots") == frozenset({"LOCAL:reggae"})
     assert GenreManager._graph_parents("LOCAL:unknown") == frozenset()
+
+
+def _renamed(payload, renames):
+    """The graph with identities replaced, as an export where a Wikidata item replaces a LOCAL one."""
+    changed = deepcopy(payload)
+    for node in changed["nodes"]:
+        node["id"] = renames.get(node["id"], node["id"])
+    for row in changed["relations"]:
+        row["childId"] = renames.get(row["childId"], row["childId"])
+        row["parentId"] = renames.get(row["parentId"], row["parentId"])
+    for row in changed["globalRoots"]:
+        row["nodeId"] = renames.get(row["nodeId"], row["nodeId"])
+    return _with_own_export(changed)
+
+
+def _tmt_ids():
+    return dict(Genre.objects.filter(user=None, genre_graph_id__isnull=False).values_list("genre_graph_id", "tmt_id"))
+
+
+def _mapping_of(revision):
+    return dict(GenreGraphImport.objects.get(pk=revision).mapping)
+
+
+def test_tmt_ids_are_minted_from_identity_and_survive_a_reimport(payload):
+    first = import_graph(payload)
+    ids = _tmt_ids()
+    assert ids and all(tmt_id == mint_tmt_id(identity) for identity, tmt_id in ids.items())
+
+    changed = _with_own_export(deepcopy(payload))
+    import_reference_graph(
+        payload=changed,
+        mapping=_mapping_of(first.revision),
+        expected_revision=first.revision,
+        curation_exported_on=changed["curationExportedOn"],
+    )
+    assert _tmt_ids() == ids
+
+
+def test_renamed_identity_hands_its_id_to_the_new_item(payload):
+    original = import_graph(payload)
+    before = _tmt_ids()
+    renamed = _renamed(payload, {"LOCAL:french-dub": "Q98528253"})
+    mapping = _mapping_of(original.revision)
+    del mapping["LOCAL:french-dub"]
+    mapping["Q98528253"] = None
+
+    import_reference_graph(
+        payload=renamed,
+        mapping=mapping,
+        expected_revision=original.revision,
+        curation_exported_on=renamed["curationExportedOn"],
+        retirements={"LOCAL:french-dub": _retirement("Q98528253")},
+    )
+
+    assert _tmt_ids() == {**before, "LOCAL:french-dub": None, "Q98528253": before["LOCAL:french-dub"]}
+    assert not GenreTmtIdRedirect.objects.exists()
+
+
+def test_renamed_wikidata_identity_hands_its_id_to_an_adopted_legacy_row(payload):
+    first = import_graph(_renamed(payload, {"LOCAL:french-dub": "Q111"}))
+    before = _tmt_ids()
+    ModelFixtureFactory(None).create_genre("Legacy", wikidata_id="Q222")
+    renamed = _renamed(_renamed(payload, {"LOCAL:french-dub": "Q111"}), {"Q111": "Q222"})
+    mapping = _mapping_of(first.revision)
+    del mapping["Q111"]
+    mapping["Q222"] = None
+
+    import_reference_graph(
+        payload=renamed,
+        mapping=mapping,
+        expected_revision=first.revision,
+        curation_exported_on=renamed["curationExportedOn"],
+        retirements={"Q111": _retirement("Q222")},
+    )
+
+    assert _tmt_ids() == {**before, "Q111": None, "Q222": before["Q111"]}
+    assert not GenreTmtIdRedirect.objects.exists()
+
+
+def test_absorbed_identity_redirects_to_the_target_that_keeps_its_id(payload):
+    renamed = _renamed(payload, {"LOCAL:french-dub": "Q111", "LOCAL:dub": "Q222"})
+    first = import_graph(renamed)
+    ids = _tmt_ids()
+    changed = _without_identity(renamed, "Q111")
+    mapping = _mapping_of(first.revision)
+    del mapping["Q111"]
+
+    import_reference_graph(
+        payload=changed,
+        mapping=mapping,
+        expected_revision=first.revision,
+        curation_exported_on=changed["curationExportedOn"],
+        retirements={"Q111": _retirement("Q222")},
+    )
+
+    assert Genre.objects.get(genre_graph_id="Q111").tmt_id is None
+    assert _tmt_ids()["Q222"] == ids["Q222"]
+    target = Genre.objects.get(genre_graph_id="Q222")
+    assert GenreTmtIdRedirect.objects.get(tmt_id=ids["Q111"]).genre_id == target.pk
+    response = APIClient().get(reverse("genre-by-tmt-id", kwargs={"tmt_id": ids["Q111"]}))
+    assert response.status_code == 200
+    assert response.json()["uuid"] == str(target.pk)
+    assert response.json()["tmtId"] == ids["Q222"]
+    missing = APIClient().get(reverse("genre-by-tmt-id", kwargs={"tmt_id": "tmtg_0000000000"}))
+    assert missing.status_code == 404
+
+
+def test_backfill_mints_live_identities_and_redirects_retired_ones(payload):
+    renamed = _renamed(payload, {"LOCAL:french-dub": "Q111", "LOCAL:dub": "Q222"})
+    first = import_graph(renamed)
+    changed = _without_identity(renamed, "Q111")
+    mapping = _mapping_of(first.revision)
+    del mapping["Q111"]
+    import_reference_graph(
+        payload=changed,
+        mapping=mapping,
+        expected_revision=first.revision,
+        curation_exported_on=changed["curationExportedOn"],
+        retirements={"Q111": _retirement("Q222")},
+    )
+    # Rewind to the state before migration 0197: no ids, no redirects.
+    GenreTmtIdRedirect.objects.all().delete()
+    Genre.objects.filter(user=None, genre_graph_id__isnull=False).update(tmt_id=None)
+
+    backfill = import_module("grow.migrations.0197_criteria_tmt_id").backfill
+    historical = MigrationLoader(connection).project_state(("grow", "0197_criteria_tmt_id")).apps
+    backfill(historical, SimpleNamespace(connection=connection))
+
+    ids = _tmt_ids()
+    assert ids["Q222"] == mint_tmt_id("Q222")
+    assert ids["Q111"] is None
+    assert GenreTmtIdRedirect.objects.get(tmt_id=mint_tmt_id("Q111")).genre.genre_graph_id == "Q222"
+    assert GenreTmtIdRedirect.objects.count() == 1
+
+
+def test_reactivated_identity_mints_the_first_free_attempt(payload):
+    original = import_graph(payload)
+    renamed = _renamed(payload, {"LOCAL:french-dub": "Q98528253"})
+    mapping = _mapping_of(original.revision)
+    del mapping["LOCAL:french-dub"]
+    mapping["Q98528253"] = None
+    carried = import_reference_graph(
+        payload=renamed,
+        mapping=mapping,
+        expected_revision=original.revision,
+        curation_exported_on=renamed["curationExportedOn"],
+        retirements={"LOCAL:french-dub": _retirement("Q98528253")},
+    )
+
+    # The item leaves the graph without a target, so it keeps the id; the LOCAL identity then returns.
+    back = _with_own_export(_with_own_export(deepcopy(payload)))
+    import_reference_graph(
+        payload=back,
+        mapping=_mapping_of(original.revision),
+        expected_revision=carried.revision,
+        curation_exported_on=back["curationExportedOn"],
+        retirements={"Q98528253": _retirement(None)},
+    )
+
+    assert Genre.objects.get(genre_graph_id="Q98528253").tmt_id == mint_tmt_id("LOCAL:french-dub")
+    assert Genre.objects.get(genre_graph_id="LOCAL:french-dub").tmt_id == mint_tmt_id("LOCAL:french-dub", 1)
+
+
+def test_local_replaced_by_an_existing_wikidata_item_hands_over_its_id(payload):
+    first = import_graph(_renamed(payload, {"LOCAL:dub": "Q222"}))
+    ids = _tmt_ids()
+    changed = _without_identity(_renamed(payload, {"LOCAL:dub": "Q222"}), "LOCAL:french-dub")
+    mapping = _mapping_of(first.revision)
+    del mapping["LOCAL:french-dub"]
+
+    import_reference_graph(
+        payload=changed,
+        mapping=mapping,
+        expected_revision=first.revision,
+        curation_exported_on=changed["curationExportedOn"],
+        retirements={"LOCAL:french-dub": _retirement("Q222")},
+    )
+
+    assert _tmt_ids()["Q222"] == ids["LOCAL:french-dub"]
+    assert Genre.objects.get(genre_graph_id="LOCAL:french-dub").tmt_id is None
+    assert GenreTmtIdRedirect.objects.get(tmt_id=ids["Q222"]).genre.genre_graph_id == "Q222"
+
+
+def test_two_local_sources_into_one_target_leave_redirects_and_keep_the_target_id(payload):
+    renamed = _renamed(payload, {"LOCAL:dub": "Q222"})
+    first = import_graph(renamed)
+    ids = _tmt_ids()
+    changed = _without_identity(_without_identity(renamed, "LOCAL:french-dub"), "LOCAL:jamaican-dub")
+    mapping = _mapping_of(first.revision)
+    del mapping["LOCAL:french-dub"]
+    del mapping["LOCAL:jamaican-dub"]
+
+    import_reference_graph(
+        payload=changed,
+        mapping=mapping,
+        expected_revision=first.revision,
+        curation_exported_on=changed["curationExportedOn"],
+        retirements={
+            "LOCAL:french-dub": _retirement("Q222"),
+            "LOCAL:jamaican-dub": _retirement("Q222"),
+        },
+    )
+
+    redirects = {row.tmt_id: row.genre.genre_graph_id for row in GenreTmtIdRedirect.objects.select_related("genre")}
+    assert redirects == {ids["LOCAL:french-dub"]: "Q222", ids["LOCAL:jamaican-dub"]: "Q222"}
+    assert _tmt_ids()["Q222"] == ids["Q222"]

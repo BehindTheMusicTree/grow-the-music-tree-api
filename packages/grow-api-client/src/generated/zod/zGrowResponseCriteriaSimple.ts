@@ -23,5 +23,6 @@ export const zGrowResponseCriteriaSimple = z.object({
     wikidataId: z.string().readonly().nullable(),
     summary: z.string().nullable(),
     treeName: zGrowResponseTreeNameEnum,
-    primaryParents: z.array(zGrowResponseCriteriaMinimum).readonly()
+    primaryParents: z.array(zGrowResponseCriteriaMinimum).readonly(),
+    tmtId: z.string().readonly().nullable()
 });

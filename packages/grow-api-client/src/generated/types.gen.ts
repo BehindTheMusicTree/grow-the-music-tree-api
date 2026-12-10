@@ -403,6 +403,7 @@ export type CriteriaDetailed = {
     readonly uuid: string;
     name: string;
     readonly wikidataId: string | null;
+    readonly tmtId: string | null;
     summary: string | null;
     readonly parent: CriteriaMinimum | null;
     readonly ascendants: Array<CriteriaAscendant>;
@@ -575,6 +576,7 @@ export type CriteriaRoot = {
     readonly uuid: string;
     readonly name: string;
     readonly wikidataId: string | null;
+    readonly tmtId: string | null;
 };
 
 /**
@@ -603,6 +605,7 @@ export type CriteriaSimple = {
     summary: string | null;
     treeName: TreeNameEnum;
     readonly primaryParents: Array<CriteriaMinimum>;
+    readonly tmtId: string | null;
 };
 
 export type CurationColumnSpec = {
@@ -947,6 +950,7 @@ export type GenreDetailed = {
     readonly uuid: string;
     name: string;
     readonly wikidataId: string | null;
+    readonly tmtId: string | null;
     summary: string | null;
     readonly parent: CriteriaMinimum | null;
     readonly ascendants: Array<CriteriaAscendant>;
@@ -1095,6 +1099,7 @@ export type GenrePlaylistTreeCriteria = {
     readonly wikidataId: string | null;
     treeName: TreeNameEnum;
     readonly primaryParents: Array<CriteriaMinimum>;
+    readonly tmtId: string | null;
 };
 
 /**
@@ -1159,6 +1164,7 @@ export type GenreSearchResult = {
     uuid: string;
     name: string;
     wikidataId: string | null;
+    tmtId: string | null;
     treeName: string;
     genrePlaylistUuid: string | null;
     isUmbrella: boolean;
@@ -1185,6 +1191,7 @@ export type GenreSimple = {
     summary: string | null;
     treeName: TreeNameEnum;
     readonly primaryParents: Array<CriteriaMinimum>;
+    readonly tmtId: string | null;
     hasNameConflict: boolean;
     isUnacceptedRoot: boolean;
     isUmbrella: boolean;
@@ -4078,6 +4085,7 @@ export type GrowResponseCriteriaSimple = {
     summary: string | null;
     treeName: GrowResponseTreeNameEnum;
     readonly primaryParents: Array<GrowResponseCriteriaMinimum>;
+    readonly tmtId: string | null;
 };
 
 /**
@@ -4277,6 +4285,7 @@ export type GrowResponseGenrePlaylistTreeCriteria = {
     readonly wikidataId: string | null;
     treeName: GrowResponseTreeNameEnum;
     readonly primaryParents: Array<GrowResponseCriteriaMinimum>;
+    readonly tmtId: string | null;
 };
 
 export type GrowResponsePaginatedGenreSimpleList = {
@@ -4303,6 +4312,7 @@ export type GrowResponseGenreSimple = {
     summary: string | null;
     treeName: GrowResponseTreeNameEnum;
     readonly primaryParents: Array<GrowResponseCriteriaMinimum>;
+    readonly tmtId: string | null;
     hasNameConflict: boolean;
     isUnacceptedRoot: boolean;
     isUmbrella: boolean;
@@ -4317,6 +4327,7 @@ export type GrowResponseGenreDetailed = {
     readonly uuid: string;
     name: string;
     readonly wikidataId: string | null;
+    readonly tmtId: string | null;
     summary: string | null;
     readonly parent: GrowResponseCriteriaMinimum | null;
     readonly ascendants: Array<GrowResponseCriteriaAscendant>;
@@ -4358,6 +4369,7 @@ export type GrowResponseCriteriaRoot = {
     readonly uuid: string;
     readonly name: string;
     readonly wikidataId: string | null;
+    readonly tmtId: string | null;
 };
 
 /**
@@ -4601,6 +4613,7 @@ export type GrowResponseGenreSearchResult = {
     uuid: string;
     name: string;
     wikidataId: string | null;
+    tmtId: string | null;
     treeName: string;
     genrePlaylistUuid: string | null;
     isUmbrella: boolean;
@@ -5216,6 +5229,7 @@ export type GrowResponseCriteriaDetailed = {
     readonly uuid: string;
     name: string;
     readonly wikidataId: string | null;
+    readonly tmtId: string | null;
     summary: string | null;
     readonly parent: GrowResponseCriteriaMinimum | null;
     readonly ascendants: Array<GrowResponseCriteriaAscendant>;
@@ -8486,6 +8500,21 @@ export type V1GenresOverviewRetrieveResponses = {
 };
 
 export type V1GenresOverviewRetrieveResponse = V1GenresOverviewRetrieveResponses[keyof V1GenresOverviewRetrieveResponses];
+
+export type V1GenresByTmtIdRetrieveData = {
+    body?: never;
+    path: {
+        tmt_id: string;
+    };
+    query?: never;
+    url: '/v1/genres/by-tmt-id/{tmt_id}/';
+};
+
+export type V1GenresByTmtIdRetrieveResponses = {
+    200: GrowResponseGenreDetailed;
+};
+
+export type V1GenresByTmtIdRetrieveResponse = V1GenresByTmtIdRetrieveResponses[keyof V1GenresByTmtIdRetrieveResponses];
 
 export type V1GenresGraphRetrieveData = {
     body?: never;

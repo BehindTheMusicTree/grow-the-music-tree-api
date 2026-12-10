@@ -23,6 +23,7 @@ from grow.curation.edges import classification_asserts, find_edge_parent_rule, f
 from grow.curation.rows import KEY_SEPARATOR, POP_SIDE_LIST, InvalidRow, lock_writes
 from grow.curation.rule_set import known_kinds
 from grow.genre_music.source_gate import lock_catalogue_sources
+from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.history.HistoryAction import HistoryAction
@@ -378,10 +379,23 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 [through(genre=genre, song=song, position=position) for position, song in enumerate(songs, start=1)]
             )
 
+    def _refuse_redirect_targets(self, instances: list[Genre]) -> None:
+        # A redirect that resolves to a deleted genre would dangle, and PROTECT would surface as a 500.
+        redirected = sorted(
+            GenreTmtIdRedirect.objects.using(self.db)
+            .filter(genre_id__in=[genre.pk for genre in instances])
+            .values_list("tmt_id", flat=True)
+        )
+        if redirected:
+            raise self._invalid(
+                "genre", f"Can't delete a genre that absorbed another: {', '.join(redirected)} still redirects to it"
+            )
+
     @transaction.atomic
     def delete_instance(self, instance: Genre, actor: Any = None) -> None:
         lock_catalogue_sources(using=self.db)
         instance.refresh_from_db(using=self.db)
+        self._refuse_redirect_targets([instance])
         self._lock_curation_writes(actor)
         self._release_local_items([instance], actor)
         super().delete_instance(instance, actor=actor)
@@ -390,6 +404,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     def delete_instances(self, instances: Iterable[Genre], actor: Any = None) -> None:
         instances = list(instances)
         lock_catalogue_sources(using=self.db)
+        self._refuse_redirect_targets(instances)
         self._lock_curation_writes(actor)
         self._release_local_items(instances, actor)
         content_type = ContentType.objects.get_for_model(self.model)
@@ -728,6 +743,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 queryset.values(
                     "uuid",
                     "wikidata_id",
+                    "tmt_id",
                     "tree_name",
                     "is_umbrella",
                     name=F(Fields.NAME_INTERNAL),

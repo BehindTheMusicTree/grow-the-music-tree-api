@@ -23,5 +23,6 @@ export const zCriteriaSimple = z.object({
     wikidataId: z.string().readonly().nullable(),
     summary: z.string().nullable(),
     treeName: zTreeNameEnum,
-    primaryParents: z.array(zCriteriaMinimum).readonly()
+    primaryParents: z.array(zCriteriaMinimum).readonly(),
+    tmtId: z.string().readonly().nullable()
 });

@@ -157,6 +157,7 @@ grow_criteria|tree_name|character varying|NO
 grow_criteria|folded_name|text|YES
 grow_criteria|graph_node_id|bigint|YES
 grow_criteria|semantic_identity|character varying|YES
+grow_criteria|tmt_id|character varying|YES
 grow_criteria_playlist|playlist_id|uuid|NO
 grow_criteria_playlist|criteria_id|uuid|YES
 grow_criteria_playlist|type_id|bigint|NO
@@ -251,6 +252,8 @@ grow_genre_membership_count|id|bigint|NO
 grow_genre_membership_count|genre_id|uuid|YES
 grow_genre_membership_count|tracks_count|bigint|NO
 grow_genre_membership_count|playlist_id|uuid|NO
+grow_genre_tmt_id_redirect|tmt_id|character varying|NO
+grow_genre_tmt_id_redirect|genre_id|uuid|NO
 grow_genre_tree_version|id|bigint|NO
 grow_genre_tree_version|token|uuid|NO
 grow_genre_tree_version|closure_token|uuid|NO
