@@ -368,8 +368,8 @@ current curation export timestamp. A `null` identity keeps its existing
 binding; otherwise it adopts the ownerless genre whose `wikidata_id` equals the
 identity (the Gold id), or gets a new genre when there is none. Ambiguous
 `wikidata_id`s and genres already bound to another identity answer 400. Missing
-mappings and stale revisions fail, except a retry of the import that produced the current revision (same graph and
-retirements), which answers with that revision without writing. Curator/admin `POST /v1/genres/graph/restore/` accepts
+mappings and stale revisions fail, except a body whose graph and retirements equal those of the current revision (a retry of the import that
+produced it, whatever its `expectedRevision`), which answers with that revision without writing. Curator/admin `POST /v1/genres/graph/restore/` accepts
 the archived `revision` and the current `expectedRevision`.
 
 `POST /v1/genres/graph/import-runs/` takes the same body as `PUT` and returns 202 `{taskId}`; the import runs as an async
