@@ -31,7 +31,8 @@ from grow.genre_graph.bulk_import.merge import (
     SONG_PROJECTION_MODELS,
     merge_reference_graph_import_run,
 )
-from grow.genre_graph.models import GenreGraphAssignmentBackup, GenreGraphImport
+from grow.genre_graph.models import GenreGraphImport
+from grow.genre_graph.service import set_song_genre
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.import_run.ImportRun import ImportRun
@@ -120,7 +121,7 @@ def test_public_revision_reads_only_the_graph_token(payload, published):
     assert columns.removesuffix(' AS "revision"') == f'SELECT "{GenreGraphDataset._meta.db_table}"."revision"'
 
 
-def test_bootstrap_import_then_success_with_both_revisions_and_initial_backup(payload):
+def test_bootstrap_import_then_success_with_both_revisions(payload):
     song = ModelFixtureFactory(None).create_song("Unassigned", None)
 
     response = client("pipeline").post(runs_url(), body(payload), format="json")
@@ -133,13 +134,9 @@ def test_bootstrap_import_then_success_with_both_revisions_and_initial_backup(pa
         "revision": str(dataset.revision),
         "membershipRevision": str(dataset.membership_revision),
     }
-    assert GenreGraphImport.objects.get().has_initial_assignment_backup
-    assert GenreGraphAssignmentBackup.objects.filter(song_uuid=song.pk).exists()
     assert not GenreGraphAttribution.objects.filter(track_id=song.pk).exists()
     assert not BulkImportRun.objects.exists()
     assert not GenreGraphImportPayload.objects.exists()
-    attempt = ImportAttempt.objects.get(kind=GENRE_GRAPH_KIND)
-    assert {step["label"] for step in attempt.completed_steps} >= {"backup_assignments", "migrate_assignments"}
 
 
 def test_two_lineage_parents_then_import_succeeds_with_cardinality_alerts(payload):
@@ -391,7 +388,13 @@ def test_tables_written_by_the_import_are_all_analyzed(payload):
     assert replay == original
     assert "materialize_song_genres" not in steps
     assert not any(query.startswith("ANALYZE ") or "grow_song" in query for query in sql)
-    assert GenreGraphImport.objects.count() == GenreGraphAssignmentBackup.objects.count() == 1
+    assert GenreGraphImport.objects.count() == 1
+
+    # A song's genre is its grow attribution: attribute it to the node that the retirement below removes.
+    source.refresh_from_db()
+    set_song_genre(
+        song, source, provenance={"decisionId": "song-assigned", "source": "test", "rationale": "Synthetic."}
+    )
 
     edited = deepcopy(payload)
     edited["nodes"][0]["name"] += " (updated)"

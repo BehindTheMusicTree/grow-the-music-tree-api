@@ -85,15 +85,11 @@ class SongCurationManager:
                 actor,
                 provenance=provenance,
             )
-            if set_song_genre(song, genre, provenance=provenance):
-                Song.objects.record_semantic_genre_change(song, old_genre=old, actor=actor)
-                after = song_attribution_state(song)
-                if before is None or after is None:
-                    raise RuntimeError("The reference dataset disappeared during an assignment")
-                entry["attributions"] = before[0]
-                entry["assignment_revision"] = str(after[1])
-            else:
-                Song.objects.update_instance(song, actor=actor, genre=genre)
+            set_song_genre(song, genre, provenance=provenance)
+            Song.objects.record_semantic_genre_change(song, old_genre=old, actor=actor)
+            after = song_attribution_state(song)
+            entry["attributions"] = before[0]
+            entry["assignment_revision"] = str(after[1])
             entries.append(entry)
         return previous, SongGenreUndo.objects.create(actor=actor, entries=entries).token
 
@@ -108,29 +104,23 @@ class SongCurationManager:
         undo = SongGenreUndo.objects.select_for_update().filter(token=token, actor=actor).first()
         if undo is None:
             raise NotFound("No such undo token")
-        from grow.genre_graph.service import restore_song_snapshot, song_attribution_state, song_genre
+        from grow.genre_graph.service import restore_song_snapshot, song_genre
 
         for entry in undo.entries:
             song = Song.objects.select_for_update().filter(pk=entry["song"]).first()
             if song is None:
                 raise UndoConflict
             current = song_genre(song)
-            if "assignment_revision" in entry:
-                try:
-                    restore_song_snapshot(
-                        song, entry["attributions"], expected_assignment_revision=UUID(entry["assignment_revision"])
-                    )
-                except (GraphRevisionConflict, GraphValidationError, GenreGraphDataset.DoesNotExist) as e:
-                    raise UndoConflict from e
-                Song.objects.record_semantic_genre_change(song, old_genre=current, actor=actor)
-            else:
-                current_uuid = str(current.uuid) if current else None
-                if song_attribution_state(song) is not None or current_uuid != entry["new_genre"]:
-                    raise UndoConflict
-                old = Genre.objects.filter(uuid=entry["old_genre"]).first() if entry["old_genre"] else None
-                if entry["old_genre"] and old is None:
-                    raise UndoConflict
-                Song.objects.update_instance(song, actor=actor, genre=old)
+            # A token minted before the reference dataset has no attribution snapshot to put back.
+            if "assignment_revision" not in entry:
+                raise UndoConflict
+            try:
+                restore_song_snapshot(
+                    song, entry["attributions"], expected_assignment_revision=UUID(entry["assignment_revision"])
+                )
+            except (GraphRevisionConflict, GraphValidationError, GenreGraphDataset.DoesNotExist) as e:
+                raise UndoConflict from e
+            Song.objects.record_semantic_genre_change(song, old_genre=current, actor=actor)
             rule = CurationEntry.objects.filter(user=None, list_name=SONG_GENRE_LIST, key=entry["key"]).first()
             if entry["rule"] is not None:
                 try:

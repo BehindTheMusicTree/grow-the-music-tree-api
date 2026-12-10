@@ -9,7 +9,7 @@ from rest_framework import status
 from the_music_tree_genre_kit.track.YoutubeUnplayableReason import YoutubeUnplayableReason
 
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.song_graph import install_song_graph
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph
 
 
 class TestCase(AppTestCase):
@@ -119,7 +119,6 @@ class TestCase(AppTestCase):
 
     def test_filter_by_genre_name(self):
         self._install_graph()
-        type(self.matching_track).objects.filter(pk=self.matching_track.pk).update(genre=self.jazz)
         assert self._list_uuids(genre_name="rock") == {str(self.matching_track.uuid)}
 
     def test_filter_by_genre_covers_primary_descendants_regardless_of_video(self):
@@ -160,9 +159,7 @@ class TestCase(AppTestCase):
         factory.create_song(title="Bootleg", genre=self.rock, album=factory.create_album("Live", year="c.70"))
         factory.create_song(title="Demo", genre=self.rock, album=factory.create_album("Demos", year="70"))
         factory.create_song(title="Money", genre=self.rock, album=self.album, first_release_year=1979)
-        install_song_graph(
-            {self.rock: list(type(self.matching_track).objects.filter(genre=self.rock)), self.jazz: [self.other_track]}
-        )
+        install_graph_from_parents()
 
     def test_ordering_by_title_and_album_year(self):
         self._install_graph()

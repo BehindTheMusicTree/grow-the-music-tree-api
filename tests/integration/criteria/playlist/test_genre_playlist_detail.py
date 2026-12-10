@@ -3,6 +3,7 @@ from rest_framework import status
 
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestCase(AppTestCase):
@@ -22,5 +23,6 @@ class TestCase(AppTestCase):
         assert self.api_client.get(path).json()["tracksCount"] == 0
 
         self.model_fixture_factory.create_song(title="Song", genre=rock)
+        install_graph_from_parents()
 
         assert self.api_client.get(path).json()["tracksCount"] == 1

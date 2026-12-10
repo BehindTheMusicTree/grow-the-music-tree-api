@@ -12,6 +12,7 @@ from grow.model.criteria.children.tag.Tag import Tag
 from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.Fields import Fields as CriteriaFields
 from grow.model.song.Song import Song
+from tests.utils.song_graph import record_song_genre
 
 
 class ModelFixtureFactory:
@@ -52,4 +53,6 @@ class ModelFixtureFactory:
 
     def create_song(self, title: str, genre: Genre, user: User | None = None, **kwargs) -> Song:
         kwargs.setdefault("youtube_video_id", "dQw4w9WgXcQ")
-        return Song.objects.create(user=user or self.default_user, title=title, genre=genre, **kwargs)
+        song = Song.objects.create(user=user or self.default_user, title=title, **kwargs)
+        record_song_genre(song, genre)
+        return song

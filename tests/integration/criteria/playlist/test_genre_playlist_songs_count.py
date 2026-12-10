@@ -3,18 +3,24 @@ from io import StringIO
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.management import call_command
+from django.db import IntegrityError, transaction
 from django.urls import reverse
 from rest_framework import status
+from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
+from the_music_tree_genre_kit.criteria.playlist.bootstrap_criterialess_playlists_for_user import (
+    bootstrap_criterialess_playlists_for_user,
+)
 from the_music_tree_genre_kit.criteria.playlist.CriterialessPlaylistNames import CriterialessPlaylistNames
 
 from grow.genre_music.catalogue_verification import verify_catalogue_counts
 from grow.model.artist.Artist import Artist
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.song_graph import install_graph_from_parents
+from tests.utils.song_graph import install_graph_from_parents, move_song_genre
 
 TREE_PATH = reverse("genre-playlist-list") + "tree/"
 
@@ -107,20 +113,23 @@ class TestCase(AppTestCase):
         assert self.api_client.get(TREE_PATH, {"tree_name": "global"}, HTTP_IF_NONE_MATCH=etag).status_code == 200
 
     def test_other_owner_songs_are_not_counted(self):
-        self.factory.create_song(title="Private", genre=self.jazz, user=User.objects.create(username="other-user"))
+        other_user = User.objects.create(username="other-user")
+        bootstrap_criterialess_playlists_for_user(user=other_user, criteria_playlist_model=CriteriaPlaylist)
+        self.factory.create_song(title="Private", genre=self.jazz, user=other_user)
 
         assert self.stored()["Jazz"] == 0
 
     def test_create_assign_genre_and_delete_keep_counts_exact(self):
         song = self.factory.create_song(title="Song", genre=self.punk)
+        install_graph_from_parents()
         assert self.stored()["Punk"] == 1
         self.assert_exact()
 
-        Song.objects.update_instance(song, genre=self.jazz)
+        move_song_genre(song, self.jazz)
         assert (self.stored()["Punk"], self.stored()["Jazz"]) == (0, 1)
         self.assert_exact()
 
-        Song.objects.update_instance(song, genre=None)
+        move_song_genre(song, None)
         assert self.stored()[CriterialessPlaylistNames.GENRE] == 1
         self.assert_exact()
 
@@ -130,6 +139,7 @@ class TestCase(AppTestCase):
 
     def test_unplayable_song_counts_and_playability_change_leaves_count_alone(self):
         song = self.factory.create_song(title="Song", genre=self.jazz, youtube_video_id=None)
+        install_graph_from_parents()
         assert self.stored()["Jazz"] == 1
 
         Song.objects.update_instance(song, youtube_video_id="dQw4w9WgXcQ")
@@ -156,13 +166,19 @@ class TestCase(AppTestCase):
         assert self.stored()["Punk"] == 0
         self.assert_exact()
 
-    def test_genre_delete_moves_its_songs_to_the_parent(self):
+    def test_graph_bound_genre_with_songs_cannot_be_deleted(self):
         self.factory.create_song(title="Punk song", genre=self.punk)
+        install_graph_from_parents()
 
-        Genre.objects.delete_instance(self.punk)
+        with self.assertRaisesRegex(AppValidationException, "bound to the reference graph"):
+            Genre.objects.delete_instance(self.punk)
 
-        assert self.stored()["Rock"] == 1
+        assert self.stored()["Punk"] == 1
         self.assert_exact()
+
+        # The manager refuses before any write; the 0132 trigger still guards a raw delete.
+        with self.assertRaisesRegex(IntegrityError, "Permanent graph genre cannot be deleted"), transaction.atomic():
+            Genre.objects.filter(pk=self.punk.pk).delete()
 
     def test_root_genre_delete_moves_its_songs_to_genreless(self):
         self.factory.create_song(title="Jazz song", genre=self.jazz)
@@ -174,6 +190,7 @@ class TestCase(AppTestCase):
 
     def test_recount_command_repairs_a_drifted_count(self):
         self.factory.create_song(title="Punk song", genre=self.punk)
+        install_graph_from_parents()
         GenreCatalogueCount.objects.filter(genre_id=self.punk.pk).update(tracks_count=0)
         call_command("verify_genre_catalogue_counts", repair=True, stdout=StringIO())
         assert self.stored()["Punk"] == 1

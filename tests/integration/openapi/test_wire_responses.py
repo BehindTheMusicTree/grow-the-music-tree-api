@@ -107,4 +107,5 @@ class TestWireFixtures(AppTestCase):
     def test_song_without_album_or_video_fixture(self):
         genre = self.model_fixture_factory.create_genre("Root")
         song = self.model_fixture_factory.create_song("Bare", genre, youtube_video_id=None)
+        install_graph_from_parents()
         self.check("song-without-album-or-video", f"/v1/library/songs/{song.uuid}/")

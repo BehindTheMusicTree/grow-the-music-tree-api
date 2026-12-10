@@ -859,13 +859,14 @@ class TestImportRunMerge(AppTestCase):
         )
         self.model_fixture_factory.create_song(title="Locked absent", genre=pop, is_manually_edited=True)
         self.model_fixture_factory.create_song(title="Stale", genre=rock, youtube_video_id="stalevideo1")
+        install_graph_from_parents()
 
         self._sync([SONG, {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Renamed"}])
 
         titles = sorted(Song.objects.values_list("title", flat=True))
         assert titles == ["Comfortably Numb", "Locked absent", "Renamed"]
         locked.refresh_from_db()
-        assert (locked.title, locked.genre_id) == ("Renamed", pop.pk)
+        assert (locked.title, locked.membership_genre_id) == ("Renamed", pop.pk)
 
     def test_merge_reports_step_timings(self):
         timings = self._sync([SONG])["stepTimings"]

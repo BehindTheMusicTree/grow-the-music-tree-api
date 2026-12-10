@@ -10,7 +10,7 @@ from the_music_tree_genre_kit.genre_graph import storage
 
 from grow.genre_graph import snapshot
 from tests.utils.restore_kit_seeded_data import restore_kit_seeded_data, snapshot_kit_seeded_data
-from tests.utils.song_graph import reset_extra_parents
+from tests.utils.song_graph import reset_extra_parents, reset_song_genres
 
 
 @pytest.fixture(scope="session")
@@ -47,6 +47,7 @@ def reset_declared_graph_parents():
     """Extra graph parents declared by a test are published by its next install only."""
     yield
     reset_extra_parents()
+    reset_song_genres()
 
 
 @pytest.fixture(autouse=True)

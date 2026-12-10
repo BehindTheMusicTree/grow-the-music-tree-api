@@ -10,6 +10,7 @@ from django.urls import reverse
 from rest_framework import status
 
 from grow.genre_graph.closure import clear_closure_cache
+from grow.genre_graph.service import song_genre
 from grow.genre_music.summary import _catalogue_projection
 from grow.genre_music.summary_inputs import clear_summary_inputs_cache
 from grow.model.artist.Artist import Artist
@@ -20,6 +21,7 @@ from grow.model.song.Song import Song
 from perf.conftest import assert_within_slo, largest_genre_playlist, mid_size_genre
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.query_budget import QueryCounts
+from tests.utils.song_graph import move_song_genre
 
 WARMUPS = 2
 RUNS = 10
@@ -455,8 +457,9 @@ def test_criteria_detail_latency(name, mode, perf_record):
         elif mode == "alternating":
             assert client.get(alternate).status_code == status.HTTP_200_OK
         elif written_song is not None:
-            target = alternate_genre if written_song.genre_id != alternate_genre.pk else None
-            written_song = Song.objects.update_instance(written_song, genre=target)
+            current = song_genre(written_song)
+            target = alternate_genre if current is None or current.pk != alternate_genre.pk else None
+            move_song_genre(written_song, target)
         start = time.perf_counter()
         with CaptureQueriesContext(connection) as queries:
             response = client.get(path)

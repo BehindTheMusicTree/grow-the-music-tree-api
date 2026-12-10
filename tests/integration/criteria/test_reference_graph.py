@@ -34,14 +34,15 @@ from grow.authentication.ApiKeyAuthentication import PipelineUser
 from grow.authentication.Principal import Principal
 from grow.filtering.set.song.SongFilterSet import SongFilterSet
 from grow.genre_graph import service
-from grow.genre_graph.models import GenreGraphAssignmentBackup, GenreGraphImport
+from grow.genre_graph.models import GenreGraphImport
 from grow.genre_graph.selection import select_songs
 from grow.genre_graph.service import (
+    DATASET_KEY,
     import_reference_graph,
     reference_dataset,
-    restore_initial_assignments,
     restore_reference_graph,
     restore_song_attributions,
+    set_song_genre,
     write_song_attributions,
 )
 from grow.genre_graph.tmt_ids import mint_tmt_id
@@ -58,7 +59,7 @@ from grow.model.song.Song import Song
 from tests.utils.curation_export import record_export, record_graph_export
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.openapi import assert_response_matches_schema
-from tests.utils.song_graph import reject_scalar_genre_projection
+from tests.utils.song_graph import move_song_genre, reject_scalar_genre_projection
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -107,8 +108,9 @@ def test_e03_preserves_bindings_songs_duplicate_labels_and_retry(payload):
     assert dub.graph_node.identity == "LOCAL:dub"
     assert Song.objects.filter(pk__in=[song.pk, genreless.pk]).count() == 2
     assert Genre.objects.filter(_name="Dub").count() == 4
+    # The import does not copy the legacy column into attributions: the song is attributed once the graph exists.
+    move_song_genre(song, dub)
     assert list(GenreGraphAttribution.objects.values_list("track_id", "node__identity")) == [(song.pk, "LOCAL:dub")]
-    assert GenreGraphAssignmentBackup.objects.count() == 2
     assert import_graph(payload, mapping, dataset.revision).revision == dataset.revision
     assert GenreGraphImport.objects.count() == 1
     assert list(select_tracks(Song.objects.all(), node=_node("LOCAL:dub"))) == [song]
@@ -123,6 +125,7 @@ def test_null_mapping_adopts_the_legacy_genre_with_that_wikidata_id(payload):
     dub.refresh_from_db()
     assert dub.graph_node.identity == "LOCAL:dub"
     assert Genre.objects.filter(_name="Dub").count() == 4
+    move_song_genre(song, dub)
     assert list(GenreGraphAttribution.objects.values_list("track_id", "node__identity")) == [(song.pk, "LOCAL:dub")]
     assert import_graph(payload, None, dataset.revision).revision == dataset.revision
     assert Genre.objects.get(pk=dub.pk).graph_node.identity == "LOCAL:dub"
@@ -164,13 +167,13 @@ def test_e02_unmapped_genre_kept_with_alert(payload):
     assert evidence[str(child.pk)]["keptParentUuid"] == str(orphan.pk)
 
 
-def test_e02_song_on_kept_genre_keeps_its_genre(payload):
+def test_e02_song_on_kept_genre_has_no_effective_genre(payload):
     kept = ModelFixtureFactory(None).create_genre("Kept")
     song = ModelFixtureFactory(None).create_song("On kept", kept)
     import_graph(payload)
     song.refresh_from_db()
     kept.refresh_from_db()
-    assert song.genre_id == kept.pk
+    assert song.membership_genre_id is None
     assert kept.graph_node_id is None
 
 
@@ -243,6 +246,7 @@ def test_e03_restore_updates_projection_and_keeps_songs(payload):
     mapping = {node["id"]: None for node in payload["nodes"]}
     mapping["LOCAL:dub"] = str(dub.pk)
     original = import_graph(payload, mapping)
+    move_song_genre(song, dub)
     mapping = GenreGraphImport.objects.get(pk=original.revision).mapping
     changed = deepcopy(payload)
     for node in changed["nodes"]:
@@ -368,6 +372,7 @@ def test_graph_publication_and_restore_preserve_direct_relation_types(payload, c
     genre = ModelFixtureFactory(None).create_genre("Test genre", wikidata_id=child)
     song = ModelFixtureFactory(None).create_song("Direct assignment", genre)
     initial = import_graph(payload)
+    move_song_genre(song, genre)
     payload["relations"].append(_relation(child, parent, kind))
     url = reverse("reference-graph")
     body = {
@@ -685,6 +690,7 @@ def test_graph_import_preserves_existing_pop_child(payload):
     graph = deepcopy(payload)
     next(node for node in graph["nodes"] if node["id"] == "LOCAL:dub")["displayParentId"] = "LOCAL:reggae"
     import_graph(graph, mapping)
+    move_song_genre(song, child)
     child.refresh_from_db()
     assert child.side == "pop"
     assert child.parent_id == parent.pk
@@ -838,52 +844,6 @@ def test_restore_older_graph_requires_decision_for_added_concept(payload):
     assert Genre.objects.get(genre_graph_id="LOCAL:added").pk == added.pk
 
 
-def test_initial_assignment_restore_uses_backup_and_semantic_bindings(payload):
-    factory = ModelFixtureFactory(None)
-    dub = factory.create_genre("Dub")
-    song = factory.create_song("Original assignment", dub)
-    unknown = factory.create_song("Originally genreless", None)
-    mapping = {node["id"]: None for node in payload["nodes"]}
-    mapping["LOCAL:dub"] = str(dub.pk)
-    original = import_graph(payload, mapping)
-    provenance = {"decisionId": "restore", "source": "fixture", "rationale": "Restore initial explicit mapping"}
-    current = original
-    for item in (song, unknown):
-        current = write_song_attributions(
-            song_id=item.pk,
-            attributions={"LOCAL:reggae": [provenance]},
-            expected_revision=current.revision,
-            expected_membership_revision=current.membership_revision,
-            expected_assignment_revision=assignment_revision(item.pk),
-        )
-    # The live single-genre field is deliberately wrong; rollback reads only the archive.
-    Song.objects.filter(pk=song.pk).update(genre=None)
-    restored = restore_initial_assignments(
-        revision=original.revision,
-        expected_revision=current.revision,
-        expected_membership_revision=current.membership_revision,
-        provenance=provenance,
-    )
-    assert assignment_snapshot(dataset=reference_dataset(), track_id=song.pk) == {"LOCAL:dub": [provenance]}
-    assert not unknown.graph_attributions.exists()
-    assert Song.objects.filter(pk__in=[song.pk, unknown.pk]).count() == 2
-    assert restored.membership_revision != current.membership_revision
-    replay = restore_initial_assignments(
-        revision=original.revision,
-        expected_revision=restored.revision,
-        expected_membership_revision=restored.membership_revision,
-        provenance=provenance,
-    )
-    assert replay.membership_revision == restored.membership_revision
-    with pytest.raises(GraphRevisionConflict):
-        restore_initial_assignments(
-            revision=original.revision,
-            expected_revision=current.revision,
-            expected_membership_revision=current.membership_revision,
-            provenance=provenance,
-        )
-
-
 def test_retirement_failure_rolls_back_attributions_history_and_bindings(payload, monkeypatch):
     original = import_graph(payload)
     song = ModelFixtureFactory(None).create_song("Keep during failed retirement", None)
@@ -970,78 +930,6 @@ def test_retirement_api_hides_archived_genres_and_playlists(payload):
     loaded = client.get(reverse("reference-graph")).json()
     assert "LOCAL:french-dub" not in loaded["mapping"]
     assert Genre.objects.filter(pk=retired.pk).exists()
-
-
-def test_initial_assignments_restore_endpoint_requires_curator_and_revision_tokens(payload):
-    song = ModelFixtureFactory(None).create_song("Unassigned before initial import", None)
-    initial = import_graph(payload)
-    provenance = _retirement(None)["provenance"]
-    current = write_song_attributions(
-        song_id=song.pk,
-        attributions={"LOCAL:dub": [provenance]},
-        expected_revision=initial.revision,
-        expected_membership_revision=initial.membership_revision,
-        expected_assignment_revision=assignment_revision(song.pk),
-    )
-    url = reverse("reference-graph-assignments-restore")
-    body = {
-        "revision": str(initial.revision),
-        "expectedRevision": str(current.revision),
-        "expectedMembershipRevision": str(current.membership_revision),
-        "provenance": provenance,
-    }
-    assert APIClient().post(url, body, format="json").status_code == 401
-    assert graph_client("pipeline").post(url, body, format="json").status_code == 403
-    response = graph_client("curator").post(url, body, format="json")
-    assert response.status_code == 200, response.data
-    assert not song.graph_attributions.exists()
-    assert graph_client("curator").post(url, body, format="json").status_code == 409
-
-
-def test_initial_restore_requires_reactivation_and_preserves_later_songs(payload):
-    factory = ModelFixtureFactory(None)
-    french = factory.create_genre("French Dub")
-    song = factory.create_song("Initial song", french)
-    mapping = {node["id"]: None for node in payload["nodes"]}
-    mapping["LOCAL:french-dub"] = str(french.pk)
-    initial = import_graph(payload, mapping)
-    later = factory.create_song("Later song", None)
-    provenance = _retirement(None)["provenance"]
-    current = write_song_attributions(
-        song_id=later.pk,
-        attributions={"LOCAL:reggae": [provenance]},
-        expected_revision=initial.revision,
-        expected_membership_revision=reference_dataset().membership_revision,
-        expected_assignment_revision=assignment_revision(later.pk),
-    )
-    changed = _without_identity(payload, "LOCAL:french-dub")
-    mapping = dict(GenreGraphImport.objects.get(pk=initial.revision).mapping)
-    del mapping["LOCAL:french-dub"]
-    retired = import_reference_graph(
-        payload=changed,
-        mapping=mapping,
-        expected_revision=current.revision,
-        curation_exported_on=changed["curationExportedOn"],
-        retirements={"LOCAL:french-dub": _retirement(None)},
-    )
-    with pytest.raises(GraphValidationError, match="reactivated"):
-        restore_initial_assignments(
-            revision=initial.revision,
-            expected_revision=retired.revision,
-            expected_membership_revision=retired.membership_revision,
-            provenance=provenance,
-        )
-    assert not song.graph_attributions.exists()
-    assert set(later.graph_attributions.values_list("node__identity", flat=True)) == {"LOCAL:reggae"}
-    reactivated = restore_reference_graph(revision=initial.revision, expected_revision=retired.revision)
-    restore_initial_assignments(
-        revision=initial.revision,
-        expected_revision=reactivated.revision,
-        expected_membership_revision=reactivated.membership_revision,
-        provenance=provenance,
-    )
-    assert set(song.graph_attributions.values_list("node__identity", flat=True)) == {"LOCAL:french-dub"}
-    assert set(later.graph_attributions.values_list("node__identity", flat=True)) == {"LOCAL:reggae"}
 
 
 @pytest.mark.parametrize(
@@ -1141,28 +1029,6 @@ def test_graph_retirement_invalidates_genre_tree_token(payload):
     assert GenreTreeVersion.current_token() != before
 
 
-def test_empty_initial_assignment_archive_is_valid_and_preserves_later_songs(payload):
-    initial = import_graph(payload)
-    assert not GenreGraphAssignmentBackup.objects.filter(imported_id=initial.revision).exists()
-    song = ModelFixtureFactory(None).create_song("Added after empty initial snapshot", None)
-    provenance = _retirement(None)["provenance"]
-    current = write_song_attributions(
-        song_id=song.pk,
-        attributions={"LOCAL:dub": [provenance]},
-        expected_revision=initial.revision,
-        expected_membership_revision=initial.membership_revision,
-        expected_assignment_revision=assignment_revision(song.pk),
-    )
-    restored = restore_initial_assignments(
-        revision=initial.revision,
-        expected_revision=current.revision,
-        expected_membership_revision=current.membership_revision,
-        provenance=provenance,
-    )
-    assert restored.membership_revision == current.membership_revision
-    assert assignment_snapshot(dataset=restored, track_id=song.pk) == {"LOCAL:dub": [provenance]}
-
-
 def test_graph_import_rejects_roots_differing_from_the_export(payload):
     record_export(payload["curationExportedOn"], ["Q1"])
     with pytest.raises(GraphValidationError, match="globalRoots differ"):
@@ -1202,10 +1068,7 @@ def test_managed_graph_cutover_uses_final_projection_and_restores_setting(payloa
     canonical = ModelFixtureFactory(None).create_song("Assigned", None)
     unassigned = ModelFixtureFactory(None).create_song("Unassigned", None)
     genre = ModelFixtureFactory(None).create_genre("Existing")
-    canonical.genre = genre
-    canonical.save(update_fields=["genre"])
-    private = ModelFixtureFactory(User.objects.create(username="private")).create_song("Private", genre)
-    assert Song.objects.get(pk=private.pk).membership_genre_id == genre.pk
+    private = ModelFixtureFactory(User.objects.create(username="private")).create_song("Private", None)
     mapping = {node["id"]: None for node in payload["nodes"]}
     mapping["LOCAL:french-dub"] = str(genre.pk)
     record_graph_export(payload)
@@ -1232,13 +1095,23 @@ def test_managed_graph_cutover_uses_final_projection_and_restores_setting(payloa
             EXECUTE FUNCTION pg_temp.trace_song_genre()"""
         )
         with reject_scalar_genre_projection():
-            current = import_graph(payload, mapping)
+            imported = import_graph(payload, mapping)
+        genre.refresh_from_db()  # the import bound the genre to its graph node
+        # A curation write projects the scalar genre, which the rejection above forbids and maintenance mode defers:
+        # it runs with maintenance off, then the setting under test is restored.
+        cursor.execute("SELECT set_config('grow.membership_maintenance', 'off', true)")
+        set_song_genre(
+            canonical, genre, provenance={"decisionId": "test-cutover", "source": "test", "rationale": "Synthetic."}
+        )
+        cursor.execute("SELECT set_config('grow.membership_maintenance', %s, true)", [previous or ""])
+        cursor.execute("TRUNCATE song_genre_trace")
+        current = GenreGraphDataset.objects.get(pk=DATASET_KEY)
+        with reject_scalar_genre_projection():
             replay = import_graph(payload, mapping, current.revision)
             cursor.execute("SELECT * FROM song_genre_trace")
-            assert cursor.fetchall() == [(private.pk, genre.pk, None)]
-            cursor.execute("TRUNCATE song_genre_trace")
+            assert cursor.fetchall() == []
             changed = _without_identity(payload, "LOCAL:french-dub")
-            receipt = GenreGraphImport.objects.get(pk=current.revision)
+            receipt = GenreGraphImport.objects.get(pk=imported.revision)
             del receipt.mapping["LOCAL:french-dub"]
             import_reference_graph(
                 payload=changed,
@@ -1441,7 +1314,14 @@ def test_backfill_mints_live_identities_and_redirects_retired_ones(payload):
 
     backfill = import_module("grow.migrations.0197_criteria_tmt_id").backfill
     historical = MigrationLoader(connection).project_state(("grow", "0197_criteria_tmt_id")).apps
-    backfill(historical, SimpleNamespace(connection=connection))
+    # Migration 0199 dropped GenreGraphImport.has_initial_assignment_backup, so the 0197 state would select a missing column;
+    # the backfill only reads the live table's retirements and created_on.
+    historical_only = SimpleNamespace(
+        get_model=lambda app, name: (
+            apps.get_model(app, name) if name == "GenreGraphImport" else historical.get_model(app, name)
+        )
+    )
+    backfill(historical_only, SimpleNamespace(connection=connection))
 
     ids = _tmt_ids()
     assert ids["Q222"] == mint_tmt_id("Q222")

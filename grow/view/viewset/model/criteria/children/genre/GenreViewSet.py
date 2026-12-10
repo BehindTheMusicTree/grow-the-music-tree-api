@@ -7,7 +7,7 @@ from django.db import transaction
 from django.http import QueryDict
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -75,7 +75,15 @@ GENRE_SEARCH_PAYLOAD_VERSION = 3
 
 
 @extend_schema_view(
-    destroy=extend_schema(responses={status.HTTP_204_NO_CONTENT: None}),
+    destroy=extend_schema(
+        responses={
+            status.HTTP_204_NO_CONTENT: None,
+            status.HTTP_400_BAD_REQUEST: OpenApiResponse(
+                description="The genre is bound to the reference graph, is a required root or absorbed another genre "
+                "(api-kit error envelope)."
+            ),
+        }
+    ),
     update=extend_schema(request=GenrePutSerializer),
     overview=extend_schema(responses=CriteriaOverviewSerializer),
     search=extend_schema(

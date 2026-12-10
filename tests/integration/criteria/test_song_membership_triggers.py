@@ -57,7 +57,7 @@ def test_dataset_creation_switches_to_semantic_genre_and_deletion_is_protected()
     legacy = factory.create_genre("Legacy")
     semantic = factory.create_genre("Semantic")
     song = factory.create_song("Song", legacy)
-    assert stored(song) == legacy.pk
+    assert stored(song) is None
     dataset = install_song_graph({legacy: [], semantic: [song]})
     assert stored(song) == semantic.pk
     with pytest.raises(ProtectedError):

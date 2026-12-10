@@ -29,6 +29,7 @@ from tests.utils.song_graph import (
     install_graph_from_parents,
     install_song_graph,
     link_extra_parents,
+    move_song_genre,
     unlink_extra_parent,
 )
 
@@ -188,13 +189,14 @@ def test_track_writes_follow_graph_ancestors_and_replace_stale_memberships():
         return set(rels.values_list("playlist__criteria_playlist__criteria_id", flat=True))
 
     song = factory.create_song(title="Song", genre=fusion)
+    move_song_genre(song, fusion)
     assert memberships() == {rock.pk, metal.pk, fusion.pk}
 
     # A republication leaves memberships behind until the song is written again.
     install_song_graph(graph, classifications=[(fusion, jazz)])
-    song = Song.objects.update_instance(song, genre=jazz)
+    move_song_genre(song, jazz)
     assert memberships() == {jazz.pk}
-    song = Song.objects.update_instance(song, genre=fusion)
+    move_song_genre(song, fusion)
     assert memberships() == {jazz.pk, fusion.pk}
     song = Song.objects.update_instance(song, youtube_video_id=None)
     assert memberships() == set()

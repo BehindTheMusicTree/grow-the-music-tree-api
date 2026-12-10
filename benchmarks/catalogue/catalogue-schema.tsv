@@ -235,16 +235,11 @@ grow_genre_essential_songs|id|bigint|NO
 grow_genre_essential_songs|genre_id|uuid|NO
 grow_genre_essential_songs|song_id|uuid|NO
 grow_genre_essential_songs|position|integer|NO
-grow_genre_graph_assignment_backup|id|bigint|NO
-grow_genre_graph_assignment_backup|song_uuid|uuid|NO
-grow_genre_graph_assignment_backup|genre_uuid|uuid|YES
-grow_genre_graph_assignment_backup|imported_id|uuid|NO
 grow_genre_graph_import|revision|uuid|NO
 grow_genre_graph_import|mapping|jsonb|NO
 grow_genre_graph_import|curation_exported_on|timestamp with time zone|NO
 grow_genre_graph_import|created_on|timestamp with time zone|NO
 grow_genre_graph_import|retirements|jsonb|NO
-grow_genre_graph_import|has_initial_assignment_backup|boolean|NO
 grow_genre_graph_import_payload|id|bigint|NO
 grow_genre_graph_import_payload|run_id|bigint|NO
 grow_genre_graph_import_payload|payload|jsonb|NO

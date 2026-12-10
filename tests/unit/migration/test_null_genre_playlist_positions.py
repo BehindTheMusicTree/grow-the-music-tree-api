@@ -6,6 +6,7 @@ from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel impor
 
 from grow.model.playlist.children.manual.ManualPlaylist import ManualPlaylist
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 migration_module = import_module("grow.migrations.0198_null_genre_playlist_positions")
 
@@ -24,6 +25,7 @@ class TestCase(AppTestCase):
         rock = self.model_fixture_factory.create_genre("Rock")
         first = self.model_fixture_factory.create_song(title="First", genre=rock)
         second = self.model_fixture_factory.create_song(title="Second", genre=rock)
+        install_graph_from_parents()
         mix = ManualPlaylist.objects.create(user=None, name="Mix")
         for track in (first, second):
             TrackPlaylistRel.objects.create(user=None, playlist=mix, track=track)
@@ -41,6 +43,7 @@ class TestCase(AppTestCase):
     def test_forward_clears_across_batch_boundaries(self):
         rock = self.model_fixture_factory.create_genre("Rock")
         tracks = [self.model_fixture_factory.create_song(title=f"Song {n}", genre=rock) for n in range(5)]
+        install_graph_from_parents()
         _set_legacy_positions(rock.criteria_playlist, reversed(tracks))
 
         with patch.object(migration_module, "BATCH", 2), connection.schema_editor(atomic=False) as editor:
@@ -52,6 +55,7 @@ class TestCase(AppTestCase):
         rock = self.model_fixture_factory.create_genre("Rock")
         first = self.model_fixture_factory.create_song(title="First", genre=rock)
         second = self.model_fixture_factory.create_song(title="Second", genre=rock)
+        install_graph_from_parents()
 
         with connection.cursor() as cursor:
             cursor.execute(migration_module.RENUMBER_BY_TRACK)

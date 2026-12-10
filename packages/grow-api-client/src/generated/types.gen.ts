@@ -1440,17 +1440,6 @@ export type ImportStep = {
     ms: number;
 };
 
-export type InitialAssignmentsRestoreInput = {
-    revision: string;
-    provenance: {
-        decisionId: string;
-        source: string;
-        rationale: string;
-    };
-    expectedRevision: string;
-    expectedMembershipRevision: string;
-};
-
 export type ManualPlaylistDetailed = {
     readonly uuid: string;
     name: string;
@@ -8363,6 +8352,13 @@ export type V1GenresDestroyData = {
     url: '/v1/genres/{uuid}/';
 };
 
+export type V1GenresDestroyErrors = {
+    /**
+     * The genre is bound to the reference graph, is a required root or absorbed another genre (api-kit error envelope).
+     */
+    400: unknown;
+};
+
 export type V1GenresDestroyResponses = {
     /**
      * No response body
@@ -8565,19 +8561,6 @@ export type V1GenresGraphUpdateResponses = {
 };
 
 export type V1GenresGraphUpdateResponse = V1GenresGraphUpdateResponses[keyof V1GenresGraphUpdateResponses];
-
-export type V1GenresGraphAssignmentsRestoreCreateData = {
-    body: InitialAssignmentsRestoreInput;
-    path?: never;
-    query?: never;
-    url: '/v1/genres/graph/assignments/restore/';
-};
-
-export type V1GenresGraphAssignmentsRestoreCreateResponses = {
-    200: GrowResponseGraphTokens;
-};
-
-export type V1GenresGraphAssignmentsRestoreCreateResponse = V1GenresGraphAssignmentsRestoreCreateResponses[keyof V1GenresGraphAssignmentsRestoreCreateResponses];
 
 export type V1GenresGraphImportRunsCreateData = {
     body: GraphImportInput;
@@ -8919,6 +8902,12 @@ export type V1LibrarySongsAssignGenreCreateData = {
     query?: never;
     url: '/v1/library/songs/assign-genre/';
 };
+
+export type V1LibrarySongsAssignGenreCreateErrors = {
+    400: GrowResponseDetail;
+};
+
+export type V1LibrarySongsAssignGenreCreateError = V1LibrarySongsAssignGenreCreateErrors[keyof V1LibrarySongsAssignGenreCreateErrors];
 
 export type V1LibrarySongsAssignGenreCreateResponses = {
     200: GrowResponseSongAssignGenreResult;

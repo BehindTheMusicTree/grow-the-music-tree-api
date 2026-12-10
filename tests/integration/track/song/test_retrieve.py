@@ -21,6 +21,7 @@ class TestCase(AppTestCase):
             youtube_video_id="abc123defgh",
             musicbrainz_recording_id="b1a9c0e9-d987-4042-ae91-78d6a3267d69",
         )
+        install_song_graph({genre: [song]})
 
         response = self.api_client.get(path=reverse("song-detail", kwargs={"pk": song.uuid}))
 

@@ -1,3 +1,4 @@
+import logging
 from uuid import UUID
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
@@ -10,6 +11,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.utils.urls import replace_query_param
 from the_music_tree_api_kit.serializer.SerializerType import SerializerType
 from the_music_tree_api_kit.view.pagination.PaginatedResponseFields import PaginatedResponseFields
+from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import graph_read_transaction
 
@@ -32,6 +34,7 @@ from grow.serializer.model.song.input import (
 from grow.serializer.model.song.output.detailed import SongDetailedSerializer
 from grow.serializer.model.song.output.full import SongFullSerializer
 from grow.serializer.model.song.search import SongSearchQuerySerializer, SongSearchResultSerializer
+from grow.serializer.schema.common import DetailSerializer
 from grow.serializer.schema.song import SongAssignGenreResultSerializer
 from grow.track.bulk_import.merge import merge_song_import_run
 from grow.track.bulk_import.part_loader import load_part
@@ -55,6 +58,9 @@ ARTIST_CURSOR_PARAMS = {"artist", "ordering", "cursor", "pagination", "page_size
 ARTIST_PAGE_PARAMS = {"page", "playable", "playable_first", "genre", "coverage", "subgenres"}
 
 
+logger = logging.getLogger(__name__)
+
+
 @extend_schema_view(
     list=extend_schema(
         responses=OpenApiResponse(
@@ -64,7 +70,13 @@ ARTIST_PAGE_PARAMS = {"page", "playable", "playable_first", "genre", "coverage",
     ),
     destroy=extend_schema(responses={status.HTTP_204_NO_CONTENT: None}),
     partial_update=extend_schema(request=SongYoutubePatchSerializer, responses=SongFullSerializer),
-    assign_genre=extend_schema(request=SongAssignGenreSerializer, responses=SongAssignGenreResultSerializer),
+    assign_genre=extend_schema(
+        request=SongAssignGenreSerializer,
+        responses={
+            status.HTTP_200_OK: SongAssignGenreResultSerializer,
+            status.HTTP_400_BAD_REQUEST: DetailSerializer,
+        },
+    ),
     undo_assign_genre=extend_schema(
         request=SongAssignGenreUndoSerializer, responses={status.HTTP_204_NO_CONTENT: None}
     ),
@@ -235,9 +247,16 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
     def assign_genre(self, request):
         serializer = SongAssignGenreSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        previous, undo_token = SongCurationManager().assign_genre(
-            serializer.validated_data["songs"], serializer.validated_data["genre"], request.user
-        )
+        try:
+            previous, undo_token = SongCurationManager().assign_genre(
+                serializer.validated_data["songs"], serializer.validated_data["genre"], request.user
+            )
+        except GraphValidationError:
+            # The message can carry internal detail, so the client gets a fixed one and the cause goes to the log.
+            logger.warning("Song genre assignment refused by the reference graph", exc_info=True)
+            return Response(
+                {"detail": "The reference graph refused this genre assignment."}, status=status.HTTP_400_BAD_REQUEST
+            )
         return Response({"previous": previous, "undo_token": undo_token})
 
     @action(detail=False, methods=["post"], url_path="assign-genre/undo", permission_classes=[IsAdmin])

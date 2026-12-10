@@ -115,6 +115,11 @@ def test_song_import_waits_for_graph_activation_then_rejects_unreviewed_publicat
         with transaction.atomic():
             lock_catalogue_sources()
             published = import_graph(payload, mapping)
+            # The song's genre is its grow attribution, uncommitted until the graph transaction commits.
+            genre.refresh_from_db()
+            set_song_genre(
+                song, genre, provenance={"decisionId": "song-assigned", "source": "test", "rationale": "Synthetic."}
+            )
             future = pool.submit(publish)
             pid = backend.get(timeout=10)
             deadline = monotonic() + 10
@@ -130,7 +135,7 @@ def test_song_import_waits_for_graph_activation_then_rejects_unreviewed_publicat
                     if future.done() or monotonic() >= deadline:
                         pytest.fail("Song publication did not wait for graph activation")
                     sleep(0.01)
-            assert pool.submit(read_committed_sources).result(timeout=10) == (False, genre.pk, None)
+            assert pool.submit(read_committed_sources).result(timeout=10) == (False, None, None)
         future.result(timeout=10)
     assert reference_dataset().revision == published.revision
     assert dict(Song.objects.values_list("pk", "membership_genre_id")) == derived_song_genres() == {song.pk: genre.pk}
@@ -226,7 +231,7 @@ def test_direct_evidence_dml_takes_source_gate_before_dataset(operation):
     original = import_graph(payload)
     genre = Genre.objects.get(genre_graph_id="LOCAL:french-dub")
     song = ModelFixtureFactory(None).create_song("With evidence", None)
-    assert set_song_genre(song, genre, provenance=_retirement(None)["provenance"])
+    set_song_genre(song, genre, provenance=_retirement(None)["provenance"])
     link = GenreGraphAttributionEvidence.objects.get(attribution__track_id=song.pk)
     extra = register_evidence(
         original, [{"decisionId": "extra", "source": "test", "rationale": "Concurrent evidence"}]

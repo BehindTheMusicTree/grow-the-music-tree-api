@@ -2,6 +2,7 @@ from django.urls import reverse
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
 
+from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationExport import CurationExport
 from grow.model.curation.CurationSyncState import CurationSyncState
 
@@ -19,6 +20,24 @@ def record_export(exported_on, global_roots=()):
     when = parse_datetime(exported_on) if isinstance(exported_on, str) else exported_on
     snapshot = {"global_roots": [{"item_id": item_id} for item_id in global_roots]}
     return CurationExport.objects.update_or_create(exported_on=when, defaults={"snapshot": snapshot})[0]
+
+
+def declare_local(genre):
+    """Declares a `LOCAL:` node by an addition list, as the pipeline does: a merge naming it is refused otherwise."""
+    item_id = f"LOCAL:{genre.pk}"
+    CurationEntry.objects.create(
+        user=None,
+        list_name="genre_additions",
+        key=item_id,
+        values={
+            "item_id": item_id,
+            "is_overview": False,
+            "label": genre.name,
+            "decision_id": f"add-{item_id}",
+            "decision_source": "gold",
+            "reason": "test",
+        },
+    )
 
 
 def record_graph_export(payload):

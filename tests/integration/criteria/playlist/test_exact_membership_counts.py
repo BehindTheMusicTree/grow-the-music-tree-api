@@ -20,16 +20,15 @@ class TestExactMembershipCounts(AppTestCase):
         link_extra_parents(regional, root)
         artist = factory.create_artist("Artist")
         other = factory.create_artist("Other")
-        install_graph_from_parents()
         direct = factory.create_song("Direct", genre=root, artists=[artist])
         shared_song = factory.create_song("Shared song", genre=shared, artists=[artist])
         regional_song = factory.create_song("Regional song", genre=regional, artists=[artist])
         other_song = factory.create_song("Other song", genre=left, artists=[other])
+        install_graph_from_parents()
         playlist = GenrePlaylist.objects.get(criteria=root)
         TrackPlaylistRel.objects.get_or_create(playlist=playlist, track=regional_song, defaults={"user": None})
         TrackPlaylistRel.objects.filter(playlist=playlist, track=other_song).delete()
-
-        install_graph_from_parents()
+        # No second install here: it re-syncs song memberships and would undo the edits above.
 
         # The expected sets are independent of the projection and its graph traversal.
         expected = {
@@ -69,6 +68,7 @@ class TestExactMembershipCounts(AppTestCase):
         song = self.model_fixture_factory.create_song(title="Child song", genre=child)
         self.model_fixture_factory.create_song(title="No video", genre=child, youtube_video_id=None)
         self.model_fixture_factory.create_song(title="Genreless", genre=None)
+        install_graph_from_parents()
         parent_playlist = GenrePlaylist.objects.get(criteria=parent)
         child_playlist = GenrePlaylist.objects.get(criteria=child)
         genreless = GenrePlaylist.objects.get(criteria__isnull=True)
@@ -86,6 +86,7 @@ class TestExactMembershipCounts(AppTestCase):
     def test_excludes_membership_with_a_different_owner(self):
         genre = self.model_fixture_factory.create_genre("Jazz")
         song = self.model_fixture_factory.create_song(title="Song", genre=genre)
+        install_graph_from_parents()
         playlist = GenrePlaylist.objects.get(criteria=genre)
         relation = TrackPlaylistRel.objects.get(track=song, playlist=playlist)
         other_user = User.objects.create(username="other")
