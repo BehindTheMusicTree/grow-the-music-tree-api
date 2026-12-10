@@ -7,7 +7,7 @@ from the_music_tree_genre_kit.genre_graph.storage import replace_graph, replace_
 
 from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.parents import project_classification_parents
-from grow.genre_graph.service import DATASET_KEY
+from grow.genre_graph.service import DATASET_KEY, set_song_genre, song_genre
 from grow.genre_graph.tmt_ids import mint_tmt_id
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.song.Song import Song
@@ -133,8 +133,32 @@ def reset_extra_parents():
     _EXTRA_PARENTS.clear()
 
 
+# Songs created with their genre by ModelFixtureFactory.create_song: the legacy Track.genre column is no longer written.
+_SONG_GENRES: list[tuple[Song, Genre]] = []
+
+
+def record_song_genre(song: Song, genre: Genre | None) -> None:
+    if genre is not None:
+        _SONG_GENRES.append((song, genre))
+
+
+def reset_song_genres() -> None:
+    _SONG_GENRES.clear()
+
+
+def move_song_genre(song: Song, genre: Genre | None, *, actor=None) -> None:
+    """Move a song to ``genre`` through its grow attribution, then run the side effects of a genre change."""
+    if genre is not None:
+        genre.refresh_from_db()  # install_graph_from_parents() may have written its graph_node since it was loaded.
+    old_genre = song_genre(song)
+    set_song_genre(
+        song, genre, provenance={"decisionId": "test-song-genre", "source": "test", "rationale": "Synthetic."}
+    )
+    Song.objects.record_semantic_genre_change(song, old_genre=old_genre, actor=actor)
+
+
 def install_graph_from_parents():
-    """Publish a graph mirroring the genres' ``parent``, the ``link_extra_parents`` edges and ``Song.genre``.
+    """Publish a graph mirroring the genres' ``parent``, the ``link_extra_parents`` edges and the recorded song genres.
 
     A regional genre with no regional parent joins one extra overview (canonical, so it appears in trees),
     so its links to canonical genres are expression edges, as in the real graph.
@@ -154,12 +178,19 @@ def install_graph_from_parents():
         if genre.pk in regional_pks and not any(parent.pk in regional_pks for parent in parents):
             tops.append(genre)
     assignments = {genre: [] for genre in genres}
-    for song in Song.objects.filter(genre__in=genres):
-        assignments[by_pk[song.genre_id]].append(song)
+    for song, genre in _SONG_GENRES:
+        if genre.pk in by_pk:
+            assignments[by_pk[genre.pk]].append(song)
     overrides, regional = {}, {}
     if tops:
         overview = overview or Genre.objects.create(name=TEST_REGION, user=None, tree_name="regional")
         assignments[overview] = []
         overrides[overview] = {"isOverview": True}
         regional = dict.fromkeys(tops, overview)
-    return install_song_graph(assignments, classifications=classifications, node_overrides=overrides, regional=regional)
+    dataset = install_song_graph(
+        assignments, classifications=classifications, node_overrides=overrides, regional=regional
+    )
+    # install_song_graph writes attributions only; the genre playlist rels come from the song side, as in the song import merge.
+    for song, _genre in _SONG_GENRES:
+        Song.objects.sync_genre_playlists(song)
+    return dataset

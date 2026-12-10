@@ -30,7 +30,7 @@ from grow.bulk_import.progress import report_step
 from grow.genre_graph.cardinality import find_cardinality_violations
 from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.curation_export import load_curation_export, parse_curation_exported_on
-from grow.genre_graph.models import GenreGraphAssignmentBackup, GenreGraphImport
+from grow.genre_graph.models import GenreGraphImport
 from grow.genre_graph.parents import project_classification_parents
 from grow.genre_graph.song_materialization import SongMaterialization, membership_maintenance
 from grow.genre_graph.tmt_ids import assign_tmt_ids
@@ -46,6 +46,7 @@ from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlayl
 from grow.model.song.Song import Song
 
 DATASET_KEY = "grow"
+_NO_REFERENCE_DATASET = "Import the reference graph with an explicit identity mapping first"
 
 
 @dataclass
@@ -88,7 +89,7 @@ def reference_dataset() -> GenreGraphDataset:
     try:
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
     except GenreGraphDataset.DoesNotExist as error:
-        raise GraphValidationError("Import the reference graph with an explicit identity mapping first") from error
+        raise GraphValidationError(_NO_REFERENCE_DATASET) from error
     if dataset.contract_version != GRAPH_CONTRACT_VERSION:
         raise GraphValidationError(
             f"Stored reference graph is not in contract {GRAPH_CONTRACT_VERSION}: re-import required"
@@ -231,17 +232,11 @@ def _place_kept_genres(genres: dict, kept: set, nodes: dict) -> list[KeptGenre]:
 
 
 def _report_kept_genres(kept: list[KeptGenre]) -> None:
-    """Replace the `genre_not_in_graph` alerts by those of the genres kept now, so a fixed one disappears."""
-    from the_music_tree_genre_kit.track.Track import Track
+    """Replace the `genre_not_in_graph` alerts by those of the genres kept now, so a fixed one disappears.
 
+    A kept genre has no graph node, so no song can resolve to it: the alert carries no song count."""
     reason = CurationReviewItem.Reason.GENRE_NOT_IN_GRAPH
     CurationReviewItem.objects.filter(reason=reason).delete()
-    songs = {
-        pk: count
-        for pk, count in Track.objects.filter(user__isnull=True, genre_id__in=[k.genre.pk for k in kept])
-        .values_list("genre_id")
-        .annotate(count=Count("pk"))
-    }
     CurationReviewItem.objects.bulk_create(
         CurationReviewItem(
             column="item_id",
@@ -252,7 +247,6 @@ def _report_kept_genres(kept: list[KeptGenre]) -> None:
                 "name": k.genre.name,
                 "keptParentUuid": str(k.kept_parent_id) if k.kept_parent_id else None,
                 "rootAccepted": k.root_accepted,
-                "songCount": songs.get(k.genre.pk, 0),
             },
         )
         for k in kept
@@ -282,28 +276,20 @@ def _publish_revision(
     genres: dict,
     retirements: dict,
     exported_on,
-    initial: bool,
     state,
     kept: frozenset | None = None,
 ) -> None:
     """Record the receipt of a graph revision just written and project it onto the genre rows.
 
     Shared by the explicit import and by a node merge: both own their locks and their validation."""
-    receipt = GenreGraphImport.objects.create(
+    GenreGraphImport.objects.create(
         revision=dataset.revision,
         mapping={identity: str(pk) for identity, pk in bindings.items()},
         retirements=retirements,
         curation_exported_on=exported_on,
-        has_initial_assignment_backup=initial,
     )
-    if initial:
-        with report_step("backup_assignments"):
-            _backup_assignments(receipt)
     with report_step("publish_graph_revision"):
         nodes = {node.identity: node for node in dataset.nodes.all()}
-        late_bound = (
-            [] if initial else [pk for pk in bindings.values() if pk in genres and genres[pk].graph_node_id is None]
-        )
         # Bind first so distinct concepts can use the same display label.
         # An adopted legacy row is bound for the first time here, so a rename hands it the id like a new row.
         unbound = {pk for pk in bindings.values() if pk not in genres or genres[pk].genre_graph_id is None}
@@ -361,12 +347,6 @@ def _publish_revision(
     if placed is not None:
         _report_kept_genres(placed)
     _report_cardinality_violations(graph)
-    if initial:
-        with report_step("migrate_assignments"):
-            _migrate_assignments(dataset)
-    elif late_bound:
-        with report_step("publish_late_bound_assignments"):
-            _migrate_assignments(dataset, only=late_bound, decision_id="grow-late-binding")
     state.applied_export_on = exported_on
     state.save(update_fields=["applied_export_on"])
     GenreTreeVersion.objects.filter(pk=1).update(token=uuid4())
@@ -481,7 +461,6 @@ def import_reference_graph(
             genres=genres,
             retirements=retirements,
             exported_on=exported_on,
-            initial=current is None,
             state=state,
             kept=kept,
         )
@@ -504,7 +483,7 @@ def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) ->
     with report_step("lock_graph_dataset"):
         current = GenreGraphDataset.objects.select_for_update().filter(pk=DATASET_KEY).first()
     if current is None:
-        raise GraphValidationError("Import the reference graph with an explicit identity mapping first")
+        raise GraphValidationError(_NO_REFERENCE_DATASET)
     with report_step("lock_graph_curation"):
         state = _curation_state()
     materialization = SongMaterialization(dataset_key=DATASET_KEY, initial=False)
@@ -541,7 +520,6 @@ def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) ->
             genres=genres,
             retirements=retirements,
             exported_on=exported_on,
-            initial=False,
             state=state,
         )
         receipt = GenreGraphImport.objects.get(pk=dataset.revision)
@@ -607,14 +585,13 @@ def write_song_attributions(
 
 
 @transaction.atomic
-def set_song_genre(song: Song, genre: Genre | None, *, provenance: dict) -> bool:
-    """Single writer entry for a song's direct genre. With a reference dataset installed the attribution is the only
-    authority (`Track.genre_id` is left alone) and True is returned; without one, False tells the caller to use the
-    legacy column. Gate and dataset locks are taken here, before the song row, in the canonical order."""
+def set_song_genre(song: Song, genre: Genre | None, *, provenance: dict) -> None:
+    """Single writer entry for a song's direct genre: the `grow` attribution is its only authority. Gate and dataset
+    locks are taken here, before the song row, in the canonical order."""
     lock_catalogue_sources()
     dataset = GenreGraphDataset.objects.select_for_update().filter(pk=DATASET_KEY).first()
     if dataset is None:
-        return False
+        raise GraphValidationError(_NO_REFERENCE_DATASET)
     attributions = {}
     if genre is not None:
         node = genre.graph_node
@@ -629,19 +606,18 @@ def set_song_genre(song: Song, genre: Genre | None, *, provenance: dict) -> bool
         expected_membership_revision=dataset.membership_revision,
         expected_assignment_revision=state.revision if state else None,
     )
-    return True
 
 
 def song_genre(song: Song) -> Genre | None:
-    """The song's effective genre, materialised on `grow_song.genre_id` (legacy column before the dataset)."""
+    """The song's effective genre, materialised on `grow_song.genre_id`."""
     return Song.objects.select_related("membership_genre").get(pk=song.pk).membership_genre
 
 
-def song_attribution_state(song: Song) -> tuple[dict, UUID | None] | None:
-    """The song's current attributions and assignment revision, or None before the reference dataset exists."""
+def song_attribution_state(song: Song) -> tuple[dict, UUID | None]:
+    """The song's current attributions and assignment revision."""
     dataset = GenreGraphDataset.objects.filter(pk=DATASET_KEY).first()
     if dataset is None:
-        return None
+        raise GraphValidationError(_NO_REFERENCE_DATASET)
     state = GenreGraphAssignmentState.objects.filter(dataset=dataset, track_id=song.pk).first()
     return assignment_snapshot(dataset=dataset, track_id=song.pk), state.revision if state else None
 
@@ -686,109 +662,3 @@ def restore_song_attributions(
         )
         dataset.refresh_from_db()
         return dataset
-
-
-@transaction.atomic
-def restore_initial_assignments(
-    *, revision: UUID, expected_revision: UUID, expected_membership_revision: UUID, provenance: dict
-) -> GenreGraphDataset:
-    """Restore the initial assignment snapshot through permanent semantic bindings."""
-    _validate_provenance(provenance)
-    lock_catalogue_sources()
-    with graph_write_transaction(key=DATASET_KEY, expected_revision=expected_revision) as dataset:
-        if dataset.membership_revision != expected_membership_revision:
-            raise GraphRevisionConflict("Reference memberships changed; reload before restoring initial assignments")
-        if not GenreGraphImport.objects.filter(pk=revision, has_initial_assignment_backup=True).exists():
-            raise GraphValidationError("No initial assignment backup exists for this revision")
-        imported_id = GenreGraphImport._meta.pk.get_db_prep_value(revision, connection)
-        quote = connection.ops.quote_name
-        backup, song = (quote(model._meta.db_table) for model in (GenreGraphAssignmentBackup, Song))
-        population = (
-            f"SELECT b.song_uuid AS track_id, b.genre_uuid AS genre_id FROM {backup} b "
-            f"JOIN {song} s ON s.track_id = b.song_uuid WHERE b.imported_id = %s"
-        )
-        _publish_legacy_assignments(dataset, population, [imported_id], provenance)
-        dataset.refresh_from_db()
-        return dataset
-
-
-def _backup_assignments(receipt: GenreGraphImport) -> None:
-    from the_music_tree_genre_kit.track.Track import Track
-
-    quote = connection.ops.quote_name
-    backup = quote(GenreGraphAssignmentBackup._meta.db_table)
-    song = quote(Song._meta.db_table)
-    track = quote(Track._meta.db_table)
-    with connection.cursor() as cursor:
-        cursor.execute(
-            f"INSERT INTO {backup} (imported_id, song_uuid, genre_uuid) "
-            f"SELECT %s, t.uuid, t.genre_id FROM {track} t JOIN {song} s ON s.track_id = t.uuid "
-            "WHERE t.user_id IS NULL",
-            [GenreGraphImport._meta.pk.get_db_prep_value(receipt.pk, connection)],
-        )
-
-
-def _migrate_assignments(dataset, *, only: list | None = None, decision_id: str = "grow-explicit-cutover") -> None:
-    """Publish the song assignments of the bound genres; a genre kept without a node keeps `Track.genre_id` alone
-    until a later import binds it (`only` then names the genres bound since)."""
-    from the_music_tree_genre_kit.track.Track import Track
-
-    quote = connection.ops.quote_name
-    track, song = (quote(model._meta.db_table) for model in (Track, Song))
-    population = (
-        f"SELECT t.uuid AS track_id, t.genre_id FROM {track} t "
-        f"JOIN {song} s ON s.track_id = t.uuid WHERE t.user_id IS NULL AND t.genre_id IS NOT NULL"
-    )
-    params: list = []
-    if only is None:
-        criteria = quote(Criteria._meta.db_table)
-        population += f" AND t.genre_id IN (SELECT c.uuid FROM {criteria} c WHERE c.graph_node_id IS NOT NULL)"
-    else:
-        population += f" AND t.genre_id IN ({', '.join(['%s'] * len(only))})"
-        params = [Criteria._meta.pk.get_db_prep_value(pk, connection) for pk in only]
-    _publish_legacy_assignments(
-        dataset,
-        population,
-        params,
-        {
-            "decisionId": decision_id,
-            "source": "existing-genre-uuid",
-            "rationale": "Preserve the explicitly mapped existing song assignment",
-        },
-    )
-
-
-def _publish_legacy_assignments(dataset, population_sql, params, provenance):
-    """Translate the reviewed UUID snapshot into the kit's staged complete sets."""
-    from the_music_tree_genre_kit.track.Track import Track
-
-    quote = connection.ops.quote_name
-    population = f"grow_assignment_population_{uuid4().hex}"
-    desired = f"grow_assignment_desired_{uuid4().hex}"
-    p, d = quote(population), quote(desired)
-    criteria, node, track = (quote(model._meta.db_table) for model in (Criteria, GenreGraphNode, Track))
-    with connection.cursor() as cursor:
-        cursor.execute(f"CREATE TEMPORARY TABLE {p} AS {population_sql}", params)
-        cursor.execute(
-            f"""SELECT EXISTS (SELECT 1 FROM {p} p
-            LEFT JOIN {criteria} c ON c.uuid = p.genre_id LEFT JOIN {node} n ON n.id = c.graph_node_id
-            JOIN {track} t ON t.uuid = p.track_id WHERE t.user_id IS NOT NULL OR
-            (p.genre_id IS NOT NULL AND (n.id IS NULL OR NOT n.is_active OR n.dataset_id <> %s)))""",
-            [dataset.pk],
-        )
-        if cursor.fetchone()[0]:
-            raise GraphValidationError("Initial assignment identities must be reactivated before restoring")
-        evidence = register_evidence(dataset, [provenance])[provenance["decisionId"]]
-        cursor.execute(
-            f"""CREATE TEMPORARY TABLE {d} AS
-            SELECT p.track_id, c.graph_node_id AS node_id, %s AS evidence_id FROM {p} p
-            JOIN {criteria} c ON c.uuid = p.genre_id""",
-            [evidence.pk],
-        )
-        cursor.execute(f"ANALYZE {p}")
-        cursor.execute(f"ANALYZE {d}")
-        publish_staged_attributions(
-            dataset=dataset, population=population, assignments=desired, chunk_size=1_000_000, on_step=report_step
-        )
-        cursor.execute(f"DROP TABLE {d}")
-        cursor.execute(f"DROP TABLE {p}")

@@ -20,6 +20,7 @@ from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlayl
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
+from tests.utils.song_graph import install_graph_from_parents, move_song_genre
 
 
 def in_connection(operation):
@@ -37,6 +38,7 @@ def exercise_race(second_write):
     old = factory.create_genre(f"Old {second_write}")
     new = factory.create_genre(f"New {second_write}")
     song = factory.create_song("Song", genre=old)
+    install_graph_from_parents()
     playlist = GenrePlaylist.objects.get(criteria=old)
     TrackPlaylistRel.objects.filter(playlist=playlist, track=song).delete()
     gate_held = Event()
@@ -48,7 +50,7 @@ def exercise_race(second_write):
         with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute("SET LOCAL lock_timeout = '5s'")
-            Track.objects.filter(pk=song.pk).update(genre=new)
+            move_song_genre(song, new)
             gate_held.set()
             if not release.wait(5):
                 raise TimeoutError("Concurrent writer did not release the test gate")

@@ -1887,27 +1887,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/GraphTokens'
           description: ''
-  /v1/genres/graph/assignments/restore/:
-    post:
-      operationId: v1_genres_graph_assignments_restore_create
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/InitialAssignmentsRestoreInput'
-        required: true
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GraphTokens'
-          description: ''
   /v1/genres/graph/import-runs/:
     post:
       operationId: v1_genres_graph_import_runs_create
@@ -2501,6 +2480,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SongAssignGenreResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
           description: ''
   /v1/library/songs/assign-genre/undo/:
     post:
@@ -7855,40 +7840,6 @@ components:
       - label
       - ms
       - rowcount
-    InitialAssignmentsRestoreInput:
-      type: object
-      properties:
-        revision:
-          type: string
-          format: uuid
-        provenance:
-          type: object
-          properties:
-            decisionId:
-              type: string
-              pattern: \S
-            source:
-              type: string
-              pattern: \S
-            rationale:
-              type: string
-              pattern: \S
-          required:
-          - decisionId
-          - source
-          - rationale
-          additionalProperties: false
-        expectedRevision:
-          type: string
-          format: uuid
-        expectedMembershipRevision:
-          type: string
-          format: uuid
-      required:
-      - expectedMembershipRevision
-      - expectedRevision
-      - provenance
-      - revision
     ManualPlaylistDetailed:
       type: object
       properties:

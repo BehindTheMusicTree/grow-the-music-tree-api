@@ -24,7 +24,7 @@ from grow.model.song.Song import Song
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.query_budget import SNAPSHOT_ISOLATION, QueryCounts
-from tests.utils.song_graph import install_graph_from_parents, install_song_graph
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph, move_song_genre
 
 # Genre playlist summaries read the graph, catalogue and membership buckets in one
 # statement, with the closures and parents of the selected genres: no graph read of its own, cold or not. This
@@ -85,9 +85,11 @@ def _seed_tracks(start: int, stop: int) -> None:
 
 def _seed_plays(start: int, stop: int) -> None:
     _seed_tracks(start, stop)
+    root = GenrePlaylist.objects.get(criteria__name="Root").criteria
+    root_playlist = Playlist.objects.get(pk=root.criteria_playlist.pk)
     for track in Song.objects.order_by("created_on")[start:stop]:
         Play.objects.create(content=track)
-        Play.objects.create(content=Playlist.objects.get(pk=track.genre.criteria_playlist.pk))
+        Play.objects.create(content=root_playlist)
 
 
 def _seed_artists(start: int, stop: int) -> None:
@@ -208,6 +210,7 @@ def test_genre_detail_query_count_ignores_graph_cache_and_writes():
     install_graph_from_parents()
     genre = Genre.objects.filter(user__isnull=True).first()
     song = factory.create_song(title="Detail song", genre=genre)
+    move_song_genre(song, genre)
     other = Genre.objects.filter(user__isnull=True).exclude(pk=genre.pk).first()
     path = reverse("genre-detail", kwargs={"pk": genre.uuid})
 
@@ -223,7 +226,7 @@ def test_genre_detail_query_count_ignores_graph_cache_and_writes():
     _catalogue_projection.cache_clear()
     clear_summary_inputs_cache()
     cold = count()
-    Song.objects.update_instance(song, genre=other)
+    move_song_genre(song, other)
     post_write = count()
 
     assert (warm, cold, post_write) == (GENRE_DETAIL_BUDGET,) * 3
@@ -258,7 +261,7 @@ def test_genre_tree_query_count_is_constant_and_within_budget():
     assert counts == TREE_BUDGETS
 
 
-REPARENT_BUDGET = 25
+REPARENT_BUDGET = 23
 
 
 def _count_reparent_queries(track_count: int) -> int:
@@ -269,6 +272,7 @@ def _count_reparent_queries(track_count: int) -> int:
     for index in range(track_count):
         factory.create_song(title=f"Moved track {track_count}-{index}", genre=moved)
         factory.create_song(title=f"Parent track {track_count}-{index}", genre=new_parent)
+    install_graph_from_parents()
     with CaptureQueriesContext(connection) as queries:
         Genre.objects.update_instance(moved, parent=new_parent)
     return _count_calibrated(queries)

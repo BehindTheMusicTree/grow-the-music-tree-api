@@ -18,6 +18,7 @@ class TestCase(AppTestCase):
     def _artist_with_songs(self, rows):
         """rows: (title, album_year). Triggers create the projection rows; the test sets their year directly."""
         genre = self.model_fixture_factory.create_genre("Rock")
+        self.genre = genre
         artist = self.model_fixture_factory.create_artist("Handel")
         songs = []
         for title, year in rows:
@@ -199,7 +200,7 @@ class TestCase(AppTestCase):
         artist, songs = self._artist_with_songs([("A", 2000), ("B", 2000), ("C", 2000), ("D", 2000)])
         other_genre = self.model_fixture_factory.create_genre("Jazz")
         Song.objects.filter(pk=songs[2].pk).update(youtube_video_id=None)
-        install_song_graph({songs[0].genre: songs[:3], other_genre: [songs[3]]})
+        install_song_graph({self.genre: songs[:3], other_genre: [songs[3]]})
         response = self.api_client.get(
             path=reverse(self.list_endpoint),
             data={
@@ -207,7 +208,7 @@ class TestCase(AppTestCase):
                 "ordering": "title",
                 "page": 1,
                 "playable": "true",
-                "genre": str(songs[0].genre.uuid),
+                "genre": str(self.genre.uuid),
                 "from": str(songs[1].uuid),
             },
         )
@@ -223,7 +224,7 @@ class TestCase(AppTestCase):
             path=reverse(self.list_endpoint),
             data={
                 "artist": str(artist.uuid),
-                "genre": str(songs[0].genre.uuid),
+                "genre": str(self.genre.uuid),
                 "with_total": "false",
                 "page_size": 1,
             },

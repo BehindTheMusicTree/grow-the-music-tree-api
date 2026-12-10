@@ -52,7 +52,9 @@ TEMP_TABLES = "song_import, changed_song, views_delta, genre_playlist, genreless
 
 # One song per MBID (a re-uploaded part's latest copy wins), matched to the owner's track by MBID, else a legacy
 # MBID-less track adopted by video id (one song per video), else a new track id.
-SONG_IMPORT = """
+# The genre is the staged assignment's: the active reference node's mapped genre. Publication rejects duplicate rows
+# and multi-genre sets before commit; DISTINCT ON only keeps song_import at one row per MBID until then.
+SONG_IMPORT = f"""
 CREATE TEMP TABLE song_import AS
 WITH staged AS (
     SELECT DISTINCT ON (musicbrainz_recording_id)
@@ -76,19 +78,13 @@ WITH staged AS (
     WHERE track_id IS NULL AND youtube_video_id IS NOT NULL ORDER BY youtube_video_id, mbid
 ), adopted AS (
     SELECT c.mbid, l.track_id, l.is_manually_edited FROM candidate c JOIN legacy l USING (youtube_video_id)
-), genre_by_qid AS (
-    -- A QID imported in both trees resolves to its global genre.
-    SELECT DISTINCT ON (g.wikidata_id) g.wikidata_id, c.uuid
-    FROM grow_criteria c JOIN grow_genre g ON g.criteria_ptr_id = c.uuid
-    WHERE g.wikidata_id IS NOT NULL AND c.user_id IS NOT DISTINCT FROM %(user)s
-    ORDER BY g.wikidata_id, c.tree_name <> 'global', c.uuid
 )
 SELECT m.mbid, m.title, m.artist, m.artist_mbid, CASE WHEN COALESCE(m.is_manually_edited, a.is_manually_edited, false) THEN locked.youtube_video_id ELSE m.youtube_video_id END AS youtube_video_id,
     CASE WHEN COALESCE(m.is_manually_edited, a.is_manually_edited, false) THEN locked.youtube_unplayable_reason ELSE m.youtube_unplayable_reason END AS youtube_unplayable_reason,
     CASE WHEN COALESCE(m.is_manually_edited, a.is_manually_edited, false) AND locked.youtube_video_id IS DISTINCT FROM m.youtube_video_id THEN locked.youtube_view_count ELSE m.youtube_view_count END AS youtube_view_count,
     CASE WHEN COALESCE(m.is_manually_edited, a.is_manually_edited, false) AND locked.youtube_video_id IS DISTINCT FROM m.youtube_video_id THEN locked.youtube_region_restriction ELSE m.youtube_region_restriction END AS youtube_region_restriction,
-    m.genre_name, m.genre_wikidata_id, m.first_release_year, m.recording_count, {genre} AS genre_id,
-    {assigned} AS assigned,
+    m.genre_name, m.genre_wikidata_id, m.first_release_year, m.recording_count, sa.genre_id AS genre_id,
+    COALESCE(sa.assigned, false) AS assigned,
     COALESCE(m.track_id, a.track_id, gen_random_uuid()) AS track_id,
     m.track_id IS NULL AND a.track_id IS NULL AS is_new,
     a.track_id IS NOT NULL AS is_adopted,
@@ -96,14 +92,7 @@ SELECT m.mbid, m.title, m.artist, m.artist_mbid, CASE WHEN COALESCE(m.is_manuall
 FROM matched m
 LEFT JOIN adopted a USING (mbid)
 LEFT JOIN grow_song locked ON locked.track_id = COALESCE(m.track_id, a.track_id)
-{genre_joins}
-"""
-# A reviewed run's genre is its staged assignment's: the active reference node's mapped genre. Publication rejects
-# duplicate rows and multi-genre sets before commit; DISTINCT ON only keeps song_import at one row per MBID until then.
-SEMANTIC_GENRE = {
-    "genre": "sa.genre_id",
-    "assigned": "COALESCE(sa.assigned, false)",
-    "genre_joins": f"""LEFT JOIN (
+LEFT JOIN (
     SELECT DISTINCT ON (a.musicbrainz_recording_id) a.musicbrainz_recording_id AS mbid,
         a.assignments <> '{{}}'::jsonb AS assigned, gc.uuid AS genre_id
     FROM grow_song_assignment_staging a
@@ -112,8 +101,8 @@ SEMANTIC_GENRE = {
         ON gn.dataset_id = '{DATASET_KEY}' AND gn.is_active AND gn.identity = k.identity
     WHERE a.run_id = %(run)s
     ORDER BY a.musicbrainz_recording_id, a.part DESC, k.identity
-) sa ON sa.mbid = m.mbid""",
-}
+) sa ON sa.mbid = m.mbid
+"""
 
 # RFC 9562 uuidv7, which Postgres only ships from 18: the unix-ms timestamp over a v4's first 6 bytes, version 4 → 7.
 UUID7 = """encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid())
@@ -139,12 +128,11 @@ LISTED_IN_DELTA_RUN = """y.musicbrainz_recording_id IN (
 # the capture steps below don't look the same two tables up again.
 CHANGED_SONG = f"""CREATE TEMP TABLE changed_song AS
     SELECT s.*, s.artist_mbid IS NULL OR c.artist_mbid IS DISTINCT FROM s.artist_mbid::text AS artist_changed,
-        t.uuid IS NOT NULL AND y.track_id IS NOT NULL AS is_stored, {{stored_genre}} AS stored_genre_id,
+        t.uuid IS NOT NULL AND y.track_id IS NOT NULL AS is_stored, y.genre_id AS stored_genre_id,
         {PLAYABLE.format("y")} AS stored_playable, y.youtube_view_count AS stored_view_count
     FROM song_import s
     LEFT JOIN the_music_tree_genre_kit_track t ON t.uuid = s.track_id
     LEFT JOIN grow_song y ON y.track_id = s.track_id
-    {{stored_genre_join}}
     LEFT JOIN (
         SELECT ta.track_id, min(a.musicbrainz_artist_id::text) AS artist_mbid
         FROM the_music_tree_genre_kit_track_artists ta JOIN grow_artist a ON a.uuid = ta.artist_id
@@ -153,7 +141,7 @@ CHANGED_SONG = f"""CREATE TEMP TABLE changed_song AS
     ) c ON c.track_id = s.track_id
     WHERE s.is_new OR s.is_adopted OR t.uuid IS NULL OR y.track_id IS NULL
         OR t.title IS DISTINCT FROM s.title
-        OR (NOT s.is_locked AND {{stored_genre}} IS DISTINCT FROM s.genre_id)
+        OR (NOT s.is_locked AND y.genre_id IS DISTINCT FROM s.genre_id)
         OR y.youtube_video_id IS DISTINCT FROM s.youtube_video_id
         OR y.youtube_unplayable_reason IS DISTINCT FROM s.youtube_unplayable_reason
         OR y.youtube_region_restriction IS DISTINCT FROM s.youtube_region_restriction
@@ -164,9 +152,6 @@ CHANGED_SONG = f"""CREATE TEMP TABLE changed_song AS
 # A delta run groups only its own tracks' artists (minutes saved on every daily run). A full run holds every track, and
 # the same filter there turns the sorted aggregate into a hash aggregate that spills to disk: 580 s became 720 s on 32M.
 DELTA_RUN_TRACKS = "WHERE ta.track_id IN (SELECT track_id FROM song_import)"
-# The song's stored effective genre is the materialised column.
-SEMANTIC_STORED_GENRE = {"stored_genre": "y.genre_id", "stored_genre_join": ""}
-
 STEPS = [
     ("analyze_changed_song", "ANALYZE changed_song"),
     (
@@ -187,12 +172,11 @@ STEPS = [
         WHERE NOT s.is_new AND s.is_stored
     ) c WHERE old_genre_id IS DISTINCT FROM new_genre_id OR was_playable IS DISTINCT FROM is_playable""",
     ),
+    # Track.genre is no longer written: the song's attributions are the only genre authority (#521).
     (
         "update_tracks",
-        """UPDATE the_music_tree_genre_kit_track t SET
-        title = s.title, genre_id = CASE WHEN s.is_locked THEN t.genre_id ELSE s.genre_id END, updated_on = now()
-    FROM changed_song s WHERE t.uuid = s.track_id AND NOT s.is_new
-        AND (t.title IS DISTINCT FROM s.title OR (NOT s.is_locked AND t.genre_id IS DISTINCT FROM s.genre_id))""",
+        """UPDATE the_music_tree_genre_kit_track t SET title = s.title, updated_on = now()
+    FROM changed_song s WHERE t.uuid = s.track_id AND NOT s.is_new AND t.title IS DISTINCT FROM s.title""",
     ),
     # The grow_song statement trigger is skipped for the whole merge (see `_merge`): its unindexed transition tables
     # made it cost minutes per 100k rows. The same per-playlist delta is taken here from the old values and applied
@@ -230,7 +214,7 @@ STEPS = [
     (
         "insert_tracks",
         """INSERT INTO the_music_tree_genre_kit_track (uuid, created_on, play_count, title, genre_id, user_id)
-    SELECT track_id, now(), 0, title, genre_id, %(user)s FROM changed_song WHERE is_new
+    SELECT track_id, now(), 0, title, NULL, %(user)s FROM changed_song WHERE is_new
     ORDER BY track_id""",
     ),
     (
@@ -327,14 +311,6 @@ STEPS = [
     ("upsert_artist_song", artist_song_projection.upsert("SELECT track_id FROM changed_song")),
 ]
 
-# A reviewed run leaves the legacy genre column alone: its attributions are the only genre authority.
-SEMANTIC_STEPS = {
-    "update_tracks": """UPDATE the_music_tree_genre_kit_track t SET title = s.title, updated_on = now()
-    FROM changed_song s WHERE t.uuid = s.track_id AND NOT s.is_new AND t.title IS DISTINCT FROM s.title""",
-    "insert_tracks": """INSERT INTO the_music_tree_genre_kit_track (uuid, created_on, play_count, title, genre_id, user_id)
-    SELECT track_id, now(), 0, title, NULL, %(user)s FROM changed_song WHERE is_new
-    ORDER BY track_id""",
-}
 MATERIALIZE_SONG_GENRES = f"""UPDATE grow_song y SET genre_id = sg.uuid
     FROM changed_song s
     LEFT JOIN (the_music_tree_genre_kit_genregraphattribution ga
@@ -582,9 +558,7 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         dataset = stack.enter_context(
             assignment_write_transaction(expected_graph=run.graph_revision, expected_membership=run.membership_revision)
         )
-        genre, stored = SEMANTIC_GENRE, SEMANTIC_STORED_GENRE
-        changed_song = CHANGED_SONG.format(run_tracks=DELTA_RUN_TRACKS if delta else "", **stored)
-        song_import = SONG_IMPORT.format(**genre)
+        changed_song = CHANGED_SONG.format(run_tracks=DELTA_RUN_TRACKS if delta else "")
         stale_tracks = STALE_TRACKS.format(missing=LISTED_IN_DELTA_RUN if delta else MISSING_FROM_FULL_RUN)
         cursor = stack.enter_context(connection.cursor())
         with report_step("prepare_tables"):
@@ -593,14 +567,13 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         with report_step("lock_search_projection"):
             live = projection.lock_if_live(cursor)
             artist_song_live = artist_song_projection.lock_if_live(cursor)
-        timings = run_steps(cursor, [("song_import", song_import)], params)
+        timings = run_steps(cursor, [("song_import", SONG_IMPORT)], params)
         with report_step("validate_staging"):
             cursor.execute("SELECT EXISTS (SELECT 1 FROM song_import)")
             if not delta and not cursor.fetchone()[0]:
                 # Every unlocked track missing from the run is deleted, so an empty run would wipe the library.
                 raise ValueError(f"import run {run_id} has no staged songs")
-        body = [(label, SEMANTIC_STEPS.get(label, sql)) for label, sql in STEPS]
-        steps = [("analyze_song_import", "ANALYZE song_import"), ("changed_song", changed_song), *body]
+        steps = [("analyze_song_import", "ANALYZE song_import"), ("changed_song", changed_song), *STEPS]
         steps = [*steps, ("stale_tracks", stale_tracks), *AFTER_STALE_STEPS, *analyze_steps(WRITTEN_MODELS)]
         if not live:
             steps = [step for step in steps if step[0] not in {"upsert_song_search", "delete_song_search"}]

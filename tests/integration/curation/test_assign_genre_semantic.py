@@ -5,6 +5,7 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, G
 from grow.genre_graph.service import song_attribution_state, song_genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.song.Song import Song
+from grow.model.song.SongGenreUndo import SongGenreUndo
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_song_graph
 
@@ -92,12 +93,14 @@ class TestCase(AppTestCase):
         assert song_genre(song) is None
         assert not GenreGraphAttribution.objects.filter(track_id=song.pk).exists()
 
-    def test_without_dataset_then_legacy_column_is_written(self):
+    def test_without_dataset_is_400_and_nothing_is_written(self):
         rock, _, song = self._setup()
 
-        assert self._assign([song], rock).status_code == status.HTTP_200_OK
-        assert Song.objects.get(pk=song.pk).genre_id == rock.pk
-        assert song_genre(song) == rock
+        response = self._assign([song], rock)
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert not CurationEntry.objects.filter(list_name="song_genre", key=MB_ID).exists()
+        assert song_genre(Song.objects.get(pk=song.pk)) is None
 
     def test_with_dataset_then_undo_restores_original_attribution_and_provenance(self):
         rock, jazz, song = self._setup()
@@ -131,3 +134,18 @@ class TestCase(AppTestCase):
         assert undo.status_code == status.HTTP_409_CONFLICT
         assert song_genre(song) == rock
         assert song_genre(other) == jazz
+
+    def test_with_dataset_then_undo_token_without_assignment_revision_is_409(self):
+        # Tokens minted before the reference dataset carry no assignment snapshot to put back.
+        rock, jazz, song = self._setup()
+        install_song_graph({rock: [], jazz: []})
+        token = self._assign([song], rock).json()["undoToken"]
+        undo_row = SongGenreUndo.objects.get(token=token)
+        for entry in undo_row.entries:
+            del entry["assignment_revision"]
+        undo_row.save(update_fields=["entries"])
+
+        undo = self.api_client.post(path=reverse("song-undo-assign-genre"), data={"undoToken": token}, format="json")
+
+        assert undo.status_code == status.HTTP_409_CONFLICT
+        assert song_genre(song) == rock

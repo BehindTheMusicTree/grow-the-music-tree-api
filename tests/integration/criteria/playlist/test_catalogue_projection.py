@@ -3,12 +3,14 @@ from io import StringIO
 from unittest.mock import patch
 from uuid import uuid4
 
+import pytest
 from django.apps import apps
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphAssignmentState, GenreGraphAttribution
 from the_music_tree_genre_kit.track.AbstractTrackManager import AbstractTrackManager
 from the_music_tree_genre_kit.track.Track import Track
 
@@ -24,6 +26,7 @@ from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlayl
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents, move_song_genre
 
 
 class TestCatalogueProjection(AppTestCase):
@@ -33,11 +36,11 @@ class TestCatalogueProjection(AppTestCase):
     def test_pre_gate_manager_lifecycle_does_not_double_count(self):
         a, b = [self.model_fixture_factory.create_genre(name) for name in ("A", "B")]
         song = self.model_fixture_factory.create_song("Song", genre=a)
+        install_graph_from_parents()
         assert all(report.valid for report in verify_catalogue_counts().values())
-        # Before this change, update/delete inherited these kit methods directly.
-        # Exercise that path against the new schema, bypassing the new wrappers.
-        AbstractTrackManager.update_instance(Song.objects, song, genre=b)
+        move_song_genre(song, b)
         assert all(report.valid for report in verify_catalogue_counts().values())
+        # Before this change, delete inherited the kit method directly. Exercise that path against the new schema.
         AbstractTrackManager.delete_instance(Song.objects, song)
         assert all(report.valid for report in verify_catalogue_counts().values())
 
@@ -46,22 +49,19 @@ class TestCatalogueProjection(AppTestCase):
         a, b = factory.create_genre("A"), factory.create_genre("B")
         owner = User.objects.create(username="private")
         songs = [factory.create_song(str(i), genre=a, youtube_video_id=None) for i in range(3)]
+        install_graph_from_parents()
         for genre in (b, None, a):
-            songs[0].genre = genre
-            songs[0].save(update_fields=["genre"])
+            move_song_genre(songs[0], genre)
             self.assert_projection()
-        Track.objects.filter(pk__in=[song.pk for song in songs]).update(genre=b)
-        self.assert_projection()
         for song in songs:
-            song.genre = None
-        Song.objects.bulk_update(songs, ["genre"])
+            move_song_genre(song, None)
         self.assert_projection()
         for user in (owner, None):
             Track.objects.filter(pk=songs[0].pk).update(user=user)
             self.assert_projection()
         for rollback in (True, False):
             with transaction.atomic():
-                Track.objects.filter(pk=songs[0].pk).update(genre=a)
+                move_song_genre(songs[0], a)
                 Song.objects.filter(pk=songs[1].pk).delete()
                 self.assert_projection()
                 transaction.set_rollback(rollback)
@@ -70,6 +70,7 @@ class TestCatalogueProjection(AppTestCase):
     def test_parent_without_child_and_raw_child_lifecycle(self):
         genre = self.model_fixture_factory.create_genre("Genre")
         song = self.model_fixture_factory.create_song("Song", genre=genre)
+        install_graph_from_parents()
         quote = connection.ops.quote_name
         pk = song.pk
         # keep_parents exercises Django's actual child-only collector order.
@@ -123,6 +124,7 @@ class TestCatalogueProjection(AppTestCase):
         a, b = self.model_fixture_factory.create_genre("A"), self.model_fixture_factory.create_genre("B")
         one = self.model_fixture_factory.create_song("One", genre=a)
         two = self.model_fixture_factory.create_song("Two", genre=b)
+        install_graph_from_parents()
         two_pk = two.pk
         two.delete(keep_parents=True)
 
@@ -136,6 +138,9 @@ class TestCatalogueProjection(AppTestCase):
         assert catalogue_bucket_counts() == {a.pk: 1}
         # The first deleted half removes the join; the second must not decrement twice.
         TrackPlaylistRel.objects.filter(track_id=two_pk).delete()
+        # A removed track loses its graph attribution and assignment state first; both reference the track row.
+        GenreGraphAttribution.objects.filter(track_id=two_pk).delete()
+        GenreGraphAssignmentState.objects.filter(track_id=two_pk).delete()
         with connection.cursor() as cursor:
             cursor.execute("DELETE FROM the_music_tree_genre_kit_track WHERE uuid = %s", [encode(two_pk)])
             cursor.execute("DELETE FROM grow_song WHERE track_id = %s", [encode(two_pk)])
@@ -179,6 +184,7 @@ class TestCatalogueProjection(AppTestCase):
     def test_null_uniqueness_nonnegative_and_underflow(self):
         genre = self.model_fixture_factory.create_genre("Genre")
         song = self.model_fixture_factory.create_song("Song", genre=genre)
+        install_graph_from_parents()
         GenreCatalogueCount.objects.create(genre_id=None, tracks_count=0)
         for genre_id in (None, genre.pk):
             with self.assertRaises(IntegrityError), transaction.atomic():
@@ -187,15 +193,16 @@ class TestCatalogueProjection(AppTestCase):
             GenreCatalogueCount.objects.filter(genre_id=None).update(tracks_count=-1)
         GenreCatalogueCount.objects.filter(genre_id=genre.pk).delete()
         with self.assertRaises(DatabaseError) as error, transaction.atomic():
-            Track.objects.filter(pk=song.pk).update(genre=None)
+            move_song_genre(song, None)
         assert "underflow" in str(error.exception)
-        assert Track.objects.get(pk=song.pk).genre_id == genre.pk
+        assert Song.objects.get(pk=song.pk).membership_genre_id == genre.pk
         verify_catalogue_counts(repair=True)
         self.assert_projection()
 
     def test_failed_post_repair_verification_rolls_back(self):
         genre = self.model_fixture_factory.create_genre("Genre")
         self.model_fixture_factory.create_song("Song", genre=genre)
+        install_graph_from_parents()
         GenreCatalogueCount.objects.filter(genre_id=genre.pk).update(tracks_count=99)
         with (
             patch("grow.genre_music.catalogue_verification._compare", return_value=_compare("default")),
@@ -207,27 +214,31 @@ class TestCatalogueProjection(AppTestCase):
     def test_trigger_reversal_and_backfill(self):
         genre = self.model_fixture_factory.create_genre("Genre")
         song = self.model_fixture_factory.create_song("Song", genre=genre)
+        install_graph_from_parents()
         migration = import_module("grow.migrations.0115_maintain_genre_catalogue_counts")
         editor = connection.schema_editor()
         semantic = import_module("grow.migrations.0141_semantic_catalogue_projection")
         semantic.backwards(apps, editor)
         migration.drop(apps, editor)
-        Track.objects.filter(pk=song.pk).update(genre=None)
+        # With the triggers reversed the stored counts go stale against the live membership.
         assert stored_catalogue_bucket_counts() != catalogue_bucket_counts()
         GenreCatalogueCount.objects.all().delete()
         migration.create(apps, editor)
         semantic.forwards(apps, editor)
         self.assert_projection()
 
-    def test_genre_delete_and_alias_preserve_source_counts(self):
+    def test_graph_genre_delete_is_refused_and_preserves_source_counts(self):
         parent = self.model_fixture_factory.create_genre("Parent", wikidata_id="Q1")
         child = self.model_fixture_factory.create_genre("Child", parent=parent)
-        self.model_fixture_factory.create_song("One", genre=child)
-        Genre.objects.alias_instance(child, parent, actor=self.admin)
+        song = self.model_fixture_factory.create_song("One", genre=child)
+        install_graph_from_parents()
+        # A graph-bound genre is permanent (0132): the delete is refused and leaves the counts untouched.
+        for genre in (child, parent):
+            with pytest.raises(IntegrityError, match="Permanent graph genre cannot be deleted"), transaction.atomic():
+                Genre.objects.delete_instance(Genre.objects.get(pk=genre.pk))
         self.assert_projection()
-        assert all(report.valid for report in verify_catalogue_counts().values())
-        Genre.objects.delete_instance(parent)
-        self.assert_projection()
+        assert catalogue_bucket_counts() == {child.pk: 1}
+        assert Song.objects.get(pk=song.pk).membership_genre_id == child.pk
         assert all(report.valid for report in verify_catalogue_counts().values())
 
     def test_genre_delete_preserves_catalogue_counts(self):

@@ -46,7 +46,10 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     model: Genre
 
     def _get_direct_tracks(self, instance: Genre) -> QuerySet:
-        return instance.tracks.all()
+        from grow.model.song.Song import Song
+
+        # The kit's `Track.genre` column is no longer an authority: the grow membership decides.
+        return Song.objects.filter(membership_genre=instance)
 
     def _is_required_root(self, instance: Genre) -> bool:
         return instance.parent_id is None and instance.name in REQUIRED_ROOT_GENRE_NAMES
@@ -615,15 +618,10 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         return Song.objects.filter(membership_genre__in=genre_pks)
 
     @staticmethod
-    def _songs_of(genre: Genre):
-        from grow.model.song.Song import Song
-
-        return Song.objects.filter(membership_genre=genre)
-
-    def _attributed_songs_count(self, source: Genre) -> int:
-        """The songs a merge moves: the source node's attributions once the genre is bound to the graph."""
+    def _attributed_songs_count(source: Genre) -> int:
+        """The songs a merge moves: the source node's attributions. A genre without a node has no effective song."""
         if source.graph_node_id is None:
-            return self._songs_of(source).count()
+            return 0
         return source.graph_node.attributions.count()
 
     def alias_counts(self, source: Genre, target: Genre) -> dict[str, int]:
@@ -658,12 +656,11 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             },
             actor,
         )
-        from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
+        from grow.genre_graph.service import merge_reference_genres, reference_dataset
 
-        from grow.genre_graph.service import DATASET_KEY, merge_reference_genres, set_song_genre
-
+        reference_dataset()
         provenance = admin_provenance(actor, "alias")
-        if GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists() and source.genre_graph_id is not None:
+        if source.genre_graph_id is not None:
             # The identity belongs to the graph: one revision moves relations and attributions, and the source's
             # row stays bound to its now inactive node.
             merge_reference_genres(source=source, target=target, provenance=provenance)
@@ -677,11 +674,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 provenance=provenance,
             )
         else:
-            for song in list(self._songs_of(source)):
-                if set_song_genre(song, target, provenance=provenance):
-                    type(song).objects.record_semantic_genre_change(song, old_genre=source, actor=actor)
-                else:
-                    type(song).objects.update_instance(song, actor=actor, genre=target)
+            # Without a graph node the source has no song to move.
             for child in list(self.filter(parent=source)):
                 self.update_instance(child, actor=actor, parent=target)
         target.refresh_from_db()

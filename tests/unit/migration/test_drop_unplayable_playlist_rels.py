@@ -9,6 +9,7 @@ from grow.model.playlist.children.criteria.tag.TagPlaylist import TagPlaylist
 from grow.model.playlist.children.manual.ManualPlaylist import ManualPlaylist
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 migration_module = import_module("grow.migrations.0051_drop_unplayable_playlist_rels")
 
@@ -31,6 +32,8 @@ class TestCase(AppTestCase):
         no_video = self.model_fixture_factory.create_song(title="No video", genre=rock)
         blocked = self.model_fixture_factory.create_song(title="Blocked", genre=rock)
         newest = self.model_fixture_factory.create_song(title="Newest", genre=rock)
+        # The playlist rels come from the graph install, while the songs are still playable.
+        install_graph_from_parents()
         # Bypasses the manager, like the rows left behind by the former always-add behaviour.
         Song.objects.filter(pk=no_video.pk).update(youtube_video_id=None)
         Song.objects.filter(pk=blocked.pk).update(youtube_unplayable_reason="not_embeddable")

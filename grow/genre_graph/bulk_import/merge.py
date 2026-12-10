@@ -24,7 +24,6 @@ from grow.genre_graph.bulk_import.GenreGraphImportPayload import GenreGraphImpor
 from grow.genre_graph.models import (
     GenreClassificationParent,
     GenreClosure,
-    GenreGraphAssignmentBackup,
     GenreGraphImport,
 )
 from grow.genre_graph.service import GraphPublicationStats, import_reference_graph
@@ -104,8 +103,6 @@ def _merge(run_id: int, record: bool) -> dict[str, Any]:
         )
     if not unchanged:
         models: list[type[Model]] = list(GRAPH_REVISION_MODELS)
-        if expected is None:
-            models.append(GenreGraphAssignmentBackup)
         if expected is None or body.get("retirements"):
             models.extend(ASSIGNMENT_MODELS)
         if stats.songs_changed:

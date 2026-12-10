@@ -348,17 +348,12 @@ class TestCase(AppTestCase):
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is True
         assert not CurationEntry.objects.filter(list_name="genre_merges", user=None).exists()
 
-    def test_alias_of_without_dataset_then_everything_moved_and_source_deleted(self):
-        Song.objects.update_instance(self.song, actor=None, genre=self.source)
-
+    def test_alias_of_without_dataset_then_400_and_nothing_moved(self):
         response = self._alias()
 
-        assert response.status_code == status.HTTP_200_OK, response.content
-        assert not Genre.objects.filter(pk=self.source.pk).exists()
-        self.child.refresh_from_db()
-        assert self.child.parent.pk == self.target.pk
-        assert Song.objects.get(pk=self.song.pk).genre.pk == self.target.pk
-        assert [s.pk for s in self.target.essential_songs.all()] == [self.song.pk]
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        assert Genre.objects.filter(pk=self.source.pk).exists()
+        assert not CurationEntry.objects.filter(list_name="genre_merges", user=None).exists()
 
     def test_alias_of_merge_rule_write_fails_then_graph_rolled_back(self):
         before = self._install()

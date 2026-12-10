@@ -13,6 +13,7 @@ class TestCase(AppTestCase):
         rock_criteria = self.model_fixture_factory.create_genre(name="rock")
         self.model_fixture_factory.create_song(title="First", genre=rock_criteria)
         second = self.model_fixture_factory.create_song(title="Second", genre=rock_criteria)
+        install_graph_from_parents()
         playlist = GenrePlaylist.objects.get(criteria=rock_criteria)
 
         response = self.api_client.get(
@@ -30,6 +31,7 @@ class TestCase(AppTestCase):
     def test_tracks_page_returns_track_youtube_video_id(self):
         rock_criteria = self.model_fixture_factory.create_genre(name="rock")
         self.model_fixture_factory.create_song(title="Track Title", genre=rock_criteria, youtube_video_id="abc123defgh")
+        install_graph_from_parents()
         playlist = GenrePlaylist.objects.get(criteria=rock_criteria)
 
         response = self.api_client.get(path=reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid}))
@@ -44,6 +46,7 @@ class TestCase(AppTestCase):
         self.model_fixture_factory.create_song(
             title="Private", genre=rock_criteria, youtube_video_id="zzz123defgh", youtube_unplayable_reason="private"
         )
+        install_graph_from_parents()
         playlist = GenrePlaylist.objects.get(criteria=rock_criteria)
 
         response = self.api_client.get(path=reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid}))
@@ -63,6 +66,7 @@ class TestCase(AppTestCase):
         jazz_track = self.model_fixture_factory.create_song(
             title="Elsewhere", genre=self.model_fixture_factory.create_genre(name="jazz")
         )
+        install_graph_from_parents()
         path = reverse("genre-playlist-tracks", kwargs={"pk": GenrePlaylist.objects.get(criteria=rock_criteria).uuid})
         full_order = [rel["track"]["uuid"] for rel in self.api_client.get(path=path).json()["results"]]
 
@@ -83,6 +87,7 @@ class TestCase(AppTestCase):
         blocked = self.model_fixture_factory.create_song(title="Blocked", genre=genre)
         blocked.youtube_region_restriction = {"mode": "allowed", "countries": ["FR"]}
         blocked.save(update_fields=["youtube_region_restriction"])
+        install_graph_from_parents()
         playlist = GenrePlaylist.objects.get(criteria=genre)
         path = reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid})
         headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": "AL"}
@@ -128,6 +133,7 @@ class TestCase(AppTestCase):
         factory = self.model_fixture_factory
         genreless = factory.create_song(title="Genreless", genre=None)
         factory.create_song(title="Genre", genre=factory.create_genre("Jazz"))
+        install_graph_from_parents()
         playlist = GenrePlaylist.objects.get(user__isnull=True, criteria__isnull=True)
         path = reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid})
         response = self.api_client.get(path)

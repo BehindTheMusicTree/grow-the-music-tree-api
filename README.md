@@ -438,14 +438,3 @@ revision and UUID mapping and prepare a compatible contract 4 import with explic
 Keep graph-dependent traffic gated until the import has rebuilt the access index. A pre-v4 archive is retained for
 recovery with its compatible runtime and database backup. To use its contents on the new runtime, validate a converted
 contract 4 payload and publish it as a new import. Reverting the migration alone leaves the old access index empty.
-
-Curator/admin `POST /v1/genres/graph/assignments/restore/` accepts the initial
-import `revision`, `expectedRevision`, `expectedMembershipRevision` and explicit
-`provenance`. It restores surviving songs' initial assignments through the
-archived genre UUIDs' semantic bindings; required identities must be active.
-It snapshots current assignments first and preserves songs added after cutover.
-An identical retry with current revision tokens makes no changes.
-
-Catalogue/playlist counts, search,
-legacy writes and bulk imports still require migration to semantic memberships.
-Do not mix the old write APIs with graph attribution writes.

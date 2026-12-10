@@ -28,14 +28,15 @@ def drift(song, genre=None):
     Song.objects.filter(pk=song.pk).update(membership_genre=genre)
 
 
-def test_without_dataset_the_track_genre_is_derived():
+def test_without_dataset_no_song_has_an_effective_genre():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Legacy")
     song = factory.create_song("Song", genre)
     factory.create_song("Genreless", None)
     assert assert_parity() == {}
-    drift(song, None)
-    assert assert_parity() == {song.pk: (genre.pk, None)}
+    assert Song.objects.get(pk=song.pk).membership_genre_id is None
+    drift(song, genre)
+    assert assert_parity() == {song.pk: (None, genre.pk)}
 
 
 def test_with_dataset_the_attributed_genre_is_derived():
@@ -78,6 +79,7 @@ def test_sample_is_bounded():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Legacy")
     songs = [factory.create_song(f"Song {number}", genre) for number in range(3)]
+    install_song_graph({genre: songs})
     for song in songs:
         drift(song, None)
     count, sample = song_membership_drift_summary(sample=2)
@@ -89,6 +91,7 @@ def test_command_fails_on_drift_and_passes_when_clean():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Legacy")
     song = factory.create_song("Song", genre)
+    install_song_graph({genre: [song]})
     call_command("verify_song_membership", stdout=StringIO())
     drift(song, None)
     with pytest.raises(CommandError, match="1 songs"):

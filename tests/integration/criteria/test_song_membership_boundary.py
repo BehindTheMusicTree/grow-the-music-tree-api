@@ -16,6 +16,7 @@ from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphDataset,
 )
 from the_music_tree_genre_kit.genre_graph.storage import graph_read_snapshot
+from the_music_tree_genre_kit.track.Track import Track
 
 from grow.genre_graph.service import write_song_attributions
 from grow.genre_music.catalogue_verification import catalogue_bucket_counts
@@ -25,20 +26,9 @@ from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlayl
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
-from tests.utils.song_graph import install_song_graph
+from tests.utils.song_graph import install_song_graph, move_song_genre
 
 pytestmark = pytest.mark.django_db
-
-
-def test_legacy_membership_includes_unassigned_and_unplayable_songs():
-    factory = ModelFixtureFactory(None)
-    genre = factory.create_genre("Direct")
-    song = factory.create_song("Assigned", genre, youtube_video_id=None)
-    empty = factory.create_song("Empty", None)
-    assert dict(Song.objects.values_list("track_id", "membership_genre_id")) == {
-        song.pk: genre.pk,
-        empty.pk: None,
-    }
 
 
 def test_semantic_membership_ignores_legacy_genre_and_display_parent():
@@ -46,6 +36,7 @@ def test_semantic_membership_ignores_legacy_genre_and_display_parent():
     display = factory.create_genre("Display")
     semantic = factory.create_genre("Semantic")
     song = factory.create_song("Song", display)
+    Track.objects.filter(pk=song.pk).update(genre=display)  # The legacy column, which membership must ignore.
     empty = factory.create_song("Unassigned", display)
     install_song_graph({display: [], semantic: [song]})
     assert dict(Song.objects.values_list("track_id", "membership_genre_id")) == {
@@ -95,6 +86,8 @@ def test_membership_verification_uses_semantic_genre_for_existing_playlist_relat
     display_playlist = GenrePlaylist.objects.get(criteria=display)
     semantic_playlist = GenrePlaylist.objects.get(criteria=semantic)
     TrackPlaylistRel.objects.get_or_create(playlist=semantic_playlist, track=song, defaults={"user": None})
+    # A stale relation left in the display playlist: verification must count it under the semantic genre.
+    TrackPlaylistRel.objects.get_or_create(playlist=display_playlist, track=song, defaults={"user": None})
 
     buckets = membership_bucket_counts()
     assert buckets[(display_playlist.pk, semantic.pk)] == 1
@@ -154,15 +147,17 @@ def test_membership_observes_activation_rollback_without_process_state():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Direct")
     song = factory.create_song("Song", genre)
+    install_song_graph({genre: [song]})
 
-    def activate_and_abort():
+    def clear_and_abort():
         with transaction.atomic():
-            install_song_graph({genre: []})
+            # install_song_graph only writes the attributions it is given, so the clear goes through the writer.
+            move_song_genre(song, None)
             assert Song.objects.get(pk=song.pk).membership_genre_id is None
             raise RuntimeError("rollback")
 
     with pytest.raises(RuntimeError, match="rollback"):
-        activate_and_abort()
+        clear_and_abort()
     assert Song.objects.get(pk=song.pk).membership_genre_id == genre.pk
 
 
@@ -171,6 +166,7 @@ def test_retired_assignment_never_reuses_legacy_genre():
     legacy = factory.create_genre("Legacy")
     semantic = factory.create_genre("Semantic")
     song = factory.create_song("Song", legacy)
+    Track.objects.filter(pk=song.pk).update(genre=legacy)
     dataset = install_song_graph({legacy: [], semantic: [song]})
     GenreGraphAttribution.objects.filter(track_id=song.pk).delete()
     dataset.nodes.filter(identity=f"LOCAL:{semantic.pk}").update(is_active=False)
@@ -271,6 +267,7 @@ def test_boundary_reversal_and_reinstallation_preserve_sources():
     legacy = factory.create_genre("Legacy")
     semantic = factory.create_genre("Semantic")
     song = factory.create_song("Song", legacy)
+    Track.objects.filter(pk=song.pk).update(genre=legacy)
     install_song_graph({legacy: [], semantic: [song]})
     migration = import_module("grow.migrations.0140_song_membership_boundary")
     editor = connection.schema_editor()
@@ -289,6 +286,55 @@ def test_boundary_reversal_and_reinstallation_preserve_sources():
     playlists.forwards(apps, editor)
     evidence.install(apps, editor)
     assert Song.objects.get(pk=song.pk).membership_genre_id == semantic.pk
+
+
+@pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
+def test_drop_legacy_song_genre_reverses_and_reapplies_the_boundary_triggers():
+    migration = import_module("grow.migrations.0198_drop_legacy_song_genre")
+    refresh = import_module("grow.migrations.0191_song_genre_trigger_empty_scope")
+    boundary = import_module("grow.migrations.0140_song_membership_boundary")
+    refresh_trigger = refresh.function_name(boundary.TRACK, "UPDATE")
+    dataset_trigger = "grow_song_genre_dataset_insert"
+    editor = connection.schema_editor()
+
+    def effective_definition():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_get_functiondef('grow_effective_genre'::regproc)")
+            return cursor.fetchone()[0]
+
+    def trigger_exists(name):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = %s)", [name])
+            return cursor.fetchone()[0]
+
+    fixed = effective_definition()
+    assert not trigger_exists(refresh_trigger)
+    assert not trigger_exists(dataset_trigger)
+    migration.backward(apps, editor)
+    assert effective_definition() != fixed
+    assert trigger_exists(refresh_trigger)
+    assert trigger_exists(dataset_trigger)
+    migration.forward(apps, editor)
+    assert effective_definition() == fixed
+    assert not trigger_exists(refresh_trigger)
+    assert not trigger_exists(dataset_trigger)
+
+
+@pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
+def test_drop_legacy_song_genre_refuses_legacy_genres_without_a_dataset():
+    migration = import_module("grow.migrations.0198_drop_legacy_song_genre")
+    factory = ModelFixtureFactory(None)
+    genre = factory.create_genre("Legacy")
+    song = factory.create_song("Song", None)
+    Track.objects.filter(pk=song.pk).update(genre=genre)
+    # Legacy-state setup: the materialised membership without a dataset. Only maintenance writes may set it (the
+    # guard in migration 0140 refuses it otherwise), so the merge's transaction-local maintenance switch is used.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('grow.membership_maintenance', 'on', true)")
+    Song.objects.filter(pk=song.pk).update(membership_genre=genre)
+
+    with pytest.raises(RuntimeError, match="Import the reference graph"):
+        migration.forward(apps, connection.schema_editor())
 
 
 def test_boundary_ddl_and_assignments_roll_back_together():

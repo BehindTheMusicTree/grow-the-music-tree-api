@@ -101,7 +101,6 @@ export { zCatalogueMergeResult } from './zod/zCatalogueMergeResult.js';
 export { zImportProgress } from './zod/zImportProgress.js';
 export { zCatalogueImportRunStatus } from './zod/zCatalogueImportRunStatus.js';
 export { zGenreGraphImportRunStatus } from './zod/zGenreGraphImportRunStatus.js';
-export { zInitialAssignmentsRestoreInput } from './zod/zInitialAssignmentsRestoreInput.js';
 export { zManualPlaylistPost } from './zod/zManualPlaylistPost.js';
 export { zManualPlaylistPut } from './zod/zManualPlaylistPut.js';
 export { zManualPlaylistSimple } from './zod/zManualPlaylistSimple.js';
@@ -691,8 +690,6 @@ export { zV1GenresByTmtIdRetrieveResponse } from './zod/zV1GenresByTmtIdRetrieve
 export { zV1GenresGraphRetrieveResponse } from './zod/zV1GenresGraphRetrieveResponse.js';
 export { zV1GenresGraphUpdateBody } from './zod/zV1GenresGraphUpdateBody.js';
 export { zV1GenresGraphUpdateResponse } from './zod/zV1GenresGraphUpdateResponse.js';
-export { zV1GenresGraphAssignmentsRestoreCreateBody } from './zod/zV1GenresGraphAssignmentsRestoreCreateBody.js';
-export { zV1GenresGraphAssignmentsRestoreCreateResponse } from './zod/zV1GenresGraphAssignmentsRestoreCreateResponse.js';
 export { zV1GenresGraphImportRunsCreateBody } from './zod/zV1GenresGraphImportRunsCreateBody.js';
 export { zV1GenresGraphImportRunsCreateHeaders } from './zod/zV1GenresGraphImportRunsCreateHeaders.js';
 export { zV1GenresGraphImportRunsCreateResponse } from './zod/zV1GenresGraphImportRunsCreateResponse.js';

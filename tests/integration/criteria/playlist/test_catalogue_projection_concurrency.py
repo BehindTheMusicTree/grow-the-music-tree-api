@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
-from django.db import OperationalError, ProgrammingError, close_old_connections, connection, transaction
+from django.db import IntegrityError, OperationalError, ProgrammingError, close_old_connections, connection, transaction
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 from the_music_tree_genre_kit.track.Track import Track
@@ -36,7 +36,7 @@ from grow.track.bulk_import import merge as song_merge
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
-from tests.utils.song_graph import install_song_graph
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph, move_song_genre
 from tests.utils.staging import ensure_staging_partitions
 
 pytestmark = [pytest.mark.django_db(transaction=True)]
@@ -107,6 +107,8 @@ def catalogue():
     factory = ModelFixtureFactory(default_user=None)
     a, b, c = [factory.create_genre(name) for name in ("A", "B", "C")]
     song = factory.create_song("Song", genre=a)
+    # The writers need a reference dataset; the tests move the song from this attributed state, rels included.
+    install_graph_from_parents()
     return factory, a, b, c, song
 
 
@@ -185,12 +187,12 @@ def test_managed_stale_move_move_and_move_delete(catalogue, action, rollback_fir
     stale = Song.objects.get(pk=song.pk)
 
     def first():
-        Song.objects.update_instance(song, genre=b)
+        move_song_genre(song, b)
         transaction.set_rollback(rollback_first)
 
     def second():
         if action == "move":
-            Song.objects.update_instance(stale, genre=c)
+            move_song_genre(stale, c)
         else:
             Song.objects.delete_instance(stale)
         transaction.set_rollback(rollback_second)
@@ -216,7 +218,7 @@ def test_verification_waits_for_every_source_write(catalogue, source, repair):
             with connection.cursor() as cursor:
                 cursor.execute("DELETE FROM grow_song WHERE track_id = %s", [pk])
         elif source == "move":
-            Track.objects.filter(pk=pk).update(genre=b)
+            move_song_genre(song, b)
         elif source == "delete":
             Song.objects.get(pk=pk).delete()
         else:
@@ -239,25 +241,28 @@ def test_verification_rejects_repeatable_read(catalogue):
 
 
 @pytest.mark.parametrize("rollback_move", [False, True])
-def test_genre_delete_waits_for_song_assignment(catalogue, rollback_move):
+def test_genre_delete_waits_for_song_assignment_then_is_refused(catalogue, rollback_move):
     _, a, b, _, song = catalogue
 
     def move():
-        Song.objects.update_instance(song, genre=b)
+        move_song_genre(song, b)
         transaction.set_rollback(rollback_move)
 
     def delete_genre():
-        Genre.objects.delete_instance(a)
+        # A graph-bound genre is permanent (0132): the delete still waits for the move, then is refused.
+        with pytest.raises(IntegrityError, match="Permanent graph genre cannot be deleted"), transaction.atomic():
+            Genre.objects.delete_instance(a)
 
     race(move, delete_genre)
     assert all(report.valid for report in verify_catalogue_counts().values())
+    assert Genre.objects.filter(pk=a.pk).exists()
     song.refresh_from_db()
-    assert song.genre_id == (None if rollback_move else b.pk)
+    assert song.membership_genre_id == (a.pk if rollback_move else b.pk)
 
 
 @pytest.mark.parametrize("edit_kind", ["genre_move", "unchanged_video_lock"])
 def test_import_snapshot_excludes_concurrent_admin_edit(catalogue, edit_kind):
-    _, a, b, c, song = catalogue
+    _, _a, b, c, song = catalogue
     run, params = reviewed_import(catalogue, BulkImportRun.Mode.DELTA, b)
     snapshot, release, started, finished = Event(), Event(), Event(), Event()
     original = song_merge.run_steps
@@ -273,7 +278,7 @@ def test_import_snapshot_excludes_concurrent_admin_edit(catalogue, edit_kind):
     def edit():
         started.set()
         if edit_kind == "genre_move":
-            Song.objects.update_instance(song, genre=c)
+            move_song_genre(song, c)
         else:
             SongCurationManager().update_youtube(Song.objects.get(pk=song.pk), {}, actor=None)
         finished.set()
@@ -297,9 +302,9 @@ def test_import_snapshot_excludes_concurrent_admin_edit(catalogue, edit_kind):
     assert stored_membership_bucket_counts() == membership_bucket_counts()
     song.refresh_from_db()
     if edit_kind == "genre_move":
-        assert song.genre_id == c.pk
+        assert song.membership_genre_id == c.pk
     else:
-        assert song.genre_id == a.pk
+        assert song.membership_genre_id == b.pk  # the import committed first
         assert song.is_manually_edited
 
 
@@ -323,17 +328,17 @@ def test_savepoint_failure_preserves_outer_projection(catalogue):
 
     def failed_mutation():
         with transaction.atomic():
-            Song.objects.update_instance(song, genre=c)
+            move_song_genre(song, c)
             raise ValueError("abort inner mutation")
 
     with transaction.atomic():
-        Song.objects.update_instance(song, genre=b)
+        move_song_genre(song, b)
         with pytest.raises(ValueError, match="abort inner mutation"):
             failed_mutation()
         assert catalogue_bucket_counts() == {b.pk: 1}
         assert all(report.valid for report in verify_catalogue_counts().values())
         # The instance still holds the rolled-back genre; manager refresh must handle it.
-        Song.objects.update_instance(song, genre=a)
+        move_song_genre(song, a)
     assert all(report.valid for report in verify_catalogue_counts().values())
 
 
@@ -368,7 +373,6 @@ def test_unrelated_updates_do_not_rewrite_catalogue(catalogue):
 @pytest.mark.parametrize("warm", [False, True])
 def test_summary_is_coherent_when_writer_commits_before_materialization(catalogue, warm):
     _, a, b, _, song = catalogue
-    install_song_graph({a: [song], b: []})
     playlist = GenrePlaylist.objects.get(criteria=a)
     clear_summary_inputs_cache()
     if warm:
@@ -379,7 +383,7 @@ def test_summary_is_coherent_when_writer_commits_before_materialization(catalogu
         result = execute(sql, params, many, context)
         if "UNION ALL" in sql and not committed:
             with ThreadPoolExecutor(max_workers=1) as pool:
-                pool.submit(in_connection, lambda: install_song_graph({a: [], b: [song]})).result(timeout=10)
+                pool.submit(in_connection, lambda: move_song_genre(song, b)).result(timeout=10)
             committed.append(True)
         return result
 
@@ -396,13 +400,12 @@ def test_summary_is_coherent_when_writer_commits_before_materialization(catalogu
 @pytest.mark.parametrize("warm", [False, True])
 def test_summary_cache_discards_rolled_back_inputs(catalogue, warm):
     _, a, b, _, song = catalogue
-    install_song_graph({a: [song], b: []})
     playlist = GenrePlaylist.objects.get(criteria=a)
     clear_summary_inputs_cache()
     if warm:
         genre_playlist_summaries([playlist.pk])
     with transaction.atomic():
-        install_song_graph({a: [], b: [song]})
+        move_song_genre(song, b)
         changed = genre_playlist_summaries([playlist.pk])[playlist.pk]
         assert changed["catalogue"]["genre_only_tracks_count"] == 0
         assert changed["tracks_count"] == 0
@@ -424,8 +427,18 @@ def test_summary_inputs_use_one_query(catalogue, warm, django_assert_num_queries
         genre_playlist_summaries([playlist.pk])
 
 
+def legacy_move(song, genre):
+    """A writer of 0115's era: it also wrote the `Track.genre_id` column that 0115 counts."""
+    move_song_genre(song, genre)
+    Track.objects.filter(pk=song.pk).update(genre_id=genre.pk)
+
+
 @pytest.fixture
 def uninstalled_catalogue_projection(catalogue):
+    _, a, _, _, song = catalogue
+    # 0115 and the 0108 counts its reversal restores read the retired `Track.genre_id`: mirror the effective genre
+    # into it, as it was when 0115 ran. Written while the semantic projections are installed, which ignore it.
+    Track.objects.filter(pk=song.pk).update(genre_id=a.pk)
     later = [import_module(name) for name in LATER_PROJECTION_MIGRATIONS]
     with transaction.atomic():
         for step in later:
@@ -451,7 +464,7 @@ def test_migration_busy_old_writer_fails_cleanly(catalogue, uninstalled_catalogu
     held, release = Event(), Event()
 
     def old_writer():
-        Song.objects.update_instance(song, genre=b)
+        legacy_move(song, b)
         held.set()
         if not release.wait(5):
             raise TimeoutError("Migration test did not release old writer")
@@ -478,7 +491,7 @@ def test_migration_excludes_new_writer_until_backfill_commits(catalogue, uninsta
         uninstalled_catalogue_projection.create(apps, connection.schema_editor())
 
     def new_writer():
-        Song.objects.update_instance(song, genre=b)
+        legacy_move(song, b)
 
     race(migrate, new_writer)
     assert all(report.valid for report in verify_catalogue_counts().values())
@@ -507,7 +520,7 @@ def test_migration_busy_gate_fails_without_holding_relation_locks(catalogue, uni
 
 
 def test_migration_rejects_writer_queued_at_old_source_gate(catalogue, uninstalled_catalogue_projection):
-    _, _, b, _, song = catalogue
+    _, _, _, _, song = catalogue
     held, release, started = Event(), Event(), Event()
     writer_pid = []
 
@@ -523,9 +536,10 @@ def test_migration_rejects_writer_queued_at_old_source_gate(catalogue, uninstall
             cursor.execute("SELECT pg_backend_pid()")
             writer_pid.append(cursor.fetchone()[0])
         started.set()
-        # Old writers reach the gate through the database's BEFORE trigger,
-        # after PostgreSQL has already acquired a relation lock for UPDATE.
-        Track.objects.filter(pk=song.pk).update(genre=b)
+        # Raw writers reach the gate through the rel table's statement-level BEFORE DELETE trigger,
+        # after PostgreSQL has already acquired a relation lock.
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM the_music_tree_genre_kit_track_playlist_rel WHERE track_id = %s", [song.pk])
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         holder = pool.submit(in_connection, gate_holder)
@@ -537,7 +551,11 @@ def test_migration_rejects_writer_queued_at_old_source_gate(catalogue, uninstall
             while True:
                 with connection.cursor() as cursor:
                     cursor.execute("SELECT wait_event FROM pg_stat_activity WHERE pid = %s", writer_pid)
-                    if cursor.fetchone()[0] == "advisory":
+                    row = cursor.fetchone()
+                    if row is None:
+                        writer.result(timeout=1)  # surface the writer's own failure
+                        raise AssertionError("Old writer finished before queuing at the source gate")
+                    if row[0] == "advisory":
                         break
                 if monotonic() >= deadline:
                     raise TimeoutError("Old writer did not queue at source gate")
