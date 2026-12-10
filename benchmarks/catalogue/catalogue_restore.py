@@ -47,7 +47,6 @@ EMPTY = frozenset(
         "grow_genre_classification_parent",
         "grow_genre_closure",
         "grow_genre_edge_rule",
-        "grow_genre_graph_assignment_backup",
         "grow_genre_graph_import",
         "grow_genre_graph_import_payload",
         "grow_history_entry",

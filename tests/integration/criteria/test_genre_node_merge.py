@@ -26,7 +26,7 @@ from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.curation_export import record_export
+from tests.utils.curation_export import declare_local
 from tests.utils.essential_songs import add_essential_song
 from tests.utils.song_graph import install_song_graph, reject_scalar_genre_projection
 
@@ -39,33 +39,15 @@ class TestCase(AppTestCase):
         GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
         factory = self.model_fixture_factory
         self.root = factory.create_genre("Music", wikidata_id="Q638")
-        record_export(datetime(2026, 11, 14, tzinfo=UTC), [f"LOCAL:{self.root.pk}"])
         self.target = factory.create_genre("Alternative rock", wikidata_id="Q11366", parent=self.root)
         self.source = factory.create_genre("alt rock", parent=self.root)
         self.child = factory.create_genre("Child", parent=self.source)
         self.song = factory.create_song("Song", None, musicbrainz_recording_id=MB_ID)
         add_essential_song(self.source, self.song)
 
-    def _declare_local(self, genre):
-        # A merge naming a `LOCAL:` node needs it declared by an addition list, as the pipeline drops it otherwise.
-        item_id = f"LOCAL:{genre.pk}"
-        CurationEntry.objects.create(
-            user=None,
-            list_name="genre_additions",
-            key=item_id,
-            values={
-                "item_id": item_id,
-                "is_overview": False,
-                "label": genre.name,
-                "decision_id": f"add-{item_id}",
-                "decision_source": "gold",
-                "reason": "test",
-            },
-        )
-
     def _install(self):
-        self._declare_local(self.source)
-        self._declare_local(self.target)
+        declare_local(self.source)
+        declare_local(self.target)
         return install_song_graph(
             {self.root: [], self.target: [], self.source: [self.song], self.child: []},
             classifications=[(self.target, self.root), (self.source, self.root), (self.child, self.source)],
@@ -195,16 +177,6 @@ class TestCase(AppTestCase):
 
     def _alias_then_receipt(self):
         before = self._install()
-        mapping = {
-            genre.genre_graph_id: str(genre.pk)
-            for genre in Genre.objects.filter(pk__in=[self.root.pk, self.target.pk, self.source.pk, self.child.pk])
-        }
-        # install_song_graph writes no import receipt, which a restore needs.
-        GenreGraphImport.objects.create(
-            revision=before.revision,
-            mapping=mapping,
-            curation_exported_on=current_payload(before)["curationExportedOn"],
-        )
         with reject_scalar_genre_projection():
             assert self._alias().status_code == status.HTTP_200_OK
         return before, GenreGraphDataset.objects.get(pk=DATASET_KEY).revision
@@ -348,17 +320,12 @@ class TestCase(AppTestCase):
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is True
         assert not CurationEntry.objects.filter(list_name="genre_merges", user=None).exists()
 
-    def test_alias_of_without_dataset_then_everything_moved_and_source_deleted(self):
-        Song.objects.update_instance(self.song, actor=None, genre=self.source)
-
+    def test_alias_of_without_dataset_then_400_and_nothing_moved(self):
         response = self._alias()
 
-        assert response.status_code == status.HTTP_200_OK, response.content
-        assert not Genre.objects.filter(pk=self.source.pk).exists()
-        self.child.refresh_from_db()
-        assert self.child.parent.pk == self.target.pk
-        assert Song.objects.get(pk=self.song.pk).genre.pk == self.target.pk
-        assert [s.pk for s in self.target.essential_songs.all()] == [self.song.pk]
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        assert Genre.objects.filter(pk=self.source.pk).exists()
+        assert not CurationEntry.objects.filter(list_name="genre_merges", user=None).exists()
 
     def test_alias_of_merge_rule_write_fails_then_graph_rolled_back(self):
         before = self._install()

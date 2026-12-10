@@ -27,7 +27,7 @@ def test_catalogue_follows_raw_assignment_and_clear_without_legacy_fallback():
     second = factory.create_genre("Second")
     song = factory.create_song("Song", legacy, youtube_video_id=None)
     empty = factory.create_song("Empty", legacy)
-    assert_counts({legacy.pk: 2})
+    assert_counts({None: 2})
     dataset = install_song_graph({legacy: [], first: [song], second: []})
     assert_counts({first.pk: 1, None: 1})
     assignment = GenreGraphAttribution.objects.get(track_id=song.pk)
@@ -92,7 +92,7 @@ def test_unrelated_dataset_and_empty_transitions_preserve_counts_and_version():
     )
     GenreGraphDataset.objects.filter(pk="missing").delete()
     GenreGraphAttribution.objects.filter(pk=-1).update(track_id=uuid4())
-    assert_counts({genre.pk: 1})
+    assert_counts({None: 1})
     assert GenreTreeVersion.current_token() == token
 
 
@@ -105,6 +105,8 @@ def test_catalogue_projection_reversal_and_reinstallation_recount_each_authority
     migration = import_module("grow.migrations.0141_semantic_catalogue_projection")
     editor = connection.schema_editor()
     assert_counts({semantic.pk: 1})
+    # Reverting 0141 recounts from the legacy column, which the fixtures no longer write.
+    type(song).objects.filter(pk=song.pk).update(genre=legacy)
     migration.backwards(apps, editor)
     assert stored_catalogue_bucket_counts() == {legacy.pk: 1}
     migration.forwards(apps, editor)

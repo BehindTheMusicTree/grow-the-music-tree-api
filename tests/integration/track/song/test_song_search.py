@@ -20,7 +20,7 @@ from grow.model.song_search.SongSearchState import SongSearchState
 from grow.serializer.model.song.search import SEARCH_LIMIT_MAX
 from grow.song_search.rebuild import is_current, queue_song_search_build, rebuild_song_search
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.song_graph import install_song_graph
+from tests.utils.song_graph import install_song_graph, move_song_genre
 
 
 class TestSongSearchValidation(AppTestCase):
@@ -267,7 +267,7 @@ class TestSongSearch(AppTestCase):
         rebuild_song_search()
         created = self.song("Lithium")
 
-        Song.objects.update_instance(song, youtube_video_id=None, genre=None)
+        Song.objects.update_instance(song, youtube_video_id=None)
 
         assert SongSearch.objects.filter(pk=created.pk).exists()
         assert SongSearch.objects.get(pk=song.pk).playable is False
@@ -275,12 +275,14 @@ class TestSongSearch(AppTestCase):
         song.delete()
         assert not SongSearch.objects.filter(pk=song.pk).exists()
 
-    def test_deleting_a_root_genre_makes_its_songs_genreless_in_the_projection(self):
+    def test_unassigning_a_song_makes_it_genreless_in_the_projection(self):
+        # A graph-bound genre cannot be deleted (migration 0132), so the song loses its genre by unassignment.
         grunge = self.factory.create_genre("Grunge")
         song = self.song("Lithium", genre=grunge)
+        self.assign_genres()
         rebuild_song_search()
 
-        Genre.objects.delete_instance(grunge)
+        move_song_genre(song, None)
 
         assert SongSearch.objects.get(pk=song.pk).has_genre is False
         assert SongSearch.objects.drift() == {"missing": 0, "orphaned": 0, "stale": 0}

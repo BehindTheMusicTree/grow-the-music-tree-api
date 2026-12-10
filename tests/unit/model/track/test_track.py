@@ -1,10 +1,12 @@
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestCase(AppTestCase):
     def test_str_includes_title_and_genre(self):
         genre = self.model_fixture_factory.create_genre("Rock")
         track = self.model_fixture_factory.create_song(title="Plain Track", genre=genre, youtube_video_id="abc123defgh")
+        install_graph_from_parents()
 
         result = str(track)
 
@@ -33,6 +35,7 @@ class TestCase(AppTestCase):
     def test_playlists_with_positions_includes_genre_playlist(self):
         genre = self.model_fixture_factory.create_genre("Rock")
         track = self.model_fixture_factory.create_song(title="Track Title", genre=genre, youtube_video_id="abc123defgh")
+        install_graph_from_parents()
 
         positions = track.playlists_with_positions
 

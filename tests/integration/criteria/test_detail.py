@@ -171,11 +171,12 @@ class TestCriteriaDetail(GenreTestCase):
         direct = self.model_fixture_factory.create_song("Direct", genre=parent)
         child_song = self.model_fixture_factory.create_song("Child song", genre=child)
         regional_song = self.model_fixture_factory.create_song("Regional song", genre=regional)
+        install_graph_from_parents()
+        # Edit the playlist after the install, which publishes every song's playlist rels.
         playlist = GenrePlaylist.objects.get(criteria=parent)
         TrackPlaylistRel.objects.filter(playlist=playlist, track=child_song).delete()
         TrackPlaylistRel.objects.get_or_create(playlist=playlist, track=regional_song, defaults={"user": None})
 
-        install_graph_from_parents()
         response = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid}))
 
         assert response.status_code == 200

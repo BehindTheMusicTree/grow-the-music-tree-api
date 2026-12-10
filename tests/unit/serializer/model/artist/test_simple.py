@@ -1,6 +1,7 @@
 from grow.model.artist.Artist import Artist
 from grow.serializer.model.artist.simple import ArtistSimpleSerializer
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestCase(AppTestCase):
@@ -21,6 +22,7 @@ class TestCase(AppTestCase):
         genre = self.model_fixture_factory.create_genre("Rock")
         self.model_fixture_factory.create_song("Money", genre).artists.set([artist])
         self.model_fixture_factory.create_song("Time", None).artists.set([artist])
+        install_graph_from_parents()
 
         data = ArtistSimpleSerializer(ArtistSimpleSerializer.setup_queryset(Artist.objects.all()).get()).data
 

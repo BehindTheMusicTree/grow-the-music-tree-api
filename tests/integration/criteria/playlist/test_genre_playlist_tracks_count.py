@@ -6,6 +6,7 @@ from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlayl
 from grow.model.song.playable import PLAYABLE
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 POLICIES = (
     None,
@@ -46,6 +47,7 @@ class TestCase(AppTestCase):
             for index, policy in enumerate(POLICIES):
                 song = self.model_fixture_factory.create_song(title=f"{genre.name}-{index}", genre=genre)
                 Song.objects.filter(pk=song.pk).update(youtube_region_restriction=policy)
+        install_graph_from_parents()
         playlist = GenrePlaylist.objects.get(criteria=root)
         path = reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid})
 

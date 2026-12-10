@@ -106,7 +106,8 @@ class TestSemanticImportMerge(AppTestCase):
         ]
         assert assignment_snapshot(dataset=self.dataset, track_id=Song.objects.get(title="Empty").pk) == {}
         self.existing.refresh_from_db()
-        assert self.existing.genre_id == self.jazz.pk
+        # grow no longer writes the legacy column: the import leaves it unset, the attribution is the only authority.
+        assert self.existing.genre_id is None
         assert GenreGraphAttributionRevision.objects.filter(track_id=self.existing.pk).count() >= 2
 
     def test_locked_song_keeps_its_assignment(self):

@@ -18,7 +18,7 @@ def resync_umbrellas(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0198_null_genre_playlist_positions"),
+        ("grow", "0199_drop_legacy_song_genre"),
         ("the_music_tree_genre_kit", "0032_graph_contract_8"),
     ]
 

@@ -17,6 +17,11 @@ if TYPE_CHECKING:
 T = TypeVar("T", bound="Track")
 
 
+def _refuse_genre_kwarg(kwargs: dict[str, Any]) -> None:
+    if "genre" in kwargs:
+        raise TypeError("A song's genre is written through set_song_genre")
+
+
 class TrackManager(AbstractTrackManager[T]):
     def _is_playable(self, instance: T) -> bool:
         # Mirrored by PLAYABLE in grow/model/song/playable.py, grow/track/bulk_import/merge.py and migration 0051:
@@ -24,6 +29,7 @@ class TrackManager(AbstractTrackManager[T]):
         return instance.youtube_video_id is not None and instance.youtube_unplayable_reason is None
 
     def create(self, actor: Any = None, **kwargs) -> T:
+        _refuse_genre_kwarg(kwargs)
         with transaction.atomic():
             lock_catalogue_sources(using=self.db)
             instance = super().create(actor=actor, **kwargs)
@@ -33,7 +39,7 @@ class TrackManager(AbstractTrackManager[T]):
 
     @transaction.atomic
     def update_instance(self, old_instance: T, actor: Any = None, **kwargs) -> T:
-        # A trigger cannot refresh the application's already-loaded old genre.
+        _refuse_genre_kwarg(kwargs)
         # Serialize before reloading, so membership updates use committed state.
         lock_catalogue_sources(using=self.db)
         old_instance.refresh_from_db(using=self.db)
@@ -47,19 +53,32 @@ class TrackManager(AbstractTrackManager[T]):
 
     def _genre_playlists(self, instance: T, genre) -> dict[Any, Any]:
         if genre is None:
-            return super()._genre_playlists(instance, genre)
+            # The owner's Genreless playlist, created on demand: the kit's lookup raises for an owner that was never bootstrapped.
+            playlist, _ = self.criteria_playlist_model.objects.get_or_create(
+                user=instance.user, criteria=None, type_id=CriteriaTypePks.GENRE.value
+            )
+            return {playlist.pk: playlist}
         from grow.genre_graph.closure import genre_and_ancestors_query
 
         query = genre_and_ancestors_query(genre.pk, using=self.db)
         playlists = self.criteria_playlist_model.objects.filter(InSubquery(F("criteria_id"), query))
         return {playlist.pk: playlist for playlist in playlists}
 
-    def _update_genre_playlists(self, instance: T, old_genre) -> None:
-        self._sync_genre_playlists(instance, self._genre_playlists(instance, instance.genre))
+    def sync_genre_playlists(self, instance: T) -> None:
+        # The kit reads the legacy `Track.genre` column, which grow no longer writes: the effective genre comes from song_genre.
+        from grow.genre_graph.service import song_genre
+
+        if not self._is_playable(instance):
+            self._sync_genre_playlists(instance, {})
+            return
+        self._sync_genre_playlists(instance, self._genre_playlists(instance, song_genre(instance)))
+
+    def _add_to_genre_playlists(self, instance: T) -> None:
+        self.sync_genre_playlists(instance)
 
     def _remove_from_playlists(self, instance: T, playlists: dict[Any, Any], old_genre) -> None:
         # The kit calls this when a track stops being playable.
-        self._sync_genre_playlists(instance, {})
+        self.sync_genre_playlists(instance)
 
     def _sync_genre_playlists(self, instance: T, desired: dict[Any, Any]) -> None:
         # Diff against the rows that exist: a graph publication changes ancestors without rewriting memberships.
@@ -82,9 +101,6 @@ class TrackManager(AbstractTrackManager[T]):
                 [TrackPlaylistRel(user=instance.user, playlist=playlist, track=instance) for playlist in playlists]
             )
 
-    def _add_to_genre_playlists(self, instance: T) -> None:
-        self._insert_genre_rels(instance, list(self._genre_playlists(instance, instance.genre).values()))
-
     def _decrease_position_of_next_tracks_in_old_track_playlists(
         self, user: Any, playlists_with_old_position: list
     ) -> None:
@@ -95,11 +111,8 @@ class TrackManager(AbstractTrackManager[T]):
 
     def record_semantic_genre_change(self, instance: T, *, old_genre, actor: Any = None) -> None:
         """Side effects of a genre change made through attributions, where no column changed."""
-        from grow.genre_graph.service import song_genre
-
         self._on_track_genre_changed(instance, old_genre=old_genre, actor=actor)
-        if self._is_playable(instance):
-            self._sync_genre_playlists(instance, self._genre_playlists(instance, song_genre(instance)))
+        self.sync_genre_playlists(instance)
         self._refresh_search(instance)
 
     def _on_updated(self, old_instance: T, updated_instance: T) -> None:

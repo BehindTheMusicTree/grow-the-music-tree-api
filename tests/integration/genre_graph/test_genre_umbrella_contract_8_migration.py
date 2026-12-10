@@ -9,7 +9,7 @@ from grow.model.criteria.children.genre.Genre import Genre
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
-migration = importlib.import_module("grow.migrations.0199_genre_umbrella_graph_contract_8")
+migration = importlib.import_module("grow.migrations.0200_genre_umbrella_graph_contract_8")
 
 
 class TestCase(AppTestCase):

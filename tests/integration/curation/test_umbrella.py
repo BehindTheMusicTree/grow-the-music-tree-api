@@ -81,7 +81,6 @@ class TestCase(AppTestCase):
             regional={detroit: techno},
         )
 
-        type(coarse).objects.filter(pk=coarse.pk).update(genre=detroit)
         response = self.api_client.get(path=reverse("song-list"), data={"genre_is_umbrella": "true"})
 
         assert [r["uuid"] for r in response.json()["results"]] == [str(coarse.uuid)]

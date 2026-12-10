@@ -10,6 +10,7 @@ from grow.model.artist.Artist import Artist
 from grow.model.region_map.RegionMapFile import RegionMapFile
 from grow.model.region_map.RegionMapSnapshot import RegionMapSnapshot
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 
 def _snapshot(*region_ids: str) -> RegionMapSnapshot:
@@ -33,6 +34,7 @@ class TestCase(AppTestCase):
         album = factory.create_album("The Wall", year="1979", primary_type="Album")
         album.album_artists.set([self.band])
         factory.create_song(title="Comfortably Numb", genre=factory.create_genre("Rock"), artists=[self.band])
+        install_graph_from_parents()
         self.api_client.credentials()
 
     def test_anonymous_list_then_simple_shape(self):
@@ -123,6 +125,7 @@ class TestCase(AppTestCase):
         factory.create_song(
             title="Blocked", genre=prog, artists=[self.band], youtube_unplayable_reason="embedding_disabled"
         )
+        install_graph_from_parents()
 
         response = self.api_client.get(path=reverse("artist-detail", kwargs={"pk": self.band.uuid}))
 
