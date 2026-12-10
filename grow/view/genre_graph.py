@@ -37,6 +37,7 @@ from grow.genre_graph.service import (
     DATASET_KEY,
     import_reference_graph,
     reference_dataset,
+    reference_graph_import_is_stale,
     reference_graph_revision,
     restore_initial_assignments,
     restore_reference_graph,
@@ -205,7 +206,9 @@ class ReferenceGraphImportRunsView(GraphView):
         data = serializer.validated_data
         GenreGraph(data["graph"])
         expected = data["expected_revision"]
-        if reference_graph_revision() != expected:
+        if reference_graph_import_is_stale(
+            payload=data["graph"], expected_revision=expected, retirements=data.get("retirements")
+        ):
             raise GraphRevisionConflict("Reference graph revision changed; reload before importing")
         owner = get_request_owner(request)
         pipeline_run = linked_pipeline_run(request)

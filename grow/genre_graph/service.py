@@ -51,6 +51,7 @@ DATASET_KEY = "grow"
 @dataclass
 class GraphPublicationStats:
     songs_changed: int = 0
+    unchanged: bool = False
 
 
 def validate_song_attributions(attributions: object) -> None:
@@ -82,6 +83,24 @@ def _curation_state() -> CurationSyncState:
 
 def reference_graph_revision() -> UUID | None:
     return GenreGraphDataset.objects.filter(pk=DATASET_KEY).values_list("revision", flat=True).first()
+
+
+def _is_replay(current: GenreGraphDataset, graph: GenreGraph, retirements: dict) -> bool:
+    """The graph is the one `current` holds and its receipt carries the same retirements: a retry of that import."""
+    receipt = GenreGraphImport.objects.filter(pk=current.revision).first()
+    if receipt is None or receipt.retirements != retirements:
+        return False
+    return current_payload(current) == graph.to_payload()
+
+
+def reference_graph_import_is_stale(*, payload: dict, expected_revision: UUID | None, retirements: dict | None) -> bool:
+    """Fail-fast twin of the revision check in `import_reference_graph`; the worker repeats it under its locks."""
+    current = GenreGraphDataset.objects.filter(pk=DATASET_KEY).first()
+    if current is None or expected_revision is None:
+        return (current is None) != (expected_revision is None)
+    if current.revision == expected_revision:
+        return False
+    return not _is_replay(current, _normalized_graph(payload), retirements or {})
 
 
 def reference_dataset() -> GenreGraphDataset:
@@ -418,8 +437,17 @@ def import_reference_graph(
         lock_catalogue_sources()
     with report_step("lock_graph_dataset"):
         current = GenreGraphDataset.objects.select_for_update().filter(pk=DATASET_KEY).first()
+    # A retry of the import that produced `current` (same graph and retirements) answers with it, whatever the
+    # caller's stale basis. Restores and initial imports (`expected_revision=None`) never replay.
+    replay = (
+        not restoring
+        and expected_revision is not None
+        and current is not None
+        and current.revision != expected_revision
+        and _is_replay(current, graph, retirements or {})
+    )
     if (current is None) != (expected_revision is None) or (
-        current is not None and current.revision != expected_revision
+        current is not None and current.revision != expected_revision and not replay
     ):
         raise GraphRevisionConflict("Reference graph revision changed; reload before importing")
     _validate_no_merged_source(graph)
@@ -444,7 +472,8 @@ def import_reference_graph(
     )
     retired = set(active) - graph.node_ids
     retirements = {} if retirements is None else retirements
-    _validate_retirements(retirements, retired, graph.node_ids)
+    if not replay:
+        _validate_retirements(retirements, retired, graph.node_ids)
     genres = dict(Genre.objects.filter(user__isnull=True).in_bulk())
     kept = frozenset({pk for pk, genre in genres.items() if genre.genre_graph_id is None} - set(bindings.values()))
     for identity, value in mapping.items():
@@ -455,6 +484,8 @@ def import_reference_graph(
     if current is not None and current_payload(current) == graph.to_payload():
         if bindings != active:
             raise GraphValidationError("An unchanged graph cannot change its bindings")
+        if publication_stats is not None:
+            publication_stats.unchanged = True
         return current
     if current is None:
         # The first publication joins the whole catalogue in set-wise statements: keep sorts, hashes and the
