@@ -10,8 +10,8 @@ from django.urls import reverse
 from rest_framework import status
 
 from grow.genre_graph.closure import clear_closure_cache
-from grow.genre_music.summary import _catalogue_projection
 from grow.genre_graph.service import song_genre
+from grow.genre_music.summary import _catalogue_projection
 from grow.genre_music.summary_inputs import clear_summary_inputs_cache
 from grow.model.artist.Artist import Artist
 from grow.model.criteria.children.genre.Genre import Genre
