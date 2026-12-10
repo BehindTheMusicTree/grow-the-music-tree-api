@@ -3,11 +3,11 @@
 import * as z from 'zod';
 
 import { zCriteriaAscendant } from './zCriteriaAscendant.js';
-import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaRoot } from './zCriteriaRoot.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
 import { zGenreAncestorEdge } from './zGenreAncestorEdge.js';
 import { zGenreCataloguePlaylist } from './zGenreCataloguePlaylist.js';
+import { zGenreRelative } from './zGenreRelative.js';
 import { zGenreTreeCatalogue } from './zGenreTreeCatalogue.js';
 import { zNullEnum } from './zNullEnum.js';
 import { zTrackWithoutAlbumPlaylistGenre } from './zTrackWithoutAlbumPlaylistGenre.js';
@@ -22,10 +22,10 @@ export const zGenreDetailed = z.object({
     wikidataId: z.string().readonly().nullable(),
     tmtId: z.string().readonly().nullable(),
     summary: z.string().nullable(),
-    parent: zCriteriaMinimum.nullable(),
+    parent: zGenreRelative.nullable(),
     ascendants: z.array(zCriteriaAscendant).readonly(),
     root: zCriteriaRoot,
-    children: z.array(zCriteriaMinimum).readonly(),
+    children: z.array(zGenreRelative).readonly(),
     criteriaPlaylist: zGenreCataloguePlaylist.readonly(),
     tracksCount: z.int().readonly(),
     side: z.union([
@@ -35,6 +35,7 @@ export const zGenreDetailed = z.object({
     essentialSongs: z.array(zTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
+    isOverview: z.boolean().readonly(),
     ancestorEdges: z.array(zGenreAncestorEdge).readonly(),
     catalogue: zGenreTreeCatalogue.readonly()
 });

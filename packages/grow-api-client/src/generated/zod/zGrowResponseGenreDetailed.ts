@@ -3,11 +3,11 @@
 import * as z from 'zod';
 
 import { zGrowResponseCriteriaAscendant } from './zGrowResponseCriteriaAscendant.js';
-import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 import { zGrowResponseCriteriaRoot } from './zGrowResponseCriteriaRoot.js';
 import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
 import { zGrowResponseGenreAncestorEdge } from './zGrowResponseGenreAncestorEdge.js';
 import { zGrowResponseGenreCataloguePlaylist } from './zGrowResponseGenreCataloguePlaylist.js';
+import { zGrowResponseGenreRelative } from './zGrowResponseGenreRelative.js';
 import { zGrowResponseGenreTreeCatalogue } from './zGrowResponseGenreTreeCatalogue.js';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponseTrackWithoutAlbumPlaylistGenre } from './zGrowResponseTrackWithoutAlbumPlaylistGenre.js';
@@ -22,10 +22,10 @@ export const zGrowResponseGenreDetailed = z.object({
     wikidataId: z.string().readonly().nullable(),
     tmtId: z.string().readonly().nullable(),
     summary: z.string().nullable(),
-    parent: zGrowResponseCriteriaMinimum.nullable(),
+    parent: zGrowResponseGenreRelative.nullable(),
     ascendants: z.array(zGrowResponseCriteriaAscendant).readonly(),
     root: zGrowResponseCriteriaRoot,
-    children: z.array(zGrowResponseCriteriaMinimum).readonly(),
+    children: z.array(zGrowResponseGenreRelative).readonly(),
     criteriaPlaylist: zGrowResponseGenreCataloguePlaylist.readonly(),
     tracksCount: z.int().readonly(),
     side: z.union([
@@ -35,6 +35,7 @@ export const zGrowResponseGenreDetailed = z.object({
     essentialSongs: z.array(zGrowResponseTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
+    isOverview: z.boolean().readonly(),
     ancestorEdges: z.array(zGrowResponseGenreAncestorEdge).readonly(),
     catalogue: zGrowResponseGenreTreeCatalogue.readonly()
 });

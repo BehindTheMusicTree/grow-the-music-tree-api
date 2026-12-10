@@ -65,6 +65,7 @@ export { zGenreNameConflictName } from './zod/zGenreNameConflictName.js';
 export { zGenreNameConflictValidate } from './zod/zGenreNameConflictValidate.js';
 export { zGenrePost } from './zod/zGenrePost.js';
 export { zGenrePut } from './zod/zGenrePut.js';
+export { zGenreRelative } from './zod/zGenreRelative.js';
 export { zGenreScopedCounts } from './zod/zGenreScopedCounts.js';
 export { zArtistGenreCount } from './zod/zArtistGenreCount.js';
 export { zGenreSearchRoot } from './zod/zGenreSearchRoot.js';
@@ -323,6 +324,7 @@ export { zGrowResponseGenrePlaylistTreeCriteria } from './zod/zGrowResponseGenre
 export { zGrowResponseGenrePlaylistTreeRow } from './zod/zGrowResponseGenrePlaylistTreeRow.js';
 export { zGrowResponseGenreSimple } from './zod/zGrowResponseGenreSimple.js';
 export { zGrowResponsePaginatedGenreSimpleList } from './zod/zGrowResponsePaginatedGenreSimpleList.js';
+export { zGrowResponseGenreRelative } from './zod/zGrowResponseGenreRelative.js';
 export { zGrowResponseCriteriaAscendant } from './zod/zGrowResponseCriteriaAscendant.js';
 export { zGrowResponseCriteriaRoot } from './zod/zGrowResponseCriteriaRoot.js';
 export { zGrowResponseGenreCataloguePlaylist } from './zod/zGrowResponseGenreCataloguePlaylist.js';

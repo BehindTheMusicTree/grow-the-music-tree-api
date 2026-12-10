@@ -952,16 +952,17 @@ export type GenreDetailed = {
     readonly wikidataId: string | null;
     readonly tmtId: string | null;
     summary: string | null;
-    readonly parent: CriteriaMinimum | null;
+    readonly parent: GenreRelative | null;
     readonly ascendants: Array<CriteriaAscendant>;
     root: CriteriaRoot;
-    readonly children: Array<CriteriaMinimum>;
+    readonly children: Array<GenreRelative>;
     readonly criteriaPlaylist: GenreCataloguePlaylist;
     readonly tracksCount: number;
     readonly side: CriteriaSide | NullEnum;
     readonly essentialSongs: Array<TrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn: string | null;
+    readonly isOverview: boolean;
     /**
      * Unique direct links in the ancestry, from parent to child. Empty for a root; order is not significant.
      */
@@ -1150,6 +1151,15 @@ export type GenrePut = {
     parent?: string | null;
     summary?: string | null;
     side?: CriteriaSide;
+};
+
+/**
+ * A genre's parent or child, flagged when it is a regional overview.
+ */
+export type GenreRelative = {
+    readonly uuid: string;
+    readonly name: string;
+    readonly isOverview: boolean;
 };
 
 export type GenreScopedCounts = {
@@ -4318,21 +4328,31 @@ export type GrowResponseGenreDetailed = {
     readonly wikidataId: string | null;
     readonly tmtId: string | null;
     summary: string | null;
-    readonly parent: GrowResponseCriteriaMinimum | null;
+    readonly parent: GrowResponseGenreRelative | null;
     readonly ascendants: Array<GrowResponseCriteriaAscendant>;
     root: GrowResponseCriteriaRoot;
-    readonly children: Array<GrowResponseCriteriaMinimum>;
+    readonly children: Array<GrowResponseGenreRelative>;
     readonly criteriaPlaylist: GrowResponseGenreCataloguePlaylist;
     readonly tracksCount: number;
     readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
     readonly essentialSongs: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn: string | null;
+    readonly isOverview: boolean;
     /**
      * Unique direct links in the ancestry, from parent to child. Empty for a root; order is not significant.
      */
     readonly ancestorEdges: Array<GrowResponseGenreAncestorEdge>;
     readonly catalogue: GrowResponseGenreTreeCatalogue;
+};
+
+/**
+ * A genre's parent or child, flagged when it is a regional overview.
+ */
+export type GrowResponseGenreRelative = {
+    readonly uuid: string;
+    readonly name: string;
+    readonly isOverview: boolean;
 };
 
 export type GrowResponseCriteriaAscendant = {

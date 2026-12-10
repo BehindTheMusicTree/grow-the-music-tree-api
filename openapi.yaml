@@ -6626,7 +6626,7 @@ components:
           - 'null'
         parent:
           oneOf:
-          - $ref: '#/components/schemas/CriteriaMinimum'
+          - $ref: '#/components/schemas/GenreRelative'
           - type: 'null'
           readOnly: true
         ascendants:
@@ -6639,7 +6639,7 @@ components:
         children:
           type: array
           items:
-            $ref: '#/components/schemas/CriteriaMinimum'
+            $ref: '#/components/schemas/GenreRelative'
           readOnly: true
         criteriaPlaylist:
           allOf:
@@ -6667,6 +6667,9 @@ components:
           - string
           - 'null'
           format: date-time
+        isOverview:
+          type: boolean
+          readOnly: true
         ancestorEdges:
           type: array
           items:
@@ -6686,6 +6689,7 @@ components:
       - createdOn
       - criteriaPlaylist
       - essentialSongs
+      - isOverview
       - name
       - parent
       - root
@@ -7195,6 +7199,24 @@ components:
           - 'null'
         side:
           $ref: '#/components/schemas/CriteriaSide'
+    GenreRelative:
+      type: object
+      description: A genre's parent or child, flagged when it is a regional overview.
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        isOverview:
+          type: boolean
+          readOnly: true
+      required:
+      - isOverview
+      - name
+      - uuid
     GenreScopedCounts:
       type: object
       properties:
