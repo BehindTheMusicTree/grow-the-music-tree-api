@@ -8332,6 +8332,13 @@ export type V1GenresDestroyData = {
     url: '/v1/genres/{uuid}/';
 };
 
+export type V1GenresDestroyErrors = {
+    /**
+     * The genre is bound to the reference graph, is a required root or absorbed another genre (api-kit error envelope).
+     */
+    400: unknown;
+};
+
 export type V1GenresDestroyResponses = {
     /**
      * No response body

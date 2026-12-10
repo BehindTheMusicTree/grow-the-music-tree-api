@@ -262,6 +262,10 @@ def test_tag_destroy_and_overview_are_typed(schema):
     assert _ok_body(schema, "/v1/tags/{uuid}/overview/")["$ref"].endswith("/CriteriaOverview")
 
 
+def test_genre_destroy_documents_its_refusal(schema):
+    assert set(schema["paths"]["/v1/genres/{uuid}/"]["delete"]["responses"]) == {"204", "400"}
+
+
 @pytest.mark.parametrize(
     ("path", "page"),
     [
