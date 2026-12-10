@@ -394,11 +394,24 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 "genre", f"Can't delete a genre that absorbed another: {', '.join(redirected)} still redirects to it"
             )
 
+    def _refuse_graph_genres(self, instances: list[Genre]) -> None:
+        # Mirrors the 0132 trigger, which would otherwise surface as an unhandled IntegrityError (500) after the splice writes.
+        bound = sorted(
+            genre.name for genre in self.filter(pk__in=[genre.pk for genre in instances], graph_node__isnull=False)
+        )
+        if bound:
+            raise self._invalid(
+                "genre",
+                f"Can't delete a genre bound to the reference graph: {', '.join(bound)}. "
+                "Exclude it instead, or alias it into the genre it duplicates",
+            )
+
     @transaction.atomic
     def delete_instance(self, instance: Genre, actor: Any = None) -> None:
         lock_catalogue_sources(using=self.db)
         instance.refresh_from_db(using=self.db)
         self._refuse_redirect_targets([instance])
+        self._refuse_graph_genres([instance])
         self._lock_curation_writes(actor)
         self._release_local_items([instance], actor)
         super().delete_instance(instance, actor=actor)
@@ -408,6 +421,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         instances = list(instances)
         lock_catalogue_sources(using=self.db)
         self._refuse_redirect_targets(instances)
+        self._refuse_graph_genres(instances)
         self._lock_curation_writes(actor)
         self._release_local_items(instances, actor)
         content_type = ContentType.objects.get_for_model(self.model)
