@@ -1,4 +1,5 @@
 import uuid as uuid_lib
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from django.urls import reverse
@@ -13,6 +14,7 @@ from grow.model.song.Song import Song
 from grow.youtube import YoutubeLookupError
 from tests.integration.permission.test_google_id_token_auth import VERIFY, VIEWER_CLAIMS
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.curation_export import record_export
 from tests.utils.essential_songs import add_essential_song
 from tests.utils.openapi import assert_response_matches_schema
 from tests.utils.song_graph import install_graph_from_parents, install_song_graph
@@ -336,6 +338,8 @@ class TestCase(AppTestCase):
         child = self.model_fixture_factory.create_genre("Child", parent=source)
         song = self._song("Song", source)
         add_essential_song(source, song)
+        # The merge runs against the curation export the graph was built from, as in test_genre_node_merge.
+        record_export(datetime(2026, 11, 14, tzinfo=UTC), [f"LOCAL:{root.pk}"])
         install_graph_from_parents()
         url = reverse("genre-alias-of", kwargs={"pk": source.uuid})
 
