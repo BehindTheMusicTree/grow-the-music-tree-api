@@ -325,7 +325,8 @@ SONG_LIST_BUDGET = 7
 @pytest.mark.django_db(transaction=True)
 def test_song_list_query_count_is_constant_across_pages_and_within_budget():
     _seed_tracks(0, 12)
-    genre = GenrePlaylist.objects.get(criteria__name="Root").criteria
+    # `.criteria` is the base row: the graph import needs its Genre child.
+    genre = GenrePlaylist.objects.get(criteria__name="Root").criteria.genre
     install_song_graph({genre: list(Song.objects.all())})
     client = AppApiClient()
     # The first request creates the admin user and its profile; keep that out of the counted queries.
