@@ -1,6 +1,6 @@
 # Semantic catalogue cutover execution
 
-> Historical runbook. The cutover is complete: migration `0198` (#521) removed the legacy genre mode, so the steps
+> Historical runbook. The cutover is complete: migration `0199` (#521) removed the legacy genre mode, so the steps
 > about the "before dataset" path, the initial assignment backup and the restore endpoint no longer apply.
 
 Resumed 15 November 2026 after PR #492 merged at

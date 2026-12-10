@@ -37,6 +37,9 @@ class TestCase(AppTestCase):
         # Bypasses the manager, like the rows left behind by the former always-add behaviour.
         Song.objects.filter(pk=no_video.pk).update(youtube_video_id=None)
         Song.objects.filter(pk=blocked.pk).update(youtube_unplayable_reason="not_embeddable")
+        # Legacy rows: genre playlists were position-ordered before #694, newest first.
+        for position, track in enumerate((newest, blocked, no_video, kept), start=1):
+            TrackPlaylistRel.objects.filter(playlist=rock.criteria_playlist, track=track).update(position=position)
 
         migration_module.drop_unplayable_playlist_rels(None, SimpleNamespace(connection=_RenamedTableConnection()))
 

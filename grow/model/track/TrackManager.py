@@ -88,10 +88,29 @@ class TrackManager(AbstractTrackManager[T]):
                 user=instance.user, track=instance, playlist__criteria_playlist__type_id=CriteriaTypePks.GENRE
             ).select_related("playlist")
         }
-        for playlist_pk in desired.keys() - present.keys():
-            TrackPlaylistRel.objects.create(user=instance.user, playlist=desired[playlist_pk], track=instance)
-        for playlist_pk in present.keys() - desired.keys():
-            TrackPlaylistRel.objects.delete_instance(user=instance.user, playlist=present[playlist_pk], track=instance)
+        self._insert_genre_rels(instance, [desired[playlist_pk] for playlist_pk in desired.keys() - present.keys()])
+        removed = present.keys() - desired.keys()
+        if removed:
+            TrackPlaylistRel.objects.filter(user=instance.user, track=instance, playlist_id__in=removed).delete()
+
+    def _insert_genre_rels(self, instance: T, playlists: list[Any]) -> None:
+        # Genre memberships carry no position. The kit's ORM insert shifts every row of the playlist in `_perform_save`,
+        # so these go through bulk_create, which skips `save()`.
+        if playlists:
+            TrackPlaylistRel.objects.bulk_create(
+                [TrackPlaylistRel(user=instance.user, playlist=playlist, track=instance) for playlist in playlists]
+            )
+
+    def _add_to_genre_playlists(self, instance: T) -> None:
+        self._insert_genre_rels(instance, list(self._genre_playlists(instance, instance.genre).values()))
+
+    def _decrease_position_of_next_tracks_in_old_track_playlists(
+        self, user: Any, playlists_with_old_position: list
+    ) -> None:
+        # Genre memberships hold no position, and `position > NULL` is not a valid lookup: only positioned rows shift.
+        super()._decrease_position_of_next_tracks_in_old_track_playlists(
+            user, [(playlist, position) for playlist, position in playlists_with_old_position if position is not None]
+        )
 
     def record_semantic_genre_change(self, instance: T, *, old_genre, actor: Any = None) -> None:
         """Side effects of a genre change made through attributions, where no column changed."""

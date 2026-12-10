@@ -119,7 +119,7 @@ Reads (`GET`) on `/v1/*` and `/health/` are public. Writes (`POST`/`PUT`/`PATCH`
 | `/v1/regions/map/genres`       | `GET` (public) the genres the latest index refers to by `itemId`, for map navigation and search. Each row has `itemId`, `uuid`, `name`, `treeName`, `genrePlaylistUuid`, `isUmbrella` and `viewsCount`. Cached on the snapshot checksum plus the genre tree version token. Returns 404 before the first import |
 | `/v1/genres`                  | Genre criteria tree (CRUD + `search/?q=&limit=&tree_name=` (public ranked typeahead over global and regional genres, overviews included), `{uuid}/overview/`, `{uuid}/exclude/` (body `{"category": "theme"\|"technique"\|"out_of_scope"\|"duplicate"}`), `graph/` (reference graph read, write and `graph/import-runs/`), `name-conflicts/`, `name-conflicts/validate/`, `unaccepted-roots/`, `unaccepted-roots/accept/`) |
 | `/v1/tags`                    | Tag criteria tree (CRUD + `{uuid}/overview/`) |
-| `/v1/playlists`               | Playlists (CRUD + `{uuid}/tracks/`; on every playlist route, `tracks/?from=<track uuid>` starts the list at that track in play order, 404 if it is not in the playlist, 400 if not a UUID) |
+| `/v1/playlists`               | Playlists (CRUD + `{uuid}/tracks/`; on every playlist route, `tracks/?from=<track uuid>` (inclusive) or `?after=<track uuid>` (exclusive) starts the list at that track; genre playlists list by track id with `position: null`, the others in play order; 404 if the track is not in the playlist, 400 if not a UUID) |
 | `/v1/manual-playlists`        | Manual playlists (CRUD + `{uuid}/tracks/`)           |
 | `/v1/genre-playlists`         | Playlists derived from the genre tree (read-only, + `{uuid}/tracks/`) |
 | `/v1/tag-playlists`           | Playlists derived from the tag tree (read-only, + `{uuid}/tracks/`) |
@@ -368,8 +368,9 @@ current curation export timestamp. A `null` identity keeps its existing
 binding; otherwise it adopts the ownerless genre whose `wikidata_id` equals the
 identity (the Gold id), or gets a new genre when there is none. Ambiguous
 `wikidata_id`s and genres already bound to another identity answer 400. Missing
-mappings and stale revisions fail. Curator/admin `POST /v1/genres/graph/restore/` accepts the archived `revision` and
-the current `expectedRevision`.
+mappings and stale revisions fail, except a body whose graph and retirements equal those of the current revision (a retry of the import that
+produced it, whatever its `expectedRevision`), which answers with that revision without writing. Curator/admin `POST /v1/genres/graph/restore/` accepts
+the archived `revision` and the current `expectedRevision`.
 
 `POST /v1/genres/graph/import-runs/` takes the same body as `PUT` and returns 202 `{taskId}`; the import runs as an async
 import run (it avoids the `query_timeout` 503 of the synchronous `PUT` at prod scale). Poll

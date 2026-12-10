@@ -95,7 +95,7 @@ def _merge(run_id: int, record: bool) -> dict[str, Any]:
         retirements=body.get("retirements"),
         publication_stats=stats,
     )
-    unchanged = str(dataset.revision) == expected
+    unchanged = stats.unchanged
     if record:
         count = len(body["graph"]["nodes"])
         ImportRun.objects.create(

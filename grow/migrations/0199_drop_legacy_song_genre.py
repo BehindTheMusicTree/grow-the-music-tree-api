@@ -67,7 +67,7 @@ def backward(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("grow", "0197_criteria_tmt_id")]
+    dependencies = [("grow", "0198_null_genre_playlist_positions")]
 
     operations = [
         migrations.RunPython(forward, backward),

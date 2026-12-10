@@ -3,18 +3,20 @@ from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
+from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_graph_from_parents, link_extra_parents
 
 
 class TestCase(AppTestCase):
-    def test_tracks_page_is_position_ordered_without_nested_playlists(self):
+    def test_tracks_page_is_track_id_ordered_with_null_position(self):
         rock_criteria = self.model_fixture_factory.create_genre(name="rock")
         self.model_fixture_factory.create_song(title="First", genre=rock_criteria)
-        second = self.model_fixture_factory.create_song(title="Second", genre=rock_criteria)
+        self.model_fixture_factory.create_song(title="Second", genre=rock_criteria)
         install_graph_from_parents()
         playlist = GenrePlaylist.objects.get(criteria=rock_criteria)
+        lowest_track_id = TrackPlaylistRel.objects.filter(playlist__uuid=playlist.uuid).order_by("track_id").first()
 
         response = self.api_client.get(
             path=reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid}), data={"page_size": 1}
@@ -24,8 +26,8 @@ class TestCase(AppTestCase):
         body = response.json()
         assert body["overallTotal"] == 2
         [rel] = body["results"]
-        assert rel["position"] == 1
-        assert rel["track"]["uuid"] == str(second.uuid)
+        assert rel["position"] is None
+        assert rel["track"]["uuid"] == str(lowest_track_id.track.uuid)
         assert "playlists" not in rel["track"]
 
     def test_tracks_page_returns_track_youtube_video_id(self):
@@ -79,6 +81,37 @@ class TestCase(AppTestCase):
             status.HTTP_404_NOT_FOUND
         )
         assert self.api_client.get(path=path, data={"from": "nope"}).status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_tracks_after_walks_every_member_once_in_track_id_order(self):
+        rock_criteria = self.model_fixture_factory.create_genre(name="rock")
+        for title in ("A", "B", "C", "D", "E"):
+            self.model_fixture_factory.create_song(title=title, genre=rock_criteria)
+        playlist = GenrePlaylist.objects.get(criteria=rock_criteria)
+        path = reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid})
+        expected = [
+            str(track_uuid)
+            for track_uuid in TrackPlaylistRel.objects.filter(playlist__uuid=playlist.uuid)
+            .order_by("track_id")
+            .values_list("track__uuid", flat=True)
+        ]
+
+        pages: list[list[str]] = []
+        after = None
+        for _ in range(4):
+            params = {"page_size": 2, **({"after": after} if after else {})}
+            pages.append(
+                [rel["track"]["uuid"] for rel in self.api_client.get(path=path, data=params).json()["results"]]
+            )
+            if not pages[-1]:
+                break
+            after = pages[-1][-1]
+
+        assert [track_uuid for page in pages for track_uuid in page] == expected
+        assert pages[-1] == []
+        full = self.api_client.get(path=path).json()["results"]
+        assert self.api_client.get(
+            path=path, data={"after": full[0]["track"]["uuid"], "from": full[0]["track"]["uuid"]}
+        ).status_code == (status.HTTP_400_BAD_REQUEST)
 
     @override_settings(VIEWER_CONTEXT_TOKEN="trusted")
     def test_country_filter_precedes_pagination_and_anchor_without_changing_membership(self):
@@ -188,3 +221,32 @@ class TestCase(AppTestCase):
             }
         for scope in ("global", "regional"):
             assert self.api_client.get(path, {"subgenres": scope}).status_code == 400
+
+    def test_reparenting_adds_unpositioned_rels_to_gained_ascendants(self):
+        factory = self.model_fixture_factory
+        rock = factory.create_genre("Rock")
+        punk = factory.create_genre("Punk", parent=rock)
+        jazz = factory.create_genre("Jazz")
+        song = factory.create_song(title="Punk song", genre=punk)
+
+        Genre.objects.update_instance(punk, parent=jazz)
+
+        [rel] = TrackPlaylistRel.objects.filter(playlist__uuid=GenrePlaylist.objects.get(criteria=jazz).uuid)
+        assert rel.track_id == song.pk
+        assert rel.position is None
+        assert not TrackPlaylistRel.objects.filter(
+            playlist__in=GenrePlaylist.objects.all(), position__isnull=False
+        ).exists()
+
+    def test_root_delete_moves_rels_to_genreless_unpositioned(self):
+        factory = self.model_fixture_factory
+        jazz = factory.create_genre("Jazz")
+        song = factory.create_song(title="Jazz song", genre=jazz)
+        # Simulates a position written by the previous container during the deploy window (#694).
+        TrackPlaylistRel.objects.filter(playlist__uuid=GenrePlaylist.objects.get(criteria=jazz).uuid).update(position=1)
+
+        Genre.objects.delete_instance(jazz)
+
+        [rel] = TrackPlaylistRel.objects.filter(playlist__uuid=GenrePlaylist.objects.get(criteria=None).uuid)
+        assert rel.track_id == song.pk
+        assert rel.position is None

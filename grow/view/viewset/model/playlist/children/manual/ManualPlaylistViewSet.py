@@ -2,6 +2,7 @@ from typing import Any
 
 from rest_framework.request import Request
 from the_music_tree_genre_kit.filtering.set.manual_playlist.ManualPlaylistFilterSet import ManualPlaylistFilterSet
+from the_music_tree_genre_kit.view.viewset.playlist.PlaylistTracksActionMixin import PLAY_ORDERING
 
 from grow.genre_graph.snapshot import graph_snapshot
 from grow.model.playlist.children.manual.ManualPlaylist import ManualPlaylist
@@ -28,6 +29,10 @@ class ManualPlaylistViewSet(RegionPlaylistTracksMixin, GrowModelViewSet[ManualPl
             update_serializer_class=ManualPlaylistPutSerializer,
             **kwargs,
         )
+
+    def get_track_playlist_rel_ordering(self, playlist):
+        # Manual playlists are always in play order: skip the genre check, which would query the criteria link.
+        return PLAY_ORDERING
 
     def _get_manager_write_kwargs(self, request: Request) -> dict[str, Any]:
         # Manual playlists are not history-tracked: their manager and model take no `actor`.

@@ -70,12 +70,15 @@ def client(role):
     return api
 
 
-def body(payload, revision=None, mapping=None):
-    return {
+def body(payload, revision=None, mapping=None, retirements=None):
+    request = {
         "graph": payload,
         "mapping": mapping if mapping is not None else {node["id"]: None for node in payload["nodes"]},
         "expectedRevision": revision,
     }
+    if retirements is not None:
+        request["retirements"] = retirements
+    return request
 
 
 def runs_url():
@@ -154,8 +157,8 @@ def test_two_lineage_parents_then_import_succeeds_with_cardinality_alerts(payloa
     assert list(alerts.values_list("item_id", flat=True)) == ["LOCAL:roots"]
 
 
-def import_and_wait(api, payload, revision=None):
-    response = api.post(runs_url(), body(payload, revision), format="json")
+def import_and_wait(api, payload, revision=None, mapping=None, retirements=None):
+    response = api.post(runs_url(), body(payload, revision, mapping, retirements), format="json")
     assert response.status_code == status.HTTP_202_ACCEPTED, response.content
     polled = status_of(api, response.json()["taskId"])
     assert polled["status"] == "success", polled
@@ -444,3 +447,42 @@ def test_committed_graph_run_retries_cleanup_without_republication(payload):
     assert ImportRun.objects.filter(kind=ImportRun.Kind.GENRE_GRAPH).count() == 1
     assert not BulkImportRun.objects.exists()
     assert not GenreGraphImportPayload.objects.exists()
+
+
+def test_stale_replay_of_the_applied_import_answers_current_revision_without_analyze(payload):
+    api = client("pipeline")
+    original = import_and_wait(api, payload)
+    changed = _without_identity(payload, "LOCAL:french-dub")
+    mapping = dict(GenreGraphImport.objects.get(pk=original).mapping)
+    del mapping["LOCAL:french-dub"]
+    retirements = {"LOCAL:french-dub": _retirement(None)}
+    updated = import_and_wait(api, changed, original, mapping, retirements)
+
+    with patch("grow.genre_graph.bulk_import.merge.analyze") as analyze:
+        response = api.post(runs_url(), body(changed, original, mapping, retirements), format="json")
+        assert response.status_code == status.HTTP_202_ACCEPTED, response.content
+        replay = status_of(api, response.json()["taskId"])
+
+    assert replay["status"] == "success", replay
+    assert replay["result"]["revision"] == updated
+    analyze.assert_not_called()
+    assert ImportRun.objects.order_by("pk").last().skipped_count == len(changed["nodes"])
+
+
+def test_stale_post_without_the_applied_retirements_or_changing_the_graph_is_409(payload):
+    api = client("pipeline")
+    original = import_and_wait(api, payload)
+    changed = _without_identity(payload, "LOCAL:french-dub")
+    mapping = dict(GenreGraphImport.objects.get(pk=original).mapping)
+    del mapping["LOCAL:french-dub"]
+    import_and_wait(api, changed, original, mapping, {"LOCAL:french-dub": _retirement(None)})
+    runs = BulkImportRun.objects.count()
+
+    without_retirements = api.post(runs_url(), body(changed, original, mapping), format="json")
+    changed_graph = api.post(
+        runs_url(), body(payload, original, dict(GenreGraphImport.objects.get(pk=original).mapping)), format="json"
+    )
+
+    assert without_retirements.status_code == status.HTTP_409_CONFLICT
+    assert changed_graph.status_code == status.HTTP_409_CONFLICT
+    assert BulkImportRun.objects.count() == runs

@@ -3,6 +3,7 @@
 import * as z from 'zod';
 
 export const zV1ManualPlaylistsTracksListQuery = z.object({
+    after: z.uuid().optional(),
     from: z.uuid().optional(),
     page: z.int().optional(),
     page_size: z.int().optional()

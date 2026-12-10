@@ -79,7 +79,17 @@ class TestCase(AppTestCase):
 
         assert self._playlist_ids(track) == {rock.criteria_playlist.pk, prog.criteria_playlist.pk}
 
-    def test_update_instance_becoming_unplayable_leaves_playlists_and_renumbers(self):
+    def test_create_into_genre_leaves_existing_members_untouched(self):
+        rock = self.model_fixture_factory.create_genre(name="Rock")
+        older = self.model_fixture_factory.create_song(title="Older", genre=rock)
+        older_rel = TrackPlaylistRel.objects.filter(track=older, playlist=rock.criteria_playlist)
+        row = older_rel.extra(select={"xmin": "xmin::text::bigint"}).values("position", "xmin").get()
+
+        self.model_fixture_factory.create_song(title="Newer", genre=rock)
+
+        assert older_rel.extra(select={"xmin": "xmin::text::bigint"}).values("position", "xmin").get() == row
+
+    def test_update_instance_becoming_unplayable_leaves_other_genre_members_unpositioned(self):
         rock = self.model_fixture_factory.create_genre(name="Rock")
         older = self.model_fixture_factory.create_song(title="Older", genre=rock)
         track = self.model_fixture_factory.create_song(title="wech", genre=rock)
@@ -88,7 +98,7 @@ class TestCase(AppTestCase):
         Song.objects.update_instance(track, youtube_unplayable_reason="not_embeddable")
 
         assert self._playlist_ids(track) == set()
-        assert list(TrackPlaylistRel.objects.filter(track=older).values_list("position", flat=True)) == [1]
+        assert list(TrackPlaylistRel.objects.filter(track=older).values_list("position", flat=True)) == [None]
 
     def test_playability_joins_the_graph_genre_and_ancestors_not_the_legacy_column(self):
         rock = self.model_fixture_factory.create_genre(name="Rock")

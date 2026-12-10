@@ -290,7 +290,7 @@ def test_boundary_reversal_and_reinstallation_preserve_sources():
 
 @pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
 def test_drop_legacy_song_genre_reverses_and_reapplies_the_boundary_triggers():
-    migration = import_module("grow.migrations.0198_drop_legacy_song_genre")
+    migration = import_module("grow.migrations.0199_drop_legacy_song_genre")
     refresh = import_module("grow.migrations.0191_song_genre_trigger_empty_scope")
     boundary = import_module("grow.migrations.0140_song_membership_boundary")
     refresh_trigger = refresh.function_name(boundary.TRACK, "UPDATE")
@@ -322,7 +322,7 @@ def test_drop_legacy_song_genre_reverses_and_reapplies_the_boundary_triggers():
 
 @pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
 def test_drop_legacy_song_genre_refuses_legacy_genres_without_a_dataset():
-    migration = import_module("grow.migrations.0198_drop_legacy_song_genre")
+    migration = import_module("grow.migrations.0199_drop_legacy_song_genre")
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Legacy")
     song = factory.create_song("Song", None)

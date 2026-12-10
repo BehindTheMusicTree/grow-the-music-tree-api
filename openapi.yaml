@@ -1188,12 +1188,13 @@ paths:
     get:
       operationId: v1_genre_playlists_list
       description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in
-        play order (position ascending, unpositioned last). Mix into an `AppModelViewSet`
-        subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
+        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
+        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
+        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
 
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); 404 if the
-        track is not in the playlist, 400 if the value is not a UUID.
+        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
+        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
+        playlist and 400 if the value is not a UUID; they cannot be combined.
       parameters:
       - in: query
         name: created_on
@@ -1291,12 +1292,13 @@ paths:
     get:
       operationId: v1_genre_playlists_retrieve
       description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in
-        play order (position ascending, unpositioned last). Mix into an `AppModelViewSet`
-        subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
+        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
+        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
+        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
 
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); 404 if the
-        track is not in the playlist, 400 if the value is not a UUID.
+        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
+        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
+        playlist and 400 if the value is not a UUID; they cannot be combined.
       parameters:
       - in: path
         name: uuid
@@ -1320,11 +1322,19 @@ paths:
   /v1/genre-playlists/{uuid}/tracks/:
     get:
       operationId: v1_genre_playlists_tracks_list
-      description: The playlist's track relations in play order (position ascending,
+      description: The playlist's track relations. Genre playlists list them by track
+        id with `position` null; other playlists in play order (position ascending,
         unpositioned last). `?from=<track uuid>` starts the list at that track's relation
-        (inclusive); 404 if the track is not in the playlist, 400 if the value is
-        not a UUID.
+        (inclusive), `?after=<track uuid>` just past it (exclusive, for walks); they
+        cannot be combined. 404 if the track is not in the playlist, 400 if the value
+        is not a UUID.
       parameters:
+      - in: query
+        name: after
+        schema:
+          type: string
+          format: uuid
+        description: Start the list just past this track (exclusive).
       - in: query
         name: artist
         schema:
@@ -2888,12 +2898,13 @@ paths:
     get:
       operationId: v1_manual_playlists_list
       description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in
-        play order (position ascending, unpositioned last). Mix into an `AppModelViewSet`
-        subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
+        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
+        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
+        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
 
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); 404 if the
-        track is not in the playlist, 400 if the value is not a UUID.
+        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
+        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
+        playlist and 400 if the value is not a UUID; they cannot be combined.
       parameters:
       - in: query
         name: created_on
@@ -2976,12 +2987,13 @@ paths:
     post:
       operationId: v1_manual_playlists_create
       description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in
-        play order (position ascending, unpositioned last). Mix into an `AppModelViewSet`
-        subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
+        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
+        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
+        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
 
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); 404 if the
-        track is not in the playlist, 400 if the value is not a UUID.
+        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
+        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
+        playlist and 400 if the value is not a UUID; they cannot be combined.
       tags:
       - v1
       requestBody:
@@ -3010,12 +3022,13 @@ paths:
     get:
       operationId: v1_manual_playlists_retrieve
       description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in
-        play order (position ascending, unpositioned last). Mix into an `AppModelViewSet`
-        subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
+        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
+        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
+        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
 
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); 404 if the
-        track is not in the playlist, 400 if the value is not a UUID.
+        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
+        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
+        playlist and 400 if the value is not a UUID; they cannot be combined.
       parameters:
       - in: path
         name: uuid
@@ -3039,12 +3052,13 @@ paths:
     put:
       operationId: v1_manual_playlists_update
       description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in
-        play order (position ascending, unpositioned last). Mix into an `AppModelViewSet`
-        subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
+        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
+        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
+        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
 
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); 404 if the
-        track is not in the playlist, 400 if the value is not a UUID.
+        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
+        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
+        playlist and 400 if the value is not a UUID; they cannot be combined.
       parameters:
       - in: path
         name: uuid
@@ -3079,12 +3093,13 @@ paths:
     patch:
       operationId: v1_manual_playlists_partial_update
       description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in
-        play order (position ascending, unpositioned last). Mix into an `AppModelViewSet`
-        subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
+        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
+        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
+        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
 
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); 404 if the
-        track is not in the playlist, 400 if the value is not a UUID.
+        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
+        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
+        playlist and 400 if the value is not a UUID; they cannot be combined.
       parameters:
       - in: path
         name: uuid
@@ -3119,11 +3134,19 @@ paths:
   /v1/manual-playlists/{uuid}/tracks/:
     get:
       operationId: v1_manual_playlists_tracks_list
-      description: The playlist's track relations in play order (position ascending,
+      description: The playlist's track relations. Genre playlists list them by track
+        id with `position` null; other playlists in play order (position ascending,
         unpositioned last). `?from=<track uuid>` starts the list at that track's relation
-        (inclusive); 404 if the track is not in the playlist, 400 if the value is
-        not a UUID.
+        (inclusive), `?after=<track uuid>` just past it (exclusive, for walks); they
+        cannot be combined. 404 if the track is not in the playlist, 400 if the value
+        is not a UUID.
       parameters:
+      - in: query
+        name: after
+        schema:
+          type: string
+          format: uuid
+        description: Start the list just past this track (exclusive).
       - in: query
         name: from
         schema:
@@ -3491,12 +3514,13 @@ paths:
     get:
       operationId: v1_playlists_list
       description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in
-        play order (position ascending, unpositioned last). Mix into an `AppModelViewSet`
-        subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
+        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
+        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
+        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
 
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); 404 if the
-        track is not in the playlist, 400 if the value is not a UUID.
+        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
+        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
+        playlist and 400 if the value is not a UUID; they cannot be combined.
       parameters:
       - in: query
         name: created_on
@@ -3584,12 +3608,13 @@ paths:
     get:
       operationId: v1_playlists_retrieve
       description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in
-        play order (position ascending, unpositioned last). Mix into an `AppModelViewSet`
-        subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
+        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
+        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
+        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
 
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); 404 if the
-        track is not in the playlist, 400 if the value is not a UUID.
+        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
+        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
+        playlist and 400 if the value is not a UUID; they cannot be combined.
       parameters:
       - in: path
         name: uuid
@@ -3613,11 +3638,19 @@ paths:
   /v1/playlists/{uuid}/tracks/:
     get:
       operationId: v1_playlists_tracks_list
-      description: The playlist's track relations in play order (position ascending,
+      description: The playlist's track relations. Genre playlists list them by track
+        id with `position` null; other playlists in play order (position ascending,
         unpositioned last). `?from=<track uuid>` starts the list at that track's relation
-        (inclusive); 404 if the track is not in the playlist, 400 if the value is
-        not a UUID.
+        (inclusive), `?after=<track uuid>` just past it (exclusive, for walks); they
+        cannot be combined. 404 if the track is not in the playlist, 400 if the value
+        is not a UUID.
       parameters:
+      - in: query
+        name: after
+        schema:
+          type: string
+          format: uuid
+        description: Start the list just past this track (exclusive).
       - in: query
         name: from
         schema:
@@ -3901,12 +3934,13 @@ paths:
     get:
       operationId: v1_tag_playlists_list
       description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in
-        play order (position ascending, unpositioned last). Mix into an `AppModelViewSet`
-        subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
+        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
+        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
+        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
 
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); 404 if the
-        track is not in the playlist, 400 if the value is not a UUID.
+        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
+        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
+        playlist and 400 if the value is not a UUID; they cannot be combined.
       parameters:
       - in: query
         name: created_on
@@ -4004,12 +4038,13 @@ paths:
     get:
       operationId: v1_tag_playlists_retrieve
       description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in
-        play order (position ascending, unpositioned last). Mix into an `AppModelViewSet`
-        subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
+        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
+        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
+        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
 
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); 404 if the
-        track is not in the playlist, 400 if the value is not a UUID.
+        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
+        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
+        playlist and 400 if the value is not a UUID; they cannot be combined.
       parameters:
       - in: path
         name: uuid
@@ -4033,11 +4068,19 @@ paths:
   /v1/tag-playlists/{uuid}/tracks/:
     get:
       operationId: v1_tag_playlists_tracks_list
-      description: The playlist's track relations in play order (position ascending,
+      description: The playlist's track relations. Genre playlists list them by track
+        id with `position` null; other playlists in play order (position ascending,
         unpositioned last). `?from=<track uuid>` starts the list at that track's relation
-        (inclusive); 404 if the track is not in the playlist, 400 if the value is
-        not a UUID.
+        (inclusive), `?after=<track uuid>` just past it (exclusive, for walks); they
+        cannot be combined. 404 if the track is not in the playlist, 400 if the value
+        is not a UUID.
       parameters:
+      - in: query
+        name: after
+        schema:
+          type: string
+          format: uuid
+        description: Start the list just past this track (exclusive).
       - in: query
         name: from
         schema:

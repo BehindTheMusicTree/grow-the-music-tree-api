@@ -8208,6 +8208,10 @@ export type V1GenrePlaylistsTracksListData = {
         uuid: string;
     };
     query?: {
+        /**
+         * Start the list just past this track (exclusive).
+         */
+        after?: string;
         artist?: string;
         coverage?: string;
         /**
@@ -9129,6 +9133,10 @@ export type V1ManualPlaylistsTracksListData = {
     };
     query?: {
         /**
+         * Start the list just past this track (exclusive).
+         */
+        after?: string;
+        /**
          * Start the list at this track (inclusive).
          */
         from?: string;
@@ -9443,6 +9451,10 @@ export type V1PlaylistsTracksListData = {
     };
     query?: {
         /**
+         * Start the list just past this track (exclusive).
+         */
+        after?: string;
+        /**
          * Start the list at this track (inclusive).
          */
         from?: string;
@@ -9658,6 +9670,10 @@ export type V1TagPlaylistsTracksListData = {
         uuid: string;
     };
     query?: {
+        /**
+         * Start the list just past this track (exclusive).
+         */
+        after?: string;
         /**
          * Start the list at this track (inclusive).
          */
