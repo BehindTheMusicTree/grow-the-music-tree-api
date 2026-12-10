@@ -33,6 +33,7 @@ from grow.genre_graph.curation_export import load_curation_export, parse_curatio
 from grow.genre_graph.models import GenreGraphAssignmentBackup, GenreGraphImport
 from grow.genre_graph.parents import project_classification_parents
 from grow.genre_graph.song_materialization import SongMaterialization, membership_maintenance
+from grow.genre_graph.tmt_ids import assign_tmt_ids
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
@@ -304,6 +305,8 @@ def _publish_revision(
             [] if initial else [pk for pk in bindings.values() if pk in genres and genres[pk].graph_node_id is None]
         )
         # Bind first so distinct concepts can use the same display label.
+        # An adopted legacy row is bound for the first time here, so a rename hands it the id like a new row.
+        unbound = {pk for pk in bindings.values() if pk not in genres or genres[pk].genre_graph_id is None}
         projection = []
         bound = []
         for identity, pk in bindings.items():
@@ -345,6 +348,7 @@ def _publish_revision(
             if pk not in playlist_criteria:
                 CriteriaPlaylist.objects.create(criteria=genre, user=None, type_id=int(CriteriaTypePks.GENRE))
         Genre.objects.bulk_update(metadata, ["_name", "tree_name", "is_umbrella"], batch_size=250)
+        assign_tmt_ids(bindings=bindings, unbound=unbound, genres=genres, retirements=retirements)
         for pk, (parent_id, root_id) in _project_display_tree(graph, bindings).items():
             genre = genres[pk]
             genre.parent_id = parent_id

@@ -9,6 +9,8 @@ import yaml
 from jsonschema import Draft202012Validator
 from referencing import Registry
 
+from grow.genre_graph.tmt_ids import TMT_ID_PATTERN
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -138,12 +140,18 @@ TIMESTAMP_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+[+-]\d{
 
 
 def normalize_wire(data):
-    """Replace random uuids (numbered by first appearance) and timestamps so a response can be a committed fixture."""
+    """Replace random uuids and the tmt ids minted from them (numbered by first appearance) and timestamps so a
+    response can be a committed fixture."""
     seen = {}
+    tmt_seen = {}
 
     def number(match):
         index = seen.setdefault(match.group(0), len(seen) + 1)
         return f"00000000-0000-4000-8000-{index:012d}"
+
+    def number_tmt_id(match):
+        index = tmt_seen.setdefault(match.group(0), len(tmt_seen) + 1)
+        return f"tmtg_{index:010d}"
 
     def walk(node):
         if isinstance(node, dict):
@@ -151,7 +159,8 @@ def normalize_wire(data):
         if isinstance(node, list):
             return [walk(value) for value in node]
         if isinstance(node, str):
-            return UUID_PATTERN.sub(number, TIMESTAMP_PATTERN.sub("2026-01-02T03:04:05.000000+00:00", node))
+            text = TMT_ID_PATTERN.sub(number_tmt_id, node)
+            return UUID_PATTERN.sub(number, TIMESTAMP_PATTERN.sub("2026-01-02T03:04:05.000000+00:00", text))
         return node
 
     return walk(data)

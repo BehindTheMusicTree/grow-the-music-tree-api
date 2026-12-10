@@ -30,6 +30,7 @@ from grow.genre_graph.bulk_import.merge import merge_reference_graph_import_run
 from grow.genre_graph.snapshot import graph_snapshot
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
+from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.import_run.ImportRun import ImportRun
@@ -70,7 +71,7 @@ from grow.workload.queue import without_durable_work
 
 # Bump when the search payload shape changes: the tree version token only moves on genre writes, so results cached
 # in the old shape would otherwise be served until the next write or TTL.
-GENRE_SEARCH_PAYLOAD_VERSION = 2
+GENRE_SEARCH_PAYLOAD_VERSION = 3
 
 
 @extend_schema_view(
@@ -99,6 +100,9 @@ GENRE_SEARCH_PAYLOAD_VERSION = 2
         },
     ),
     alias_of_preview=extend_schema(parameters=[GenreAliasOfSerializer], responses=GenreAliasCountsSerializer),
+    by_tmt_id=extend_schema(
+        parameters=[OpenApiParameter("tmt_id", str, OpenApiParameter.PATH)], responses=GenreDetailedSerializer
+    ),
 )
 class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
     http_method_names = [method for method in CriteriaViewSet.http_method_names if method != "patch"]
@@ -147,6 +151,17 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
             lambda: GenreSearchResultSerializer(Genre.objects.search(q, limit, tree_name), many=True).data,
         )
         return Response(payload)
+
+    @action(detail=False, methods=["get"], url_path=r"by-tmt-id/(?P<tmt_id>[^/.]+)", pagination_class=None)
+    @graph_snapshot
+    def by_tmt_id(self, request: Request, tmt_id: str) -> Response:
+        # A released id is kept by the redirect of the genre that absorbed its holder, so stored keys keep resolving.
+        queryset = self.get_queryset()
+        genre = queryset.filter(tmt_id=tmt_id).first()
+        if genre is None:
+            redirect = get_object_or_404(GenreTmtIdRedirect.objects.all(), tmt_id=tmt_id)
+            genre = get_object_or_404(queryset, pk=redirect.genre_id)
+        return self._detailed(genre)
 
     graph_import_run_status = import_run_status_action(
         "graph/", GENRE_GRAPH_KIND, merge_reference_graph_import_run, name="graph_import_run_status"

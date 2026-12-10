@@ -85,6 +85,7 @@ def _tree_rows(queryset, artist_id: UUID | None = None, *, closure_token: UUID |
             "criteria__root__criteria_playlist__uuid",
             "criteria__genre__side",
             "criteria__genre__wikidata_id",
+            "criteria__tmt_id",
             "criteria__genre__is_unaccepted_root",
             "criteria__genre__is_umbrella",
             "criteria__genre__scene",
@@ -121,6 +122,7 @@ def _tree_rows(queryset, artist_id: UUID | None = None, *, closure_token: UUID |
                 "created_on": _datetime(r["criteria__created_on"]),
                 "side": r["criteria__genre__side"],
                 "wikidata_id": r["criteria__genre__wikidata_id"],
+                "tmt_id": r["criteria__tmt_id"],
                 "tree_name": r["criteria__tree_name"],
                 "primary_parents": parents.get(criteria_id, []),
             }

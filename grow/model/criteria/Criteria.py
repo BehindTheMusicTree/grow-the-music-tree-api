@@ -18,6 +18,8 @@ if TYPE_CHECKING:
 
 class Criteria(AbstractCriteria, TrackMixin):
     genre_graph_id = models.CharField(max_length=255, null=True, blank=True, unique=True, db_column="semantic_identity")
+    # Stable genre key, frozen when the graph identity changes; see grow/genre_graph/tmt_ids.py.
+    tmt_id = models.CharField(max_length=16, null=True, unique=True)
     graph_node = models.OneToOneField(
         "the_music_tree_genre_kit.GenreGraphNode",
         on_delete=models.PROTECT,

@@ -154,6 +154,12 @@ An admin can queue an artists-only recovery with `POST /v1/pipeline/runs/` and `
 
 `GET /v1/genres/{uuid}/` includes `ancestorEdges`: unique direct links `{parentUuid, childUuid}` in the ancestry of the requested genre. Both UUIDs refer to the current genre or an entry in `ascendants`. A root has no edges, and edge order has no meaning. `parent` still gives the display parent, and `ascendants[].degree` still gives the shortest distance, not a path.
 
+### Stable genre id (`tmtId`)
+
+Each reference genre has a `tmtId` (`tmtg_` + 10 Crockford characters, e.g. `tmtg_zs7ty43dt0`), minted by the graph import from the genre's identity (`LOCAL:` or Wikidata QID). It is read-only for clients: `criteria`, `genre` and search payloads carry it, and `GET genres/by-tmt-id/{tmt_id}/` returns the genre, following the redirect of an absorbed id (404 otherwise). A genre that absorbed another can't be deleted while that redirect holds (400). It outlives the item id: a rename keeps it; a `LOCAL:` identity replaced alone by an existing Wikidata item hands its id over, and that item's former id then redirects to it; any other merge of two existing items keeps the target's id and redirects the source's (`grow/genre_graph/tmt_ids.py`).
+
+The guarantee has limits. The pipelines emit retirements only for generated overviews (`gold/overview_retirements.py`), so a Wikidata redirect of an ordinary genre is not carried until they do. Migration 0197 mints ids from the current graph and records only the retirements already on file; past history is not replayed. An identity retired without a target keeps its id on the inactive row, so that key does not resolve while it is retired; the identity reclaims it if it returns. An id handed over to another item stays with that item, so when the original identity returns it mints a new attempt.
+
 ### Genre alias targets
 
 `genre_alias` rows use `musicbrainz_genre_name`, `target_item_id` (Wikidata QID or `LOCAL:` id), `wikidata_genre_name` (last label recorded when selecting a target) and `reason`. To select a target, an admin or curator queries `GET /v1/curation/genre-alias-targets/?q=`; it returns `{publishedOn, curationExportedOn, results: [{id, label, tree}]}` from the most recently published Gold match catalogue. The endpoint returns 503 before the first publication. An older client writing a label must supply an exact label with a single eligible result.

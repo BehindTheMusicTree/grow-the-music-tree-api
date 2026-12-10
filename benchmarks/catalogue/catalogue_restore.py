@@ -118,6 +118,9 @@ ROOTS = {
 DEPENDENTS = {
     "grow_song": (missing_reference("track_id", TRACK),),
     "grow_genre": (missing_reference("criteria_ptr_id", "grow_criteria"),),
+    # Redirects resolve released genre ids (grow/genre_graph/tmt_ids.py) in the restored catalogue as in the source, so
+    # they stay with the genres they point to rather than being schema-only.
+    "grow_genre_tmt_id_redirect": (missing_reference("genre_id", "grow_criteria"),),
     "grow_criteria_playlist": (
         missing_reference("playlist_id", PLAYLIST),
         '"criteria_id" IS NOT NULL AND ' + missing_reference("criteria_id", "grow_criteria"),

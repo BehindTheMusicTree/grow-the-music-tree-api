@@ -2,6 +2,8 @@ from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 
+from grow.genre_graph.tmt_ids import mint_tmt_id
+from grow.model.criteria.children.genre.Genre import Genre
 from tests.utils.AppTestCase import AppTestCase
 
 
@@ -18,7 +20,8 @@ class TestCase(AppTestCase):
         assert edm_result["criteria"]["side"] == CriteriaSide.POP
 
     def test_list_genre_playlists_returns_criteria_wikidata_id(self):
-        self.model_fixture_factory.create_genre("Electronic", wikidata_id="Q9778")
+        genre = self.model_fixture_factory.create_genre("Electronic", wikidata_id="Q9778")
+        Genre.objects.filter(pk=genre.pk).update(tmt_id=mint_tmt_id("Q9778"))
 
         response = self.api_client.get(path=reverse("genre-playlist-list"))
 
@@ -26,6 +29,7 @@ class TestCase(AppTestCase):
         results = response.json()["results"]
         root_result = next(r for r in results if r["criteria"] and r["criteria"]["name"] == "Electronic")
         assert root_result["criteria"]["wikidataId"] == "Q9778"
+        assert root_result["criteria"]["tmtId"] == mint_tmt_id("Q9778")
 
     def test_list_genre_playlists_returns_criteria_summary(self):
         root = self.model_fixture_factory.create_genre("Electronic")

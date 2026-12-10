@@ -686,6 +686,8 @@ export { zV1GenresLinkSuggestionsListPath } from './zod/zV1GenresLinkSuggestions
 export { zV1GenresLinkSuggestionsListResponse } from './zod/zV1GenresLinkSuggestionsListResponse.js';
 export { zV1GenresOverviewRetrievePath } from './zod/zV1GenresOverviewRetrievePath.js';
 export { zV1GenresOverviewRetrieveResponse } from './zod/zV1GenresOverviewRetrieveResponse.js';
+export { zV1GenresByTmtIdRetrievePath } from './zod/zV1GenresByTmtIdRetrievePath.js';
+export { zV1GenresByTmtIdRetrieveResponse } from './zod/zV1GenresByTmtIdRetrieveResponse.js';
 export { zV1GenresGraphRetrieveResponse } from './zod/zV1GenresGraphRetrieveResponse.js';
 export { zV1GenresGraphUpdateBody } from './zod/zV1GenresGraphUpdateBody.js';
 export { zV1GenresGraphUpdateResponse } from './zod/zV1GenresGraphUpdateResponse.js';

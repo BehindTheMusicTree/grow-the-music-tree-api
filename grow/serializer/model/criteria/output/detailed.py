@@ -19,6 +19,7 @@ from .essential_songs import CriteriaEssentialSongsSerializerMixin, essential_so
 
 class WikidataIdSerializerMixin(serializers.Serializer):
     wikidata_id = serializers.SerializerMethodField()
+    tmt_id = serializers.CharField(read_only=True, allow_null=True)
 
     def get_wikidata_id(self, obj) -> str | None:
         # `wikidata_id` lives on the `Genre` subtype; `obj` may be the base `Criteria` row, and a tag has no genre.
@@ -29,7 +30,11 @@ class WikidataIdSerializerMixin(serializers.Serializer):
 class CriteriaRootSerializer(WikidataIdSerializerMixin, CriteriaMinimumSerializer):  # type: ignore[misc,valid-type]
     # The panel colors a genre from its root's Wikidata id, which the minimum serializer does not carry.
     class Meta(CriteriaMinimumSerializer.Meta):  # type: ignore[name-defined]
-        fields = [*CriteriaMinimumSerializer.Meta.fields, CriteriaOutputFieldKey.WIKIDATA_ID.value]  # type: ignore[name-defined]
+        fields = [  # type: ignore[name-defined]
+            *CriteriaMinimumSerializer.Meta.fields,  # type: ignore[name-defined]
+            CriteriaOutputFieldKey.WIKIDATA_ID.value,
+            CriteriaOutputFieldKey.TMT_ID.value,
+        ]
 
 
 class CriteriaDetailedSerializer(
@@ -78,6 +83,7 @@ class CriteriaDetailedSerializer(
             CriteriaOutputFieldKey.UUID.value,
             CriteriaOutputFieldKey.NAME.value,
             CriteriaOutputFieldKey.WIKIDATA_ID.value,
+            CriteriaOutputFieldKey.TMT_ID.value,
             CriteriaOutputFieldKey.SUMMARY.value,
             CriteriaOutputFieldKey.PARENT.value,
             CriteriaOutputFieldKey.ASCENDANTS.value,

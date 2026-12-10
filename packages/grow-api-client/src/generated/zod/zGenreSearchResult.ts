@@ -11,6 +11,7 @@ export const zGenreSearchResult = z.object({
     uuid: z.uuid(),
     name: z.string(),
     wikidataId: z.string().nullable(),
+    tmtId: z.string().nullable(),
     treeName: z.string(),
     genrePlaylistUuid: z.uuid().nullable(),
     isUmbrella: z.boolean(),
