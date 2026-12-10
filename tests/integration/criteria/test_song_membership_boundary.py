@@ -126,7 +126,7 @@ def test_other_datasets_keep_their_own_attribution_for_a_track():
     song = factory.create_song("Song", None)
     for key in ("personal-one", "personal-two"):
         dataset = GenreGraphDataset.objects.create(
-            key=key, contract_version=7, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
+            key=key, contract_version=8, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
         )
         node = dataset.nodes.create(identity="one", is_umbrella=False, is_overview=False)
         GenreGraphAttribution.objects.create(track_id=song.pk, node=node, dataset=dataset)
@@ -142,7 +142,7 @@ def test_assigned_node_identity_cannot_change_across_membership_boundary(field):
     dataset = install_song_graph({genre: [song]})
     node = dataset.nodes.get(identity=f"LOCAL:{genre.pk}")
     other = GenreGraphDataset.objects.create(
-        key="other", contract_version=7, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
+        key="other", contract_version=8, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
     )
     value = other.pk if field == "dataset_id" else "LOCAL:changed"
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -324,7 +324,7 @@ def test_concurrent_raw_assignments_leave_a_single_attribution():
     factory = ModelFixtureFactory(None)
     song = factory.create_song("Song", None)
     dataset = GenreGraphDataset.objects.create(
-        key="grow", contract_version=7, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
+        key="grow", contract_version=8, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
     )
     nodes = [dataset.nodes.create(identity=key, is_umbrella=False, is_overview=False).pk for key in ("one", "two")]
     barrier = Barrier(2)

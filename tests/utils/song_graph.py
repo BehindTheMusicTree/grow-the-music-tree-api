@@ -2,6 +2,7 @@ from collections import defaultdict
 from contextlib import contextmanager
 
 from django.db import connection, transaction
+from the_music_tree_genre_graph import with_derived_umbrellas
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAssignmentState, GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import replace_graph, replace_track_attributions
 
@@ -62,12 +63,6 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
             "isOverview": False,
             **node_overrides.get(genre, {}),
         }
-        if node["isOverview"]:
-            node.update(
-                overviewType="current",
-                overviewProvenance=provenance(f"overview-{genre.pk}"),
-                isUmbrella=True,
-            )
         nodes.append(node)
     non_roots = {child for child, _, kind in relations if kind == "classification"}
     roots = [
@@ -76,7 +71,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         if genre not in non_roots and not node["isOverview"]
     ]
     payload = {
-        "contractVersion": 7,
+        "contractVersion": 8,
         "curationExportedOn": "2026-11-14T00:00:00Z",
         "nodes": nodes,
         "relations": [
@@ -93,6 +88,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         ],
     }
     current = GenreGraphDataset.objects.filter(pk=DATASET_KEY).first()
+    payload = with_derived_umbrellas(payload)
     dataset = replace_graph(key=DATASET_KEY, payload=payload, expected_revision=current.revision if current else None)
     songs = defaultdict(dict)
     for genre, attributed in assignments.items():

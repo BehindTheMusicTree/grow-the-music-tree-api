@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Remove `overviewType` and `overviewProvenance` from the genre graph nodes, and set `contractVersion` to 8: an overview is umbrella exactly when it has a member (BehindTheMusicTree/grow-the-music-tree-api#799). Breaking for readers of these fields.
 - Add the required `genreHomes` (genre item ID to region IDs) to the region map index.
 - Remove `entity_membership_overrides` from the curation list names and from the `curation_export` response.
 - Mark `children` and `ascendants` of the detailed genre read-only, which drops them from the writable genre types; they now include graph-only parents and children.

@@ -83,12 +83,12 @@ def test_unrelated_dataset_and_empty_transitions_preserve_counts_and_version():
     genre = factory.create_genre("Genre")
     factory.create_song("Song", genre)
     unrelated = GenreGraphDataset.objects.create(
-        key="other", contract_version=7, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
+        key="other", contract_version=8, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
     )
     unrelated.delete()
     token = GenreTreeVersion.current_token()
     GenreGraphDataset.objects.filter(pk="missing").update(
-        contract_version=7, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
+        contract_version=8, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
     )
     GenreGraphDataset.objects.filter(pk="missing").delete()
     GenreGraphAttribution.objects.filter(pk=-1).update(track_id=uuid4())
