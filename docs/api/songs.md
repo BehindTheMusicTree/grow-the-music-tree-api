@@ -87,6 +87,33 @@ For existing clients, `global` aliases `restricted`, `all` aliases `extended`, a
 `expressions` plus direct songs. The default is `global` for global genres and `all` for regional genres.
 Regional genres only accept `all` among the legacy values. Contract 4 scopes work for either tree.
 
+#### Genre selection without playlists
+
+Use `GET /v1/genres/selection-tree/` for the published tree. Its `nodes` and `edges` use genre UUIDs;
+`displayParentId` identifies the display parent, while `edges` includes additional direct parents. Display edges do
+not define song coverage. `revision` identifies the published graph, not a cursor or a playlist.
+
+Use `GET /v1/library/songs/selection/?genre=<uuid>` to browse all catalogue songs in that selection, or add
+`playable=true` for playback. `playable=false` selects songs that are not playable for the viewer. Results are songs,
+not playlist members, and contain neither a playlist UUID nor a position. The genre on a song is its active reference
+attribution, not the genre used to start the selection. `genre=genreless` selects songs without any active reference
+attribution and rejects explicit `coverage` or `subgenres`. The coverage scopes and defaults above apply to genre UUIDs.
+A song reachable through two parents appears and counts once. An optional `artist=<uuid>` intersects the selection
+with the artist's credited songs.
+
+Use `GET /v1/genres/selection-counts/?genre=<uuid-or-genreless>` with the same scope and artist filters for
+`{genreId, catalogueCount, playableCount}`. `genreId` is null for Genreless. Counts are for the whole selection before
+an anchor or pagination. `GET /v1/genres/selection-counts/grouped/` accepts an optional `artist` and returns `results`
+with the same counts for each active genre at its default scope, plus Genreless. The catalogue count is not restricted
+by video availability. Playable songs require a video, no global unplayable reason, and a policy permitting playback
+for the trusted viewer country. With no trusted country, an attempt is allowed unless the policy blocks everywhere
+(e.g. an empty allowlist). Playback and count responses include `X-Playback-Country` and are `private, no-store`.
+
+The selection action only supports forward cursor pagination and accepts `true` or `false` for boolean parameters.
+Follow `next` with the same filters and country;
+restart if the selection or graph revision changes. The ordering, `from`, `playable_first`, and `with_total` rules
+below apply. The old catalogue and playlist routes continue to coexist during the migration.
+
 #### Pagination modes
 
 - Requests without `page` use cursor pagination, with or without `genre`: follow `next`, whose `cursor` is opaque and
