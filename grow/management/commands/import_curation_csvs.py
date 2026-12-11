@@ -1,3 +1,4 @@
+from functools import partial
 from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
@@ -20,7 +21,8 @@ class Command(BaseCommand):
             with transaction.atomic():
                 results = import_csv_dir(
                     directory,
-                    CurationEntry.objects.upsert,
+                    # A batch can repair an intermediate chain; validate the final state before committing.
+                    partial(CurationEntry.objects.upsert, defer_location_alias_check=True),
                     upsert_edge_row,
                     lambda: [v.message for v in find_stored_violations()],
                 )

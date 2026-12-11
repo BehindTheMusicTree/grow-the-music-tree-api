@@ -36,7 +36,7 @@ CurationHistoryPageSerializer = paginated_serializer(
 
 class CurationColumnSpecSerializer(serializers.Serializer):
     name = serializers.CharField()
-    kind = serializers.ChoiceField(choices=["item_id", "tradition_id", "entity_id", "int", "bool", "text"])
+    kind = serializers.ChoiceField(choices=["item_id", "tradition_id", "qid", "entity_id", "int", "bool", "text"])
     optional = serializers.BooleanField()
 
 

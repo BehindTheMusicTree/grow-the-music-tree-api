@@ -2,6 +2,8 @@
 
 ## 0.7.0
 
+- Breaking for a strict consumer: `curation_export` requires `location_aliases` (`alias_qid, canonical_qid, reason`). `validate_location_aliases` rejects duplicate aliases, self-aliases, chains and cycles before returning a mapping.
+
 - Breaking for a strict consumer: `curation_export` drops the `place_relation_overrides` list (`child_entity_id, parent_entity_id, extent, reason`); spatial containment is decided in the pipelines' geohistory `place_containment.csv`, not in grow.
 - Breaking: `region_map` requires `genreHomes`, an object mapping a genre item ID to the non-empty, duplicate-free list of the regions selecting it selects (a global genre's countries of origin, a regional genre's own anchor places); `region_map_index_errors` checks that each names a region of the index.
 - Breaking for a strict consumer: `curation_export` carries two new required geohistory lists, `entity_succession_removals` (`predecessor_entity_id, successor_entity_id, reason`, keyed by both, which must differ) and `historical_periods` (`period_entity_id, region_entity_id, reason`, keyed by `period_entity_id`, which must differ from the region). All four columns are entity ids (Glottocode or QID).

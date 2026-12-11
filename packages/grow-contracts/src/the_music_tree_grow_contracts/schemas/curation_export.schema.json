@@ -838,6 +838,32 @@
         "additionalProperties": false
       }
     },
+    "location_aliases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "alias_qid": {
+            "type": "string",
+            "pattern": "^(?:Q[1-9][0-9]*(?![\\s\\S]))$"
+          },
+          "canonical_qid": {
+            "type": "string",
+            "pattern": "^(?:Q[1-9][0-9]*(?![\\s\\S]))$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "alias_qid",
+          "canonical_qid",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
     "entity_exclusions": {
       "type": "array",
       "items": {
@@ -1352,6 +1378,7 @@
     "summary_overrides",
     "genre_precedence",
     "entity_additions",
+    "location_aliases",
     "entity_exclusions",
     "entity_lineage_overrides",
     "entity_succession_removals",

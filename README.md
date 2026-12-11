@@ -144,6 +144,11 @@ Reads (`GET`) on `/v1/*` and `/health/` are public. Writes (`POST`/`PUT`/`PATCH`
 | `/v1/pipeline/imports/latest/` | Newest run per kind: `{globalTree, regionalTree, songs, unresolvedGenreTags, genealogy, regionMap}`, each a run or `null` (admin only) |
 | `/v1/pipeline/imports/unresolved-genre-tags/` | `POST {"unresolvedGenreTagCount": n}`: records the pipeline's count of song genre tags it couldn't match to a genre, returns the run (`X-API-Key` or admin) |
 
+`location_aliases` maps an alternate Wikidata place QID to its canonical place QID, with a required `reason`.
+Both columns accept only plain QIDs; neither can refer to a dated period. Several aliases may share a target,
+but an alias cannot also be a target. Grow checks the rule structure; the pipelines check Wikidata and resolve
+place ownership. The rules do not supply dates, labels, coordinates or geometry.
+
 OpenAPI 3.1 embeds the published document contracts with their original property names. For staged imports, the
 `x-ndjson-item-schema` extension on the `application/x-ndjson` media type describes one JSON line after gzip
 decompression. The media type's main schema describes the uploaded byte stream.

@@ -69,6 +69,37 @@ class TestCase(AppTestCase):
         retired = self.api_client.get(path=self._entries_url("place_relation_overrides"))
         assert retired.status_code == status.HTTP_404_NOT_FOUND
 
+    def test_location_alias_creation_update_and_export(self):
+        name = "location_aliases"
+        export_url = reverse("curation-export")
+        row = {"alias_qid": "Q1", "canonical_qid": "Q2", "reason": "Same place"}
+        assert self.api_client.get(path=export_url).json()[name] == []
+        for column in ("alias_qid", "canonical_qid"):
+            for invalid in ("LOCAL:city", "Q123@1918", "Q01", "ne:place", "abcd1234", "Q0", "Q2\n"):
+                with self.subTest(column=column, invalid=invalid):
+                    assert self._create({**row, column: invalid}, name).status_code == status.HTTP_400_BAD_REQUEST
+        assert self._create({**row, "canonical_qid": "Q1"}, name).status_code == status.HTTP_400_BAD_REQUEST
+
+        response = self._create(row, name)
+        assert response.status_code == status.HTTP_201_CREATED
+        entry_url = self._entry_url(response.json()["uuid"], name)
+        assert self._create(row, name).status_code == status.HTTP_400_BAD_REQUEST
+        for target in ("Q1", "Q3"):
+            bad = self._create({**row, "alias_qid": "Q2", "canonical_qid": target}, name)
+            assert bad.status_code == status.HTTP_400_BAD_REQUEST
+            assert "Location alias targets must not themselves be aliases: " in str(bad.json())
+
+        other = {**row, "alias_qid": "Q4"}
+        assert self._create(other, name).status_code == status.HTTP_201_CREATED
+        bad = self.api_client.patch(path=entry_url, data={"row": {"canonical_qid": "Q4"}}, format="json")
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+        assert self.api_client.get(path=export_url).json()[name] == [row, other]
+
+        replacement = {**row, "alias_qid": "Q3", "canonical_qid": "Q1"}
+        patched = self.api_client.patch(path=entry_url, data={"row": replacement}, format="json")
+        assert patched.status_code == status.HTTP_200_OK
+        assert self.api_client.get(path=export_url).json()[name] == [replacement, other]
+
     def test_create_then_row_snake_case_and_history(self):
         response = self._create(ITEM)
 

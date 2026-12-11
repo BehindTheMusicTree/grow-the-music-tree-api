@@ -1,11 +1,49 @@
 import re
 
 import pytest
+from jsonschema import Draft202012Validator
 from the_music_tree_grow_contracts.curation_lists import (
     COLUMN_CHOICES,
     CURATION_LISTS,
     ENTITY_ID_PATTERN,
+    validate_location_aliases,
 )
+from the_music_tree_grow_contracts.generate import build_curation_export_schema
+
+
+def test_location_alias_columns_and_schema() -> None:
+    spec = CURATION_LISTS["location_aliases"]
+    assert spec.source == "geohistory"
+    assert spec.key == ("alias_qid",)
+    assert spec.columns == ("alias_qid", "canonical_qid", "reason")
+    validator = Draft202012Validator(build_curation_export_schema()["properties"]["location_aliases"])
+    row = {"alias_qid": "Q18288155", "canonical_qid": "Q15121", "reason": "Same place"}
+    assert validator.is_valid([])
+    assert validator.is_valid([row])
+    for key in spec.columns[:2]:
+        for invalid in ("LOCAL:city", "Q123@1918", "Q01", "Q0", "Q1\n", "ne:place", "abcd1234"):
+            assert not validator.is_valid([{**row, key: invalid}])
+
+
+def test_location_aliases_can_share_a_canonical_qid() -> None:
+    assert validate_location_aliases(iter([("Q2", "Q3"), ("Q1", "Q3")])) == {"Q1": "Q3", "Q2": "Q3"}
+
+
+@pytest.mark.parametrize(
+    ("pairs", "message"),
+    [
+        ([("Q1", "Q1")], "must differ"),
+        ([("Q2", "Q3"), ("Q2", "Q3")], "Duplicate location aliases: Q2"),
+        ([("Q2", "Q3"), ("Q2", "Q4")], "Duplicate location aliases: Q2"),
+        ([("Q1", "Q2"), ("Q2", "Q3")], "must not themselves be aliases: Q2"),
+        ([("Q2", "Q1"), ("Q1", "Q2")], "must not themselves be aliases: Q1, Q2"),
+        ([("LOCAL:city", "Q1")], "Location aliases must be Wikidata QIDs"),
+        ([("Q1", None)], "canonical_qid must be a Wikidata QID"),
+    ],
+)
+def test_invalid_location_aliases(pairs: list[tuple[str, object]], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        validate_location_aliases(pairs)
 
 
 def test_entity_period_splits_is_keyed_by_qid_and_start_year() -> None:

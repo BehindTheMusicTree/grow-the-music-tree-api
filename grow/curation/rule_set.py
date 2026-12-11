@@ -17,6 +17,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     EXCLUSIVE_LISTS,
     GRAPH_LISTS,
     ITEM_ID_COLUMNS,
+    validate_location_aliases,
 )
 
 from grow.curation.edges import Action, Relation
@@ -28,6 +29,7 @@ from grow.curation.rows import (
     find_exclusivity_conflict,
     find_other_pop_child_error,
     find_precedence_cycle,
+    location_alias_pairs,
     precedence_cycle_error,
     scene_split_error,
 )
@@ -407,6 +409,11 @@ def find_rule_set_violations(entries: models.QuerySet, edges: Iterable[GenreEdge
         addition_keys(entries, overview=False),
         placed_items({ROOTS: global_root_items(entries)}, edges),
     )
+    pairs = location_alias_pairs(entries)
+    try:
+        validate_location_aliases(pairs)
+    except ValueError as e:
+        violations.append(Violation("location_aliases", str(e), frozenset(alias for alias, _ in pairs)))
     graph_rows = entries.filter(list_name__in=GRAPH_LISTS).order_by("list_name", "key")
     violations += find_graph_violations(
         [(e.list_name, e.key, e.values) for e in graph_rows], declared_additions(entries)

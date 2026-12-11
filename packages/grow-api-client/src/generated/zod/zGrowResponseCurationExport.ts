@@ -163,6 +163,11 @@ export const zGrowResponseCurationExport = z.object({
         entity_kind: z.string(),
         reason: z.string().min(1)
     })),
+    location_aliases: z.array(z.object({
+        alias_qid: z.string().regex(/^(?:Q[1-9][0-9]*(?![\s\S]))$/),
+        canonical_qid: z.string().regex(/^(?:Q[1-9][0-9]*(?![\s\S]))$/),
+        reason: z.string().min(1)
+    })),
     entity_exclusions: z.array(z.object({
         entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         reason: z.string().min(1)
