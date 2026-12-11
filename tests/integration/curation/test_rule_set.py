@@ -57,7 +57,7 @@ class TestLocationAliasViolations(AppTestCase):
     def test_export_rejects_malformed_stored_location_alias_rows(self):
         for values, reason, error in (
             ({"canonical_qid": B}, "", "Required"),
-            ({"canonical_qid": B, "alias_qid": "Q42"}, "expected only canonical_qid"),
+            ({"canonical_qid": B, "alias_qid": "Q42"}, "Same place", "expected only canonical_qid"),
         ):
             with self.subTest(values=values, reason=reason):
                 CurationEntry.objects.filter(list_name="location_aliases").delete()
