@@ -1269,6 +1269,10 @@ export type GraphTokens = {
     membershipRevision: string;
 };
 
+export type GroupedSelectionCount = {
+    results: Array<SelectionCount>;
+};
+
 export type Health = {
     status: HealthStatusEnum;
     version: string;
@@ -1973,6 +1977,78 @@ export type RelationEnum = 'classification' | 'derivation' | 'influence';
  * * `curator` - curator
  */
 export type RoleEnum = 'admin' | 'viewer' | 'pipeline' | 'curator';
+
+export type SelectionCount = {
+    genreId: string | null;
+    catalogueCount: number;
+    playableCount: number;
+};
+
+/**
+ * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
+ * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
+ *
+ * `prefix` is the relation path from the queryset's model to this serializer's instance, which
+ * lets a parent serializer compose a nested one's needs next to the field that nests it:
+ *
+ * @classmethod
+ * def setup_queryset(cls, queryset, prefix=""):
+ * queryset = queryset.select_related(f"{prefix}criteria")
+ * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
+ *
+ * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
+ * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ */
+export type SelectionSong = {
+    readonly uuid: string;
+    readonly relativeUrl: string;
+    title: string;
+    artists: Array<ArtistMinimum>;
+    album: AlbumMinimum | null;
+    trackNumber: number | null;
+    readonly genre: CriteriaMinimum | null;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
+    youtubeVideo: SongYoutubeVideo | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: YoutubeUnplayableReason | BlankEnum | NullEnum;
+    readonly createdOn: string;
+    updatedOn: string | null;
+};
+
+export type SelectionSongPage = {
+    overallTotal: number | null;
+    page: number | null;
+    totalPages: number | null;
+    next: string | null;
+    previous: string | null;
+    results: Array<SelectionSong>;
+    pageSize: number;
+};
+
+export type SelectionTree = {
+    revision: string;
+    nodes: Array<SelectionTreeNode>;
+    edges: Array<SelectionTreeEdge>;
+};
+
+export type SelectionTreeEdge = {
+    parentId: string;
+    childId: string;
+};
+
+export type SelectionTreeNode = {
+    uuid: string;
+    name: string;
+    treeName: string;
+    displayParentId: string | null;
+    rootId: string | null;
+    scene: string | null;
+    isUnacceptedRoot: boolean;
+    tmtId: string | null;
+};
 
 export type SongAssignGenre = {
     songs: Array<string>;
@@ -4635,6 +4711,38 @@ export type GrowResponseGenreSearchRoot = {
     name: string;
 };
 
+export type GrowResponseSelectionCount = {
+    genreId: string | null;
+    catalogueCount: number;
+    playableCount: number;
+};
+
+export type GrowResponseGroupedSelectionCount = {
+    results: Array<GrowResponseSelectionCount>;
+};
+
+export type GrowResponseSelectionTree = {
+    revision: string;
+    nodes: Array<GrowResponseSelectionTreeNode>;
+    edges: Array<GrowResponseSelectionTreeEdge>;
+};
+
+export type GrowResponseSelectionTreeNode = {
+    uuid: string;
+    name: string;
+    treeName: string;
+    displayParentId: string | null;
+    rootId: string | null;
+    scene: string | null;
+    isUnacceptedRoot: boolean;
+    tmtId: string | null;
+};
+
+export type GrowResponseSelectionTreeEdge = {
+    parentId: string;
+    childId: string;
+};
+
 export type GrowResponsePaginatedSongDetailedList = {
     /**
      * Null with `with_total=false`, and in cursor mode unless `with_total=true`.
@@ -4779,6 +4887,50 @@ export type GrowResponseSongSearchResult = {
     genre: GrowResponseCriteriaMinimum | null;
     youtubeVideo: GrowResponseSongYoutubeVideo | null;
     firstReleaseYear: number | null;
+};
+
+export type GrowResponseSelectionSongPage = {
+    overallTotal: number | null;
+    page: number | null;
+    totalPages: number | null;
+    next: string | null;
+    previous: string | null;
+    results: Array<GrowResponseSelectionSong>;
+    pageSize: number;
+};
+
+/**
+ * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
+ * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
+ *
+ * `prefix` is the relation path from the queryset's model to this serializer's instance, which
+ * lets a parent serializer compose a nested one's needs next to the field that nests it:
+ *
+ * @classmethod
+ * def setup_queryset(cls, queryset, prefix=""):
+ * queryset = queryset.select_related(f"{prefix}criteria")
+ * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
+ *
+ * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
+ * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ */
+export type GrowResponseSelectionSong = {
+    readonly uuid: string;
+    readonly relativeUrl: string;
+    title: string;
+    artists: Array<GrowResponseArtistMinimum>;
+    album: GrowResponseAlbumMinimum | null;
+    trackNumber: number | null;
+    readonly genre: GrowResponseCriteriaMinimum | null;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
+    youtubeVideo: GrowResponseSongYoutubeVideo | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReason | GrowResponseBlankEnum | GrowResponseNullEnum;
+    readonly createdOn: string;
+    updatedOn: string | null;
 };
 
 export type GrowResponsePaginatedManualPlaylistSimpleList = {
@@ -6259,6 +6411,46 @@ export type RoleEnumWritable = 'admin' | 'viewer' | 'pipeline' | 'curator';
  * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
  * overridden `get_object` put on the instance are not seen by an opted-in serializer.
  */
+export type SelectionSongWritable = {
+    title: string;
+    artists: Array<unknown>;
+    album: AlbumMinimumWritable | null;
+    trackNumber: number | null;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
+    youtubeVideo: SongYoutubeVideoWritable | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: YoutubeUnplayableReasonWritable | BlankEnumWritable | NullEnumWritable;
+    updatedOn: string | null;
+};
+
+export type SelectionSongPageWritable = {
+    overallTotal: number | null;
+    page: number | null;
+    totalPages: number | null;
+    next: string | null;
+    previous: string | null;
+    results: Array<SelectionSongWritable>;
+    pageSize: number;
+};
+
+/**
+ * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
+ * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
+ *
+ * `prefix` is the relation path from the queryset's model to this serializer's instance, which
+ * lets a parent serializer compose a nested one's needs next to the field that nests it:
+ *
+ * @classmethod
+ * def setup_queryset(cls, queryset, prefix=""):
+ * queryset = queryset.select_related(f"{prefix}criteria")
+ * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
+ *
+ * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
+ * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ */
 export type SongDetailedWritable = {
     title: string;
     artists: Array<unknown>;
@@ -7181,6 +7373,46 @@ export type GrowResponseSongSearchResultWritable = {
     genre: null;
     youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
     firstReleaseYear: number | null;
+};
+
+export type GrowResponseSelectionSongPageWritable = {
+    overallTotal: number | null;
+    page: number | null;
+    totalPages: number | null;
+    next: string | null;
+    previous: string | null;
+    results: Array<GrowResponseSelectionSongWritable>;
+    pageSize: number;
+};
+
+/**
+ * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
+ * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
+ *
+ * `prefix` is the relation path from the queryset's model to this serializer's instance, which
+ * lets a parent serializer compose a nested one's needs next to the field that nests it:
+ *
+ * @classmethod
+ * def setup_queryset(cls, queryset, prefix=""):
+ * queryset = queryset.select_related(f"{prefix}criteria")
+ * return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
+ *
+ * Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
+ * overridden `get_object` put on the instance are not seen by an opted-in serializer.
+ */
+export type GrowResponseSelectionSongWritable = {
+    title: string;
+    artists: Array<unknown>;
+    album: GrowResponseAlbumMinimumWritable | null;
+    trackNumber: number | null;
+    rating: number | null;
+    language: string | null;
+    playCount: number;
+    youtubeVideo: GrowResponseSongYoutubeVideoWritable | null;
+    youtubeVideoId: string | null;
+    musicbrainzRecordingId: string | null;
+    youtubeUnplayableReason: GrowResponseYoutubeUnplayableReasonWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
+    updatedOn: string | null;
 };
 
 export type GrowResponsePaginatedManualPlaylistSimpleListWritable = {
@@ -8678,6 +8910,67 @@ export type V1GenresSearchListResponses = {
 
 export type V1GenresSearchListResponse = V1GenresSearchListResponses[keyof V1GenresSearchListResponses];
 
+export type V1GenresSelectionCountsRetrieveData = {
+    body?: never;
+    path?: never;
+    query: {
+        artist?: string;
+        /**
+         * * `genre_only` - genre_only
+         * * `genre_and_subgenres` - genre_and_subgenres
+         */
+        coverage?: 'genre_only' | 'genre_and_subgenres';
+        /**
+         * A genre UUID or the literal genreless.
+         */
+        genre: string;
+        /**
+         * * `restricted` - restricted
+         * * `extended` - extended
+         * * `expressions` - expressions
+         * * `global` - global
+         * * `regional` - regional
+         * * `all` - all
+         */
+        subgenres?: 'restricted' | 'extended' | 'expressions' | 'global' | 'regional' | 'all';
+    };
+    url: '/v1/genres/selection-counts/';
+};
+
+export type V1GenresSelectionCountsRetrieveResponses = {
+    200: GrowResponseSelectionCount;
+};
+
+export type V1GenresSelectionCountsRetrieveResponse = V1GenresSelectionCountsRetrieveResponses[keyof V1GenresSelectionCountsRetrieveResponses];
+
+export type V1GenresSelectionCountsGroupedRetrieveData = {
+    body?: never;
+    path?: never;
+    query?: {
+        artist?: string;
+    };
+    url: '/v1/genres/selection-counts/grouped/';
+};
+
+export type V1GenresSelectionCountsGroupedRetrieveResponses = {
+    200: GrowResponseGroupedSelectionCount;
+};
+
+export type V1GenresSelectionCountsGroupedRetrieveResponse = V1GenresSelectionCountsGroupedRetrieveResponses[keyof V1GenresSelectionCountsGroupedRetrieveResponses];
+
+export type V1GenresSelectionTreeRetrieveData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/genres/selection-tree/';
+};
+
+export type V1GenresSelectionTreeRetrieveResponses = {
+    200: GrowResponseSelectionTree;
+};
+
+export type V1GenresSelectionTreeRetrieveResponse = V1GenresSelectionTreeRetrieveResponses[keyof V1GenresSelectionTreeRetrieveResponses];
+
 export type V1GenresUnacceptedRootsListData = {
     body?: never;
     path?: never;
@@ -8953,6 +9246,52 @@ export type V1LibrarySongsSearchListResponses = {
 };
 
 export type V1LibrarySongsSearchListResponse = V1LibrarySongsSearchListResponses[keyof V1LibrarySongsSearchListResponses];
+
+export type V1LibrarySongsSelectionRetrieveData = {
+    body?: never;
+    path?: never;
+    query: {
+        artist?: string;
+        /**
+         * * `genre_only` - genre_only
+         * * `genre_and_subgenres` - genre_and_subgenres
+         */
+        coverage?: 'genre_only' | 'genre_and_subgenres';
+        cursor?: string;
+        from?: string;
+        /**
+         * A genre UUID or the literal genreless.
+         */
+        genre: string;
+        /**
+         * * `title` - title
+         * * `-title` - -title
+         * * `albumYear` - albumYear
+         * * `-albumYear` - -albumYear
+         */
+        ordering?: 'title' | '-title' | 'albumYear' | '-albumYear';
+        page_size?: number;
+        playable?: boolean;
+        playable_first?: boolean;
+        /**
+         * * `restricted` - restricted
+         * * `extended` - extended
+         * * `expressions` - expressions
+         * * `global` - global
+         * * `regional` - regional
+         * * `all` - all
+         */
+        subgenres?: 'restricted' | 'extended' | 'expressions' | 'global' | 'regional' | 'all';
+        with_total?: boolean;
+    };
+    url: '/v1/library/songs/selection/';
+};
+
+export type V1LibrarySongsSelectionRetrieveResponses = {
+    200: GrowResponseSelectionSongPage;
+};
+
+export type V1LibrarySongsSelectionRetrieveResponse = V1LibrarySongsSelectionRetrieveResponses[keyof V1LibrarySongsSelectionRetrieveResponses];
 
 export type V1LibrarySongsSongsImportRunsCreateData = {
     body: SongImportRunCreateRequest;

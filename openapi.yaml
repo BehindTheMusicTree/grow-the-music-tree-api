@@ -2078,6 +2078,100 @@ paths:
                 items:
                   $ref: '#/components/schemas/GenreSearchResult'
           description: ''
+  /v1/genres/selection-counts/:
+    get:
+      operationId: v1_genres_selection_counts_retrieve
+      parameters:
+      - in: query
+        name: artist
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: coverage
+        schema:
+          enum:
+          - genre_only
+          - genre_and_subgenres
+          type: string
+          minLength: 1
+        description: |-
+          * `genre_only` - genre_only
+          * `genre_and_subgenres` - genre_and_subgenres
+      - in: query
+        name: genre
+        schema:
+          type: string
+          minLength: 1
+        description: A genre UUID or the literal genreless.
+        required: true
+      - in: query
+        name: subgenres
+        schema:
+          enum:
+          - restricted
+          - extended
+          - expressions
+          - global
+          - regional
+          - all
+          type: string
+          minLength: 1
+        description: |-
+          * `restricted` - restricted
+          * `extended` - extended
+          * `expressions` - expressions
+          * `global` - global
+          * `regional` - regional
+          * `all` - all
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionCount'
+          description: ''
+  /v1/genres/selection-counts/grouped/:
+    get:
+      operationId: v1_genres_selection_counts_grouped_retrieve
+      parameters:
+      - in: query
+        name: artist
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupedSelectionCount'
+          description: ''
+  /v1/genres/selection-tree/:
+    get:
+      operationId: v1_genres_selection_tree_retrieve
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionTree'
+          description: ''
   /v1/genres/unaccepted-roots/:
     get:
       operationId: v1_genres_unaccepted_roots_list
@@ -2573,6 +2667,106 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/SongSearchResult'
+          description: ''
+  /v1/library/songs/selection/:
+    get:
+      operationId: v1_library_songs_selection_retrieve
+      parameters:
+      - in: query
+        name: artist
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: coverage
+        schema:
+          enum:
+          - genre_only
+          - genre_and_subgenres
+          type: string
+          minLength: 1
+        description: |-
+          * `genre_only` - genre_only
+          * `genre_and_subgenres` - genre_and_subgenres
+      - in: query
+        name: cursor
+        schema:
+          type: string
+          minLength: 1
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: genre
+        schema:
+          type: string
+          minLength: 1
+        description: A genre UUID or the literal genreless.
+        required: true
+      - in: query
+        name: ordering
+        schema:
+          enum:
+          - title
+          - -title
+          - albumYear
+          - -albumYear
+          type: string
+          minLength: 1
+        description: |-
+          * `title` - title
+          * `-title` - -title
+          * `albumYear` - albumYear
+          * `-albumYear` - -albumYear
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+          minimum: 1
+      - in: query
+        name: playable
+        schema:
+          type: boolean
+      - in: query
+        name: playable_first
+        schema:
+          type: boolean
+      - in: query
+        name: subgenres
+        schema:
+          enum:
+          - restricted
+          - extended
+          - expressions
+          - global
+          - regional
+          - all
+          type: string
+          minLength: 1
+        description: |-
+          * `restricted` - restricted
+          * `extended` - extended
+          * `expressions` - expressions
+          * `global` - global
+          * `regional` - regional
+          * `all` - all
+      - in: query
+        name: with_total
+        schema:
+          type: boolean
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionSongPage'
           description: ''
   /v1/library/songs/songs/import-runs/:
     post:
@@ -7512,6 +7706,15 @@ components:
       required:
       - membershipRevision
       - revision
+    GroupedSelectionCount:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SelectionCount'
+      required:
+      - results
     Health:
       type: object
       properties:
@@ -9107,6 +9310,236 @@ components:
         * `viewer` - viewer
         * `pipeline` - pipeline
         * `curator` - curator
+    SelectionCount:
+      type: object
+      properties:
+        genreId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        catalogueCount:
+          type: integer
+        playableCount:
+          type: integer
+      required:
+      - catalogueCount
+      - genreId
+      - playableCount
+    SelectionSong:
+      type: object
+      description: |-
+        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
+        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
+
+        `prefix` is the relation path from the queryset's model to this serializer's instance, which
+        lets a parent serializer compose a nested one's needs next to the field that nests it:
+
+            @classmethod
+            def setup_queryset(cls, queryset, prefix=""):
+                queryset = queryset.select_related(f"{prefix}criteria")
+                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
+
+        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
+        overridden `get_object` put on the instance are not seen by an opted-in serializer.
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        relativeUrl:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          maxLength: 2048
+        artists:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtistMinimum'
+        album:
+          oneOf:
+          - $ref: '#/components/schemas/AlbumMinimum'
+          - type: 'null'
+        trackNumber:
+          type:
+          - integer
+          - 'null'
+          maximum: 1000
+          minimum: 1
+        genre:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
+          readOnly: true
+        rating:
+          type:
+          - integer
+          - 'null'
+          maximum: 10
+          minimum: 0
+        language:
+          type:
+          - string
+          - 'null'
+          maxLength: 3
+        playCount:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        youtubeVideo:
+          oneOf:
+          - $ref: '#/components/schemas/SongYoutubeVideo'
+          - type: 'null'
+        youtubeVideoId:
+          type:
+          - string
+          - 'null'
+          maxLength: 11
+        musicbrainzRecordingId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        youtubeUnplayableReason:
+          oneOf:
+          - $ref: '#/components/schemas/YoutubeUnplayableReason'
+          - $ref: '#/components/schemas/BlankEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        createdOn:
+          type: string
+          format: date-time
+          readOnly: true
+        updatedOn:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      required:
+      - album
+      - artists
+      - createdOn
+      - genre
+      - language
+      - musicbrainzRecordingId
+      - playCount
+      - rating
+      - relativeUrl
+      - title
+      - trackNumber
+      - updatedOn
+      - uuid
+      - youtubeUnplayableReason
+      - youtubeVideo
+      - youtubeVideoId
+    SelectionSongPage:
+      type: object
+      properties:
+        overallTotal:
+          type:
+          - integer
+          - 'null'
+        page:
+          type:
+          - integer
+          - 'null'
+        totalPages:
+          type:
+          - integer
+          - 'null'
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SelectionSong'
+        pageSize:
+          type: integer
+      required:
+      - next
+      - overallTotal
+      - page
+      - pageSize
+      - previous
+      - results
+      - totalPages
+    SelectionTree:
+      type: object
+      properties:
+        revision:
+          type: string
+          format: uuid
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SelectionTreeNode'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/SelectionTreeEdge'
+      required:
+      - edges
+      - nodes
+      - revision
+    SelectionTreeEdge:
+      type: object
+      properties:
+        parentId:
+          type: string
+          format: uuid
+        childId:
+          type: string
+          format: uuid
+      required:
+      - childId
+      - parentId
+    SelectionTreeNode:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+        treeName:
+          type: string
+        displayParentId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        rootId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        scene:
+          type:
+          - string
+          - 'null'
+        isUnacceptedRoot:
+          type: boolean
+        tmtId:
+          type:
+          - string
+          - 'null'
+      required:
+      - displayParentId
+      - isUnacceptedRoot
+      - name
+      - rootId
+      - scene
+      - tmtId
+      - treeName
+      - uuid
     SongAssignGenre:
       type: object
       properties:
