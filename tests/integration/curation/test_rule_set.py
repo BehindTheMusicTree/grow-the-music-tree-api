@@ -54,6 +54,20 @@ class TestLocationAliasViolations(AppTestCase):
         assert response.status_code == status.HTTP_409_CONFLICT
         assert violation.message in str(response.json())
 
+    def test_export_rejects_malformed_stored_location_alias_rows(self):
+        for values, reason, error in (
+            ({"canonical_qid": B}, "", "Required"),
+            ({"canonical_qid": B, "alias_qid": "Q42"}, "expected only canonical_qid"),
+        ):
+            with self.subTest(values=values, reason=reason):
+                CurationEntry.objects.filter(list_name="location_aliases").delete()
+                CurationEntry.objects.bulk_create(
+                    [CurationEntry(user=None, list_name="location_aliases", key=A, values=values, reason=reason)]
+                )
+                response = self.api_client.get(path=reverse("curation-export"))
+                assert response.status_code == status.HTTP_409_CONFLICT
+                assert error in str(response.json())
+
 
 class TestRootRegionalConflict(AppTestCase):
     def test_regional_rule_on_a_root_then_invalid_row(self):

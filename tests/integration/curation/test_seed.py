@@ -10,7 +10,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.urls import reverse
-from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS
+from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS, EDGE_COLUMNS
 
 from grow.curation.rows import SEED_DIR
 from grow.model.curation.CurationEntry import CurationEntry
@@ -96,8 +96,9 @@ class TestCase(AppTestCase):
         CurationEntry.objects.upsert(name, {"alias_qid": "Q1", "canonical_qid": "Q2", "reason": "Same place"})
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)
-            for path in SEED_DIR.glob("*.csv"):
-                shutil.copy(path, directory)
+            for list_name, spec in CURATION_LISTS.items():
+                (directory / f"{list_name}.csv").write_text(",".join(spec.columns) + "\n", encoding="utf-8")
+            (directory / "genre_edges.csv").write_text(",".join(EDGE_COLUMNS) + "\n", encoding="utf-8")
             file = directory / f"{name}.csv"
             header = "alias_qid,canonical_qid,reason\n"
             file.write_text(header + "Q2,Q3,r\nQ2,Q3,r\n", encoding="utf-8")
