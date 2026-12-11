@@ -71,6 +71,8 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
             "isOverview": False,
             **node_overrides.get(genre, {}),
         }
+        if genre.is_umbrella and genre.pk in classified_parents:
+            node["isUmbrella"] = True
         if genre.parent_id in assigned and (genre.pk, genre.parent_id) in declared:
             node["displayParentId"] = f"LOCAL:{genre.parent_id}"
         nodes.append(node)
