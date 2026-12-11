@@ -2,6 +2,7 @@ from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
+from the_music_tree_genre_kit.track.Track import Track
 
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
@@ -239,6 +240,41 @@ class TestCase(AppTestCase):
         assert not TrackPlaylistRel.objects.filter(
             playlist__in=GenrePlaylist.objects.all(), position__isnull=False
         ).exists()
+
+    def test_reparenting_drops_lost_ascendant_rels_by_effective_genre(self):
+        factory = self.model_fixture_factory
+        rock = factory.create_genre("Rock")
+        punk = factory.create_genre("Punk", parent=rock)
+        jazz = factory.create_genre("Jazz")
+        song = factory.create_song(title="Punk song", genre=punk)
+        install_graph_from_parents()
+        # A song imported before #792 keeps its import-time kit column, which grow no longer reads.
+        Track._base_manager.filter(pk=song.pk).update(genre=rock)
+        rock_playlist = GenrePlaylist.objects.get(criteria=rock)
+        assert TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()
+
+        Genre.objects.update_instance(punk, parent=jazz)
+
+        assert not TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()
+        assert TrackPlaylistRel.objects.filter(
+            playlist__uuid=GenrePlaylist.objects.get(criteria=jazz).uuid, track=song
+        ).exists()
+
+    def test_reparenting_keeps_songs_still_under_a_lost_ascendant(self):
+        factory = self.model_fixture_factory
+        rock = factory.create_genre("Rock")
+        punk = factory.create_genre("Punk", parent=rock)
+        garage = factory.create_genre("Garage", parent=rock)
+        jazz = factory.create_genre("Jazz")
+        link_extra_parents(garage, punk)
+        song = factory.create_song(title="Garage song", genre=garage)
+        install_graph_from_parents()
+        rock_playlist = GenrePlaylist.objects.get(criteria=rock)
+        assert TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()
+
+        Genre.objects.update_instance(punk, parent=jazz)
+
+        assert TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()
 
     def test_root_delete_moves_rels_to_genreless_unpositioned(self):
         factory = self.model_fixture_factory
