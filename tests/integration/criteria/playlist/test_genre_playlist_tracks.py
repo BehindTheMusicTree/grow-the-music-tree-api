@@ -6,6 +6,7 @@ from the_music_tree_genre_kit.track.Track import Track
 
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
+from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_graph_from_parents, link_extra_parents
 
@@ -275,6 +276,41 @@ class TestCase(AppTestCase):
         Genre.objects.update_instance(punk, parent=jazz)
 
         assert TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()
+
+    def test_reparenting_drops_descendant_songs_from_lost_ascendants(self):
+        factory = self.model_fixture_factory
+        rock = factory.create_genre("Rock")
+        punk = factory.create_genre("Punk", parent=rock)
+        hardcore = factory.create_genre("Hardcore", parent=punk)
+        jazz = factory.create_genre("Jazz")
+        song = factory.create_song(title="Hardcore song", genre=hardcore)
+        install_graph_from_parents()
+        Track._base_manager.filter(pk=song.pk).update(genre=rock)
+        rock_playlist = GenrePlaylist.objects.get(criteria=rock)
+        assert TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()
+
+        Genre.objects.update_instance(punk, parent=jazz)
+
+        assert not TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()
+        assert TrackPlaylistRel.objects.filter(
+            playlist__uuid=GenrePlaylist.objects.get(criteria=jazz).uuid, track=song
+        ).exists()
+
+    def test_reparenting_drops_genreless_songs_from_lost_ascendants(self):
+        factory = self.model_fixture_factory
+        rock = factory.create_genre("Rock")
+        punk = factory.create_genre("Punk", parent=rock)
+        jazz = factory.create_genre("Jazz")
+        song = factory.create_song(title="Punk song", genre=punk)
+        install_graph_from_parents()
+        Track._base_manager.filter(pk=song.pk).update(genre=rock)
+        Song._base_manager.filter(pk=song.pk).update(membership_genre=None)
+        rock_playlist = GenrePlaylist.objects.get(criteria=rock)
+        assert TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()
+
+        Genre.objects.update_instance(punk, parent=jazz)
+
+        assert not TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()
 
     def test_root_delete_moves_rels_to_genreless_unpositioned(self):
         factory = self.model_fixture_factory
