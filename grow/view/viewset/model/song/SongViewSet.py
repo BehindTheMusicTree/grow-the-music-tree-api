@@ -1,7 +1,7 @@
 import logging
 from uuid import UUID
 
-from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ParseError, ValidationError
@@ -16,7 +16,7 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import graph_read_transaction
 
 from grow.artist_song import page as artist_song_page
-from grow.filtering.set.song.SongFilterSet import SongFilterSet
+from grow.filtering.set.song.SongFilterSet import SelectionSongFilterSet, SongFilterSet
 from grow.genre_graph.selection import require_reference_graph
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_graph.snapshot import graph_snapshot
@@ -35,6 +35,11 @@ from grow.serializer.model.song.output.detailed import SongDetailedSerializer
 from grow.serializer.model.song.output.full import SongFullSerializer
 from grow.serializer.model.song.search import SongSearchQuerySerializer, SongSearchResultSerializer
 from grow.serializer.schema.common import DetailSerializer
+from grow.serializer.schema.genre_selection import (
+    SelectionSongPageSerializer,
+    SelectionSongSerializer,
+    SelectionSongsQuery,
+)
 from grow.serializer.schema.song import SongAssignGenreResultSerializer
 from grow.track.bulk_import.merge import merge_song_import_run
 from grow.track.bulk_import.part_loader import load_part
@@ -126,6 +131,38 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         try:
             with graph_read_transaction(key=DATASET_KEY) as dataset:
                 response = self._list_graph_songs()
+                response["X-Genre-Graph-Revision"] = str(dataset.revision)
+                response["X-Genre-Membership-Revision"] = str(dataset.membership_revision)
+                return response
+        except GenreGraphDataset.DoesNotExist:
+            require_reference_graph()
+            raise
+
+    @extend_schema(
+        parameters=[SelectionSongsQuery, OpenApiParameter("from", UUID)],
+        responses=SelectionSongPageSerializer,
+        filters=False,
+    )
+    @action(detail=False, methods=["get"], url_path="selection")
+    def selection(self, request):
+        params = request.query_params
+        query = SelectionSongsQuery(data=params)
+        query.is_valid(raise_exception=True)
+        if set(params) - query.fields.keys() - {"from"}:
+            raise ParseError("Unknown song selection parameter.")
+        for param in ("playable", "playable_first", "with_total"):
+            # The filterset and paginator consume the original strings, not DRF's coerced booleans.
+            if param in params and params[param] not in {"true", "false"}:
+                raise ValidationError({param: "Must be true or false."})
+        try:
+            with graph_read_transaction(key=DATASET_KEY) as dataset:
+                filters = SelectionSongFilterSet(data=params, queryset=self.get_queryset(), request=request)
+                if not filters.is_valid():
+                    raise ValidationError(filters.errors)
+                songs = SelectionSongSerializer.setup_queryset(filters.qs)
+                page = self.paginate_queryset(songs)
+                data = SelectionSongSerializer(page, many=True, context=self.get_serializer_context()).data
+                response = self.get_paginated_response(data)
                 response["X-Genre-Graph-Revision"] = str(dataset.revision)
                 response["X-Genre-Membership-Revision"] = str(dataset.membership_revision)
                 return response

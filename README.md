@@ -307,6 +307,10 @@ Bulk import status endpoints retain `pending|success|failed`, `result` and `erro
 
 ### Genre selection and counts
 
+The [genre-keyed reads](docs/api/songs.md#genre-selection-without-playlists) expose the published tree, paged
+catalogue and playable songs, and exact counts without playlist IDs. The legacy playlist reads below remain
+available during the frontend migration.
+
 Genre-playlist track reads accept `coverage=genre_only|genre_and_subgenres`.
 Inclusive playlist reads accept `subgenres=global|regional|all`: global genres default to `global`,
 regional genres default to and require `all`. Exact coverage rejects `subgenres`; Genreless rejects both parameters.

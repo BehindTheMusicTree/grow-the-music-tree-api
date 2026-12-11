@@ -638,6 +638,10 @@ def test_pre_contract_4_dataset_requires_reimport_before_graph_selection(payload
     response = APIClient().get(reverse("reference-graph"))
     assert response.status_code == 400
     assert "re-import required" in response.json()["detail"]
+    for route in ("song-selection", "genre-selection-counts"):
+        response = APIClient().get(reverse(route), {"genre": "genreless"})
+        assert response.status_code == 400
+        assert "re-import required" in response.content.decode()
 
 
 def test_song_list_keeps_unassigned_and_unplayable_songs(payload):
