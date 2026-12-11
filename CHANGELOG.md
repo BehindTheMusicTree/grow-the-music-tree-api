@@ -74,6 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- Browse the published tree, list catalogue or playable songs, and read matching counts by genre UUID without playlist IDs (#693). The new reads use active graph attributions and published scope closures; playback and playable counts use the viewer's country. The generated client exposes the new endpoints alongside the unchanged playlist API.
 - Genre detail carries `isOverview` on the genre, its `parent` and each of its `children` (new `GenreRelative` schema), read from the reference graph node; a genre without a graph node is `false` (#796). Tests cover overview genres, parents and children, a genre created since the import, and assert that relatives' graph nodes are not loaded one query at a time.
 - Reference genres carry a stable `tmtId` (`tmtg_` + 10 Crockford characters), minted from the graph identity by the import and kept across renames and `LOCAL:` → Wikidata replacements (migration 0197). It is read-only on criteria, genre and search payloads, and `GET genres/by-tmt-id/{tmt_id}/` resolves it, following the redirect of an absorbed id (BehindTheMusicTree/grow-the-music-tree-frontend#701).
 - `GET library/songs/` accepts `playable_first=true`: the songs playable for the viewer come first, then the others, in both the genre panel and the artist list (cursor and numbered pages). The cursor records its part, so a cursor is valid only with the parameter it was issued with. Absent or `false` keeps the current order.

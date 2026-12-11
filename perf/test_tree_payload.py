@@ -27,3 +27,12 @@ def test_global_tree_payload_budget():
                 assert "summary" not in row["criteria"]
     finally:
         cache.clear()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_genre_selection_tree_payload_budget():
+    response = AppApiClient().get(reverse("genre-selection-tree"))
+    assert response.status_code == status.HTTP_200_OK
+    nodes = response.json()["nodes"]
+    assert sum(node["treeName"] == "global" for node in nodes) >= 1700
+    assert len(response.content) / len(nodes) <= 1100

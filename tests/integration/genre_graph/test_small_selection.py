@@ -51,6 +51,116 @@ def _song_list(genre, **params):
     return {row["title"] for row in response.json()["results"]}, [q["sql"] for q in queries]
 
 
+def test_genre_selection_catalogue_and_playback(songs):
+    genre = _genre("LOCAL:dub")
+    songs["french dub"].youtube_video_id = None
+    songs["french dub"].save(update_fields=["youtube_video_id"])
+    client = APIClient()
+    params = {"genre": genre.pk, "subgenres": "extended"}
+    catalogue = client.get(reverse("song-selection"), params)
+    playable = client.get(reverse("song-selection"), {**params, "playable": "true"})
+    counts = client.get(reverse("genre-selection-counts"), params)
+
+    assert catalogue.status_code == playable.status_code == counts.status_code == 200
+    assert {row["title"] for row in catalogue.json()["results"]} == {"dub", "french dub"}
+    assert [row["title"] for row in playable.json()["results"]] == ["dub"]
+    assert "playlists" not in playable.json()["results"][0]
+    assert counts.json() == {"genreId": str(genre.pk), "catalogueCount": 2, "playableCount": 1}
+
+
+def test_selection_tree_and_grouped_counts(songs):
+    client = APIClient()
+    with CaptureQueriesContext(connection) as tree_queries:
+        tree = client.get(reverse("genre-selection-tree"))
+    with CaptureQueriesContext(connection) as count_queries:
+        counts = client.get(reverse("genre-grouped-selection-counts"))
+    assert len(tree_queries) <= 8
+    assert len(count_queries) <= 9
+    assert not any("playlist" in q["sql"].lower() for q in (*tree_queries, *count_queries))
+    assert tree.status_code == counts.status_code == 200
+    dub, french_dub = [str(_genre(identity).pk) for identity in ("LOCAL:dub", "LOCAL:french-dub")]
+    assert {node["uuid"] for node in tree.json()["nodes"]} >= {dub, french_dub}
+    assert {"parentId": dub, "childId": french_dub} in tree.json()["edges"]
+    for result in counts.json()["results"]:
+        genre = result["genreId"] or "genreless"
+        assert client.get(reverse("genre-selection-counts"), {"genre": genre}).json() == result
+    genreless = client.get(reverse("song-selection"), {"genre": "genreless"})
+    assert [row["title"] for row in genreless.json()["results"]] == ["unassigned"]
+    assert genreless.json()["results"][0]["genre"] is None
+
+
+def test_selection_uses_all_published_paths_without_duplicate_songs(songs, payload):
+    client = APIClient()
+    reggae = _genre("LOCAL:reggae")
+    dub = _genre("LOCAL:dub")
+    direct = next(r for r in payload["relations"] if r["childId"] == "LOCAL:dub")
+    through_roots = {**direct, "parentId": "LOCAL:roots"}
+    outside_reggae = {**direct, "parentId": "LOCAL:country"}
+    mapping = {genre.graph_node.identity: str(genre.pk) for genre in Genre.objects.select_related("graph_node")}
+    dataset = reference_dataset()
+    payload["relations"] += [through_roots, outside_reggae]
+    artist = ModelFixtureFactory(None).create_artist("Dub fixture artist")
+    songs["dub"].artists.add(artist)
+    scope = {"genre": reggae.pk, "subgenres": "extended", "artist": artist.pk}
+    params = {**scope, "playable": "true", "page_size": 1}
+
+    for removed, added, expected in ((None, None, 1), (direct, None, 1), (through_roots, None, 0), (None, direct, 1)):
+        if removed is not None:
+            payload["relations"].remove(removed)
+        if added is not None:
+            payload["relations"].append(added)
+        dataset = import_graph(payload, mapping, dataset.revision)
+        page = client.get(reverse("song-selection"), params)
+        counts = client.get(reverse("genre-selection-counts"), scope)
+        tree = client.get(reverse("genre-selection-tree"))
+        assert page.status_code == counts.status_code == tree.status_code == 200
+        assert [row["uuid"] for row in page.json()["results"]] == [str(songs["dub"].pk)] * expected
+        assert page.json()["next"] is None
+        assert counts.json() == {"genreId": str(reggae.pk), "catalogueCount": expected, "playableCount": expected}
+        assert tree.json()["revision"] == str(dataset.revision)
+        edge = {"parentId": str(reggae.pk), "childId": str(dub.pk)}
+        assert (edge in tree.json()["edges"]) == (removed is None)
+
+
+def test_selection_pages_and_counts_respect_viewer_country(songs, settings):
+    settings.VIEWER_CONTEXT_TOKEN = "trusted"
+    song = songs["french dub"]
+    song.youtube_region_restriction = {"mode": "allowed", "countries": ["FR"]}
+    song.save(update_fields=["youtube_region_restriction"])
+    genre = _genre("LOCAL:dub")
+    params = {"genre": genre.pk, "subgenres": "extended"}
+    client = APIClient()
+    headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": "FR"}
+    with CaptureQueriesContext(connection) as queries:
+        result = client.get(
+            reverse("song-selection"), {**params, "playable": "true", "page_size": 1, "ordering": "title"}, **headers
+        )
+        page = result.json()
+        assert page["overallTotal"] is None
+        assert [row["title"] for row in page["results"]] == ["dub"]
+        second = client.get(page["next"], **headers).json()
+        assert [row["title"] for row in second["results"]] == ["french dub"]
+        assert second["next"] is None
+        counts = client.get(reverse("genre-selection-counts"), params, **headers)
+        assert counts.json()["playableCount"] == 2
+    assert not any("playlist" in q["sql"].lower() for q in queries)
+
+    headers["HTTP_X_VIEWER_COUNTRY"] = "US"
+    assert client.get(reverse("genre-selection-counts"), params, **headers).json() == {
+        "genreId": str(genre.pk),
+        "catalogueCount": 2,
+        "playableCount": 1,
+    }
+    assert (
+        client.get(reverse("song-selection"), {**params, "playable": "true", "from": song.pk}, **headers).status_code
+        == 404
+    )
+    assert client.get(reverse("song-selection"), {**params, "from": song.pk}, **headers).status_code == 200
+    assert (
+        client.get(reverse("genre-selection-counts"), params, HTTP_X_VIEWER_COUNTRY="US").json()["playableCount"] == 2
+    )
+
+
 def _page_sql(statements):
     return next(sql for sql in statements if '"grow_song"' in sql and "LIMIT" in sql)
 

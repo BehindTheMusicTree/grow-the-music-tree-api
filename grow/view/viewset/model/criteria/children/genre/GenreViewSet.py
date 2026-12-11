@@ -27,7 +27,16 @@ from grow.bulk_import.analyze import analyze
 from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.lifecycle import accept_attempt
 from grow.genre_graph.bulk_import.merge import merge_reference_graph_import_run
+from grow.genre_graph.selection import require_reference_graph
+from grow.genre_graph.service import reference_dataset
 from grow.genre_graph.snapshot import graph_snapshot
+from grow.genre_graph.song_selection import (
+    grouped_song_counts,
+    parse_genre,
+    select_genre_songs,
+    selection_tree,
+    song_counts,
+)
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
@@ -36,6 +45,7 @@ from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
+from grow.model.song.Song import Song
 from grow.model.song.SongCurationManager import SongCurationManager
 from grow.openapi.documents import component_ref, object_schema
 from grow.pipeline_run.link import HEADER_PARAMETER, linked_pipeline_run
@@ -62,12 +72,20 @@ from grow.serializer.schema.genre import (
     GenreAliasCountsSerializer,
     GenreLinkSuggestionSerializer,
 )
+from grow.serializer.schema.genre_selection import (
+    GroupedSelectionCountSerializer,
+    GroupedSelectionQuery,
+    SelectionCountSerializer,
+    SelectionScopeQuery,
+    SelectionTreeSerializer,
+)
 from grow.view.permission.IsAdmin import IsAdmin
 from grow.view.permission.IsPipelineOrAdmin import IsPipelineOrAdmin
 from grow.view.viewset.mixin.BulkImportRunMixin import enqueue_merge, import_run_status_action
 from grow.view.viewset.model.criteria.CriteriaViewSet import CriteriaViewSet
 from grow.view.viewset.model.HistoryActionMixin import HistoryActionMixin
 from grow.workload.queue import without_durable_work
+from grow.youtube_regions import viewer_country
 
 # Bump when the search payload shape changes: the tree version token only moves on genre writes, so results cached
 # in the old shape would otherwise be served until the next write or TTL.
@@ -119,6 +137,63 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
     list = graph_snapshot(CriteriaViewSet.list)
     retrieve = graph_snapshot(CriteriaViewSet.retrieve)
     tree = graph_snapshot(CriteriaViewSet.tree)
+
+    @extend_schema(responses=SelectionTreeSerializer, filters=False)
+    @action(detail=False, methods=["get"], url_path="selection-tree")
+    @graph_snapshot
+    def selection_tree(self, request):
+        require_reference_graph()
+        return Response(selection_tree(reference_dataset().revision))
+
+    @extend_schema(parameters=[SelectionScopeQuery], responses=SelectionCountSerializer, filters=False)
+    @action(detail=False, methods=["get"], url_path="selection-counts")
+    @graph_snapshot
+    def selection_counts(self, request):
+        query = self._selection_count_query(request, SelectionScopeQuery)
+        songs = self._selection_count_songs(query.get("artist"))
+        genre = parse_genre(query["genre"])
+        selected = select_genre_songs(
+            songs, genre=genre, coverage=query.get("coverage"), subgenres=query.get("subgenres")
+        )
+        country = viewer_country(request)
+        return self._selection_count_response({"genre_id": genre, **song_counts(selected, country)}, country)
+
+    @extend_schema(parameters=[GroupedSelectionQuery], responses=GroupedSelectionCountSerializer, filters=False)
+    @action(detail=False, methods=["get"], url_path="selection-counts/grouped")
+    @graph_snapshot
+    def grouped_selection_counts(self, request):
+        query = self._selection_count_query(request, GroupedSelectionQuery)
+        country = viewer_country(request)
+        counts = grouped_song_counts(self._selection_count_songs(query.get("artist")), country)
+        return self._selection_count_response({"results": counts}, country)
+
+    @staticmethod
+    def _selection_count_query(request, serializer):
+        query = serializer(data=request.query_params)
+        if set(request.query_params) - query.fields.keys():
+            raise ValidationError({"detail": "Unknown selection count parameter."})
+        query.is_valid(raise_exception=True)
+        require_reference_graph()
+        return query.validated_data
+
+    @staticmethod
+    def _selection_count_songs(artist):
+        songs = Song.objects.filter(user__isnull=True)
+        return songs if artist is None else songs.filter(artists=artist)
+
+    @staticmethod
+    def _selection_count_response(data, country):
+        dataset = reference_dataset()
+        return Response(
+            data,
+            headers={
+                "Cache-Control": "private, no-store",
+                "X-Playback-Country": country or "unknown",
+                "X-Genre-Graph-Revision": str(dataset.revision),
+                "X-Genre-Membership-Revision": str(dataset.membership_revision),
+            },
+        )
+
     overview = graph_snapshot(CriteriaViewSet.overview)
 
     def get_queryset(self):

@@ -121,14 +121,15 @@ def attributed_songs(songs: QuerySet) -> QuerySet:
     return songs.filter(pk__in=effective_attributions(key=DATASET_KEY).values("track_id"))
 
 
-def select_songs(songs: QuerySet, *, genre_id, coverage: CriteriaCoverage, subgenres=None) -> QuerySet:
+def select_songs(
+    songs: QuerySet, *, genre_id, coverage: CriteriaCoverage, subgenres=None, use_legacy_size: bool = True
+) -> QuerySet:
     require_reference_graph()
+    genres = Genre.objects.select_related("graph_node")
+    if use_legacy_size:
+        genres = genres.annotate(selection_size=_parts_size(coverage, subgenres))
     try:
-        genre = (
-            Genre.objects.select_related("graph_node")
-            .annotate(selection_size=_parts_size(coverage, subgenres))
-            .get(pk=genre_id, user__isnull=True)
-        )
+        genre = genres.get(pk=genre_id, user__isnull=True)
     except Genre.DoesNotExist:
         return songs.none()
     node = genre.graph_node
@@ -138,7 +139,7 @@ def select_songs(songs: QuerySet, *, genre_id, coverage: CriteriaCoverage, subge
         return songs.none()
     tree = "global" if node.state == "global" else "regional"
     parts = _selection_parts(coverage, subgenres, tree)
-    small = genre.selection_size <= SMALL_SELECTION_MAX_SONGS
+    small = use_legacy_size and genre.selection_size <= SMALL_SELECTION_MAX_SONGS
     selections = [_select(songs, node=node, scope=scope, include_descendants=inc, small=small) for scope, inc in parts]
     selected = selections[0]
     for other in selections[1:]:

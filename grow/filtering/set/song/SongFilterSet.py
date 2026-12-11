@@ -11,6 +11,7 @@ from the_music_tree_genre_kit.criteria.selection.coverage import parse_coverage
 
 from grow.filtering.filter.ArtistNameFilter import ArtistNameFilter
 from grow.genre_graph.selection import select_songs
+from grow.genre_graph.song_selection import parse_genre, select_genre_songs
 from grow.model.album.Fields import Fields as AlbumFields
 from grow.model.artist.Fields import Fields as ArtistFields
 from grow.model.song.Fields import Fields as ModelFields
@@ -198,3 +199,18 @@ class SongFilterSet(PrivateUniqueResourceFilterSet):
 
 # `from` is a Python keyword, so it can't be declared as a class attribute.
 SongFilterSet.base_filters[Fields.FROM] = UUIDFilter(method="filter_from")
+
+
+class SelectionSongFilterSet(SongFilterSet):
+    genre = CharFilter(method="filter_genre", required=True)
+
+    def filter_genre(self, queryset: QuerySet[Song], name: str, value: str) -> QuerySet[Song]:
+        return select_genre_songs(
+            queryset,
+            genre=parse_genre(value),
+            coverage=self.data.get("coverage"),
+            subgenres=self.data.get("subgenres"),
+        )
+
+
+SelectionSongFilterSet.base_filters[Fields.FROM] = UUIDFilter(method="filter_from")

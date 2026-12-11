@@ -59,6 +59,10 @@ HEADERS = {
     "songs genre panel (small genre)": VIEWER_HEADERS,
     "songs genre panel (playableFirst, first page)": VIEWER_HEADERS,
     "artist-songs?page=1&playableFirst (Canned Heat)": VIEWER_HEADERS,
+    "genre selection playback (largest genre)": VIEWER_HEADERS,
+    "genre selection playback (small genre)": VIEWER_HEADERS,
+    "genre selection counts (largest genre)": VIEWER_HEADERS,
+    "genre selection counts (grouped)": VIEWER_HEADERS,
 }
 SONGS_PAGE_SIZE = 100
 
@@ -190,6 +194,21 @@ PATHS = {
     # No SLO yet: reported as "pending calibration" until a Perf run on develop measures them.
     "songs genre panel (playableFirst, first page)": _songs_genre_panel_playable_first_first_page,
     "artist-songs?page=1&playableFirst (Canned Heat)": _artist_songs_playable_first,
+    # New reads: report timings alongside the existing song and playlist baselines before calibrating an SLO.
+    "genre selection playback (largest genre)": lambda: (
+        reverse("song-selection"),
+        {"genre": _largest_genre_uuid(), "subgenres": "extended", "playable": "true", "page_size": 100},
+    ),
+    "genre selection playback (small genre)": lambda: (
+        reverse("song-selection"),
+        {**_songs_genre_panel_small_genre()[1], "playable": "true"},
+    ),
+    "genre selection counts (largest genre)": lambda: (
+        reverse("genre-selection-counts"),
+        {"genre": _largest_genre_uuid(), "subgenres": "extended"},
+    ),
+    "genre selection counts (grouped)": lambda: (reverse("genre-grouped-selection-counts"), {}),
+    "genre selection tree": lambda: (reverse("genre-selection-tree"), {}),
     # The fixture walks every song in milliseconds; perf/test_artists_name_plan.py and staging guard the scale case.
     "songs artists_name (rare, with total)": _songs_by_rare_artist_name,
     "songs artists_name (broad, first page)": lambda: (
