@@ -51,6 +51,34 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         # The kit's `Track.genre` column is no longer an authority: the grow membership decides.
         return Song.objects.filter(membership_genre=instance)
 
+    def _move_tracks_after_primary_parents_changed(self, instance: Genre, old_ascendants: dict[Any, Genre]) -> None:
+        # The kit keeps a song under a lost ascendant when its legacy `Track.genre` reaches it, a column grow no longer
+        # writes (#792). The effective genre (`membership_genre`) decides instead, read once the new parent is written:
+        # the moved genre then leaves the lost ascendant's `parent` subtree. Replaced by genre-kit #393's generic hook.
+        from grow.genre_graph.lineage import criteria_subtree_query
+        from grow.model.song.Song import Song
+
+        new_ascendants = self._primary_ascendants_by_pk(instance)
+        gained_ids = new_ascendants.keys() - old_ascendants.keys()
+        lost_ids = old_ascendants.keys() - new_ascendants.keys()
+        if not gained_ids and not lost_ids:
+            return
+
+        playlist_manager = type(instance.criteria_playlist).objects
+        tracks = list(playlist_manager.get_direct_tracks(instance.criteria_playlist))
+
+        for ascendant_id in gained_ids:
+            playlist_manager._bulk_prepend_track_rels(
+                user=instance.user, playlist=new_ascendants[ascendant_id].criteria_playlist, tracks=tracks
+            )
+
+        track_pks = [track.pk for track in tracks]
+        for lost in (old_ascendants[pk] for pk in lost_ids):
+            dropped = Song.objects.filter(pk__in=track_pks).exclude(
+                membership_genre__in=criteria_subtree_query(lost.pk, using=self.db)
+            )
+            playlist_manager._delete_track_rels_and_fill_positions(instance=lost.criteria_playlist, tracks=dropped)
+
     def _is_required_root(self, instance: Genre) -> bool:
         return instance.parent_id is None and instance.name in REQUIRED_ROOT_GENRE_NAMES
 

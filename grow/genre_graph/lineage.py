@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from django.db import connections
-from django.db.models import QuerySet
+from django.db.models import QuerySet, UUIDField
 from django.db.models.expressions import RawSQL
 
 from grow.genre_graph.models import GenreClassificationParent
@@ -123,3 +123,20 @@ def criteria_ascendants(criteria_id, *, using: str = "default") -> list[tuple[UU
     with connection.cursor() as cursor:
         cursor.execute(sql, [pk, MAX_DEGREE])
         return [(field.to_python(uuid), name, degree) for uuid, name, degree in cursor.fetchall()]
+
+
+def criteria_subtree_query(criteria_id, *, using: str = "default") -> RawSQL:
+    """The criteria and its descendants along the display `parent` chain, as a subquery of uuids. Unlike the graph
+    closure, it follows the same single parent as `criteria_ascendants`, so it matches the playlists a reparenting moves."""
+    connection = connections[using]
+    pk = Criteria._meta.pk.get_db_prep_value(criteria_id, connection)
+    criteria = connection.ops.quote_name(Criteria._meta.db_table)
+    sql = f"""
+        WITH RECURSIVE down (uuid, degree) AS (
+            SELECT uuid, 0 FROM {criteria} WHERE uuid = %s
+            UNION ALL SELECT c.uuid, down.degree + 1
+            FROM down JOIN {criteria} c ON c.parent_id = down.uuid WHERE down.degree < %s
+        )
+        SELECT uuid FROM down
+    """
+    return RawSQL(sql, [pk, MAX_DEGREE], output_field=UUIDField())
