@@ -3,14 +3,11 @@
 import * as z from 'zod';
 
 import { zGrowResponseGenreGraphIdentity } from './zGrowResponseGenreGraphIdentity.js';
-import { zGrowResponseGenreGraphProvenance } from './zGrowResponseGenreGraphProvenance.js';
 
 export const zGrowResponseGenreGraphNode = z.intersection(z.unknown(), z.object({
     id: zGrowResponseGenreGraphIdentity,
     name: z.string().min(1),
     isOverview: z.boolean(),
-    overviewType: z.string().optional(),
-    overviewProvenance: zGrowResponseGenreGraphProvenance.optional(),
     isUmbrella: z.boolean().optional(),
     displayParentId: zGrowResponseGenreGraphIdentity.optional(),
     side: z.string().optional(),

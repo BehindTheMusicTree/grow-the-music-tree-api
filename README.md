@@ -382,7 +382,7 @@ import run (it avoids the `query_timeout` 503 of the synchronous `PUT` at prod s
 
 The kit's lineage routes `GET /v1/{genres,tags}/tree/` and `POST /v1/{genres,tags}/tree/import/` answer 405, and the admin no longer writes parents through the legacy `parent` field: the graph is the only source. The lineage tables (`CriteriaLineageRel` and the additional/secondary parent links) were dropped in migration 0193.
 
-Both operations require `contractVersion: 7`. A classification (restricted or a regional expression) can coexist
+Both operations require `contractVersion: 8`. An overview is umbrella exactly when it has a member (a `classification` child). A classification (restricted or a regional expression) can coexist
 with derivation on the same directed pair. An explicit influence on a pair already classified or derived is rejected
 with 400 before publication. Derivation and influence alone grant no semantic descendant access.
 

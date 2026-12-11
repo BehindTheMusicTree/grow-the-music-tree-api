@@ -2,6 +2,7 @@ from collections import defaultdict
 from contextlib import contextmanager
 
 from django.db import connection, transaction
+from the_music_tree_genre_graph import with_derived_umbrellas
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAssignmentState, GenreGraphDataset
 
 from grow.genre_graph.service import (
@@ -70,13 +71,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
             "isOverview": False,
             **node_overrides.get(genre, {}),
         }
-        if node["isOverview"]:
-            node.update(
-                overviewType="current",
-                overviewProvenance=provenance(f"overview-{genre.pk}"),
-                isUmbrella=True,
-            )
-        elif genre.is_umbrella and genre.pk in classified_parents:
+        if genre.is_umbrella and genre.pk in classified_parents:
             node["isUmbrella"] = True
         if genre.parent_id in assigned and (genre.pk, genre.parent_id) in declared:
             node["displayParentId"] = f"LOCAL:{genre.parent_id}"
@@ -88,7 +83,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         if genre not in non_roots and not node["isOverview"]
     ]
     payload = {
-        "contractVersion": 7,
+        "contractVersion": 8,
         "curationExportedOn": "2026-11-14T00:00:00Z",
         "nodes": nodes,
         "relations": [
@@ -105,6 +100,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         ],
     }
     current = GenreGraphDataset.objects.filter(pk=DATASET_KEY).first()
+    payload = with_derived_umbrellas(payload)
     listed = {node["id"] for node in nodes}
     active = current.nodes.filter(is_active=True).values_list("identity", flat=True) if current else []
     retirements = {

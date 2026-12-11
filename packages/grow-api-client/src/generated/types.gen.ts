@@ -3037,10 +3037,10 @@ export type GenreTreeNode = {
 export type GenreTreeParentRefs = Array<string>;
 
 /**
- * Semantic genre graph, contract 7
+ * Semantic genre graph, contract 8
  */
 export type GenreGraph = {
-    contractVersion: 7;
+    contractVersion: 8;
     curationExportedOn: string;
     nodes: Array<GenreGraphNode>;
     relations: Array<GenreGraphRelation>;
@@ -3059,8 +3059,6 @@ export type GenreGraphNode = unknown & {
     id: GenreGraphIdentity;
     name: string;
     isOverview: boolean;
-    overviewType?: 'current' | 'historical';
-    overviewProvenance?: GenreGraphProvenance;
     isUmbrella?: boolean;
     displayParentId?: GenreGraphIdentity;
     side?: 'pop';
@@ -4607,10 +4605,10 @@ export type GrowResponseReferenceGraph = {
 };
 
 /**
- * Semantic genre graph, contract 7
+ * Semantic genre graph, contract 8
  */
 export type GrowResponseGenreGraph = {
-    contractVersion: 7;
+    contractVersion: 8;
     curationExportedOn: string;
     nodes: Array<GrowResponseGenreGraphNode>;
     relations: Array<GrowResponseGenreGraphRelation>;
@@ -4621,8 +4619,6 @@ export type GrowResponseGenreGraphNode = unknown & {
     id: GrowResponseGenreGraphIdentity;
     name: string;
     isOverview: boolean;
-    overviewType?: string;
-    overviewProvenance?: GrowResponseGenreGraphProvenance;
     isUmbrella?: boolean;
     displayParentId?: GrowResponseGenreGraphIdentity;
     side?: string;
@@ -4641,17 +4637,17 @@ export type GrowResponseGenreGraphNode = unknown & {
 
 export type GrowResponseGenreGraphIdentity = string;
 
-export type GrowResponseGenreGraphProvenance = {
-    decisionId: string;
-    source: string;
-    rationale: string;
-};
-
 export type GrowResponseGenreGraphRelation = {
     childId: GrowResponseGenreGraphIdentity;
     parentId: GrowResponseGenreGraphIdentity;
     type: string;
     provenance: GrowResponseGenreGraphProvenance;
+};
+
+export type GrowResponseGenreGraphProvenance = {
+    decisionId: string;
+    source: string;
+    rationale: string;
 };
 
 export type GrowResponseGenreGraphGlobalRoot = {
