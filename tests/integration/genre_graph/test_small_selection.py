@@ -72,19 +72,38 @@ def test_genre_selection_catalogue_and_playback(songs):
         assert client.get(reverse("song-selection"), {**params, "playable": value}).status_code == 400
 
 
-@pytest.mark.parametrize("threshold", [0, 3])
-def test_selection_playback_plan_uses_effective_size(songs, monkeypatch, threshold):
-    monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", threshold)
+def test_selection_playback_plan_follows_membership_revision(songs, monkeypatch):
+    monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", len(ASSIGNMENTS))
     genre = _genre("LOCAL:reggae")
-    with CaptureQueriesContext(connection) as queries:
-        result = APIClient().get(
-            reverse("song-selection"), {"genre": genre.pk, "subgenres": "extended", "playable": "true"}
-        )
-    assert result.status_code == 200
-    assert {row["title"] for row in result.json()["results"]} == set(ASSIGNMENTS)
-    statements = [q["sql"] for q in queries]
-    assert not any("playlist" in sql.lower() for sql in statements)
-    assert ("= ANY(ARRAY(SELECT" in _page_sql(statements)) == (threshold == 3)
+    params = {"genre": genre.pk, "subgenres": "extended", "playable": "true"}
+    client = APIClient()
+
+    def read_selection():
+        with CaptureQueriesContext(connection) as queries:
+            result = client.get(reverse("song-selection"), params)
+        assert result.status_code == 200
+        statements = [q["sql"] for q in queries]
+        assert not any("playlist" in sql.lower() for sql in statements)
+        return {row["title"] for row in result.json()["results"]}, _page_sql(statements)
+
+    titles, sql = read_selection()
+    assert titles == set(ASSIGNMENTS)
+    assert "= ANY(ARRAY(SELECT" in sql
+
+    before = reference_dataset()
+    song_id = songs["unassigned"].pk
+    after = write_song_attributions(
+        song_id=song_id,
+        attributions={"LOCAL:dub": [PROVENANCE]},
+        expected_revision=before.revision,
+        expected_membership_revision=before.membership_revision,
+        expected_assignment_revision=assignment_revision(song_id),
+    )
+    assert after.revision == before.revision
+    assert after.membership_revision != before.membership_revision
+    titles, sql = read_selection()
+    assert titles == set(songs)
+    assert "= ANY(ARRAY(SELECT" not in sql
 
 
 def test_selection_tree_and_grouped_counts(songs):
