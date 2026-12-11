@@ -7,7 +7,7 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GraphS
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions
 
 from grow.genre_graph.models import GenreClassificationParent
-from grow.genre_graph.selection import select_songs
+from grow.genre_graph.selection import require_reference_graph, select_songs
 from grow.genre_graph.service import DATASET_KEY
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.youtube_regions import attemptable, with_region_status
@@ -26,6 +26,7 @@ def parse_genre(value: str) -> UUID | None:
 
 def select_genre_songs(songs, *, genre, coverage, subgenres):
     if genre is None:
+        require_reference_graph()
         if coverage is not None:
             raise ValidationError({"coverage": "Genreless has no coverage selection."})
         if subgenres is not None:

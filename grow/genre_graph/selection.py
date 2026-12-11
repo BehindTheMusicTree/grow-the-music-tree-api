@@ -1,5 +1,6 @@
 import operator
-from functools import reduce
+from functools import lru_cache, reduce
+from uuid import UUID
 
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db.models import BigIntegerField, BooleanField, Case, F, Func, OuterRef, QuerySet, Subquery, Value, When
@@ -7,7 +8,7 @@ from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
-from the_music_tree_genre_kit.genre_graph.models import GraphScope
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset, GenreGraphNode, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions, select_tracks, selected_attributions
 
 from grow.genre_graph.service import DATASET_KEY, reference_dataset
@@ -109,9 +110,31 @@ def _select(songs: QuerySet, *, node, scope: GraphScope, include_descendants: bo
     return songs.filter(_InIdArray(F("pk"), ArraySubquery(attributions.values("track_id"))))
 
 
-def require_reference_graph() -> None:
+def _selection_track_ids(node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool], ...]) -> QuerySet:
+    return (
+        reduce(
+            operator.or_,
+            (
+                selected_attributions(node=node, scope=scope, include_descendants=include_descendants)
+                for scope, include_descendants in parts
+            ),
+        )
+        .order_by()
+        .values("track_id")
+    )
+
+
+@lru_cache(maxsize=4096)
+def _fits_id_array(
+    node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool], ...], _revision: UUID, _membership_revision: UUID
+) -> bool:
+    # This is a plan choice, not a count supplied to clients. A bounded index read avoids counting the largest scopes.
+    return _selection_track_ids(node, parts)[: SMALL_SELECTION_MAX_SONGS + 1].count() <= SMALL_SELECTION_MAX_SONGS
+
+
+def require_reference_graph() -> GenreGraphDataset:
     try:
-        reference_dataset()
+        return reference_dataset()
     except GraphValidationError as error:
         raise ValidationError({"graph": str(error)}) from error
 
@@ -124,7 +147,7 @@ def attributed_songs(songs: QuerySet) -> QuerySet:
 def select_songs(
     songs: QuerySet, *, genre_id, coverage: CriteriaCoverage, subgenres=None, use_legacy_size: bool = True
 ) -> QuerySet:
-    require_reference_graph()
+    dataset = require_reference_graph()
     genres = Genre.objects.select_related("graph_node")
     if use_legacy_size:
         genres = genres.annotate(selection_size=_parts_size(coverage, subgenres))
@@ -139,7 +162,13 @@ def select_songs(
         return songs.none()
     tree = "global" if node.state == "global" else "regional"
     parts = _selection_parts(coverage, subgenres, tree)
-    small = use_legacy_size and genre.selection_size <= SMALL_SELECTION_MAX_SONGS
+    if not use_legacy_size:
+        selection = tuple(parts)
+        track_ids = _selection_track_ids(node, selection)
+        if _fits_id_array(node, selection, dataset.revision, dataset.membership_revision):
+            return songs.filter(_InIdArray(F("pk"), ArraySubquery(track_ids)))
+        return songs.filter(pk__in=track_ids)
+    small = genre.selection_size <= SMALL_SELECTION_MAX_SONGS
     selections = [_select(songs, node=node, scope=scope, include_descendants=inc, small=small) for scope, inc in parts]
     selected = selections[0]
     for other in selections[1:]:

@@ -109,7 +109,8 @@ by video availability. Playable songs require a video, no global unplayable reas
 for the trusted viewer country. With no trusted country, an attempt is allowed unless the policy blocks everywhere
 (e.g. an empty allowlist). Playback and count responses include `X-Playback-Country` and are `private, no-store`.
 
-The selection action only supports forward cursor pagination. Follow `next` with the same filters and country;
+The selection action only supports forward cursor pagination and accepts `true` or `false` for boolean parameters.
+Follow `next` with the same filters and country;
 restart if the selection or graph revision changes. The ordering, `from`, `playable_first`, and `with_total` rules
 below apply. The old catalogue and playlist routes continue to coexist during the migration.
 

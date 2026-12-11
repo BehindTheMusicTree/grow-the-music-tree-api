@@ -150,6 +150,10 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         query.is_valid(raise_exception=True)
         if set(params) - query.fields.keys() - {"from"}:
             raise ParseError("Unknown song selection parameter.")
+        for param in ("playable", "playable_first", "with_total"):
+            # The filterset and paginator consume the original strings, not DRF's coerced booleans.
+            if param in params and params[param] not in {"true", "false"}:
+                raise ValidationError({param: "Must be true or false."})
         try:
             with graph_read_transaction(key=DATASET_KEY) as dataset:
                 filters = SelectionSongFilterSet(data=params, queryset=self.get_queryset(), request=request)
