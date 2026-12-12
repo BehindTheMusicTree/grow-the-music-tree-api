@@ -17,4 +17,7 @@ class TestCase(AppTestCase):
 
     def test_genre_tree_serves_the_reference_graph(self):
         # GET genres/tree/ is the genre tree now; without a published reference graph it is a client error, not a 405.
-        assert self.api_client.get("/v1/genres/tree/").status_code == status.HTTP_400_BAD_REQUEST
+        response = self.api_client.get("/v1/genres/tree/")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "graph" in response.json()["details"]["fieldErrors"]
