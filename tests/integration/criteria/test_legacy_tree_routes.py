@@ -9,8 +9,12 @@ class TestCase(AppTestCase):
     def test_tree_routes_then_405(self):
         for resource in ("genres", "tags"):
             with self.subTest(resource=resource):
-                tree = self.api_client.get(f"/v1/{resource}/tree/")
                 tree_import = self.api_client.post(f"/v1/{resource}/tree/import/")
 
-                assert tree.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
                 assert tree_import.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
+
+        assert self.api_client.get("/v1/tags/tree/").status_code == status.HTTP_405_METHOD_NOT_ALLOWED
+
+    def test_genre_tree_serves_the_reference_graph(self):
+        # GET genres/tree/ is the genre tree now; without a published reference graph it is a client error, not a 405.
+        assert self.api_client.get("/v1/genres/tree/").status_code == status.HTTP_400_BAD_REQUEST
