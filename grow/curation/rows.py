@@ -1,7 +1,7 @@
 import csv
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -27,9 +27,13 @@ from the_music_tree_grow_contracts.curation_lists import (
     ITEM_ID_PATTERN,
     ITEM_PAIR_LISTS,
     KEY_MAX_LENGTH,
+    LOCATION_ALIASES_LIST,
+    LOCATION_QID_COLUMNS,
     QID_ENTITY_LISTS,
+    QID_PATTERN,
     TRADITION_ID_COLUMNS,
     is_optional_column,
+    validate_location_aliases,
 )
 
 from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
@@ -128,7 +132,9 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         elif column in ITEM_ID_COLUMNS and not re.fullmatch(ITEM_ID_PATTERN, value):
             errors[column] = "Must be a Wikidata QID (Q123) or a LOCAL:<slug> id"
             continue
-        if column in TRADITION_ID_COLUMNS and not re.fullmatch(r"Q[0-9]+", value):
+        if (column in LOCATION_QID_COLUMNS and not re.fullmatch(QID_PATTERN, value)) or (
+            column in TRADITION_ID_COLUMNS and not re.fullmatch(r"Q[0-9]+", value)
+        ):
             errors[column] = "Must be a Wikidata QID (Q123)"
             continue
         choices = COLUMN_CHOICES.get(list_name, {}).get(column)
@@ -152,6 +158,8 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         and len({parsed[c] for c in curation_list.key}) == 1
     ):
         errors[curation_list.key[-1]] = "Must differ from " + curation_list.key[0]
+    if not errors and list_name == LOCATION_ALIASES_LIST and parsed["alias_qid"] == parsed["canonical_qid"]:
+        errors["canonical_qid"] = "Must differ from alias_qid"
     if (
         not errors
         and list_name == "cultural_place_overrides"
@@ -476,8 +484,25 @@ def _identity_edge_error(entries: models.QuerySet, parsed: ParsedRow, renamed: A
     return violations[0].message if violations else None
 
 
+def location_alias_pairs(entries: models.QuerySet) -> list[tuple[str, object]]:
+    return list(entries.filter(list_name=LOCATION_ALIASES_LIST).values_list("key", "values__canonical_qid"))
+
+
+def _check_location_alias_edit(entries: models.QuerySet, parsed: ParsedRow) -> None:
+    pairs = location_alias_pairs(entries)
+    try:
+        validate_location_aliases([*pairs, (parsed.key, parsed.values["canonical_qid"])])
+    except ValueError as e:
+        raise RowConflict(str(e)) from e
+
+
 def check_upsert(
-    entries: models.QuerySet, list_name: str, row: dict[str, Any], check_edges: bool = True
+    entries: models.QuerySet,
+    list_name: str,
+    row: dict[str, Any],
+    check_edges: bool = True,
+    *,
+    defer_location_alias_check: bool = False,
 ) -> tuple[ParsedRow, Any]:
     """Validates `row` for an upsert into `entries`: the parsed row, and the entry with its key to update, if any.
 
@@ -512,6 +537,11 @@ def check_upsert(
     if excluded_edge_error:
         raise InvalidRow({CURATION_LISTS[list_name].key[0]: excluded_edge_error})
     entry = entries.filter(list_name=list_name, key=parsed.key).first()
+    if list_name == LOCATION_ALIASES_LIST and not defer_location_alias_check:
+        try:
+            _check_location_alias_edit(entries.exclude(key=parsed.key), parsed)
+        except RowConflict as e:
+            raise InvalidRow({"canonical_qid": str(e)}) from e
     return parsed, entry
 
 
@@ -523,6 +553,8 @@ def check_edit(entries: models.QuerySet, list_name: str, row: dict[str, Any], ex
     lock_writes(entries)
     if entries.filter(list_name=list_name, key=parsed.key).exclude(pk=exclude_pk).exists():
         raise RowConflict(f"An entry with this key already exists in {list_name}")
+    if list_name == LOCATION_ALIASES_LIST:
+        _check_location_alias_edit(entries.exclude(pk=exclude_pk), parsed)
     conflict = find_exclusivity_conflict(entries, list_name, parsed.key, exclude_pk)
     if conflict:
         raise RowConflict(f"{parsed.key} is already in {conflict}; these lists are mutually exclusive")
@@ -585,7 +617,12 @@ def import_csv_dir(
             header = tuple(reader.fieldnames or ())
             if header != columns:
                 raise ValueError(f"{path.name}: header {reader.fieldnames} != {list(columns)}")
-            for line, row in enumerate(reader, start=2):
+            rows: Iterable[dict[str, Any]] = reader
+            if name == LOCATION_ALIASES_LIST:
+                batch = list(reader)
+                validate_location_aliases((row["alias_qid"] or "", row["canonical_qid"]) for row in batch)
+                rows = batch
+            for line, row in enumerate(rows, start=2):
                 try:
                     results[upsert_row(row)] += 1
                 except InvalidRow as e:

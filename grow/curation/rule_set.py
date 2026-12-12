@@ -17,6 +17,8 @@ from the_music_tree_grow_contracts.curation_lists import (
     EXCLUSIVE_LISTS,
     GRAPH_LISTS,
     ITEM_ID_COLUMNS,
+    LOCATION_ALIASES_LIST,
+    validate_location_aliases,
 )
 
 from grow.curation.edges import Action, Relation
@@ -25,9 +27,11 @@ from grow.curation.rows import (
     KEY_SEPARATOR,
     POP_SIDE_LIST,
     SCENE_LIST,
+    InvalidRow,
     find_exclusivity_conflict,
     find_other_pop_child_error,
     find_precedence_cycle,
+    parse_row,
     precedence_cycle_error,
     scene_split_error,
 )
@@ -368,6 +372,31 @@ def find_scene_split_violations(entries: models.QuerySet, edges: Iterable[GenreE
     return violations
 
 
+def find_location_alias_violations(entries: models.QuerySet) -> list[Violation]:
+    pairs: list[tuple[str, object]] = []
+    violations: list[Violation] = []
+    entries = entries.filter(list_name=LOCATION_ALIASES_LIST).order_by("key")
+    for key, values, reason in entries.values_list("key", "values", "reason"):
+        if not isinstance(values, dict) or set(values) != {"canonical_qid"}:
+            violations.append(
+                Violation(LOCATION_ALIASES_LIST, f"Location alias {key}: expected only canonical_qid in values", {key})
+            )
+            continue
+        try:
+            parse_row(
+                LOCATION_ALIASES_LIST, {"alias_qid": key, "canonical_qid": values["canonical_qid"], "reason": reason}
+            )
+        except InvalidRow as e:
+            violations.append(Violation(LOCATION_ALIASES_LIST, f"Location alias {key}: {e.errors}", {key}))
+            continue
+        pairs.append((key, values["canonical_qid"]))
+    try:
+        validate_location_aliases(pairs)
+    except ValueError as e:
+        violations.append(Violation(LOCATION_ALIASES_LIST, str(e), frozenset(alias for alias, _ in pairs)))
+    return violations
+
+
 def find_rule_set_violations(entries: models.QuerySet, edges: Iterable[GenreEdgeRule]) -> list[Violation]:
     """Every invariant the stored curation entries and `edges` break together, in a stable order.
 
@@ -407,6 +436,7 @@ def find_rule_set_violations(entries: models.QuerySet, edges: Iterable[GenreEdge
         addition_keys(entries, overview=False),
         placed_items({ROOTS: global_root_items(entries)}, edges),
     )
+    violations += find_location_alias_violations(entries)
     graph_rows = entries.filter(list_name__in=GRAPH_LISTS).order_by("list_name", "key")
     violations += find_graph_violations(
         [(e.list_name, e.key, e.values) for e in graph_rows], declared_additions(entries)

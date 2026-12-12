@@ -1,3 +1,6 @@
+import re
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -77,6 +80,32 @@ OPTIONAL_COLUMNS = frozenset(
 )
 GENRE_ALIAS_LIST = "genre_alias"
 GENRE_ALIAS_COLUMNS = ("musicbrainz_genre_name", "wikidata_genre_name", "target_item_id", "reason")
+LOCATION_ALIASES_LIST = "location_aliases"
+LOCATION_ALIAS_COLUMNS = ("alias_qid", "canonical_qid", "reason")
+QID_PATTERN = r"Q[1-9][0-9]*"
+LOCATION_QID_COLUMNS = frozenset(LOCATION_ALIAS_COLUMNS[:2])
+
+
+def validate_location_aliases(pairs: Iterable[tuple[str, object]]) -> dict[str, str]:
+    """Validate the entire list before indexing it by alias, so duplicates cannot disappear."""
+    pairs = list(pairs)
+    invalid_aliases = sorted({alias for alias, _ in pairs if not re.fullmatch(QID_PATTERN, alias)})
+    if invalid_aliases:
+        raise ValueError(f"Location aliases must be Wikidata QIDs: {invalid_aliases}")
+    duplicates = sorted(alias for alias, count in Counter(alias for alias, _ in pairs).items() if count > 1)
+    if duplicates:
+        raise ValueError(f"Duplicate location aliases: {', '.join(duplicates)}")
+    validated: list[tuple[str, str]] = []
+    for alias, canonical in sorted(pairs, key=lambda pair: pair[0]):
+        if not isinstance(canonical, str) or not re.fullmatch(QID_PATTERN, canonical):
+            raise ValueError(f"Location alias {alias}: canonical_qid must be a Wikidata QID")
+        if alias == canonical:
+            raise ValueError(f"Location alias {alias} must differ from its canonical QID")
+        validated.append((alias, canonical))
+    chained = sorted({alias for alias, _ in validated} & {canonical for _, canonical in validated})
+    if chained:
+        raise ValueError(f"Location alias targets must not themselves be aliases: {', '.join(chained)}")
+    return dict(validated)
 
 
 def is_optional_column(column: str) -> bool:
@@ -120,6 +149,8 @@ class CurationList:
                 if c in ITEM_ID_COLUMNS
                 else "tradition_id"
                 if c in TRADITION_ID_COLUMNS
+                else "qid"
+                if c in LOCATION_QID_COLUMNS
                 else "entity_id"
                 if c in ENTITY_ID_COLUMNS
                 else "int"
@@ -290,6 +321,13 @@ CURATION_LISTS: dict[str, CurationList] = {
         "keeps them undrawn, `cultural_region` or `macro_region` makes them a map zone, `city` a point under its administrative unit, `admin_unit` a drawn administrative unit (a former region), "
         "`country` a former state (civilization, colony) drawn from a historical source; dated by its time span. "
         "`cultural_region` replaces a Wikidata type, as `admin_unit` and `country` do.",
+    ),
+    LOCATION_ALIASES_LIST: CurationList(
+        "geohistory",
+        ("alias_qid",),
+        LOCATION_ALIAS_COLUMNS,
+        "Wikidata QIDs for the same place, each pointing directly to one canonical place QID. "
+        "Does not select dates, a label, coordinates or geometry.",
     ),
     "entity_exclusions": CurationList(
         "geohistory",

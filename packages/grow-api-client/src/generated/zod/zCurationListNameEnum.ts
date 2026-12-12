@@ -33,6 +33,7 @@ import * as z from 'zod';
  * * `summary_overrides` - summary_overrides
  * * `genre_precedence` - genre_precedence
  * * `entity_additions` - entity_additions
+ * * `location_aliases` - location_aliases
  * * `entity_exclusions` - entity_exclusions
  * * `entity_lineage_overrides` - entity_lineage_overrides
  * * `entity_succession_removals` - entity_succession_removals
@@ -80,6 +81,7 @@ export const zCurationListNameEnum = z.enum([
     'summary_overrides',
     'genre_precedence',
     'entity_additions',
+    'location_aliases',
     'entity_exclusions',
     'entity_lineage_overrides',
     'entity_succession_removals',

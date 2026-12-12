@@ -5,6 +5,7 @@ import * as z from 'zod';
 /**
  * * `item_id` - item_id
  * * `tradition_id` - tradition_id
+ * * `qid` - qid
  * * `entity_id` - entity_id
  * * `int` - int
  * * `bool` - bool
@@ -13,6 +14,7 @@ import * as z from 'zod';
 export const zCurationColumnSpecKindEnumWritable = z.enum([
     'item_id',
     'tradition_id',
+    'qid',
     'entity_id',
     'int',
     'bool',

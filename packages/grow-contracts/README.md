@@ -29,6 +29,10 @@ repository root:
 uv run python -m the_music_tree_grow_contracts.generate
 ```
 
+`curation_export` always includes `location_aliases` (`alias_qid,canonical_qid,reason`), even when empty.
+Use `curation_lists.validate_location_aliases` on the sequence of QID pairs before indexing it by alias: the
+JSON Schema checks individual fields, not uniqueness of alias QIDs or disjointness of aliases and targets.
+
 ## Staging prereleases
 
 Each merge into `develop` that touches `src/` or `pyproject.toml` publishes `X.Y.Z.devN` to PyPI (`Grow contracts prerelease` workflow):

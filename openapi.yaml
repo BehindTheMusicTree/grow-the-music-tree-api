@@ -6127,6 +6127,7 @@ components:
       enum:
       - item_id
       - tradition_id
+      - qid
       - entity_id
       - int
       - bool
@@ -6135,6 +6136,7 @@ components:
       description: |-
         * `item_id` - item_id
         * `tradition_id` - tradition_id
+        * `qid` - qid
         * `entity_id` - entity_id
         * `int` - int
         * `bool` - bool
@@ -6373,6 +6375,7 @@ components:
       - summary_overrides
       - genre_precedence
       - entity_additions
+      - location_aliases
       - entity_exclusions
       - entity_lineage_overrides
       - entity_succession_removals
@@ -6420,6 +6423,7 @@ components:
         * `summary_overrides` - summary_overrides
         * `genre_precedence` - genre_precedence
         * `entity_additions` - entity_additions
+        * `location_aliases` - location_aliases
         * `entity_exclusions` - entity_exclusions
         * `entity_lineage_overrides` - entity_lineage_overrides
         * `entity_succession_removals` - entity_succession_removals
@@ -11454,6 +11458,25 @@ components:
             - entity_kind
             - reason
             additionalProperties: false
+        location_aliases:
+          type: array
+          items:
+            type: object
+            properties:
+              alias_qid:
+                type: string
+                pattern: ^(?:Q[1-9][0-9]*(?![\s\S]))$
+              canonical_qid:
+                type: string
+                pattern: ^(?:Q[1-9][0-9]*(?![\s\S]))$
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - alias_qid
+            - canonical_qid
+            - reason
+            additionalProperties: false
         entity_exclusions:
           type: array
           items:
@@ -11841,6 +11864,7 @@ components:
       - summary_overrides
       - genre_precedence
       - entity_additions
+      - location_aliases
       - entity_exclusions
       - entity_lineage_overrides
       - entity_succession_removals

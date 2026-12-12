@@ -36,6 +36,39 @@ def _violations() -> list:
     return find_rule_set_violations(CurationEntry.objects.filter(user=None), GenreEdgeRule.objects.filter(user=None))
 
 
+class TestLocationAliasViolations(AppTestCase):
+    def test_manager_upsert_prevents_chains_and_export_rejects_stored_chains(self):
+        name = "location_aliases"
+        CurationEntry.objects.upsert(name, {"alias_qid": A, "canonical_qid": B, "reason": "Same place"})
+        c = "Q999991003"
+        with pytest.raises(InvalidRow, match=f"Location alias targets must not themselves be aliases: {B}"):
+            CurationEntry.objects.upsert(name, {"alias_qid": B, "canonical_qid": c, "reason": "Same place"})
+
+        CurationEntry.objects.bulk_create(
+            [CurationEntry(user=None, list_name=name, key=B, values={"canonical_qid": c}, reason="Same place")]
+        )
+        [violation] = _violations()
+        assert violation.kind == name
+        assert violation.items == {A, B}
+        response = self.api_client.get(path=reverse("curation-export"))
+        assert response.status_code == status.HTTP_409_CONFLICT
+        assert violation.message in str(response.json())
+
+    def test_export_rejects_malformed_stored_location_alias_rows(self):
+        for values, reason, error in (
+            ({"canonical_qid": B}, "", "Required"),
+            ({"canonical_qid": B, "alias_qid": "Q42"}, "Same place", "expected only canonical_qid"),
+        ):
+            with self.subTest(values=values, reason=reason):
+                CurationEntry.objects.filter(list_name="location_aliases").delete()
+                CurationEntry.objects.bulk_create(
+                    [CurationEntry(user=None, list_name="location_aliases", key=A, values=values, reason=reason)]
+                )
+                response = self.api_client.get(path=reverse("curation-export"))
+                assert response.status_code == status.HTTP_409_CONFLICT
+                assert error in str(response.json())
+
+
 class TestRootRegionalConflict(AppTestCase):
     def test_regional_rule_on_a_root_then_invalid_row(self):
         _root(A)

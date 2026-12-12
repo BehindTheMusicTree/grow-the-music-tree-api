@@ -4,12 +4,13 @@ import tempfile
 from io import StringIO
 from pathlib import Path
 
+import pytest
 from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.urls import reverse
-from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS
+from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS, EDGE_COLUMNS
 
 from grow.curation.rows import SEED_DIR
 from grow.model.curation.CurationEntry import CurationEntry
@@ -89,6 +90,31 @@ class TestCase(AppTestCase):
                 raise AssertionError("expected CommandError")
 
         assert CurationEntry.objects.count() == total
+
+    def test_import_location_aliases_checks_duplicates_and_final_stored_state(self):
+        name = "location_aliases"
+        CurationEntry.objects.upsert(name, {"alias_qid": "Q1", "canonical_qid": "Q2", "reason": "Same place"})
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d)
+            for list_name, spec in CURATION_LISTS.items():
+                (directory / f"{list_name}.csv").write_text(",".join(spec.columns) + "\n", encoding="utf-8")
+            (directory / "genre_edges.csv").write_text(",".join(EDGE_COLUMNS) + "\n", encoding="utf-8")
+            file = directory / f"{name}.csv"
+            header = "alias_qid,canonical_qid,reason\n"
+            file.write_text(header + "Q2,Q3,r\nQ2,Q3,r\n", encoding="utf-8")
+            with pytest.raises(CommandError, match="Duplicate location aliases: Q2"):
+                call_command("import_curation_csvs", str(directory), stdout=StringIO())
+            file.write_text(header + "Q2,Q3,r\n", encoding="utf-8")
+            with pytest.raises(CommandError, match="Imported rule set is invalid: Location alias targets"):
+                call_command("import_curation_csvs", str(directory), stdout=StringIO())
+            assert list(CurationEntry.objects.filter(list_name=name).values_list("key", flat=True)) == ["Q1"]
+
+            file.write_text(header + "Q2,Q3,r\nQ1,Q3,r\n", encoding="utf-8")
+            call_command("import_curation_csvs", str(directory), stdout=StringIO())
+            assert dict(CurationEntry.objects.filter(list_name=name).values_list("key", "values__canonical_qid")) == {
+                "Q1": "Q3",
+                "Q2": "Q3",
+            }
 
     def test_b13_missing_list_file_then_error_without_substitution(self):
         with tempfile.TemporaryDirectory() as d:

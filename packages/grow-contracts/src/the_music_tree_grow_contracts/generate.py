@@ -21,6 +21,9 @@ from the_music_tree_grow_contracts.curation_lists import (
     ITEM_ID_PATTERN,
     QID_ENTITY_LISTS,
 )
+from the_music_tree_grow_contracts.curation_lists import (
+    QID_PATTERN as STRICT_QID_PATTERN,
+)
 
 SCHEMA_PATH = SCHEMAS_DIR / "curation_export.schema.json"
 SCHEMA_ID = (
@@ -52,6 +55,8 @@ def _column_pattern(list_name: str, column: str, kind: str) -> str | None:
     if kind == "item_id":
         graph_id = list_name in GRAPH_LISTS or (list_name == GENRE_ALIAS_LIST and column == "target_item_id")
         return GRAPH_ITEM_ID_PATTERN if graph_id else ITEM_ID_PATTERN
+    if kind == "qid":
+        return STRICT_QID_PATTERN + r"(?![\s\S])"
     if kind == "tradition_id":
         return QID_PATTERN
     if kind == "entity_id":
