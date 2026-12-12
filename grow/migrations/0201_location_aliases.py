@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0199_drop_legacy_song_genre"),
+        ("grow", "0200_genre_umbrella_graph_contract_8"),
     ]
 
     operations = [

@@ -414,13 +414,11 @@ def _store_contract_6_graph() -> None:
             "id": node_id,
             "name": node_id,
             "isOverview": True,
-            "overviewType": "current",
-            "overviewProvenance": provenance(f"overview-{node_id}"),
-            "isUmbrella": True,
+            "isUmbrella": False,
         }
 
     payload = {
-        "contractVersion": 7,
+        "contractVersion": 8,
         "curationExportedOn": "2026-11-14T00:00:00Z",
         "nodes": [
             overview(OVERVIEW_A),

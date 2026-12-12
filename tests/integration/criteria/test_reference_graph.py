@@ -336,7 +336,7 @@ def test_e01_graph_endpoint_round_trip_permissions_and_conflict(payload):
     assert loaded.status_code == 200
     result = assert_response_matches_schema(loaded, url)
     assert result["revision"] == assert_response_matches_schema(response, url, "put")["revision"]
-    assert result["graph"]["contractVersion"] == 7
+    assert result["graph"]["contractVersion"] == 8
     assert {node["id"] for node in result["graph"]["nodes"]} == set(body["mapping"])
     assert all(result["mapping"].values())
     assert graph_client("pipeline").put(url, body, format="json").status_code == 409
@@ -1010,7 +1010,7 @@ def test_permanent_binding_migration_rejects_invalid_existing_rows(payload):
 @pytest.mark.parametrize("dataset_key,identity", [("other", "LOCAL:free"), ("grow", "LOCAL:different")])
 def test_unbound_genre_cannot_claim_incompatible_free_node(dataset_key, identity):
     dataset = GenreGraphDataset.objects.create(
-        key=dataset_key, contract_version=7, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
+        key=dataset_key, contract_version=8, curation_exported_on=datetime(2026, 1, 1, tzinfo=UTC)
     )
     node = GenreGraphNode.objects.create(dataset=dataset, identity=identity, is_umbrella=False, is_overview=False)
     genre = ModelFixtureFactory(None).create_genre("Unbound")

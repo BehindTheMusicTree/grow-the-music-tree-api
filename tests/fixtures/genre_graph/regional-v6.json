@@ -1,5 +1,5 @@
 {
-  "contractVersion": 7,
+  "contractVersion": 8,
   "curationExportedOn": "2026-11-14T00:00:00Z",
   "nodes": [
     {
@@ -71,96 +71,48 @@
       "id": "LOCAL:jamaica",
       "name": "Music of Jamaica",
       "isOverview": true,
-      "overviewType": "current",
-      "overviewProvenance": {
-        "decisionId": "overview-jamaica",
-        "source": "fixture:regional-graph-v4",
-        "rationale": "Synthetic acceptance fixture; no production taxonomy decision."
-      },
       "isUmbrella": true
     },
     {
       "id": "LOCAL:france",
       "name": "Music of France",
       "isOverview": true,
-      "overviewType": "current",
-      "overviewProvenance": {
-        "decisionId": "overview-france",
-        "source": "fixture:regional-graph-v4",
-        "rationale": "Synthetic acceptance fixture; no production taxonomy decision."
-      },
       "isUmbrella": true
     },
     {
       "id": "LOCAL:britain",
       "name": "Music of Britain",
       "isOverview": true,
-      "overviewType": "current",
-      "overviewProvenance": {
-        "decisionId": "overview-britain",
-        "source": "fixture:regional-graph-v4",
-        "rationale": "Synthetic acceptance fixture; no production taxonomy decision."
-      },
       "isUmbrella": true
     },
     {
       "id": "LOCAL:brittany",
       "name": "Music of Brittany",
       "isOverview": true,
-      "overviewType": "current",
-      "overviewProvenance": {
-        "decisionId": "overview-brittany",
-        "source": "fixture:regional-graph-v4",
-        "rationale": "Synthetic acceptance fixture; no production taxonomy decision."
-      },
       "isUmbrella": true
     },
     {
       "id": "LOCAL:ancient-rome",
       "name": "Music of Ancient Rome",
       "isOverview": true,
-      "overviewType": "historical",
-      "overviewProvenance": {
-        "decisionId": "overview-ancient-rome",
-        "source": "fixture:regional-graph-v4",
-        "rationale": "Synthetic acceptance fixture; no production taxonomy decision."
-      },
       "isUmbrella": false
     },
     {
       "id": "LOCAL:kingdom-france",
       "name": "Music of the Kingdom of France",
       "isOverview": true,
-      "overviewType": "historical",
-      "overviewProvenance": {
-        "decisionId": "overview-kingdom-france",
-        "source": "fixture:regional-graph-v4",
-        "rationale": "Synthetic acceptance fixture; no production taxonomy decision."
-      },
       "isUmbrella": false
     },
     {
       "id": "LOCAL:world",
       "name": "Regional groupings",
       "isOverview": true,
-      "overviewType": "current",
-      "overviewProvenance": {
-        "decisionId": "overview-world",
-        "source": "fixture:regional-graph-v4",
-        "rationale": "Synthetic acceptance fixture; no production taxonomy decision."
-      },
       "isUmbrella": true
     },
     {
       "id": "LOCAL:usa",
       "name": "Music of the United States",
       "isOverview": true,
-      "overviewType": "current",
-      "overviewProvenance": {
-        "decisionId": "overview-usa",
-        "source": "fixture:regional-graph-v4",
-        "rationale": "Synthetic acceptance fixture; no production taxonomy decision."
-      },
       "isUmbrella": true
     },
     {
