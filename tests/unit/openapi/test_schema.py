@@ -102,8 +102,9 @@ def test_genre_operations_have_typed_responses(schema):
     assert "409" in paths["/v1/genres/graph/import-runs/"]["post"]["responses"]
     for path in ("/v1/genres/graph/", "/v1/genres/{uuid}/alias-of/"):
         assert paths[path], path
-    legacy = ("/v1/genres/tree/", "/v1/genres/tree/import/", "/v1/tags/tree/", "/v1/tags/tree/import/")
+    legacy = ("/v1/genres/tree/import/", "/v1/genres/selection-tree/", "/v1/tags/tree/", "/v1/tags/tree/import/")
     assert not set(legacy) & set(paths)
+    assert _ok_body(schema, "/v1/genres/tree/")["$ref"].endswith("/SelectionTree")
     assert not [path for path in paths if "/trees/" in path or path.endswith("/secondary-parents/")]
     tree_params = {p["name"] for p in paths["/v1/genre-playlists/tree/"]["get"]["parameters"]}
     assert "tree_name" in tree_params

@@ -1,18 +1,23 @@
+from uuid import UUID
+
 import pytest
 from django.db import connection, transaction
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
+from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphNode, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import selected_attributions
 
 from grow.genre_graph import selection
+from grow.genre_graph.models import GenreClassificationParent
 from grow.genre_graph.selection import _parts_size, _selection_parts, _selection_size
 from grow.genre_graph.service import reference_dataset, write_song_attributions
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
+from grow.model.song.Song import Song
 from tests.integration.criteria.test_reference_graph import (
     assignment_revision,
     import_graph,
@@ -106,15 +111,18 @@ def test_selection_playback_plan_follows_membership_revision(songs, monkeypatch)
     assert "= ANY(ARRAY(SELECT" not in sql
 
 
-def test_selection_tree_and_grouped_counts(songs):
+def test_genre_tree_and_grouped_counts(songs):
     client = APIClient()
     with CaptureQueriesContext(connection) as tree_queries:
-        tree = client.get(reverse("genre-selection-tree"))
+        tree = client.get(reverse("genre-tree"))
     with CaptureQueriesContext(connection) as count_queries:
         counts = client.get(reverse("genre-grouped-selection-counts"))
     assert len(tree_queries) <= 8
     assert len(count_queries) <= 9
-    assert not any("playlist" in q["sql"].lower() for q in (*tree_queries, *count_queries))
+    tree_playlist_sql = [q["sql"].lower() for q in tree_queries if "playlist" in q["sql"].lower()]
+    assert len(tree_playlist_sql) == 1 and "grow_criteria_playlist" in tree_playlist_sql[0]
+    assert "track_playlist_rel" not in " ".join(q["sql"].lower() for q in tree_queries)
+    assert not any("playlist" in q["sql"].lower() for q in count_queries)
     assert tree.status_code == counts.status_code == 200
     dub, french_dub = [str(_genre(identity).pk) for identity in ("LOCAL:dub", "LOCAL:french-dub")]
     assert {node["uuid"] for node in tree.json()["nodes"]} >= {dub, french_dub}
@@ -125,6 +133,64 @@ def test_selection_tree_and_grouped_counts(songs):
     genreless = client.get(reverse("song-selection"), {"genre": "genreless"})
     assert [row["title"] for row in genreless.json()["results"]] == ["unassigned"]
     assert genreless.json()["results"][0]["genre"] is None
+
+
+def _tree_nodes(client=None):
+    response = (client or APIClient()).get(reverse("genre-tree"))
+    assert response.status_code == 200, response.content
+    return response.json(), {node["uuid"]: node for node in response.json()["nodes"]}
+
+
+def test_genre_tree_carries_the_genre_fields_by_uuid(songs):
+    dub, reggae, french_dub, french_reggae = (
+        _genre(identity) for identity in ("LOCAL:dub", "LOCAL:reggae", "LOCAL:french-dub", "LOCAL:french-reggae")
+    )
+    Genre.objects.filter(pk=dub.pk).update(side=CriteriaSide.POP)
+    Genre.objects.filter(pk=reggae.pk).update(is_umbrella=True)
+    Genre.objects.filter(pk=french_dub.pk).update(wikidata_id=None)
+    # viewsCount reads the genre playlist counter until #805: sync memberships as a genre change does in production.
+    for name, views in (("dub", 1000), ("french dub", 250), ("french reggae", 40)):
+        Song.objects.filter(pk=songs[name].pk).update(youtube_view_count=views)
+        Song.objects.sync_genre_playlists(Song.objects.get(pk=songs[name].pk))
+
+    _, nodes = _tree_nodes()
+
+    assert nodes[str(dub.pk)]["side"] == "pop"
+    assert nodes[str(reggae.pk)]["side"] is None
+    assert nodes[str(dub.pk)]["isUmbrella"] is False
+    assert nodes[str(reggae.pk)]["isUmbrella"] is True
+    assert nodes[str(dub.pk)]["wikidataId"] == dub.wikidata_id
+    assert nodes[str(french_dub.pk)]["wikidataId"] is None
+    assert nodes[str(french_reggae.pk)]["viewsCount"] == 40
+    assert nodes[str(french_dub.pk)]["viewsCount"] == 250
+    assert nodes[str(dub.pk)]["viewsCount"] == 1250
+    assert nodes[str(reggae.pk)]["viewsCount"] == 1290
+
+
+def test_genre_tree_keeps_a_genre_without_a_playlist_at_zero_views(songs):
+    genre = _genre("LOCAL:french-reggae")
+    genre.criteria_playlist.delete()
+
+    _, nodes = _tree_nodes()
+
+    assert nodes[str(genre.pk)]["viewsCount"] == 0
+
+
+def test_genre_tree_keeps_one_node_per_genre_and_every_parent_edge(songs):
+    body, nodes = _tree_nodes()
+    ids = {UUID(uuid) for uuid in nodes}
+    assert len(ids) == len(body["nodes"])
+    display_parent = dict(Genre.objects.filter(pk__in=ids).values_list("pk", "parent_id"))
+    for uuid, node in nodes.items():
+        parent = display_parent[UUID(uuid)]
+        assert node["displayParentId"] == (str(parent) if parent in ids else None)
+    classification = GenreClassificationParent.objects.filter(parent_id__in=ids, child_id__in=ids)
+    expected = {(str(parent), str(child)) for parent, child in classification.values_list("parent_id", "child_id")}
+    expected |= {(str(parent), str(child)) for child, parent in display_parent.items() if parent in ids}
+    assert {(edge["parentId"], edge["childId"]) for edge in body["edges"]} == expected
+    french_dub = _genre("LOCAL:french-dub")
+    incoming = {(edge["parentId"], edge["childId"]) for edge in body["edges"] if edge["childId"] == str(french_dub.pk)}
+    assert incoming == {(str(_genre(identity).pk), str(french_dub.pk)) for identity in ("LOCAL:dub", "LOCAL:france")}
 
 
 def test_selection_uses_all_published_paths_without_duplicate_songs(songs, payload):
@@ -150,7 +216,7 @@ def test_selection_uses_all_published_paths_without_duplicate_songs(songs, paylo
         dataset = import_graph(payload, mapping, dataset.revision)
         page = client.get(reverse("song-selection"), params)
         counts = client.get(reverse("genre-selection-counts"), scope)
-        tree = client.get(reverse("genre-selection-tree"))
+        tree = client.get(reverse("genre-tree"))
         assert page.status_code == counts.status_code == tree.status_code == 200
         assert [row["uuid"] for row in page.json()["results"]] == [str(songs["dub"].pk)] * expected
         assert page.json()["next"] is None

@@ -2,6 +2,9 @@
 
 import * as z from 'zod';
 
+import { zCriteriaSide } from './zCriteriaSide.js';
+import { zNullEnum } from './zNullEnum.js';
+
 export const zSelectionTreeNode = z.object({
     uuid: z.uuid(),
     name: z.string(),
@@ -10,5 +13,12 @@ export const zSelectionTreeNode = z.object({
     rootId: z.uuid().nullable(),
     scene: z.string().nullable(),
     isUnacceptedRoot: z.boolean(),
-    tmtId: z.string().nullable()
+    tmtId: z.string().nullable(),
+    side: z.union([
+        zCriteriaSide,
+        zNullEnum
+    ]),
+    isUmbrella: z.boolean(),
+    wikidataId: z.string().nullable(),
+    viewsCount: z.int().gte(0)
 });

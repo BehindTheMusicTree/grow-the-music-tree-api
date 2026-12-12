@@ -727,7 +727,7 @@ export { zV1GenresSelectionCountsRetrieveQuery } from './zod/zV1GenresSelectionC
 export { zV1GenresSelectionCountsRetrieveResponse } from './zod/zV1GenresSelectionCountsRetrieveResponse.js';
 export { zV1GenresSelectionCountsGroupedRetrieveQuery } from './zod/zV1GenresSelectionCountsGroupedRetrieveQuery.js';
 export { zV1GenresSelectionCountsGroupedRetrieveResponse } from './zod/zV1GenresSelectionCountsGroupedRetrieveResponse.js';
-export { zV1GenresSelectionTreeRetrieveResponse } from './zod/zV1GenresSelectionTreeRetrieveResponse.js';
+export { zV1GenresTreeRetrieveResponse } from './zod/zV1GenresTreeRetrieveResponse.js';
 export { zV1GenresUnacceptedRootsListResponse } from './zod/zV1GenresUnacceptedRootsListResponse.js';
 export { zV1GenresUnacceptedRootsAcceptCreateBody } from './zod/zV1GenresUnacceptedRootsAcceptCreateBody.js';
 export { zV1GenresUnacceptedRootsAcceptCreateResponse } from './zod/zV1GenresUnacceptedRootsAcceptCreateResponse.js';

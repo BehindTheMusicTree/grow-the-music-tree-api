@@ -31,10 +31,10 @@ from grow.genre_graph.selection import require_reference_graph
 from grow.genre_graph.service import reference_dataset
 from grow.genre_graph.snapshot import graph_snapshot
 from grow.genre_graph.song_selection import (
+    genre_tree,
     grouped_song_counts,
     parse_genre,
     select_genre_songs,
-    selection_tree,
     song_counts,
 )
 from grow.model.criteria.children.genre.Genre import Genre
@@ -136,14 +136,15 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
 
     list = graph_snapshot(CriteriaViewSet.list)
     retrieve = graph_snapshot(CriteriaViewSet.retrieve)
-    tree = graph_snapshot(CriteriaViewSet.tree)
 
+    # Replaces the kit's parent-only tree, which CriteriaViewSet still answers with 405 for tags.
     @extend_schema(responses=SelectionTreeSerializer, filters=False)
-    @action(detail=False, methods=["get"], url_path="selection-tree")
+    @action(detail=False, methods=["get"], url_path="tree", pagination_class=None)
     @graph_snapshot
-    def selection_tree(self, request):
+    def tree(self, request):
+        """Published genre tree: one node per genre UUID, with its display parent, and every parent edge."""
         require_reference_graph()
-        return Response(selection_tree(reference_dataset().revision))
+        return Response(genre_tree(reference_dataset().revision))
 
     @extend_schema(parameters=[SelectionScopeQuery], responses=SelectionCountSerializer, filters=False)
     @action(detail=False, methods=["get"], url_path="selection-counts")

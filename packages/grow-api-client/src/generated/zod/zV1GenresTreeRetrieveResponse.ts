@@ -4,4 +4,4 @@ import * as z from 'zod';
 
 import { zGrowResponseSelectionTree } from './zGrowResponseSelectionTree.js';
 
-export const zV1GenresSelectionTreeRetrieveResponse = zGrowResponseSelectionTree;
+export const zV1GenresTreeRetrieveResponse = zGrowResponseSelectionTree;

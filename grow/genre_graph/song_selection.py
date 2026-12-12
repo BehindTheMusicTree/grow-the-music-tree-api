@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from django.db.models import Case, Count, F, FilteredRelation, Q, When
+from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
 from the_music_tree_genre_kit.criteria.selection.coverage import parse_coverage
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GraphScope
@@ -84,10 +85,25 @@ def grouped_song_counts(songs, country):
     ] + [{"genre_id": None, "catalogue_count": genreless_catalogue, "playable_count": genreless_playable}]
 
 
-def selection_tree(revision):
+def genre_tree(revision):
     genres = Genre.objects.filter(user__isnull=True, is_excluded=False).exclude(graph_node__is_active=False)
-    rows = genres.order_by("pk").values(
-        "uuid", "_name", "tree_name", "parent_id", "root_id", "scene", "is_unaccepted_root", "tmt_id"
+    rows = (
+        genres.annotate(views_count=Coalesce(F("criteria_playlist__views_count"), 0))
+        .order_by("pk")
+        .values(
+            "uuid",
+            "_name",
+            "tree_name",
+            "parent_id",
+            "root_id",
+            "scene",
+            "is_unaccepted_root",
+            "tmt_id",
+            "side",
+            "is_umbrella",
+            "wikidata_id",
+            "views_count",
+        )
     )
     nodes = {row["uuid"]: row for row in rows}
     edges = set(
