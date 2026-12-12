@@ -85,7 +85,7 @@ def grouped_song_counts(songs, country):
     ] + [{"genre_id": None, "catalogue_count": genreless_catalogue, "playable_count": genreless_playable}]
 
 
-def selection_tree(revision):
+def genre_tree(revision):
     genres = Genre.objects.filter(user__isnull=True, is_excluded=False).exclude(graph_node__is_active=False)
     rows = (
         genres.annotate(views_count=Coalesce(F("criteria_playlist__views_count"), 0))

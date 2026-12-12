@@ -92,6 +92,11 @@ Regional genres only accept `all` among the legacy values. Contract 4 scopes wor
 Use `GET /v1/genres/tree/` for the published tree. Its `nodes` and `edges` use genre UUIDs;
 `displayParentId` identifies the display parent, while `edges` includes additional direct parents. Display edges do
 not define song coverage. `revision` identifies the published graph, not a cursor or a playlist.
+Each node also carries the genre's stored `side` (`core`, `pop` or `null`), `isUmbrella`, `wikidataId` (an item ID or
+a `LOCAL:` identity, `null` when absent) and `viewsCount`: the genre's global weight, the summed YouTube views of the
+playable songs its genre playlist holds, ancestors' playlists including their descendants' songs, unfiltered by
+artist, country or scope. A genre without a playlist weighs `0`. Until #805 this weight is read from the genre
+playlist counter; its replacement keeps the same value per genre UUID.
 
 Use `GET /v1/library/songs/selection/?genre=<uuid>` to browse all catalogue songs in that selection, or add
 `playable=true` for playback. `playable=false` selects songs that are not playable for the viewer. Results are songs,

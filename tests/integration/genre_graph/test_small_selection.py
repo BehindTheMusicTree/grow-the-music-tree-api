@@ -111,7 +111,7 @@ def test_selection_playback_plan_follows_membership_revision(songs, monkeypatch)
     assert "= ANY(ARRAY(SELECT" not in sql
 
 
-def test_selection_tree_and_grouped_counts(songs):
+def test_genre_tree_and_grouped_counts(songs):
     client = APIClient()
     with CaptureQueriesContext(connection) as tree_queries:
         tree = client.get(reverse("genre-tree"))
@@ -141,7 +141,7 @@ def _tree_nodes(client=None):
     return response.json(), {node["uuid"]: node for node in response.json()["nodes"]}
 
 
-def test_selection_tree_carries_the_genre_fields_by_uuid(songs):
+def test_genre_tree_carries_the_genre_fields_by_uuid(songs):
     dub, reggae, french_dub, french_reggae = (
         _genre(identity) for identity in ("LOCAL:dub", "LOCAL:reggae", "LOCAL:french-dub", "LOCAL:french-reggae")
     )
@@ -167,7 +167,7 @@ def test_selection_tree_carries_the_genre_fields_by_uuid(songs):
     assert nodes[str(reggae.pk)]["viewsCount"] == 1290
 
 
-def test_selection_tree_keeps_a_genre_without_a_playlist_at_zero_views(songs):
+def test_genre_tree_keeps_a_genre_without_a_playlist_at_zero_views(songs):
     genre = _genre("LOCAL:french-reggae")
     genre.criteria_playlist.delete()
 
@@ -176,7 +176,7 @@ def test_selection_tree_keeps_a_genre_without_a_playlist_at_zero_views(songs):
     assert nodes[str(genre.pk)]["viewsCount"] == 0
 
 
-def test_selection_tree_keeps_one_node_per_genre_and_every_parent_edge(songs):
+def test_genre_tree_keeps_one_node_per_genre_and_every_parent_edge(songs):
     body, nodes = _tree_nodes()
     ids = {UUID(uuid) for uuid in nodes}
     assert len(ids) == len(body["nodes"])

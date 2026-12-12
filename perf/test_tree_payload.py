@@ -30,7 +30,7 @@ def test_global_tree_payload_budget():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_genre_selection_tree_payload_budget():
+def test_genre_tree_payload_budget():
     response = AppApiClient().get(reverse("genre-tree"))
     assert response.status_code == status.HTTP_200_OK
     nodes = response.json()["nodes"]
