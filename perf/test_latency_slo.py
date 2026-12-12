@@ -208,7 +208,7 @@ PATHS = {
         {"genre": _largest_genre_uuid(), "subgenres": "extended"},
     ),
     "genre selection counts (grouped)": lambda: (reverse("genre-grouped-selection-counts"), {}),
-    "genre selection tree": lambda: (reverse("genre-selection-tree"), {}),
+    "genre selection tree": lambda: (reverse("genre-tree"), {}),
     # The fixture walks every song in milliseconds; perf/test_artists_name_plan.py and staging guard the scale case.
     "songs artists_name (rare, with total)": _songs_by_rare_artist_name,
     "songs artists_name (broad, first page)": lambda: (

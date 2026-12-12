@@ -136,12 +136,13 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
 
     list = graph_snapshot(CriteriaViewSet.list)
     retrieve = graph_snapshot(CriteriaViewSet.retrieve)
-    tree = graph_snapshot(CriteriaViewSet.tree)
 
+    # Replaces the kit's parent-only tree, which CriteriaViewSet still answers with 405 for tags.
     @extend_schema(responses=SelectionTreeSerializer, filters=False)
-    @action(detail=False, methods=["get"], url_path="selection-tree")
+    @action(detail=False, methods=["get"], url_path="tree", pagination_class=None)
     @graph_snapshot
-    def selection_tree(self, request):
+    def tree(self, request):
+        """Published genre tree: one node per genre UUID, with its display parent, and every parent edge."""
         require_reference_graph()
         return Response(selection_tree(reference_dataset().revision))
 

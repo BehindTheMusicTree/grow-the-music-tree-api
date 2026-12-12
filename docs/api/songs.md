@@ -89,7 +89,7 @@ Regional genres only accept `all` among the legacy values. Contract 4 scopes wor
 
 #### Genre selection without playlists
 
-Use `GET /v1/genres/selection-tree/` for the published tree. Its `nodes` and `edges` use genre UUIDs;
+Use `GET /v1/genres/tree/` for the published tree. Its `nodes` and `edges` use genre UUIDs;
 `displayParentId` identifies the display parent, while `edges` includes additional direct parents. Display edges do
 not define song coverage. `revision` identifies the published graph, not a cursor or a playlist.
 

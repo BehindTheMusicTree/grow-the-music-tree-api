@@ -2157,9 +2157,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/GroupedSelectionCount'
           description: ''
-  /v1/genres/selection-tree/:
+  /v1/genres/tree/:
     get:
-      operationId: v1_genres_selection_tree_retrieve
+      operationId: v1_genres_tree_retrieve
+      description: 'Published genre tree: one node per genre UUID, with its display
+        parent, and every parent edge.'
       tags:
       - v1
       security:
@@ -9535,15 +9537,32 @@ components:
           type:
           - string
           - 'null'
+        side:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaSide'
+          - $ref: '#/components/schemas/NullEnum'
+        isUmbrella:
+          type: boolean
+        wikidataId:
+          type:
+          - string
+          - 'null'
+        viewsCount:
+          type: integer
+          minimum: 0
       required:
       - displayParentId
+      - isUmbrella
       - isUnacceptedRoot
       - name
       - rootId
       - scene
+      - side
       - tmtId
       - treeName
       - uuid
+      - viewsCount
+      - wikidataId
     SongAssignGenre:
       type: object
       properties:

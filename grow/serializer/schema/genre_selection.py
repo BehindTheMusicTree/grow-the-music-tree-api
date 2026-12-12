@@ -3,6 +3,7 @@ from typing import override
 from django.db.models import Prefetch
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions
 
 from grow.genre_graph.service import DATASET_KEY
@@ -86,6 +87,10 @@ class SelectionTreeNodeSerializer(serializers.Serializer):
     scene = serializers.CharField(allow_null=True)
     is_unaccepted_root = serializers.BooleanField()
     tmt_id = serializers.CharField(allow_null=True)
+    side = serializers.ChoiceField(choices=CriteriaSide.choices, allow_null=True)
+    is_umbrella = serializers.BooleanField()
+    wikidata_id = serializers.CharField(allow_null=True)
+    views_count = serializers.IntegerField(min_value=0)
 
 
 class SelectionTreeEdgeSerializer(serializers.Serializer):

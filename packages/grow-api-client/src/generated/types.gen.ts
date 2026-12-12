@@ -2050,6 +2050,10 @@ export type SelectionTreeNode = {
     scene: string | null;
     isUnacceptedRoot: boolean;
     tmtId: string | null;
+    side: CriteriaSide | NullEnum;
+    isUmbrella: boolean;
+    wikidataId: string | null;
+    viewsCount: number;
 };
 
 export type SongAssignGenre = {
@@ -4745,6 +4749,10 @@ export type GrowResponseSelectionTreeNode = {
     scene: string | null;
     isUnacceptedRoot: boolean;
     tmtId: string | null;
+    side: GrowResponseCriteriaSide | GrowResponseNullEnum;
+    isUmbrella: boolean;
+    wikidataId: string | null;
+    viewsCount: number;
 };
 
 export type GrowResponseSelectionTreeEdge = {
@@ -8970,18 +8978,18 @@ export type V1GenresSelectionCountsGroupedRetrieveResponses = {
 
 export type V1GenresSelectionCountsGroupedRetrieveResponse = V1GenresSelectionCountsGroupedRetrieveResponses[keyof V1GenresSelectionCountsGroupedRetrieveResponses];
 
-export type V1GenresSelectionTreeRetrieveData = {
+export type V1GenresTreeRetrieveData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/v1/genres/selection-tree/';
+    url: '/v1/genres/tree/';
 };
 
-export type V1GenresSelectionTreeRetrieveResponses = {
+export type V1GenresTreeRetrieveResponses = {
     200: GrowResponseSelectionTree;
 };
 
-export type V1GenresSelectionTreeRetrieveResponse = V1GenresSelectionTreeRetrieveResponses[keyof V1GenresSelectionTreeRetrieveResponses];
+export type V1GenresTreeRetrieveResponse = V1GenresTreeRetrieveResponses[keyof V1GenresTreeRetrieveResponses];
 
 export type V1GenresUnacceptedRootsListData = {
     body?: never;
