@@ -472,3 +472,21 @@ class TestOverviewKindFromGraph(AppTestCase):
 
         with pytest.raises(GraphValidationError):
             reference_overview_flags()
+
+
+class TestIso3166QidViolations(AppTestCase):
+    def test_export_rejects_malformed_stored_iso_3166_rows(self):
+        for values, error in (
+            ({"decision": "map", "wikidata_id": ""}, "Required when decision is map"),
+            ({"decision": "unmapped", "wikidata_id": "Q1"}, "Must be empty when decision is unmapped"),
+            ({"decision": "map"}, "expected only decision and wikidata_id"),
+            ({"decision": "unmapped", "wikidata_id": None}, "Must be a string"),
+        ):
+            with self.subTest(values=values):
+                CurationEntry.objects.filter(list_name="iso_3166_qids").delete()
+                CurationEntry.objects.bulk_create(
+                    [CurationEntry(user=None, list_name="iso_3166_qids", key="IT-TO", values=values, reason="x")]
+                )
+                response = self.api_client.get(path=reverse("curation-export"))
+                assert response.status_code == status.HTTP_409_CONFLICT
+                assert error in str(response.json())

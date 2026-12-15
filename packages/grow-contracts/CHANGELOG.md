@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+
+- Breaking for a strict consumer: `curation_export` carries a new required list `iso_3166_qids` (`code, decision, wikidata_id, reason`, keyed by `code`). `decision` is `map` (`wikidata_id` names the item) or `unmapped` (`wikidata_id` empty); several codes may share one item. `wikidata_id` is a QID of its own in this list, not a tradition id. `validate_iso_3166_decision` checks the decision rule.
+
 ## 0.7.0
 
 - Breaking for a strict consumer: `curation_export` requires `location_aliases` (`alias_qid, canonical_qid, reason`). `validate_location_aliases` rejects duplicate aliases, self-aliases, chains and cycles before returning a mapping.

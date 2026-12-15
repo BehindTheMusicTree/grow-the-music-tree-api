@@ -23,16 +23,19 @@ from the_music_tree_grow_contracts.curation_lists import (
     GRAPH_LISTS,
     GRAPH_PAIR_LISTS,
     INT_COLUMNS,
+    ISO_3166_CODE_PATTERN,
+    ISO_3166_QIDS_LIST,
     ITEM_ID_COLUMNS,
     ITEM_ID_PATTERN,
     ITEM_PAIR_LISTS,
     KEY_MAX_LENGTH,
     LOCATION_ALIASES_LIST,
-    LOCATION_QID_COLUMNS,
     QID_ENTITY_LISTS,
     QID_PATTERN,
     TRADITION_ID_COLUMNS,
     is_optional_column,
+    qid_columns,
+    validate_iso_3166_decision,
     validate_location_aliases,
 )
 
@@ -111,7 +114,7 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
             except ValueError:
                 errors[column] = "Must be a boolean"
             continue
-        if is_optional_column(column) and column not in curation_list.key and (value is None or value == ""):
+        if is_optional_column(column, list_name) and column not in curation_list.key and (value is None or value == ""):
             parsed[column] = ""
             continue
         if not isinstance(value, str) or not value.strip():
@@ -132,7 +135,10 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         elif column in ITEM_ID_COLUMNS and not re.fullmatch(ITEM_ID_PATTERN, value):
             errors[column] = "Must be a Wikidata QID (Q123) or a LOCAL:<slug> id"
             continue
-        if (column in LOCATION_QID_COLUMNS and not re.fullmatch(QID_PATTERN, value)) or (
+        if list_name == ISO_3166_QIDS_LIST and column == "code" and not re.fullmatch(ISO_3166_CODE_PATTERN, value):
+            errors[column] = "Must be an ISO 3166-1 alpha-2 or ISO 3166-2 code (FR, IT-TO)"
+            continue
+        if (column in qid_columns(list_name) and not re.fullmatch(QID_PATTERN, value)) or (
             column in TRADITION_ID_COLUMNS and not re.fullmatch(r"Q[0-9]+", value)
         ):
             errors[column] = "Must be a Wikidata QID (Q123)"
@@ -160,6 +166,11 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         errors[curation_list.key[-1]] = "Must differ from " + curation_list.key[0]
     if not errors and list_name == LOCATION_ALIASES_LIST and parsed["alias_qid"] == parsed["canonical_qid"]:
         errors["canonical_qid"] = "Must differ from alias_qid"
+    if not errors and list_name == ISO_3166_QIDS_LIST:
+        try:
+            validate_iso_3166_decision(parsed["decision"], parsed["wikidata_id"])
+        except ValueError as e:
+            errors["wikidata_id"] = str(e)
     if (
         not errors
         and list_name == "cultural_place_overrides"
@@ -199,7 +210,11 @@ def to_row(list_name: str, key: str, values: dict[str, Any], reason: str) -> dic
     fields = {**dict(zip(curation_list.key, key.split(KEY_SEPARATOR), strict=True)), **values, "reason": reason}
     # An optional or boolean column added to a list after its entries were stored has no stored value.
     return {
-        c: fields.get(c, "") if is_optional_column(c) else fields.get(c, False) if c in BOOL_COLUMNS else fields[c]
+        c: fields.get(c, "")
+        if is_optional_column(c, list_name)
+        else fields.get(c, False)
+        if c in BOOL_COLUMNS
+        else fields[c]
         for c in curation_list.columns
     }
 

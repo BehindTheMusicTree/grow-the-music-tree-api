@@ -18,6 +18,8 @@ from the_music_tree_grow_contracts.curation_lists import (
     GENRE_ALIAS_LIST,
     GRAPH_ITEM_ID_PATTERN,
     GRAPH_LISTS,
+    ISO_3166_CODE_PATTERN,
+    ISO_3166_QIDS_LIST,
     ITEM_ID_PATTERN,
     QID_ENTITY_LISTS,
 )
@@ -52,6 +54,8 @@ def _non_empty() -> dict[str, Any]:
 
 
 def _column_pattern(list_name: str, column: str, kind: str) -> str | None:
+    if list_name == ISO_3166_QIDS_LIST and column == "code":
+        return ISO_3166_CODE_PATTERN + r"(?![\s\S])"
     if kind == "item_id":
         graph_id = list_name in GRAPH_LISTS or (list_name == GENRE_ALIAS_LIST and column == "target_item_id")
         return GRAPH_ITEM_ID_PATTERN if graph_id else ITEM_ID_PATTERN
@@ -78,7 +82,25 @@ def _column_schema(list_name: str, column: str, kind: str, optional: bool) -> di
 
 def _list_schema(list_name: str) -> dict[str, Any]:
     specs = CURATION_LISTS[list_name].column_specs(list_name)
-    return _rows(_object({s["name"]: _column_schema(list_name, s["name"], s["kind"], s["optional"]) for s in specs}))
+    row = _object({s["name"]: _column_schema(list_name, s["name"], s["kind"], s["optional"]) for s in specs})
+    if list_name == ISO_3166_QIDS_LIST:
+        # `wikidata_id` is filled exactly when `decision` is `map`; `unmapped` leaves it empty.
+        row["allOf"] = [
+            {
+                "if": {"properties": {"decision": {"const": "map"}}, "required": ["decision"]},
+                "then": {
+                    "required": ["wikidata_id"],
+                    "properties": {
+                        "wikidata_id": {"type": "string", "pattern": f"^(?:{STRICT_QID_PATTERN}(?![\\s\\S]))$"}
+                    },
+                },
+            },
+            {
+                "if": {"properties": {"decision": {"const": "unmapped"}}, "required": ["decision"]},
+                "then": {"required": ["wikidata_id"], "properties": {"wikidata_id": {"const": ""}}},
+            },
+        ]
+    return _rows(row)
 
 
 def _edge_schema() -> dict[str, Any]:

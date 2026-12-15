@@ -16,6 +16,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     DECISION_ID_COLUMN,
     EXCLUSIVE_LISTS,
     GRAPH_LISTS,
+    ISO_3166_QIDS_LIST,
     ITEM_ID_COLUMNS,
     LOCATION_ALIASES_LIST,
     validate_location_aliases,
@@ -372,6 +373,27 @@ def find_scene_split_violations(entries: models.QuerySet, edges: Iterable[GenreE
     return violations
 
 
+def find_iso_3166_qid_violations(entries: models.QuerySet) -> list[Violation]:
+    """Each stored ISO 3166 row re-read through `parse_row`, so a row written outside the API cannot reach the export."""
+    violations: list[Violation] = []
+    for key, values, reason in (
+        entries.filter(list_name=ISO_3166_QIDS_LIST).order_by("key").values_list("key", "values", "reason")
+    ):
+        if not isinstance(values, dict) or set(values) != {"decision", "wikidata_id"}:
+            violations.append(
+                Violation(ISO_3166_QIDS_LIST, f"ISO 3166 code {key}: expected only decision and wikidata_id", {key})
+            )
+            continue
+        try:
+            # parse_row normalizes null to "" on write, but the export emits stored values unchanged.
+            if values["wikidata_id"] is None:
+                raise InvalidRow({"wikidata_id": "Must be a string"})
+            parse_row(ISO_3166_QIDS_LIST, {"code": key, **values, "reason": reason})
+        except InvalidRow as e:
+            violations.append(Violation(ISO_3166_QIDS_LIST, f"ISO 3166 code {key}: {e.errors}", {key}))
+    return violations
+
+
 def find_location_alias_violations(entries: models.QuerySet) -> list[Violation]:
     pairs: list[tuple[str, object]] = []
     violations: list[Violation] = []
@@ -437,6 +459,7 @@ def find_rule_set_violations(entries: models.QuerySet, edges: Iterable[GenreEdge
         placed_items({ROOTS: global_root_items(entries)}, edges),
     )
     violations += find_location_alias_violations(entries)
+    violations += find_iso_3166_qid_violations(entries)
     graph_rows = entries.filter(list_name__in=GRAPH_LISTS).order_by("list_name", "key")
     violations += find_graph_violations(
         [(e.list_name, e.key, e.values) for e in graph_rows], declared_additions(entries)
