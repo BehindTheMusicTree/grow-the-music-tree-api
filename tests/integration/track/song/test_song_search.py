@@ -111,7 +111,11 @@ class TestSongSearchValidation(AppTestCase):
         assert anonymous_code == status.HTTP_400_BAD_REQUEST
 
     def test_exhausted_song_search_does_not_block_other_searches(self):
-        with self.song_search_quota(num_proxies=0):
+        # The other scopes need a low rate too: at 120/min, a bucket shared across scopes would never reach 429 here.
+        with (
+            self.song_search_quota(num_proxies=0),
+            patch.dict(ScopedRateThrottle.THROTTLE_RATES, {"artist-search": "2/min", "genre-search": "2/min"}),
+        ):
             assert [self.search_from(CLIENT_A) for _ in range(3)] == [400, 400, status.HTTP_429_TOO_MANY_REQUESTS]
             for name in ("artist-search", "genre-search"):
                 response = self.api_client.get(path=reverse(name), data={"q": "a"}, REMOTE_ADDR=CLIENT_A)
