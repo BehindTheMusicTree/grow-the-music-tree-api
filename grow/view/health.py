@@ -20,7 +20,10 @@ class HealthCheckView(APIView):
 
     @extend_schema(
         responses={
-            status.HTTP_200_OK: HealthSerializer,
+            status.HTTP_200_OK: OpenApiResponse(
+                HealthSerializer,
+                description="`healthy`, or `degraded` when the cache check failed: non-admin song reads then fail.",
+            ),
             status.HTTP_503_SERVICE_UNAVAILABLE: OpenApiResponse(
                 HealthSerializer, description="The database check failed."
             ),
@@ -36,11 +39,17 @@ class HealthCheckView(APIView):
         }
 
         db_healthy = self._check_database(health_status)
-        self._check_cache(health_status)
+        cache_healthy = self._check_cache(health_status)
 
         if not db_healthy:
             health_status["status"] = "unhealthy"
             return Response(health_status, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        # Redis backs the songs-list throttle, so non-admin song reads fail closed without it. Still
+        # answer 200: deploy gates and container probes read the status code, and restarting or
+        # rolling back the API cannot fix Redis. Monitors read `status` instead.
+        if not cache_healthy:
+            health_status["status"] = "degraded"
 
         return Response(health_status, status=status.HTTP_200_OK)
 
@@ -62,7 +71,16 @@ class HealthCheckView(APIView):
             cache.set(test_key, "ok", timeout=10)
             result = cache.get(test_key)
 
-            health_status["checks"]["cache"] = {"status": "ok" if result == "ok" else "warning"}
-
         except Exception as e:
-            health_status["checks"]["cache"] = {"status": "warning", "message": str(e)}
+            health_status["checks"]["cache"] = {"status": "error", "message": str(e)}
+            return False
+
+        if result != "ok":
+            health_status["checks"]["cache"] = {
+                "status": "error",
+                "message": "The cache did not return the written value.",
+            }
+            return False
+
+        health_status["checks"]["cache"] = {"status": "ok"}
+        return True

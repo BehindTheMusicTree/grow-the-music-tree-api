@@ -4,11 +4,6 @@ import * as z from 'zod';
 
 /**
  * * `ok` - ok
- * * `warning` - warning
  * * `error` - error
  */
-export const zHealthCheckEntryStatusEnum = z.enum([
-    'ok',
-    'warning',
-    'error'
-]);
+export const zHealthCheckEntryStatusEnum = z.enum(['ok', 'error']);

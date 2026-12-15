@@ -4,6 +4,11 @@ import * as z from 'zod';
 
 /**
  * * `healthy` - healthy
+ * * `degraded` - degraded
  * * `unhealthy` - unhealthy
  */
-export const zHealthStatusEnum = z.enum(['healthy', 'unhealthy']);
+export const zHealthStatusEnum = z.enum([
+    'healthy',
+    'degraded',
+    'unhealthy'
+]);

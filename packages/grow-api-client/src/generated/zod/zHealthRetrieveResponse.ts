@@ -4,4 +4,7 @@ import * as z from 'zod';
 
 import { zGrowResponseHealth } from './zGrowResponseHealth.js';
 
+/**
+ * `healthy`, or `degraded` when the cache check failed: non-admin song reads then fail.
+ */
 export const zHealthRetrieveResponse = zGrowResponseHealth;
