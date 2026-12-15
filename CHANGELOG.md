@@ -12,6 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [18.0.2] - 2026-12-15
+
+### Fixed
+
+- `GET /health/` reports `status: "degraded"` (still HTTP 200) when the cache check fails, and the cache check reports `error` instead of `warning`: since the `songs-list` throttle, non-admin song reads fail with 500 without Redis, so `healthy` was wrong during a Redis outage (seen on staging, infrastructure#415). Monitors should alert on `status != "healthy"`. Covered by `tests/test_health.py`.
+
 ## [18.0.1] - 2026-11-24
 
 ### Fixed
