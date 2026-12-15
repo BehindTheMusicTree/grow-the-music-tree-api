@@ -138,6 +138,13 @@ below apply. The old catalogue and playlist routes continue to coexist during th
 - `with_total` accepts only `true` or `false`. `pagination=cursor` is deprecated and has no effect; another
   `pagination` value, or `cursor` with `page`, returns 400.
 
+#### Rate limit
+
+Non-admin callers share one `songs-list` budget (120/min) across the list (`GET songs/`) and selection
+(`GET songs/selection/`) reads: per client address when anonymous, per user otherwise, and a separate key for the
+pipeline. A refused read answers `429` with `Retry-After` (seconds) before it reads the genre graph; retry after that
+delay. Admins are exempt. Detail and write actions are not throttled.
+
 #### List by artist
 
 An explicit `page` selects the numbered pagination used by released artist panels and playback queues. This mode
