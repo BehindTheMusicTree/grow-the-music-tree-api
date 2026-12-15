@@ -1,3 +1,7 @@
+import os
+
+from django.core.exceptions import ImproperlyConfigured
+
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ("djangorestframework_camel_case.render.CamelCaseJSONRenderer",),
     "DEFAULT_PARSER_CLASSES": (
@@ -46,3 +50,12 @@ SPECTACULAR_SETTINGS = {
     ],
     "CAMELIZE_NAMES": False,
 }
+
+
+def trusted_proxy_count() -> int:
+    """Proxy hops in front of the app, read at startup: DRF takes the client address from X-Forwarded-For at this depth."""
+    raw = os.environ.get("TRUSTED_PROXY_COUNT")
+    # ASCII digits only: int() would also accept signs, whitespace and other Unicode digits.
+    if raw is None or not raw.isascii() or not raw.isdigit():
+        raise ImproperlyConfigured("TRUSTED_PROXY_COUNT must be a non-negative integer.")
+    return int(raw)

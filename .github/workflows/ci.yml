@@ -31,6 +31,7 @@ jobs:
         GOOGLE_OAUTH_CLIENT_ID=mypy-ci-dummy-client-id
         ADMIN_GOOGLE_SUB=mypy-ci-dummy-sub
         YOUTUBE_API_KEY=mypy-ci-dummy-youtube-key
+        TRUSTED_PROXY_COUNT=0
         DATABASE_URL=postgres://mypy:mypy@localhost:5432/mypy
         REDIS_URL=redis://localhost:6379/0
       uv-sync-args: "--all-extras"

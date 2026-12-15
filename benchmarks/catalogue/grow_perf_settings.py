@@ -13,6 +13,7 @@ for _name, _value in {
     "GOOGLE_OAUTH_CLIENT_ID": "grow-perf-inert",
     "ADMIN_GOOGLE_SUB": "grow-perf-inert",
     "YOUTUBE_API_KEY": "grow-perf-inert",
+    "TRUSTED_PROXY_COUNT": "0",
     "REDIS_URL": "redis://127.0.0.1:6379/0",
 }.items():
     os.environ[_name] = _value

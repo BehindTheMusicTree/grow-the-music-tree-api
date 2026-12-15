@@ -19,6 +19,7 @@ def test_runtime_settings_reject_non_postgres_databases(monkeypatch, background_
     ):
         monkeypatch.setenv(key, "test")
     monkeypatch.setenv("GROW_BACKGROUND_BACKEND", background_backend)
+    monkeypatch.setenv("TRUSTED_PROXY_COUNT", "0")
     monkeypatch.setenv("DATABASE_URL", url)
 
     with pytest.raises(ImproperlyConfigured, match="DATABASE_URL must configure a PostgreSQL database"):
