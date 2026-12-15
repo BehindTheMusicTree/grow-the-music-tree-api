@@ -54,6 +54,7 @@ from grow.view.pagination.OptionalTotalPagination import (
 )
 from grow.view.pagination.song_cursor import SongCursor, cursor_ordering
 from grow.view.permission.IsAdmin import IsAdmin
+from grow.view.throttle.SongsListThrottle import SongsListThrottle
 from grow.view.viewset.GrowModelViewSet import GrowModelViewSet
 from grow.view.viewset.mixin.BulkImportRunMixin import assignment_part_upload_action, bulk_import_run_actions
 from grow.view.viewset.model.HistoryActionMixin import HistoryActionMixin
@@ -126,6 +127,15 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         response["Cache-Control"] = "private, no-store"
         response["X-Playback-Country"] = viewer_country(request) or "unknown"
         return response
+
+    def get_throttles(self):
+        # Admins read the lists unthrottled; the search action keeps its own ScopedRateThrottle via throttle_classes.
+        if self.action in {"list", "selection"} and not self._is_admin():
+            return [SongsListThrottle()]
+        return super().get_throttles()
+
+    def _is_admin(self) -> bool:
+        return self.request.auth is not None and self.request.auth.role == "admin"
 
     def list(self, *args, **kwargs):
         try:
