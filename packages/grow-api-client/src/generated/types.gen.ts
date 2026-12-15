@@ -1294,10 +1294,9 @@ export type HealthCheckEntry = {
 
 /**
  * * `ok` - ok
- * * `warning` - warning
  * * `error` - error
  */
-export type HealthCheckEntryStatusEnum = 'ok' | 'warning' | 'error';
+export type HealthCheckEntryStatusEnum = 'ok' | 'error';
 
 export type HealthChecks = {
     database: HealthCheckEntry;
@@ -1306,9 +1305,10 @@ export type HealthChecks = {
 
 /**
  * * `healthy` - healthy
+ * * `degraded` - degraded
  * * `unhealthy` - unhealthy
  */
-export type HealthStatusEnum = 'healthy' | 'unhealthy';
+export type HealthStatusEnum = 'healthy' | 'degraded' | 'unhealthy';
 
 /**
  * * `created` - Created
@@ -3193,6 +3193,7 @@ export type GrowResponseHealth = {
 
 /**
  * * `healthy` - healthy
+ * * `degraded` - degraded
  * * `unhealthy` - unhealthy
  */
 export type GrowResponseHealthStatusEnum = string;
@@ -3213,7 +3214,6 @@ export type GrowResponseHealthCheckEntry = {
 
 /**
  * * `ok` - ok
- * * `warning` - warning
  * * `error` - error
  */
 export type GrowResponseHealthCheckEntryStatusEnum = string;
@@ -6091,16 +6091,16 @@ export type GenreSimpleWritable = {
 
 /**
  * * `ok` - ok
- * * `warning` - warning
  * * `error` - error
  */
-export type HealthCheckEntryStatusEnumWritable = 'ok' | 'warning' | 'error';
+export type HealthCheckEntryStatusEnumWritable = 'ok' | 'error';
 
 /**
  * * `healthy` - healthy
+ * * `degraded` - degraded
  * * `unhealthy` - unhealthy
  */
-export type HealthStatusEnumWritable = 'healthy' | 'unhealthy';
+export type HealthStatusEnumWritable = 'healthy' | 'degraded' | 'unhealthy';
 
 /**
  * * `created` - Created
@@ -6722,13 +6722,13 @@ export type GenreGraphIdentityWritable = string;
 
 /**
  * * `healthy` - healthy
+ * * `degraded` - degraded
  * * `unhealthy` - unhealthy
  */
 export type GrowResponseHealthStatusEnumWritable = string;
 
 /**
  * * `ok` - ok
- * * `warning` - warning
  * * `error` - error
  */
 export type GrowResponseHealthCheckEntryStatusEnumWritable = string;
@@ -7711,6 +7711,9 @@ export type HealthRetrieveErrors = {
 export type HealthRetrieveError = HealthRetrieveErrors[keyof HealthRetrieveErrors];
 
 export type HealthRetrieveResponses = {
+    /**
+     * `healthy`, or `degraded` when the cache check failed: non-admin song reads then fail.
+     */
     200: GrowResponseHealth;
 };
 
