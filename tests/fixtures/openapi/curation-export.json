@@ -35,6 +35,7 @@
   "summary_overrides": [],
   "genre_precedence": [],
   "entity_additions": [],
+  "iso_3166_qids": [],
   "location_aliases": [],
   "entity_exclusions": [],
   "entity_lineage_overrides": [],

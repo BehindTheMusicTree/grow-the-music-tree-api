@@ -100,6 +100,35 @@ class TestCase(AppTestCase):
         assert patched.status_code == status.HTTP_200_OK
         assert self.api_client.get(path=export_url).json()[name] == [replacement, other]
 
+    def test_iso_3166_qids_rejects_each_rule_and_accepts_a_shared_item(self):
+        name = "iso_3166_qids"
+        export_url = reverse("curation-export")
+        assert self.api_client.get(path=export_url).json()[name] == []
+        row = {"code": "IT-TO", "decision": "map", "wikidata_id": "Q18288162", "reason": "Metropolitan city"}
+        for column, invalid in (
+            ("code", "it-to"),
+            ("code", "ITA"),
+            ("code", "IT-TOOO"),
+            ("decision", "maybe"),
+            ("wikidata_id", "Q0"),
+            ("wikidata_id", "LOCAL:city"),
+            ("wikidata_id", ""),
+        ):
+            with self.subTest(column=column, invalid=invalid):
+                assert self._create({**row, column: invalid}, name).status_code == status.HTTP_400_BAD_REQUEST
+        assert self._create({**row, "decision": "unmapped"}, name).status_code == status.HTTP_400_BAD_REQUEST
+        unmapped = {"code": "AQ", "decision": "unmapped", "wikidata_id": "", "reason": "No item"}
+        assert self._create({**unmapped, "wikidata_id": "Q1"}, name).status_code == status.HTTP_400_BAD_REQUEST
+
+        assert self._create(row, name).status_code == status.HTTP_201_CREATED
+        assert self._create(row, name).status_code == status.HTTP_400_BAD_REQUEST
+        shared = {"code": "ES-RI", "decision": "map", "wikidata_id": "Q12345", "reason": "Shared item"}
+        assert self._create(shared, name).status_code == status.HTTP_201_CREATED
+        assert self._create({**shared, "code": "ES-LO"}, name).status_code == status.HTTP_201_CREATED
+        assert self._create(unmapped, name).status_code == status.HTTP_201_CREATED
+        exported = self.api_client.get(path=export_url).json()[name]
+        assert exported == [unmapped, {**shared, "code": "ES-LO"}, shared, row]
+
     def test_create_then_row_snake_case_and_history(self):
         response = self._create(ITEM)
 

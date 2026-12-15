@@ -6,6 +6,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     COLUMN_CHOICES,
     CURATION_LISTS,
     ENTITY_ID_PATTERN,
+    validate_iso_3166_decision,
     validate_location_aliases,
 )
 from the_music_tree_grow_contracts.generate import build_curation_export_schema
@@ -64,3 +65,53 @@ def test_entity_id_pattern_accepts_qids_periods_and_glottocodes(value: str) -> N
 @pytest.mark.parametrize("value", ["Q33946@0", "Q33946@", "Q33946@1918-1939", "q33946@1918"])
 def test_entity_id_pattern_rejects_malformed_periods(value: str) -> None:
     assert not re.fullmatch(ENTITY_ID_PATTERN, value)
+
+
+def test_iso_3166_qids_columns_and_schema() -> None:
+    spec = CURATION_LISTS["iso_3166_qids"]
+    assert spec.source == "geohistory"
+    assert spec.key == ("code",)
+    assert spec.columns == ("code", "decision", "wikidata_id", "reason")
+    validator = Draft202012Validator(build_curation_export_schema()["properties"]["iso_3166_qids"])
+    validator.validate(
+        [
+            {"code": "IT-TO", "decision": "map", "wikidata_id": "Q18288162", "reason": "Metropolitan city"},
+            {"code": "ES-RI", "decision": "map", "wikidata_id": "Q12345", "reason": "Shared item"},
+            {"code": "ES-LO", "decision": "map", "wikidata_id": "Q12345", "reason": "Shared item"},
+            {"code": "AQ", "decision": "unmapped", "wikidata_id": "", "reason": "No item"},
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"code": "it-to", "decision": "map", "wikidata_id": "Q1", "reason": "x"},
+        {"code": "ITA", "decision": "map", "wikidata_id": "Q1", "reason": "x"},
+        {"code": "IT\n", "decision": "map", "wikidata_id": "Q1", "reason": "x"},
+        {"code": "IT", "decision": "maybe", "wikidata_id": "Q1", "reason": "x"},
+        {"code": "IT", "decision": "map", "wikidata_id": "", "reason": "x"},
+        {"code": "AQ", "decision": "unmapped", "wikidata_id": "Q1", "reason": "x"},
+        {"code": "IT", "decision": "map", "wikidata_id": "Q0", "reason": "x"},
+    ],
+)
+def test_iso_3166_qids_schema_rejects(row: dict[str, str]) -> None:
+    validator = Draft202012Validator(build_curation_export_schema()["properties"]["iso_3166_qids"])
+    assert not validator.is_valid([row])
+
+
+@pytest.mark.parametrize(
+    ("decision", "wikidata_id", "message"),
+    [
+        ("map", "", "Required when decision is map"),
+        ("unmapped", "Q1", "Must be empty when decision is unmapped"),
+    ],
+)
+def test_iso_3166_decision_rejects(decision: str, wikidata_id: str, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        validate_iso_3166_decision(decision, wikidata_id)
+
+
+def test_iso_3166_decision_accepts_shared_item_and_unmapped() -> None:
+    validate_iso_3166_decision("map", "Q12345")
+    validate_iso_3166_decision("unmapped", "")

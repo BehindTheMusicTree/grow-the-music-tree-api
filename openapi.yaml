@@ -6377,6 +6377,7 @@ components:
       - summary_overrides
       - genre_precedence
       - entity_additions
+      - iso_3166_qids
       - location_aliases
       - entity_exclusions
       - entity_lineage_overrides
@@ -6425,6 +6426,7 @@ components:
         * `summary_overrides` - summary_overrides
         * `genre_precedence` - genre_precedence
         * `entity_additions` - entity_additions
+        * `iso_3166_qids` - iso_3166_qids
         * `location_aliases` - location_aliases
         * `entity_exclusions` - entity_exclusions
         * `entity_lineage_overrides` - entity_lineage_overrides
@@ -11477,6 +11479,53 @@ components:
             - entity_kind
             - reason
             additionalProperties: false
+        iso_3166_qids:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                pattern: ^(?:[A-Z]{2}(?:-[A-Z0-9]{1,3})?(?![\s\S]))$
+              decision:
+                type: string
+                enum:
+                - map
+                - unmapped
+              wikidata_id:
+                type: string
+                pattern: ^(?:Q[1-9][0-9]*(?![\s\S]))?$
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - code
+            - decision
+            - wikidata_id
+            - reason
+            additionalProperties: false
+            allOf:
+            - if:
+                properties:
+                  decision:
+                    const: map
+                required:
+                - decision
+              then:
+                properties:
+                  wikidata_id:
+                    type: string
+                    pattern: ^(?:Q[1-9][0-9]*(?![\s\S]))$
+            - if:
+                properties:
+                  decision:
+                    const: unmapped
+                required:
+                - decision
+              then:
+                properties:
+                  wikidata_id:
+                    const: ''
         location_aliases:
           type: array
           items:
@@ -11883,6 +11932,7 @@ components:
       - summary_overrides
       - genre_precedence
       - entity_additions
+      - iso_3166_qids
       - location_aliases
       - entity_exclusions
       - entity_lineage_overrides

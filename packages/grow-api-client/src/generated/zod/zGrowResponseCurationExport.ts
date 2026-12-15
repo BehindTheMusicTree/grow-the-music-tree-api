@@ -163,6 +163,12 @@ export const zGrowResponseCurationExport = z.object({
         entity_kind: z.string(),
         reason: z.string().min(1)
     })),
+    iso_3166_qids: z.array(z.intersection(z.unknown(), z.object({
+        code: z.string().regex(/^(?:[A-Z]{2}(?:-[A-Z0-9]{1,3})?(?![\s\S]))$/),
+        decision: z.string(),
+        wikidata_id: z.string().regex(/^(?:Q[1-9][0-9]*(?![\s\S]))?$/),
+        reason: z.string().min(1)
+    }))),
     location_aliases: z.array(z.object({
         alias_qid: z.string().regex(/^(?:Q[1-9][0-9]*(?![\s\S]))$/),
         canonical_qid: z.string().regex(/^(?:Q[1-9][0-9]*(?![\s\S]))$/),

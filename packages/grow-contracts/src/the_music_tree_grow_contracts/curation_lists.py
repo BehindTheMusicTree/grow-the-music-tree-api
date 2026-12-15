@@ -50,6 +50,7 @@ ENTITY_ID_COLUMNS = frozenset(
 )
 TRADITION_ID_COLUMNS = frozenset({"wikidata_id", "from_wikidata_id", "to_wikidata_id"})
 """Columns holding the QID of a Wikidata music tradition."""
+ISO_3166_QIDS_LIST = "iso_3166_qids"
 QID_ENTITY_LISTS = frozenset({"entity_additions"})
 """Entity lists whose `entity_id` is always a QID: a Glottocode already comes from Glottolog."""
 COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
@@ -62,6 +63,7 @@ COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
     "region_overrides": {"region_id": ("americas", "europe", "africa", "asia", "oceania", "religions")},
     "entity_additions": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
     "entity_period_splits": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
+    ISO_3166_QIDS_LIST: {"decision": ("map", "unmapped")},
 }
 """Per list, the closed set of values of its enumerated columns."""
 INT_COLUMNS = frozenset({"start_year", "end_year"})
@@ -84,6 +86,11 @@ LOCATION_ALIASES_LIST = "location_aliases"
 LOCATION_ALIAS_COLUMNS = ("alias_qid", "canonical_qid", "reason")
 QID_PATTERN = r"Q[1-9][0-9]*"
 LOCATION_QID_COLUMNS = frozenset(LOCATION_ALIAS_COLUMNS[:2])
+ISO_3166_CODE_PATTERN = r"[A-Z]{2}(?:-[A-Z0-9]{1,3})?"
+"""An ISO 3166-1 alpha-2 country code or an ISO 3166-2 subdivision code. Shape only: the code's existence is checked by the pipelines against the iso-codes inventory."""
+# `wikidata_id` is a tradition column elsewhere, so this list narrows it to a QID of its own: a stricter, optional one.
+LIST_OPTIONAL_COLUMNS: dict[str, frozenset[str]] = {ISO_3166_QIDS_LIST: frozenset({"wikidata_id"})}
+LIST_QID_COLUMNS: dict[str, frozenset[str]] = {ISO_3166_QIDS_LIST: frozenset({"wikidata_id"})}
 
 
 def validate_location_aliases(pairs: Iterable[tuple[str, object]]) -> dict[str, str]:
@@ -108,8 +115,20 @@ def validate_location_aliases(pairs: Iterable[tuple[str, object]]) -> dict[str, 
     return dict(validated)
 
 
-def is_optional_column(column: str) -> bool:
-    return column in OPTIONAL_COLUMNS
+def is_optional_column(column: str, list_name: str) -> bool:
+    return column in OPTIONAL_COLUMNS or column in LIST_OPTIONAL_COLUMNS.get(list_name, frozenset())
+
+
+def qid_columns(list_name: str) -> frozenset[str]:
+    return LOCATION_QID_COLUMNS | LIST_QID_COLUMNS.get(list_name, frozenset())
+
+
+def validate_iso_3166_decision(decision: str, wikidata_id: str) -> None:
+    """A `map` names the Wikidata item of its code; `unmapped` declares that no item stands for it."""
+    if decision == "map" and not wikidata_id:
+        raise ValueError("Required when decision is map")
+    if decision == "unmapped" and wikidata_id:
+        raise ValueError("Must be empty when decision is unmapped")
 
 
 REASON_COLUMN = "reason"
@@ -142,15 +161,16 @@ class CurationList:
         return REASON_COLUMN in self.columns
 
     def column_specs(self, list_name: str) -> tuple[dict[str, str | bool], ...]:
+        qids = qid_columns(list_name)
         return tuple(
             {
                 "name": c,
                 "kind": "item_id"
                 if c in ITEM_ID_COLUMNS
+                else "qid"
+                if c in qids
                 else "tradition_id"
                 if c in TRADITION_ID_COLUMNS
-                else "qid"
-                if c in LOCATION_QID_COLUMNS
                 else "entity_id"
                 if c in ENTITY_ID_COLUMNS
                 else "int"
@@ -158,7 +178,7 @@ class CurationList:
                 else "bool"
                 if c in BOOL_COLUMNS
                 else "text",
-                "optional": is_optional_column(c) and c not in self.key,
+                "optional": is_optional_column(c, list_name) and c not in self.key,
             }
             for c in self.columns
         )
@@ -321,6 +341,14 @@ CURATION_LISTS: dict[str, CurationList] = {
         "keeps them undrawn, `cultural_region` or `macro_region` makes them a map zone, `city` a point under its administrative unit, `admin_unit` a drawn administrative unit (a former region), "
         "`country` a former state (civilization, colony) drawn from a historical source; dated by its time span. "
         "`cultural_region` replaces a Wikidata type, as `admin_unit` and `country` do.",
+    ),
+    ISO_3166_QIDS_LIST: CurationList(
+        "geohistory",
+        ("code",),
+        ("code", "decision", "wikidata_id", "reason"),
+        "Wikidata item of each ISO 3166-1 alpha-2 country code and ISO 3166-2 subdivision code: `map` names it, "
+        "`unmapped` declares that no item stands for the code. Several codes may share one item. Wikidata is not "
+        "followed for these codes: a drift from it is reported, not applied.",
     ),
     LOCATION_ALIASES_LIST: CurationList(
         "geohistory",
