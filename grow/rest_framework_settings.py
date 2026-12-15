@@ -14,7 +14,7 @@ REST_FRAMEWORK = {
         "artist-search": "120/min",
         "song-search": "120/min",
         "genre-search": "120/min",
-        "songs-list": "300/min",
+        "songs-list": "120/min",
     },
     "DEFAULT_SCHEMA_CLASS": "grow.openapi.schema.GrowAutoSchema",
     "EXCEPTION_HANDLER": "grow.view.error.exception_handler.exception_handler",
