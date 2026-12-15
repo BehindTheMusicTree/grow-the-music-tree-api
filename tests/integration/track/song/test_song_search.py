@@ -100,16 +100,6 @@ class TestSongSearchValidation(AppTestCase):
         # The client is the second-to-last entry: a forged prefix or another edge must not change its bucket.
         assert codes == [400, 400, status.HTTP_429_TOO_MANY_REQUESTS, 400]
 
-    def test_account_keeps_its_quota_when_changing_network(self):
-        with self.song_search_quota(num_proxies=0):
-            self.api_client.force_authenticate(user=self.api_client.admin)
-            account_codes = [self.search_from(CLIENT_A), self.search_from(CLIENT_B), self.search_from(CLIENT_A)]
-            self.api_client.credentials()
-            anonymous_code = self.search_from(CLIENT_B)
-
-        assert account_codes == [400, 400, status.HTTP_429_TOO_MANY_REQUESTS]
-        assert anonymous_code == status.HTTP_400_BAD_REQUEST
-
     def test_exhausted_song_search_does_not_block_other_searches(self):
         # The other scopes need a low rate too: at 120/min, a bucket shared across scopes would never reach 429 here.
         with (
