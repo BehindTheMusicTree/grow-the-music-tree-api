@@ -89,14 +89,15 @@ def _list_schema(list_name: str) -> dict[str, Any]:
             {
                 "if": {"properties": {"decision": {"const": "map"}}, "required": ["decision"]},
                 "then": {
+                    "required": ["wikidata_id"],
                     "properties": {
                         "wikidata_id": {"type": "string", "pattern": f"^(?:{STRICT_QID_PATTERN}(?![\\s\\S]))$"}
-                    }
+                    },
                 },
             },
             {
                 "if": {"properties": {"decision": {"const": "unmapped"}}, "required": ["decision"]},
-                "then": {"properties": {"wikidata_id": {"const": ""}}},
+                "then": {"required": ["wikidata_id"], "properties": {"wikidata_id": {"const": ""}}},
             },
         ]
     return _rows(row)

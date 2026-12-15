@@ -883,6 +883,9 @@
               ]
             },
             "then": {
+              "required": [
+                "wikidata_id"
+              ],
               "properties": {
                 "wikidata_id": {
                   "type": "string",
@@ -903,6 +906,9 @@
               ]
             },
             "then": {
+              "required": [
+                "wikidata_id"
+              ],
               "properties": {
                 "wikidata_id": {
                   "const": ""
