@@ -4,7 +4,6 @@ import * as z from 'zod';
 
 /**
  * * `ok` - ok
- * * `warning` - warning
  * * `error` - error
  */
 export const zGrowResponseHealthCheckEntryStatusEnumWritable = z.string();

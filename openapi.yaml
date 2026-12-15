@@ -16,7 +16,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
-          description: ''
+          description: '`healthy`, or `degraded` when the cache check failed: non-admin
+            song reads then fail.'
         '503':
           content:
             application/json:
@@ -7757,12 +7758,10 @@ components:
     HealthCheckEntryStatusEnum:
       enum:
       - ok
-      - warning
       - error
       type: string
       description: |-
         * `ok` - ok
-        * `warning` - warning
         * `error` - error
     HealthChecks:
       type: object
@@ -7777,10 +7776,12 @@ components:
     HealthStatusEnum:
       enum:
       - healthy
+      - degraded
       - unhealthy
       type: string
       description: |-
         * `healthy` - healthy
+        * `degraded` - degraded
         * `unhealthy` - unhealthy
     HistoryAction:
       enum:

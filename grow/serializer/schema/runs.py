@@ -8,7 +8,7 @@ from grow.serializer.schema.common import paginated_serializer
 
 
 class HealthCheckEntrySerializer(serializers.Serializer):
-    status = serializers.ChoiceField(choices=["ok", "warning", "error"])
+    status = serializers.ChoiceField(choices=["ok", "error"])
     vendor = serializers.CharField(required=False, help_text="The database vendor.")
     message = serializers.CharField(required=False)
 
@@ -19,7 +19,7 @@ class HealthChecksSerializer(serializers.Serializer):
 
 
 class HealthSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(choices=["healthy", "unhealthy"])
+    status = serializers.ChoiceField(choices=["healthy", "degraded", "unhealthy"])
     version = serializers.CharField()
     commit = serializers.CharField()
     uptime_seconds = serializers.IntegerField()

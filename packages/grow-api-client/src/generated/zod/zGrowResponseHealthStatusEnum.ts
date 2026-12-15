@@ -4,6 +4,7 @@ import * as z from 'zod';
 
 /**
  * * `healthy` - healthy
+ * * `degraded` - degraded
  * * `unhealthy` - unhealthy
  */
 export const zGrowResponseHealthStatusEnum = z.string();
