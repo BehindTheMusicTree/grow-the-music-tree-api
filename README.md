@@ -87,6 +87,7 @@ To time a migration on prod-sized data without touching the local DB, see [Migra
 | `YOUTUBE_API_KEY`        | yes      | —         | YouTube Data API key checking a manually set song video (`PATCH library/songs/{uuid}/`); startup fails without it |
 | `ADMIN_GOOGLE_SUB`       | yes      | —         | Google account `sub` that gets the `admin` role; any other verified Google account is a read-only `viewer` |
 | `DATABASE_URL`           | yes      | —         | PostgreSQL connection string; other database backends are rejected at startup                                                   |
+| `TRUSTED_PROXY_COUNT`    | yes      | —         | Proxy hops in front of the app (`0` when clients connect directly). Anonymous search throttles take the client from that many `X-Forwarded-For` entries; startup fails when missing or not a non-negative integer |
 | `DEBUG`                  | no       | `false`   |                                                                                                            |
 | `ALLOWED_HOSTS`          | no       | `""`      | Comma-separated                                                                                            |
 | `GIT_COMMIT`             | no       | —         | Surfaced as `commit` in `/health/`; baked into the image by the build workflow                             |

@@ -38,6 +38,9 @@ CACHES = {
 
 ROOT_URLCONF = "grow.urls"
 
+# Tests and perf connect directly; a test that needs a proxy overrides NUM_PROXIES itself.
+REST_FRAMEWORK = {**REST_FRAMEWORK, "NUM_PROXIES": 0}
+
 with open(BASE_DIR / "pyproject.toml", "rb") as _pyproject:
     APP_VERSION = tomllib.load(_pyproject)["project"]["version"]
 

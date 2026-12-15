@@ -1,7 +1,9 @@
+from contextlib import contextmanager
 from io import StringIO
 from unittest.mock import patch
 
 import pytest
+from django.conf import settings
 from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -21,6 +23,14 @@ from grow.serializer.model.song.search import SEARCH_LIMIT_MAX
 from grow.song_search.rebuild import is_current, queue_song_search_build, rebuild_song_search
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_song_graph, move_song_genre
+
+# RFC 5737 documentation addresses: synthetic clients, never real visitors.
+CLIENT_A = "192.0.2.10"
+CLIENT_B = "192.0.2.20"
+FORGED_CLIENT = "203.0.113.99"
+TRAEFIK_PEER = "10.0.0.5"
+CLOUDFLARE_EDGE_1 = "198.51.100.1"
+CLOUDFLARE_EDGE_2 = "198.51.100.2"
 
 
 class TestSongSearchValidation(AppTestCase):
@@ -48,6 +58,58 @@ class TestSongSearchValidation(AppTestCase):
             codes = [self.search(q="a").status_code for _ in range(3)]
 
         assert codes == [status.HTTP_400_BAD_REQUEST, status.HTTP_400_BAD_REQUEST, status.HTTP_429_TOO_MANY_REQUESTS]
+
+    @contextmanager
+    def song_search_quota(self, num_proxies: int):
+        cache.clear()
+        try:
+            with (
+                override_settings(REST_FRAMEWORK={**settings.REST_FRAMEWORK, "NUM_PROXIES": num_proxies}),
+                patch.dict(ScopedRateThrottle.THROTTLE_RATES, {"song-search": "2/min"}),
+            ):
+                yield
+        finally:
+            cache.clear()
+
+    def search_from(self, remote_addr: str, forwarded_for: str | None = None) -> int:
+        headers = {} if forwarded_for is None else {"HTTP_X_FORWARDED_FOR": forwarded_for}
+        response = self.api_client.get(path=reverse("song-search"), data={"q": "a"}, REMOTE_ADDR=remote_addr, **headers)
+        return response.status_code
+
+    def test_direct_mode_isolates_clients_by_peer_address(self):
+        with self.song_search_quota(num_proxies=0):
+            codes = [
+                self.search_from(CLIENT_A),
+                self.search_from(CLIENT_A, FORGED_CLIENT),
+                self.search_from(CLIENT_A, f"{FORGED_CLIENT}, {FORGED_CLIENT}"),
+                self.search_from(CLIENT_B),
+            ]
+
+        # Forwarded headers are ignored without a trusted proxy: only the peer address distinguishes clients.
+        assert codes == [400, 400, status.HTTP_429_TOO_MANY_REQUESTS, 400]
+
+    def test_trusted_proxy_mode_keeps_client_across_route_changes(self):
+        with self.song_search_quota(num_proxies=2):
+            codes = [
+                self.search_from(TRAEFIK_PEER, f"{CLIENT_A}, {CLOUDFLARE_EDGE_1}"),
+                self.search_from(TRAEFIK_PEER, f"{FORGED_CLIENT}, {CLIENT_A}, {CLOUDFLARE_EDGE_2}"),
+                self.search_from(TRAEFIK_PEER, f"{CLIENT_A}, {CLOUDFLARE_EDGE_2}"),
+                self.search_from(TRAEFIK_PEER, f"{CLIENT_B}, {CLOUDFLARE_EDGE_1}"),
+            ]
+
+        # The client is the second-to-last entry: a forged prefix or another edge must not change its bucket.
+        assert codes == [400, 400, status.HTTP_429_TOO_MANY_REQUESTS, 400]
+
+    def test_exhausted_song_search_does_not_block_other_searches(self):
+        # The other scopes need a low rate too: at 120/min, a bucket shared across scopes would never reach 429 here.
+        with (
+            self.song_search_quota(num_proxies=0),
+            patch.dict(ScopedRateThrottle.THROTTLE_RATES, {"artist-search": "2/min", "genre-search": "2/min"}),
+        ):
+            assert [self.search_from(CLIENT_A) for _ in range(3)] == [400, 400, status.HTTP_429_TOO_MANY_REQUESTS]
+            for name in ("artist-search", "genre-search"):
+                response = self.api_client.get(path=reverse(name), data={"q": "a"}, REMOTE_ADDR=CLIENT_A)
+                assert response.status_code != status.HTTP_429_TOO_MANY_REQUESTS, name
 
 
 class TestSongSearch(AppTestCase):

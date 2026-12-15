@@ -7,7 +7,12 @@ from the_music_tree_api_kit.utils.allowed_hosts import add_loopback_hosts
 
 from grow.database_settings import postgres_database
 from grow.middleware_settings import MIDDLEWARE
-from grow.rest_framework_settings import JSON_CAMEL_CASE, REST_FRAMEWORK, SPECTACULAR_SETTINGS
+from grow.rest_framework_settings import (
+    JSON_CAMEL_CASE,
+    REST_FRAMEWORK,
+    SPECTACULAR_SETTINGS,
+    trusted_proxy_count,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -22,6 +27,9 @@ GOOGLE_OAUTH_CLIENT_ID = os.environ["GOOGLE_OAUTH_CLIENT_ID"]
 ADMIN_GOOGLE_SUB = os.environ["ADMIN_GOOGLE_SUB"]
 
 YOUTUBE_API_KEY = os.environ["YOUTUBE_API_KEY"]
+
+# Copied, not mutated: tests.settings imports the same dict and must keep its own NUM_PROXIES.
+REST_FRAMEWORK = {**REST_FRAMEWORK, "NUM_PROXIES": trusted_proxy_count()}
 
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 
