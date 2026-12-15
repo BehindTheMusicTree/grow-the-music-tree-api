@@ -232,19 +232,40 @@ def add_column(apps, schema_editor):
         return
     # Table-level locks stay short on the ~31 M-row table: the FK is validated afterwards (SHARE UPDATE EXCLUSIVE)
     # and the index is built without blocking writes. This migration is non-atomic, so CONCURRENTLY is allowed.
-    schema_editor.execute(f"ALTER TABLE {SONG} ADD COLUMN genre_id uuid NULL")
-    schema_editor.execute(
-        f"ALTER TABLE {SONG} ADD CONSTRAINT {SONG}_genre_id_fk FOREIGN KEY (genre_id) "
-        "REFERENCES grow_genre (criteria_ptr_id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED NOT VALID"
-    )
-    schema_editor.execute(f"ALTER TABLE {SONG} VALIDATE CONSTRAINT {SONG}_genre_id_fk")
-    schema_editor.execute(f"CREATE INDEX CONCURRENTLY {SONG}_genre_id_idx ON {SONG} (genre_id)")
+    # Each step checks the catalog first: an interrupted run leaves some of these objects behind, and a rerun must
+    # finish them rather than fail on them. An invalid index comes from an interrupted CONCURRENTLY build: drop it.
+    fk, index = f"{SONG}_genre_id_fk", f"{SONG}_genre_id_idx"
+    schema_editor.execute(f"ALTER TABLE {SONG} ADD COLUMN IF NOT EXISTS genre_id uuid NULL")
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT convalidated FROM pg_constraint WHERE conrelid = to_regclass(%s) AND conname = %s", [SONG, fk]
+        )
+        constraint = cursor.fetchone()
+        cursor.execute("SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass(%s)", [index])
+        built = cursor.fetchone()
+    if constraint is None:
+        schema_editor.execute(
+            f"ALTER TABLE {SONG} ADD CONSTRAINT {fk} FOREIGN KEY (genre_id) "
+            "REFERENCES grow_genre (criteria_ptr_id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED NOT VALID"
+        )
+        constraint = (False,)
+    if not constraint[0]:
+        schema_editor.execute(f"ALTER TABLE {SONG} VALIDATE CONSTRAINT {fk}")
+    if built is not None and not built[0]:
+        schema_editor.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {index}")
+    schema_editor.execute(f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {index} ON {SONG} (genre_id)")
 
 
 def drop_column(apps, schema_editor):
     if schema_editor.connection.vendor == "sqlite":
         schema_editor.execute(f"DROP INDEX {SONG}_genre_id_idx")
     schema_editor.execute(f"ALTER TABLE {SONG} DROP COLUMN genre_id")
+
+
+def installed(schema_editor):
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute("SELECT to_regprocedure('grow_effective_genre(uuid)') IS NOT NULL")
+        return cursor.fetchone()[0]
 
 
 def create_boundary(apps, schema_editor):
@@ -258,6 +279,10 @@ def create_boundary(apps, schema_editor):
             raise RuntimeError("Grow songs must have at most one directly assigned genre before cutover")
     statements = postgres_statements() if vendor == "postgresql" else sqlite_statements()
     with transaction.atomic(using=schema_editor.connection.alias):
+        # The statements commit together, so this function means an earlier attempt installed all of them. Dropping
+        # them is needed for a rerun only: DROP TRIGGER takes ACCESS EXCLUSIVE even when the trigger is absent.
+        if vendor == "sqlite" or installed(schema_editor):
+            drop_boundary(apps, schema_editor)
         for statement in statements:
             schema_editor.execute(statement)
     backfill(schema_editor)

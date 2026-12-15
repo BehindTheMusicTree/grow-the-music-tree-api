@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Migration `0140_song_membership_boundary` can be rerun after an interrupted attempt: each DDL step checks the catalog first, an invalid `grow_song.genre_id` index is rebuilt, and the boundary objects are recreated (#822). Covered by `tests/integration/criteria/test_0140_resumption.py`.
 - Anonymous search throttles (`song-search`, `artist-search`, `genre-search`) no longer let a client get a new quota by rewriting or extending `X-Forwarded-For` (#811).
 - Throttled responses carry `Retry-After`: the error envelope had dropped the header DRF attaches to a 429 (#812).
 - `DELETE /v1/genres/{uuid}/` answers 400 instead of 500 for a genre bound to the reference graph, which is permanent: exclude it instead (#521). The 400 is now documented.
