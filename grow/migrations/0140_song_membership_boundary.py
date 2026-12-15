@@ -262,6 +262,12 @@ def drop_column(apps, schema_editor):
     schema_editor.execute(f"ALTER TABLE {SONG} DROP COLUMN genre_id")
 
 
+def installed(schema_editor):
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute("SELECT to_regprocedure('grow_effective_genre(uuid)') IS NOT NULL")
+        return cursor.fetchone()[0]
+
+
 def create_boundary(apps, schema_editor):
     vendor = schema_editor.connection.vendor
     if vendor not in {"sqlite", "postgresql"}:
@@ -273,8 +279,10 @@ def create_boundary(apps, schema_editor):
             raise RuntimeError("Grow songs must have at most one directly assigned genre before cutover")
     statements = postgres_statements() if vendor == "postgresql" else sqlite_statements()
     with transaction.atomic(using=schema_editor.connection.alias):
-        # An interrupted run may have committed these objects already: drop them so the statements recreate them.
-        drop_boundary(apps, schema_editor)
+        # The statements commit together, so this function means an earlier attempt installed all of them. Dropping
+        # them is needed for a rerun only: DROP TRIGGER takes ACCESS EXCLUSIVE even when the trigger is absent.
+        if vendor == "sqlite" or installed(schema_editor):
+            drop_boundary(apps, schema_editor)
         for statement in statements:
             schema_editor.execute(statement)
     backfill(schema_editor)
