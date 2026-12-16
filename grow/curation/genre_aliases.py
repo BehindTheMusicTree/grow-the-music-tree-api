@@ -9,6 +9,7 @@ from rest_framework.exceptions import APIException, ValidationError
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 from the_music_tree_grow_contracts.curation_lists import GENRE_ALIAS_LIST
 
+from grow.curation.export_snapshot import alias_revision
 from grow.curation.rows import lock_writes
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_music.source_gate import lock_catalogue_sources
@@ -69,10 +70,6 @@ def prepare_alias_write(row: dict[str, Any], entry: CurationEntry | None = None)
         raise ValidationError({"row": {"target_item_id": "Select one eligible target by id"}})
     target = candidates[0]
     return {**old, **row, "target_item_id": target["id"], "wikidata_genre_name": target["label"]}
-
-
-def alias_revision(entry: CurationEntry) -> list[str]:
-    return [str(entry.uuid), (entry.updated_on or entry.created_on).isoformat()]
 
 
 def apply_alias_report(exported_on: datetime, report: dict[str, Any], count: int) -> bool:
