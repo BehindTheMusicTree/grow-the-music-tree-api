@@ -87,6 +87,9 @@ LOCATION_ALIAS_COLUMNS = ("alias_qid", "canonical_qid", "reason")
 QID_PATTERN = r"Q[1-9][0-9]*"
 LOCATION_QID_COLUMNS = frozenset(LOCATION_ALIAS_COLUMNS[:2])
 ISO_3166_CODE_PATTERN = r"[A-Z]{2}(?:-[A-Z0-9]{1,3})?"
+GENRE_RETIREMENT_WAVE_APPROVALS_LIST = "genre_retirement_wave_approvals"
+SHA256_PATTERN = r"[0-9a-f]{64}"
+"""A lowercase hex SHA-256 digest: the fingerprint Gold logs for a genre retirement wave it held."""
 """An ISO 3166-1 alpha-2 country code or an ISO 3166-2 subdivision code. Shape only: the code's existence is checked by the pipelines against the iso-codes inventory."""
 # `wikidata_id` is a tradition column elsewhere, so this list narrows it to a QID of its own: a stricter, optional one.
 LIST_OPTIONAL_COLUMNS: dict[str, frozenset[str]] = {ISO_3166_QIDS_LIST: frozenset({"wikidata_id"})}
@@ -349,6 +352,13 @@ CURATION_LISTS: dict[str, CurationList] = {
         "Wikidata item of each ISO 3166-1 alpha-2 country code and ISO 3166-2 subdivision code: `map` names it, "
         "`unmapped` declares that no item stands for the code. Several codes may share one item. Wikidata is not "
         "followed for these codes: a drift from it is reported, not applied.",
+    ),
+    GENRE_RETIREMENT_WAVE_APPROVALS_LIST: CurationList(
+        "gold",
+        ("fingerprint",),
+        ("fingerprint", "reason"),
+        "Approves one genre retirement wave that Gold held above its guard: `fingerprint` is the one Gold logged "
+        "for that wave, and a wave whose fingerprint is absent here stays held.",
     ),
     LOCATION_ALIASES_LIST: CurationList(
         "geohistory",
