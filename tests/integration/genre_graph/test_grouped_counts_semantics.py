@@ -73,7 +73,10 @@ def test_grouped_counts_for_one_node_follow_region_rules(three_songs_at_one_node
 GROUPED_QUERY_BUDGET = 5
 
 
-def test_grouped_counts_query_count_is_constant_and_within_budget(three_songs_at_one_node, payload):
+def test_grouped_counts_query_count_is_constant_and_within_budget(three_songs_at_one_node, payload, settings):
+    # Trusted-country path too: its region lookup must not add queries per song.
+    settings.VIEWER_CONTEXT_TOKEN = "trusted"
+
     def count():
         with CaptureQueriesContext(connection) as queries:
             assert APIClient().get(reverse("genre-grouped-selection-counts"), **TRUSTED).status_code == 200
