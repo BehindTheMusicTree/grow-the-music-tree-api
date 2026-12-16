@@ -121,8 +121,11 @@ below apply. The old catalogue and playlist routes continue to coexist during th
 
 #### Operating the shadow selection counts
 
-Migration `0204` installs empty tables and statement triggers, not a catalogue backfill. The grouped endpoint still
-uses the original query. The counters store direct `grow` node IDs (including unbound nodes), not ancestors or
+Migration `0204` installs empty tables and statement triggers, not a catalogue backfill. `GET /v1/genres/selection-counts/grouped/`
+without `artist` reads these buckets: it returns 503 with `details.code: "genre_selection_counts_unavailable"` until the
+projection is built and ready, or while its definition fingerprint differs from the deployed code; it never returns zeros
+or scans the catalogue. Grouped counts with `artist` still aggregate that artist's songs. Rollback reverts the reader code
+to the song-table aggregation and leaves the buckets and triggers intact. The counters store direct `grow` node IDs (including unbound nodes), not ancestors or
 playlist memberships. A missing attribution has its own NULL bucket. Known viewers use a default plus a signed
 country adjustment; unknown viewers have a separate count. Never interpret an unbuilt projection as zero songs.
 

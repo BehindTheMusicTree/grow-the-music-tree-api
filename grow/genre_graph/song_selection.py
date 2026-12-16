@@ -45,11 +45,7 @@ def song_counts(songs, country):
 
 
 def grouped_song_counts(songs, country):
-    genres = list(
-        Genre.objects.filter(user__isnull=True, graph_node__dataset_id=DATASET_KEY, graph_node__is_active=True)
-        .order_by("pk")
-        .values_list("pk", "graph_node_id", "graph_node__state")
-    )
+    """Grouped counts of an artist-scoped queryset (the global read uses the projection, see reader.py)."""
     exact_counts = {
         node: (catalogue, playable)
         for node, catalogue, playable in with_region_status(songs, country)
@@ -68,6 +64,16 @@ def grouped_song_counts(songs, country):
         .annotate(catalogue_count=Count("pk"), playable_count=Count("pk", filter=attemptable(country)))
         .values_list("effective_node", "catalogue_count", "playable_count")
     }
+    return grouped_rollup(exact_counts)
+
+
+def grouped_rollup(exact_counts):
+    """Roll exact per-node counts up to each genre through its graph access, plus the genreless total."""
+    genres = list(
+        Genre.objects.filter(user__isnull=True, graph_node__dataset_id=DATASET_KEY, graph_node__is_active=True)
+        .order_by("pk")
+        .values_list("pk", "graph_node_id", "graph_node__state")
+    )
     scopes = {node: GraphScope.RESTRICTED if state == "global" else GraphScope.EXTENDED for _, node, state in genres}
     totals = dict.fromkeys(scopes, (0, 0))
     for ancestor, descendant, scope in GenreGraphAccess.objects.filter(

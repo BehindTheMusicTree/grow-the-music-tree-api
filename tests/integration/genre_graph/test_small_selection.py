@@ -15,6 +15,7 @@ from grow.genre_graph import selection
 from grow.genre_graph.models import GenreClassificationParent
 from grow.genre_graph.selection import _parts_size, _selection_parts, _selection_size
 from grow.genre_graph.service import reference_dataset, write_song_attributions
+from grow.genre_selection_counts.projection import rebuild as rebuild_genre_selection_counts
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
@@ -112,6 +113,7 @@ def test_selection_playback_plan_follows_membership_revision(songs, monkeypatch)
 
 
 def test_genre_tree_and_grouped_counts(songs):
+    rebuild_genre_selection_counts()
     client = APIClient()
     with CaptureQueriesContext(connection) as tree_queries:
         tree = client.get(reverse("genre-tree"))
@@ -430,6 +432,7 @@ def test_grouped_counts_match_single_genre_counts_per_viewer_country(songs, sett
     settings.VIEWER_CONTEXT_TOKEN = "trusted"
     songs["french dub"].youtube_region_restriction = {"mode": "allowed", "countries": ["FR"]}
     songs["french dub"].save(update_fields=["youtube_region_restriction"])
+    rebuild_genre_selection_counts()
     headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted"} if country else {}
     if country:
         headers["HTTP_X_VIEWER_COUNTRY"] = country
@@ -444,11 +447,34 @@ def test_grouped_counts_match_single_genre_counts_per_viewer_country(songs, sett
         assert single.json()["playableCount"] == result["playableCount"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#827: grouped counts still aggregate song-sized tables; remove when served from the exact-count projection",
-)
+@pytest.mark.parametrize("country", [None, "FR", "US"])
+def test_grouped_counts_match_single_genre_counts_under_negative_buckets(songs, settings, country):
+    # Blocked policies give negative country adjustments on a node bucket and on the genreless (NULL) bucket. Inactive
+    # nodes are not covered: the database refuses to deactivate a node that still holds attributions, so no inactive
+    # bucket is ever populated.
+    settings.VIEWER_CONTEXT_TOKEN = "trusted"
+    songs["french dub"].youtube_region_restriction = {"mode": "blocked", "countries": ["US"]}
+    songs["french dub"].save(update_fields=["youtube_region_restriction"])
+    songs["unassigned"].youtube_region_restriction = {"mode": "blocked", "countries": ["FR"]}
+    songs["unassigned"].save(update_fields=["youtube_region_restriction"])
+    rebuild_genre_selection_counts()
+    headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted"} if country else {}
+    if country:
+        headers["HTTP_X_VIEWER_COUNTRY"] = country
+    client = APIClient()
+    grouped = client.get(reverse("genre-grouped-selection-counts"), **headers)
+    assert grouped.status_code == 200
+    assert grouped.json()["results"]
+    for result in grouped.json()["results"]:
+        genre = result["genreId"] or "genreless"
+        single = client.get(reverse("genre-selection-counts"), {"genre": genre}, **headers)
+        assert single.json()["catalogueCount"] == result["catalogueCount"]
+        assert single.json()["playableCount"] == result["playableCount"]
+
+
 def test_grouped_counts_do_not_scan_song_tables(songs):
+    # Publish outside the capture: the request must read the buckets, not rebuild them.
+    rebuild_genre_selection_counts()
     client = APIClient()
     with CaptureQueriesContext(connection) as queries:
         assert client.get(reverse("genre-grouped-selection-counts")).status_code == 200

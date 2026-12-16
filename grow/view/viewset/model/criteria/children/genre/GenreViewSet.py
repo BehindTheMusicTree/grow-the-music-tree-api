@@ -32,11 +32,13 @@ from grow.genre_graph.service import reference_dataset
 from grow.genre_graph.snapshot import graph_snapshot
 from grow.genre_graph.song_selection import (
     genre_tree,
+    grouped_rollup,
     grouped_song_counts,
     parse_genre,
     select_genre_songs,
     song_counts,
 )
+from grow.genre_selection_counts.reader import projected_exact_counts
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
@@ -150,23 +152,37 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
     @action(detail=False, methods=["get"], url_path="selection-counts")
     @graph_snapshot
     def selection_counts(self, request):
-        query = self._selection_count_query(request, SelectionScopeQuery)
+        query, dataset = self._selection_count_query(request, SelectionScopeQuery)
         songs = self._selection_count_songs(query.get("artist"))
         genre = parse_genre(query["genre"])
         selected = select_genre_songs(
             songs, genre=genre, coverage=query.get("coverage"), subgenres=query.get("subgenres")
         )
         country = viewer_country(request)
-        return self._selection_count_response({"genre_id": genre, **song_counts(selected, country)}, country)
+        return self._selection_count_response({"genre_id": genre, **song_counts(selected, country)}, country, dataset)
 
-    @extend_schema(parameters=[GroupedSelectionQuery], responses=GroupedSelectionCountSerializer, filters=False)
+    @extend_schema(
+        parameters=[GroupedSelectionQuery],
+        responses={
+            status.HTTP_200_OK: GroupedSelectionCountSerializer,
+            status.HTTP_503_SERVICE_UNAVAILABLE: OpenApiResponse(
+                description="The genre selection count projection is not built, not ready or stale (api-kit error "
+                "envelope, code genre_selection_counts_unavailable). Requests with artist are not affected."
+            ),
+        },
+        filters=False,
+    )
     @action(detail=False, methods=["get"], url_path="selection-counts/grouped")
     @graph_snapshot
     def grouped_selection_counts(self, request):
-        query = self._selection_count_query(request, GroupedSelectionQuery)
+        query, dataset = self._selection_count_query(request, GroupedSelectionQuery)
         country = viewer_country(request)
-        counts = grouped_song_counts(self._selection_count_songs(query.get("artist")), country)
-        return self._selection_count_response({"results": counts}, country)
+        artist = query.get("artist")
+        if artist is None:
+            counts = grouped_rollup(projected_exact_counts(country=country))
+        else:
+            counts = grouped_song_counts(self._selection_count_songs(artist), country)
+        return self._selection_count_response({"results": counts}, country, dataset)
 
     @staticmethod
     def _selection_count_query(request, serializer):
@@ -174,8 +190,7 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         if set(request.query_params) - query.fields.keys():
             raise ValidationError({"detail": "Unknown selection count parameter."})
         query.is_valid(raise_exception=True)
-        require_reference_graph()
-        return query.validated_data
+        return query.validated_data, require_reference_graph()
 
     @staticmethod
     def _selection_count_songs(artist):
@@ -183,8 +198,7 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         return songs if artist is None else songs.filter(artists=artist)
 
     @staticmethod
-    def _selection_count_response(data, country):
-        dataset = reference_dataset()
+    def _selection_count_response(data, country, dataset):
         return Response(
             data,
             headers={

@@ -5,6 +5,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from grow.genre_graph.service import reference_dataset, write_song_attributions
+from grow.genre_selection_counts.projection import rebuild as rebuild_genre_selection_counts
 from grow.model.criteria.children.genre.Genre import Genre
 from tests.integration.criteria.test_reference_graph import assignment_revision, import_graph, payload
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
@@ -66,6 +67,7 @@ def _counts(client, country=None, trusted=True):
     ],
 )
 def test_grouped_counts_for_one_node_follow_region_rules(three_songs_at_one_node, settings, country, trusted, expected):
+    rebuild_genre_selection_counts()
     settings.VIEWER_CONTEXT_TOKEN = "trusted"
     assert _counts(APIClient(), country=country, trusted=trusted) == expected
 
@@ -74,6 +76,7 @@ GROUPED_QUERY_BUDGET = 5
 
 
 def test_grouped_counts_query_count_is_constant_and_within_budget(three_songs_at_one_node, payload, settings):
+    rebuild_genre_selection_counts()
     # Trusted-country path too: its region lookup must not add queries per song.
     settings.VIEWER_CONTEXT_TOKEN = "trusted"
     trusted_country = {**TRUSTED, "HTTP_X_VIEWER_COUNTRY": "FR"}
