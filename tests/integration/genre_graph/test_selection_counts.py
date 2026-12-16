@@ -10,7 +10,7 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, G
 from the_music_tree_genre_kit.track.Track import Track
 
 from grow.genre_graph.service import reference_dataset, set_song_genre, write_song_attributions
-from grow.genre_selection_counts import projection
+from grow.genre_selection_counts import projection, sql_v1
 from grow.genre_selection_counts.models import GenreSelectionAdjustment, GenreSelectionCount, GenreSelectionState
 from grow.genre_selection_counts.verification import check
 from grow.model.criteria.children.genre.Genre import Genre
@@ -182,6 +182,23 @@ def test_multi_source_cte_fails_closed(songs):
             [songs["dub"].pk],
         )
     _assert_exact()
+
+
+def test_rollback_refuses_a_busy_reader_without_queuing_ddl():
+    def try_rollback():
+        try:
+            with transaction.atomic(), connection.cursor() as cursor:
+                cursor.execute("SET LOCAL lock_timeout = '2s'")
+                for statement in sql_v1.uninstall():
+                    cursor.execute(statement)
+                transaction.set_rollback(True)
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=1) as pool, transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM grow_song LIMIT 1")
+        with pytest.raises(OperationalError, match="could not obtain lock"):
+            pool.submit(try_rollback).result(timeout=5)
 
 
 def test_video_writer_excludes_rebuild_until_commit(songs):

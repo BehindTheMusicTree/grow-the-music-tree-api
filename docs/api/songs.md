@@ -148,6 +148,7 @@ deltas replace contributions for uploaded and deleted IDs. Both restore readines
 cutover. Old writers still fire the database triggers. Keep the existing reader on any discrepancy; to suspend
 maintenance, drain writers, take the catalogue source gate in a transaction and clear `grow_genre_selection_state`.
 Rebuild and check before relying on counts again. Roll back application code before reversing migration `0204`.
+Installation refuses busy writers; reversal also refuses busy readers. Drain conflicting work and retry the migration.
 
 #### Pagination modes
 

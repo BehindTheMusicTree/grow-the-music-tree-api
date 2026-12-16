@@ -112,11 +112,11 @@ FUNCTIONS = (
 )
 
 
-LOCK = f"LOCK TABLE {TRACK}, {SONG}, {ATTRIBUTION} IN SHARE ROW EXCLUSIVE MODE NOWAIT"
+SOURCE_TABLES = f"{TRACK}, {SONG}, {ATTRIBUTION}"
 
 
 def install():
-    yield LOCK
+    yield f"LOCK TABLE {SOURCE_TABLES} IN SHARE ROW EXCLUSIVE MODE NOWAIT"
     # A data-modifying CTE can mutate both sides of a join before either AFTER STATEMENT trigger runs. Its transition
     # tables cannot recover the old join. Reject it instead of silently double-counting; separate statements are safe.
     yield f"""CREATE FUNCTION grow_selection_begin() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -160,7 +160,8 @@ def install():
 
 
 def uninstall():
-    yield LOCK
+    # DROP TRIGGER and DROP TABLE would otherwise upgrade locks and queue new reads behind a slow existing reader.
+    yield f"LOCK TABLE {SOURCE_TABLES}, {BASE}, {ADJUSTMENT}, {STATE} IN ACCESS EXCLUSIVE MODE NOWAIT"
     yield f"DROP TRIGGER grow_selection_gate ON {SONG}"
     for alias, table in SOURCES.items():
         yield f"DROP TRIGGER selection_source_begin ON {table}"
