@@ -447,32 +447,16 @@ def test_grouped_counts_match_single_genre_counts_per_viewer_country(songs, sett
         assert single.json()["playableCount"] == result["playableCount"]
 
 
-@pytest.mark.parametrize("deactivated", [False, True], ids=["active-node", "inactive-node"])
 @pytest.mark.parametrize("country", [None, "FR", "US"])
-def test_grouped_counts_match_single_genre_counts_under_negative_and_folded_buckets(
-    songs, settings, country, deactivated
-):
-    # Blocked policies give negative country adjustments on a node bucket and on the genreless (NULL) bucket. A node
-    # deactivated afterwards folds its bucket, with that bucket's own adjustment, into genreless.
+def test_grouped_counts_match_single_genre_counts_under_negative_buckets(songs, settings, country):
+    # Blocked policies give negative country adjustments on a node bucket and on the genreless (NULL) bucket. Inactive
+    # nodes are not covered: the database refuses to deactivate a node that still holds attributions, so no inactive
+    # bucket is ever populated.
     settings.VIEWER_CONTEXT_TOKEN = "trusted"
     songs["french dub"].youtube_region_restriction = {"mode": "blocked", "countries": ["US"]}
     songs["french dub"].save(update_fields=["youtube_region_restriction"])
     songs["unassigned"].youtube_region_restriction = {"mode": "blocked", "countries": ["FR"]}
     songs["unassigned"].save(update_fields=["youtube_region_restriction"])
-    if deactivated:
-        # The database refuses to deactivate a node that still holds attributions: unassign its song first.
-        dataset = reference_dataset()
-        song = songs["french dub"]
-        write_song_attributions(
-            song_id=song.pk,
-            attributions={},
-            expected_revision=dataset.revision,
-            expected_membership_revision=dataset.membership_revision,
-            expected_assignment_revision=assignment_revision(song.pk),
-        )
-        node = _genre("LOCAL:french-dub").graph_node
-        node.is_active = False
-        node.save(update_fields=["is_active"])
     rebuild_genre_selection_counts()
     headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted"} if country else {}
     if country:
