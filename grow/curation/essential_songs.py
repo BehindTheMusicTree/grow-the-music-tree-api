@@ -34,13 +34,23 @@ def apply_essential_songs(item_ids: Iterable[str], required_mbids: Iterable[str]
         genre = Genre.objects.filter(user=None, wikidata_id=item_id).first()
         if genre is None:
             raise InvalidRow({"item_id": f"{item_id} is not a genre in grow"})
-        entries = sorted(
-            CurationEntry.objects.filter(user=None, list_name=LIST_NAME, key__startswith=f"{item_id}{KEY_SEPARATOR}"),
-            key=lambda entry: (int(entry.values["position"]), entry.key),
-        )
-        mbids = [entry.key.split(KEY_SEPARATOR)[1] for entry in entries]
-        songs = {
-            str(song.musicbrainz_recording_id): song
-            for song in Song.objects.filter(user=None, musicbrainz_recording_id__in=mbids)
-        }
-        Genre.objects.set_essential_songs(genre, [songs[mbid] for mbid in mbids if mbid in songs])
+        _set_from_entries(genre, item_id)
+
+
+def apply_essential_songs_to_genre(genre: Genre, item_id: str) -> None:
+    """`apply_essential_songs` for a genre the graph import bound to `item_id`: a Wikidata genre created by that import
+    does not carry its QID as `wikidata_id`, so the lookup by `wikidata_id` cannot find it."""
+    _set_from_entries(genre, item_id)
+
+
+def _set_from_entries(genre: Genre, item_id: str) -> None:
+    entries = sorted(
+        CurationEntry.objects.filter(user=None, list_name=LIST_NAME, key__startswith=f"{item_id}{KEY_SEPARATOR}"),
+        key=lambda entry: (int(entry.values["position"]), entry.key),
+    )
+    mbids = [entry.key.split(KEY_SEPARATOR)[1] for entry in entries]
+    songs = {
+        str(song.musicbrainz_recording_id): song
+        for song in Song.objects.filter(user=None, musicbrainz_recording_id__in=mbids)
+    }
+    Genre.objects.set_essential_songs(genre, [songs[mbid] for mbid in mbids if mbid in songs])

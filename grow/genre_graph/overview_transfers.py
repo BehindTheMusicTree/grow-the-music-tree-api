@@ -3,7 +3,6 @@ curation it read. Grow applies that only while the live curation rows naming the
 ones it read, checked under the curation write lock before any write."""
 
 import json
-import re
 from collections import Counter
 from collections.abc import Mapping
 from typing import Any
@@ -15,7 +14,6 @@ from the_music_tree_grow_contracts.curation_lists import (
     CURATION_LISTS,
     GENRE_ALIAS_LIST,
     ITEM_ID_COLUMNS,
-    QID_PATTERN,
 )
 
 from grow.curation.edges import edge_rules
@@ -111,25 +109,8 @@ def _move_song_genres(source: str, target: str) -> None:
         CurationEntry.objects.update_instance(entry, actor=None, values={**entry.values, "genre_item_id": target})
 
 
-def _alias_label(target: str) -> str:
-    # Imported here: genre_aliases imports the graph service, which imports this module.
-    from grow.curation.genre_aliases import AliasCatalogueUnavailable, alias_catalogue
-
-    try:
-        targets = alias_catalogue()["targets"]
-    except AliasCatalogueUnavailable as error:
-        raise GraphValidationError("Overview replacement needs the published genre alias catalogue") from error
-    labels = [row["label"] for row in targets if row["id"] == target]
-    if len(labels) != 1:
-        raise GraphValidationError(f"Overview replacement target {target} is not in the genre alias catalogue")
-    return labels[0]
-
-
-def _move_aliases(source: str, target: str) -> None:
+def _move_aliases(source: str, target: str, label: str) -> None:
     aliases = list(CurationEntry.objects.filter(user=None, list_name=GENRE_ALIAS_LIST, values__target_item_id=source))
-    if not aliases:
-        return
-    label = _alias_label(target)
     for alias in aliases:
         CurationEntry.objects.update_instance(
             alias, actor=None, values={**alias.values, "target_item_id": target, "wikidata_genre_name": label}
@@ -204,9 +185,11 @@ def _refuse_broken_rule_set(touched: set[str]) -> None:
         raise GraphValidationError(f"Overview replacement refused: {violations[0].message}")
 
 
-def apply_overview_transfers(transfers: Mapping[str, str]) -> set[str]:
+def apply_overview_transfers(transfers: Mapping[str, str], target_labels: Mapping[str, str]) -> set[str]:
     """Moves the live references of each source onto its target, under the curation write lock and inside the import's
-    transaction. Returns the targets whose essential songs changed. Call after `check_overview_transfers`."""
+    transaction. Returns the targets whose essential songs changed. Call after `check_overview_transfers`.
+    `target_labels` names each target from the incoming graph: the alias catalogue published before this import may
+    not hold a target it has just created."""
     if not transfers:
         return set()
     if set(transfers) & set(transfers.values()):
@@ -214,7 +197,7 @@ def apply_overview_transfers(transfers: Mapping[str, str]) -> set[str]:
     changed_targets: set[str] = set()
     for source, target in sorted(transfers.items()):
         _move_song_genres(source, target)
-        _move_aliases(source, target)
+        _move_aliases(source, target, target_labels[target])
         if _move_essential_songs(source, target):
             changed_targets.add(target)
         _move_edges(source, target)
