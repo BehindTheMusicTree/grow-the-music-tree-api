@@ -23,6 +23,8 @@ from grow.bulk_import.run_steps import run_steps
 from grow.bulk_import.staging_partitions import purge_orphan_staging
 from grow.genre_music.catalogue_verification import stored_catalogue_bucket_counts, verify_catalogue_counts
 from grow.genre_music.membership import membership_bucket_counts, stored_membership_bucket_counts
+from grow.genre_selection_counts import projection as selection_counts
+from grow.genre_selection_counts.verification import check as check_selection_counts
 from grow.model.artist.Artist import Artist
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.artist_song.ArtistSongState import ArtistSongState
@@ -878,6 +880,7 @@ class TestImportRunMerge(AppTestCase):
         self.model_fixture_factory.create_genre("Rock")
         self.model_fixture_factory.create_genre("Pop")
         self._sync([SONG])
+        selection_counts.rebuild()
         run_id = self._create_run([{**SONG, "genre_name": "Pop", "title": "Changed"}])
         observed = []
 
@@ -899,6 +902,8 @@ class TestImportRunMerge(AppTestCase):
         assert attempt.state == ImportAttempt.State.FAILED
         assert not attempt.data_applied
         assert observed == ["Changed"]
+        valid, report = check_selection_counts()
+        assert valid, report
         assert Song.objects.get(musicbrainz_recording_id=MBID).title == SONG["title"]
         assert all(report.valid for report in verify_catalogue_counts().values())
         assert stored_membership_bucket_counts() == membership_bucket_counts()
@@ -1138,6 +1143,26 @@ class TestImportRunMerge(AppTestCase):
         self._sync([SONG])
 
         assert self._assert_catalogue_counts_exact()[rock.pk] == 1
+
+    def test_selection_counts_follow_full_delta_locked_and_deleted_songs(self):
+        rock = self.model_fixture_factory.create_genre("Rock")
+        self.model_fixture_factory.create_genre("Pop")
+        self.model_fixture_factory.create_song("Locked", rock, is_manually_edited=True)
+        selection_counts.rebuild()
+        other = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other", "youtube_video_id": None}
+        allowed = {**SONG, "youtube_region_restriction": {"mode": "allowed", "countries": ["FR"]}}
+        for mode, songs, deleted in (
+            ("full", [SONG, other], ()),
+            ("delta", [{**allowed, "genre_name": "Pop"}], (OTHER_MBID,)),
+            ("delta", [other], ()),
+            ("delta", [], ()),
+            ("full", [allowed], ()),
+            ("delta", [], (MBID,)),
+        ):
+            result = self._sync(songs, mode=mode, deleted=deleted)
+            assert "selection_counts" in self._steps(result)
+            valid, report = check_selection_counts()
+            assert valid, report
 
     def test_membership_buckets_follow_full_and_delta_sql_imports(self):
         self.model_fixture_factory.create_genre("Rock")
