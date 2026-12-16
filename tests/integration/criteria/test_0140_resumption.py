@@ -10,6 +10,7 @@ from django.apps import apps
 from django.db import connection, transaction
 from psycopg import sql
 
+from grow.genre_selection_counts import sql_v1 as selection_counts
 from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import install_song_graph
@@ -51,6 +52,8 @@ def rewind_to_pre_boundary():
     # The dependent reversals take table locks that need a transaction; the boundary itself does not.
     with transaction.atomic():
         editor = connection.schema_editor()
+        for statement in selection_counts.uninstall():
+            editor.execute(statement)
         evidence.uninstall(apps, editor)
         playlists.backwards(apps, editor)
         catalogue.backwards(apps, editor)

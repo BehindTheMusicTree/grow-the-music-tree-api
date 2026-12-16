@@ -43,6 +43,7 @@ def test_derivation_check_runs_before_rebuilds_and_repairs_after():
         "rebuild_artist_song",
         "verify_genre_membership_counts",
         "verify_genre_catalogue_counts",
+        "rebuild_genre_selection_counts",
         "vacuum",
     ]
 
@@ -52,6 +53,7 @@ def test_flags_are_passed_so_an_old_image_fails_fast():
     assert arguments_seen["migrate"] == ("--no-input",)
     assert arguments_seen["rebuild_song_search"] == ("--if-stale",)
     assert arguments_seen["rebuild_artist_song"] == ("--if-stale",)
+    assert arguments_seen["rebuild_genre_selection_counts"] == ("--if-stale",)
     assert arguments_seen["verify_genre_membership_counts"] == ("--repair",)
     assert arguments_seen["verify_genre_catalogue_counts"] == ("--repair",)
 

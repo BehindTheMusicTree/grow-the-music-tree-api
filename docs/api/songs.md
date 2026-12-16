@@ -119,6 +119,37 @@ Follow `next` with the same filters and country;
 restart if the selection or graph revision changes. The ordering, `from`, `playable_first`, and `with_total` rules
 below apply. The old catalogue and playlist routes continue to coexist during the migration.
 
+#### Operating the shadow selection counts
+
+Migration `0204` installs empty tables and statement triggers, not a catalogue backfill. The grouped endpoint still
+uses the original query. The counters store direct `grow` node IDs (including unbound nodes), not ancestors or
+playlist memberships. A missing attribution has its own NULL bucket. Known viewers use a default plus a signed
+country adjustment; unknown viewers have a separate count. Never interpret an unbuilt projection as zero songs.
+
+The Grow operator runs `manage.py rebuild_genre_selection_counts` with exactly one mode:
+
+- `--measure` runs only the candidate SELECT, without the source gate or any writes. It reports compute time and
+  temporary blocks, not the time to verify, publish and commit. Run off peak outside an import. Allow for the
+  separate conservation scan, disk, WAL and worker drain limits; a timeout is not evidence that a window is safe.
+- `--if-stale` builds if the singleton is missing, unready or has a different definition fingerprint. `--rebuild`
+  forces replacement, including after drift. Both acquire the catalogue write gate (`--lock-timeout-ms`, default
+  5000, bounds acquisition, **not** build time). They block catalogue writes until commit. Do not schedule either at
+  deploy time. Obtain a maintenance window first; if it cannot be bounded safely, leave the projection unpublished
+  pending online catch-up. Record total wall time as well as `gate_ms_before_commit`. Failure rolls back the build.
+- `--check` independently compares all buckets with the playback predicate in one snapshot, including country
+  exceptions. It reports the fingerprint, age and bounded samples, fails on drift or stale state and never repairs.
+  Require a clean check after building, recovery or a rollback and before any future reader switch.
+
+Once built, ordinary writes use transition tables under the existing source gate. Change only one contributing
+source (song, track ownership, reference attribution) per SQL statement; use separate statements in one transaction.
+Source `TRUNCATE` invalidates and clears the projection. Full song imports regenerate counts after stale deletion;
+deltas replace contributions for uploaded and deleted IDs. Both restore readiness in the same transaction. Compare
+`selection_counts` time and total merge wall time with comparable runs; investigate regressions over 10% before
+cutover. Old writers still fire the database triggers. Keep the existing reader on any discrepancy; to suspend
+maintenance, drain writers, take the catalogue source gate in a transaction and clear `grow_genre_selection_state`.
+Rebuild and check before relying on counts again. Roll back application code before reversing migration `0204`.
+Installation refuses busy writers; reversal also refuses busy readers. Drain conflicting work and retry the migration.
+
 #### Pagination modes
 
 - Requests without `page` use cursor pagination, with or without `genre`: follow `next`, whose `cursor` is opaque and

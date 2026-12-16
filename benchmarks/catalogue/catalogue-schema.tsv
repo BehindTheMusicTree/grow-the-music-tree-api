@@ -247,6 +247,19 @@ grow_genre_membership_count|id|bigint|NO
 grow_genre_membership_count|genre_id|uuid|YES
 grow_genre_membership_count|tracks_count|bigint|NO
 grow_genre_membership_count|playlist_id|uuid|NO
+grow_genre_selection_adjustment|id|bigint|NO
+grow_genre_selection_adjustment|node_id|bigint|YES
+grow_genre_selection_adjustment|country|character varying|NO
+grow_genre_selection_adjustment|adjustment|bigint|NO
+grow_genre_selection_count|id|bigint|NO
+grow_genre_selection_count|node_id|bigint|YES
+grow_genre_selection_count|catalogue|bigint|NO
+grow_genre_selection_count|unknown_playable|bigint|NO
+grow_genre_selection_count|default_playable|bigint|NO
+grow_genre_selection_state|id|bigint|NO
+grow_genre_selection_state|ready|boolean|NO
+grow_genre_selection_state|rebuilt_on|timestamp with time zone|NO
+grow_genre_selection_state|fingerprint|character varying|NO
 grow_genre_tmt_id_redirect|tmt_id|character varying|NO
 grow_genre_tmt_id_redirect|genre_id|uuid|NO
 grow_genre_tree_version|id|bigint|NO

@@ -6,6 +6,7 @@ import pytest
 from grow.artist.bulk_import import merge as artist_merge
 from grow.artist_song import projection as artist_song_projection
 from grow.bulk_import.analyze import analyze_steps, tables
+from grow.genre_selection_counts import sql_v1 as selection_sql
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.song_search import projection
@@ -25,6 +26,8 @@ def test_merge_analyzes_every_table_it_writes(module):
     # projection interpolates its table names, which the regex can't see.
     written.add(projection.TABLE)
     written.add(artist_song_projection.TABLE)
+    if module is song_merge:
+        written.update((selection_sql.BASE, selection_sql.ADJUSTMENT, selection_sql.STATE))
     assert written <= analyzed, f"add the models of {sorted(written - analyzed)} to WRITTEN_MODELS"
 
 

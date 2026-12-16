@@ -21,6 +21,7 @@ from the_music_tree_genre_kit.track.Track import Track
 from grow.genre_graph.service import write_song_attributions
 from grow.genre_music.catalogue_verification import catalogue_bucket_counts
 from grow.genre_music.membership import exact_membership_counts, membership_bucket_counts
+from grow.genre_selection_counts import sql_v1 as selection_counts
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
@@ -275,6 +276,8 @@ def test_boundary_reversal_and_reinstallation_preserve_sources():
     catalogue = import_module("grow.migrations.0141_semantic_catalogue_projection")
     playlists = import_module("grow.migrations.0142_semantic_playlist_projection")
     evidence = import_module("grow.migrations.0159_gate_graph_evidence_links")
+    for statement in selection_counts.uninstall():
+        editor.execute(statement)
     evidence.uninstall(apps, editor)
     playlists.backwards(apps, editor)
     catalogue.backwards(apps, editor)
@@ -285,6 +288,8 @@ def test_boundary_reversal_and_reinstallation_preserve_sources():
     catalogue.forwards(apps, editor)
     playlists.forwards(apps, editor)
     evidence.install(apps, editor)
+    for statement in selection_counts.install():
+        editor.execute(statement)
     assert Song.objects.get(pk=song.pk).membership_genre_id == semantic.pk
 
 
@@ -346,6 +351,8 @@ def test_boundary_ddl_and_assignments_roll_back_together():
 
     def reverse_and_abort():
         with transaction.atomic():
+            for statement in selection_counts.uninstall():
+                connection.schema_editor().execute(statement)
             import_module("grow.migrations.0142_semantic_playlist_projection").backwards(
                 apps, connection.schema_editor()
             )
