@@ -83,6 +83,57 @@ class TestGenreAliasTargets(AppTestCase):
         CurationEntry.objects.update_instance(untouched, reason="reviewed")
         assert not CurationReviewItem.objects.filter(list_name="genre_alias").exists()
 
+    def issue_for(self, entry):
+        return {
+            "tag": entry.key,
+            "targetItemId": "LOCAL:sound",
+            "lastKnownLabel": "Local sound",
+            "reason": "alias_target_missing",
+            "evidence": {},
+            "exposure": {"recording": 1, "releaseGroup": 1, "artist": 0, "any": 1},
+        }
+
+    def report_for(self, export, issues):
+        return {
+            "unresolvedGenreTagCount": 1,
+            "genreAliasReview": {
+                "curationExportedOn": export["exported_on"],
+                "targets": TARGETS,
+                "issues": issues,
+            },
+        }
+
+    def test_report_of_an_older_export_does_not_reopen_an_alert_a_newer_report_settled(self):
+        entry = self.create_legacy()
+        first = self.publish()
+        GenreGraphDataset.objects.create(key=DATASET_KEY, contract_version=8, curation_exported_on=first["exported_on"])
+        url = reverse("import-runs-unresolved-genre-tags")
+        assert self.api_client.post(url, self.report_for(first, [self.issue_for(entry)])).status_code == 201
+        assert CurationReviewItem.objects.filter(list_name="genre_alias").count() == 1
+
+        CurationEntry.objects.update_instance(entry, reason="edited after the first export")
+        second = self.publish()
+        GenreGraphDataset.objects.filter(pk=DATASET_KEY).update(
+            curation_exported_on=parse_datetime(second["exported_on"])
+        )
+        assert self.api_client.post(url, self.report_for(second, [])).status_code == 201
+        assert not CurationReviewItem.objects.filter(list_name="genre_alias").exists()
+
+        assert self.api_client.post(url, self.report_for(first, [self.issue_for(entry)])).status_code == 200
+        assert not CurationReviewItem.objects.filter(list_name="genre_alias").exists()
+
+    def test_proof_that_differs_from_the_export_snapshot_is_rejected_without_recording(self):
+        entry = self.create_legacy()
+        export = self.publish()
+        GenreGraphDataset.objects.create(
+            key=DATASET_KEY, contract_version=8, curation_exported_on=export["exported_on"]
+        )
+        url = reverse("import-runs-unresolved-genre-tags")
+        for changed in ({"targetItemId": "Q2"}, {"tag": "unknown"}):
+            report = self.report_for(export, [{**self.issue_for(entry), **changed}])
+            assert self.api_client.post(url, report).status_code == 400
+        assert self.api_client.post(url, self.report_for(export, [self.issue_for(entry)])).status_code == 201
+
     def test_write_preserves_selected_id_across_a_rename(self):
         state = CurationSyncState.load()
         state.genre_alias_publication = {"targets": TARGETS}
