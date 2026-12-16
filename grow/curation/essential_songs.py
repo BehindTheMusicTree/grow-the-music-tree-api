@@ -31,26 +31,21 @@ def apply_essential_songs(item_ids: Iterable[str], required_mbids: Iterable[str]
     Doesn't lock the genre (the tree import never touches essential songs) nor write rules (they are the input)."""
     _check_required(required_mbids)
     for item_id in dict.fromkeys(item_ids):
-        genre = Genre.objects.filter(user=None, wikidata_id=item_id).first()
+        # The graph identity comes first: a Wikidata genre the graph import created carries its QID as
+        # `genre_graph_id` only, so a `wikidata_id` lookup alone cannot find it (and would make its entries read-only).
+        genre = (
+            Genre.objects.filter(user=None, genre_graph_id=item_id).first()
+            or Genre.objects.filter(user=None, wikidata_id=item_id).first()
+        )
         if genre is None:
             raise InvalidRow({"item_id": f"{item_id} is not a genre in grow"})
-        _set_from_entries(genre, item_id)
-
-
-def apply_essential_songs_to_genre(genre: Genre, item_id: str) -> None:
-    """`apply_essential_songs` for a genre the graph import bound to `item_id`: a Wikidata genre created by that import
-    does not carry its QID as `wikidata_id`, so the lookup by `wikidata_id` cannot find it."""
-    _set_from_entries(genre, item_id)
-
-
-def _set_from_entries(genre: Genre, item_id: str) -> None:
-    entries = sorted(
-        CurationEntry.objects.filter(user=None, list_name=LIST_NAME, key__startswith=f"{item_id}{KEY_SEPARATOR}"),
-        key=lambda entry: (int(entry.values["position"]), entry.key),
-    )
-    mbids = [entry.key.split(KEY_SEPARATOR)[1] for entry in entries]
-    songs = {
-        str(song.musicbrainz_recording_id): song
-        for song in Song.objects.filter(user=None, musicbrainz_recording_id__in=mbids)
-    }
-    Genre.objects.set_essential_songs(genre, [songs[mbid] for mbid in mbids if mbid in songs])
+        entries = sorted(
+            CurationEntry.objects.filter(user=None, list_name=LIST_NAME, key__startswith=f"{item_id}{KEY_SEPARATOR}"),
+            key=lambda entry: (int(entry.values["position"]), entry.key),
+        )
+        mbids = [entry.key.split(KEY_SEPARATOR)[1] for entry in entries]
+        songs = {
+            str(song.musicbrainz_recording_id): song
+            for song in Song.objects.filter(user=None, musicbrainz_recording_id__in=mbids)
+        }
+        Genre.objects.set_essential_songs(genre, [songs[mbid] for mbid in mbids if mbid in songs])

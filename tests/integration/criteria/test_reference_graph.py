@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import pytest
 from django.apps import apps
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.migrations.loader import MigrationLoader
@@ -1243,6 +1244,41 @@ def test_overview_replacement_hands_essential_songs_to_a_target_the_graph_binds(
 
     assert _materialized_essential_songs(TARGET) == [(mbid, position) for position, mbid in enumerate(mbids, 1)]
     assert _materialized_essential_songs(SOURCE) == []
+
+
+def test_transferred_essential_songs_stay_editable_and_deletable_through_the_curation_api(payload):
+    # The transferred entries are keyed by the target's QID, which the graph binds without a Wikidata id: the
+    # curation API must still apply their edits and deletions to the target genre.
+    mbids = ("00000000-0000-4000-8000-00000000000a", "00000000-0000-4000-8000-00000000000c")
+
+    def before():
+        factory = ModelFixtureFactory(None)
+        for mbid in mbids:
+            factory.create_song(f"Song {mbid}", None, musicbrainz_recording_id=mbid)
+        for position, mbid in enumerate(mbids, start=1):
+            CurationEntry.objects.create(
+                user=None,
+                list_name="essential_songs",
+                key=f"{SOURCE}\t{mbid}",
+                values={"position": position},
+                reason="test",
+            )
+
+    _replace(_replacement_case(payload, before))
+    # The real curation key, not a forced user: a forced PipelineUser cannot be recorded as a history actor.
+    curator = APIClient()
+    curator.credentials(HTTP_X_API_KEY=settings.CURATION_API_KEY)
+
+    def url(mbid):
+        entry = CurationEntry.objects.get(list_name="essential_songs", key=f"{TARGET}\t{mbid}")
+        return reverse("curation-entry", kwargs={"list_name": "essential_songs", "uuid": str(entry.uuid)})
+
+    response = curator.patch(url(mbids[0]), data={"row": {"position": "3"}}, format="json")
+    assert response.status_code == 200, response.content
+    assert _materialized_essential_songs(TARGET) == [(mbids[1], 1), (mbids[0], 2)]
+
+    assert curator.delete(url(mbids[1])).status_code == 204
+    assert _materialized_essential_songs(TARGET) == [(mbids[0], 1)]
 
 
 def _transfer_state():

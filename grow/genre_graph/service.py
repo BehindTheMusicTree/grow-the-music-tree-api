@@ -29,7 +29,7 @@ from the_music_tree_genre_kit.genre_graph.storage import (
 from the_music_tree_grow_contracts.curation_lists import QID_PATTERN
 
 from grow.bulk_import.progress import report_step
-from grow.curation.essential_songs import apply_essential_songs_to_genre
+from grow.curation.essential_songs import apply_essential_songs
 from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
 from grow.curation.rows import lock_writes
 from grow.genre_graph.cardinality import find_cardinality_violations
@@ -545,8 +545,7 @@ def import_reference_graph(
         # The retired sources keep their row, so their essential songs are cleared by key, not deleted.
         for pk in cleared_sources.values():
             Genre.objects.set_essential_songs(Genre.objects.get(pk=pk), [])
-        for identity in sorted(transferred):
-            apply_essential_songs_to_genre(genres[bindings[identity]], identity)
+        apply_essential_songs(sorted(transferred))
         changed = materialization.finish()
     if publication_stats is not None:
         publication_stats.songs_changed = changed
