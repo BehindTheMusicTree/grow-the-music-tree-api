@@ -8999,6 +8999,13 @@ export type V1GenresSelectionCountsGroupedRetrieveData = {
     url: '/v1/genres/selection-counts/grouped/';
 };
 
+export type V1GenresSelectionCountsGroupedRetrieveErrors = {
+    /**
+     * The genre selection count projection is not built, not ready or stale (api-kit error envelope, code genre_selection_counts_unavailable). Requests with artist are not affected.
+     */
+    503: unknown;
+};
+
 export type V1GenresSelectionCountsGroupedRetrieveResponses = {
     200: GrowResponseGroupedSelectionCount;
 };

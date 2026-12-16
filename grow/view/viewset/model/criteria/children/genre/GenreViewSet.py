@@ -161,7 +161,17 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         country = viewer_country(request)
         return self._selection_count_response({"genre_id": genre, **song_counts(selected, country)}, country, dataset)
 
-    @extend_schema(parameters=[GroupedSelectionQuery], responses=GroupedSelectionCountSerializer, filters=False)
+    @extend_schema(
+        parameters=[GroupedSelectionQuery],
+        responses={
+            status.HTTP_200_OK: GroupedSelectionCountSerializer,
+            status.HTTP_503_SERVICE_UNAVAILABLE: OpenApiResponse(
+                description="The genre selection count projection is not built, not ready or stale (api-kit error "
+                "envelope, code genre_selection_counts_unavailable). Requests with artist are not affected."
+            ),
+        },
+        filters=False,
+    )
     @action(detail=False, methods=["get"], url_path="selection-counts/grouped")
     @graph_snapshot
     def grouped_selection_counts(self, request):
