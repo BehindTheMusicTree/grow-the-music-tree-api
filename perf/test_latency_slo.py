@@ -303,6 +303,36 @@ def test_genre_reparent_median_latency_within_slo(perf_record):
     assert_within_slo(p50, REPARENT_SLO_MS)
 
 
+@pytest.mark.django_db(transaction=True)
+def test_song_genre_write_median_latency_recorded(perf_record):
+    # Write-path timing for #827: no SLO yet. It becomes a paired baseline in the A/B, so a write-cost change shows up.
+    # Deterministic pick (seeds regenerate pks): the first song by MBID that already has a genre.
+    song = (
+        Song.objects.filter(user__isnull=True, musicbrainz_recording_id__isnull=False, membership_genre__isnull=False)
+        .order_by("musicbrainz_recording_id")
+        .first()
+    )
+    assert song is not None, "the write scenario needs a song with a genre"
+    original = song_genre(song)
+    other = Genre.objects.get(pk=mid_size_genre(exclude=original).pk)
+
+    timings = []
+    try:
+        for _ in range(RUNS):
+            for genre in (other, original):
+                start = time.perf_counter()
+                move_song_genre(song, genre)
+                timings.append((time.perf_counter() - start) * 1000)
+                assert song_genre(song) == genre
+    finally:
+        if song_genre(song) != original:
+            move_song_genre(song, original)
+
+    p50 = statistics.median(timings)
+    print(f"\nsong genre write ({song.title})".ljust(39) + f"p50={p50:8.1f}ms  max={max(timings):8.1f}ms")
+    perf_record("song genre write", timings, slo_ms=None)
+
+
 # Cache cleared before each run: a cached query costs nothing, the SLO is on the projection lookup itself. Short and
 # common prefixes match the most rows, the worst case for the over-fetched token tier.
 SONG_SEARCH_SLO_MS = {"lo": 30, "love": 30, "the beat": 30, "nirvana smells": 20}
