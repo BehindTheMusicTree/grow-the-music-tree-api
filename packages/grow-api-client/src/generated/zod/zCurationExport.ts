@@ -176,6 +176,10 @@ export const zCurationExport = z.object({
         wikidata_id: z.string().regex(/^(?:Q[1-9][0-9]*(?![\s\S]))?$/),
         reason: z.string().min(1)
     }))),
+    genre_retirement_wave_approvals: z.array(z.object({
+        fingerprint: z.string().regex(/^(?:[0-9a-f]{64}(?![\s\S]))$/),
+        reason: z.string().min(1)
+    })),
     location_aliases: z.array(z.object({
         alias_qid: z.string().regex(/^(?:Q[1-9][0-9]*(?![\s\S]))$/),
         canonical_qid: z.string().regex(/^(?:Q[1-9][0-9]*(?![\s\S]))$/),

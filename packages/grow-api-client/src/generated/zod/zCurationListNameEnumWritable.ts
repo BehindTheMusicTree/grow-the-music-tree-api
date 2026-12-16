@@ -34,6 +34,7 @@ import * as z from 'zod';
  * * `genre_precedence` - genre_precedence
  * * `entity_additions` - entity_additions
  * * `iso_3166_qids` - iso_3166_qids
+ * * `genre_retirement_wave_approvals` - genre_retirement_wave_approvals
  * * `location_aliases` - location_aliases
  * * `entity_exclusions` - entity_exclusions
  * * `entity_lineage_overrides` - entity_lineage_overrides
@@ -83,6 +84,7 @@ export const zCurationListNameEnumWritable = z.enum([
     'genre_precedence',
     'entity_additions',
     'iso_3166_qids',
+    'genre_retirement_wave_approvals',
     'location_aliases',
     'entity_exclusions',
     'entity_lineage_overrides',
