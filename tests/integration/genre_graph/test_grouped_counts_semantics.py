@@ -80,7 +80,9 @@ def test_grouped_counts_query_count_is_constant_and_within_budget(three_songs_at
 
     def count():
         with CaptureQueriesContext(connection) as queries:
-            assert APIClient().get(reverse("genre-grouped-selection-counts"), **trusted_country).status_code == 200
+            response = APIClient().get(reverse("genre-grouped-selection-counts"), **trusted_country)
+            assert response.status_code == 200
+            assert response["X-Playback-Country"] == "FR", "the trusted country must reach the region path"
         return QueryCounts.from_queries(queries).assert_protocol(snapshot=True, vendor=connection.vendor)
 
     few = count()
