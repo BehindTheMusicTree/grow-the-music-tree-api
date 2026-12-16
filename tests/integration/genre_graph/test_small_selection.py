@@ -421,3 +421,40 @@ def test_small_selection_reads_attributions_from_an_index_only_scan(songs):
         and node["Heap Fetches"] == 0
         for node in scans
     ), plan
+
+
+@pytest.mark.parametrize("country", [None, "FR", "US"])
+def test_grouped_counts_match_single_genre_counts_per_viewer_country(songs, settings, country):
+    # Characterization for #827: the exact grouped counts must keep matching the single-genre oracle while the
+    # aggregation changes. Covers unknown, allowed-only and blocked regions through the trusted viewer header.
+    settings.VIEWER_CONTEXT_TOKEN = "trusted"
+    songs["french dub"].youtube_region_restriction = {"mode": "allowed", "countries": ["FR"]}
+    songs["french dub"].save(update_fields=["youtube_region_restriction"])
+    headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted"} if country else {}
+    if country:
+        headers["HTTP_X_VIEWER_COUNTRY"] = country
+    client = APIClient()
+    grouped = client.get(reverse("genre-grouped-selection-counts"), **headers)
+    assert grouped.status_code == 200
+    assert grouped.json()["results"]
+    for result in grouped.json()["results"]:
+        genre = result["genreId"] or "genreless"
+        single = client.get(reverse("genre-selection-counts"), {"genre": genre}, **headers)
+        assert single.json()["catalogueCount"] == result["catalogueCount"]
+        assert single.json()["playableCount"] == result["playableCount"]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="#827: grouped counts still aggregate song-sized tables; remove when served from the exact-count projection",
+)
+def test_grouped_counts_do_not_scan_song_tables(songs):
+    client = APIClient()
+    with CaptureQueriesContext(connection) as queries:
+        assert client.get(reverse("genre-grouped-selection-counts")).status_code == 200
+    song_tables = (
+        '"grow_song"',
+        '"the_music_tree_genre_kit_track"',
+        '"the_music_tree_genre_kit_genregraphattribution"',
+    )
+    assert not [q["sql"] for q in queries if any(table in q["sql"] for table in song_tables)]
