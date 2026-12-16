@@ -31,10 +31,11 @@ from the_music_tree_grow_contracts.curation_lists import (
 
 from grow.authentication.ApiKeyAuthentication import ApiKeyAuthentication
 from grow.authentication.GoogleIdTokenAuthentication import GoogleIdTokenAuthentication
-from grow.curation.edges import RULE_ITEM_COLUMNS, edge_csv_row, edge_rules, find_edge_rules
+from grow.curation.edges import RULE_ITEM_COLUMNS, edge_rules, find_edge_rules
 from grow.curation.essential_songs import LIST_NAME as ESSENTIAL_SONGS_LIST
 from grow.curation.essential_songs import apply_essential_songs
-from grow.curation.genre_aliases import alias_revision, prepare_alias_write, search_alias_targets
+from grow.curation.export_snapshot import curation_export_body
+from grow.curation.genre_aliases import prepare_alias_write, search_alias_targets
 from grow.curation.history import FORMER_LIST_NAMES, HISTORY_ITEM_ID_COLUMNS
 from grow.curation.labels import item_ids, resolve_item_labels, snapshot_item_ids
 from grow.curation.local_genres import find_local_genre_removal_error, stored_entry_keys
@@ -546,7 +547,6 @@ class CurationExportView(CurationView):
     @transaction.atomic
     def get(self, request: Request) -> Response:
         lock_writes(_entries())
-        revisions: dict[str, list[str]] = {}
         violations = find_stored_violations()
         if violations:
             return Response(
@@ -557,13 +557,7 @@ class CurationExportView(CurationView):
                 status=status.HTTP_409_CONFLICT,
             )
         exported_on = timezone.now()
-        export: dict[str, Any] = {name: [] for name in CURATION_LISTS}
-        for entry in _entries().order_by("list_name", "key"):
-            row = entry.csv_row
-            if entry.list_name == GENRE_ALIAS_LIST:
-                revisions[entry.key] = alias_revision(entry)
-            export[entry.list_name].append(row)
-        export["edges"] = [edge_csv_row(r) for r in edge_rules().order_by("item_id", "relation", "target_item_id")]
+        export, revisions = curation_export_body()
         export["exported_on"] = exported_on.isoformat()
         if request.auth.role == "pipeline":
             # The pipeline's copy, kept whole: a later import checks what it was built from against it.

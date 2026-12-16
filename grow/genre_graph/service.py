@@ -1,4 +1,5 @@
 import json
+import re
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
@@ -25,12 +26,23 @@ from the_music_tree_genre_kit.genre_graph.storage import (
     replace_graph,
     replace_track_attributions,
 )
+from the_music_tree_grow_contracts.curation_lists import QID_PATTERN
 
 from grow.bulk_import.progress import report_step
+from grow.curation.essential_songs import apply_essential_songs
+from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
+from grow.curation.rows import lock_writes
 from grow.genre_graph.cardinality import find_cardinality_violations
 from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.curation_export import load_curation_export, parse_curation_exported_on
 from grow.genre_graph.models import GenreGraphImport
+from grow.genre_graph.overview_transfers import (
+    OVERVIEW_REPLACEMENT_PREFIX,
+    OVERVIEW_REPLACEMENT_RATIONALE,
+    apply_overview_transfers,
+    check_overview_transfers,
+    overview_replacements,
+)
 from grow.genre_graph.parents import project_classification_parents
 from grow.genre_graph.song_materialization import SongMaterialization, membership_maintenance
 from grow.genre_graph.tmt_ids import assign_tmt_ids
@@ -181,7 +193,28 @@ def _validate_provenance(provenance) -> None:
         raise GraphValidationError("Explicit decisionId, source and rationale provenance is required")
 
 
-def _validate_retirements(decisions, retired: set, retained: set) -> None:
+# The whole prefix is reserved for Gold's automatic overview replacement: an unknown version, a mismatched identity or
+# a foreign source is rejected rather than imported as an ordinary decision.
+def _validate_overview_replacement(identity: str, decision: dict, graph: GenreGraph) -> None:
+    target = decision["target"]
+    provenance = decision["provenance"]
+    # The source is the active stored overview: a generated node with an unknown namespace is not replaceable.
+    if not identity.startswith(GENERATED_OVERVIEW_PREFIX) or not reference_overview_flags().get(identity):
+        raise GraphValidationError(f"Overview replacement must retire a generated regional overview: {identity}")
+    if target is None or not re.fullmatch(QID_PATTERN, target):
+        raise GraphValidationError(f"Overview replacement must target a Wikidata genre (QID): {identity}")
+    if not graph.node(target)["isOverview"]:
+        raise GraphValidationError(f"Overview replacement must target a Wikidata overview: {identity}")
+    expected = f"{OVERVIEW_REPLACEMENT_PREFIX}v1:{identity}:{target}"
+    if (
+        provenance["decisionId"] != expected
+        or provenance["source"] != "gold"
+        or provenance["rationale"] != OVERVIEW_REPLACEMENT_RATIONALE
+    ):
+        raise GraphValidationError(f"Overview replacement must be decided as {expected!r} by gold: {identity}")
+
+
+def _validate_retirements(decisions, retired: set, graph: GenreGraph) -> None:
     if not isinstance(decisions, dict) or set(decisions) != retired:
         raise GraphValidationError("Retirements must name every removed identity exactly once")
     for identity, decision in decisions.items():
@@ -190,10 +223,12 @@ def _validate_retirements(decisions, retired: set, retained: set) -> None:
                 f"Retirement requires an explicit target (identity or null) and provenance: {identity}"
             )
         if decision["target"] is not None and (
-            not isinstance(decision["target"], str) or decision["target"] not in retained
+            not isinstance(decision["target"], str) or decision["target"] not in graph.node_ids
         ):
             raise GraphValidationError(f"Retirement target must be a retained semantic identity: {identity}")
         _validate_provenance(decision["provenance"])
+        if decision["provenance"]["decisionId"].startswith(OVERVIEW_REPLACEMENT_PREFIX):
+            _validate_overview_replacement(identity, decision, graph)
 
 
 def _project_display_tree(graph, bindings: dict) -> dict:
@@ -430,6 +465,10 @@ def import_reference_graph(
         current is not None and current.revision != expected_revision and not replay
     ):
         raise GraphRevisionConflict("Reference graph revision changed; reload before importing")
+    # Taken before the curation state, the order `apply_alias_report` uses, so no curation write can land between
+    # the checks below and the publication.
+    with report_step("lock_graph_curation_writes"):
+        lock_writes(CurationEntry.objects.filter(user=None))
     _validate_no_merged_source(graph)
     with report_step("lock_graph_curation"):
         state = _curation_state()
@@ -453,7 +492,7 @@ def import_reference_graph(
     retired = set(active) - graph.node_ids
     retirements = {} if retirements is None else retirements
     if not replay:
-        _validate_retirements(retirements, retired, graph.node_ids)
+        _validate_retirements(retirements, retired, graph)
     genres = dict(Genre.objects.filter(user__isnull=True).in_bulk())
     kept = frozenset({pk for pk, genre in genres.items() if genre.genre_graph_id is None} - set(bindings.values()))
     for identity, value in mapping.items():
@@ -475,6 +514,14 @@ def import_reference_graph(
             cursor.execute("SET LOCAL work_mem = '256MB'")
             cursor.execute("SET LOCAL maintenance_work_mem = '512MB'")
             cursor.execute("SET LOCAL temp_file_limit = '60GB'")
+    transferred: set[str] = set()
+    cleared_sources: dict[str, int] = {}
+    if not restoring:
+        check_overview_transfers(retirements, export)
+        transfers = overview_replacements(retirements)
+        target_labels = {target: graph.node(target)["name"] for target in transfers.values()}
+        transferred = apply_overview_transfers(transfers, target_labels)
+        cleared_sources = {source: active[source] for source in transfers if source in active}
     materialization = SongMaterialization(dataset_key=DATASET_KEY, initial=current is None)
     materialization.capture(retired)
     with membership_maintenance():
@@ -495,6 +542,10 @@ def import_reference_graph(
             state=state,
             kept=kept,
         )
+        # The retired sources keep their row, so their essential songs are cleared by key, not deleted.
+        for pk in cleared_sources.values():
+            Genre.objects.set_essential_songs(Genre.objects.get(pk=pk), [])
+        apply_essential_songs(sorted(transferred))
         changed = materialization.finish()
     if publication_stats is not None:
         publication_stats.songs_changed = changed

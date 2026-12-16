@@ -31,7 +31,12 @@ def apply_essential_songs(item_ids: Iterable[str], required_mbids: Iterable[str]
     Doesn't lock the genre (the tree import never touches essential songs) nor write rules (they are the input)."""
     _check_required(required_mbids)
     for item_id in dict.fromkeys(item_ids):
-        genre = Genre.objects.filter(user=None, wikidata_id=item_id).first()
+        # The graph identity comes first: a Wikidata genre the graph import created carries its QID as
+        # `genre_graph_id` only, so a `wikidata_id` lookup alone cannot find it (and would make its entries read-only).
+        genre = (
+            Genre.objects.filter(user=None, genre_graph_id=item_id).first()
+            or Genre.objects.filter(user=None, wikidata_id=item_id).first()
+        )
         if genre is None:
             raise InvalidRow({"item_id": f"{item_id} is not a genre in grow"})
         entries = sorted(
