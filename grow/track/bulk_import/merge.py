@@ -26,6 +26,7 @@ from grow.bulk_import.progress import report_step
 from grow.bulk_import.run_steps import run_steps
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_music.source_gate import lock_catalogue_sources
+from grow.genre_selection_counts import projection as selection_counts
 from grow.model.artist.Artist import Artist
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.criteria.children.genre.Genre import Genre
@@ -468,6 +469,7 @@ WRITTEN_MODELS = (
     TrackPlaylistRel,
     GenreMembershipCount,
     GenreCatalogueCount,
+    *selection_counts.WRITTEN_MODELS,
     Artist,
     Genre.essential_songs.through,
     HistoryEntry,
@@ -563,7 +565,7 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
                 # Every unlocked track missing from the run is deleted, so an empty run would wipe the library.
                 raise ValueError(f"import run {run_id} has no staged songs")
         steps = [("analyze_song_import", "ANALYZE song_import"), ("changed_song", changed_song), *STEPS]
-        steps = [*steps, ("stale_tracks", stale_tracks), *AFTER_STALE_STEPS, *analyze_steps(WRITTEN_MODELS)]
+        steps = [*steps, ("stale_tracks", stale_tracks), *AFTER_STALE_STEPS]
         if not live:
             steps = [step for step in steps if step[0] not in {"upsert_song_search", "delete_song_search"}]
         if not artist_song_live:
@@ -573,6 +575,10 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
                 if step[0] not in {"delete_artist_song_links", "upsert_artist_song", "delete_artist_song"}
             ]
         cut = [label for label, _ in steps].index(PUBLISH_AFTER) + 1
+        started = perf_counter()
+        with report_step("capture_selection_counts"):
+            maintain_counts = selection_counts.begin_import(cursor, delta=delta, run_id=run_id)
+        capture_ms = (perf_counter() - started) * 1000
         # No step before the publication writes grow_song.genre_id. Under this flag the genre statement triggers, which
         # Postgres cannot scope to the genre_id column, skip those updates instead of joining their transition tables
         # against every playlist rel (#709); the grow_song guard rejects a genre change while it is on.
@@ -592,6 +598,13 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         cursor.execute("SELECT set_config('grow.membership_maintenance', 'off', true)")
         timings.append({"label": "publish_assignments", "rowcount": -1, "ms": int((perf_counter() - started) * 1000)})
         timings += run_steps(cursor, steps[cut:], params)
+        if maintain_counts:
+            started = perf_counter()
+            with report_step("publish_selection_counts"):
+                selection_counts.finish_import(cursor, delta=delta)
+            elapsed = capture_ms + (perf_counter() - started) * 1000
+            timings.append({"label": "selection_counts", "rowcount": -1, "ms": int(elapsed)})
+        timings += run_steps(cursor, analyze_steps(WRITTEN_MODELS), params)
         with report_step("final_count_and_tables"):
             cursor.execute("SELECT count(*), count(*) FILTER (WHERE assigned AND genre_id IS NULL) FROM song_import")
             imported, skipped = cursor.fetchone()

@@ -19,6 +19,7 @@ from grow.artist.bulk_import.merge import WRITTEN_MODELS as ARTIST_MERGE_MODELS
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.bulk_import.analyze import tables
 from grow.genre_graph.bulk_import.merge import GRAPH_REVISION_MODELS
+from grow.genre_selection_counts.projection import rebuild as rebuild_genre_selection_counts
 from grow.model.artist_song.ArtistSongState import ArtistSongState
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
@@ -138,6 +139,7 @@ def django_db_setup(django_db_setup, django_db_blocker):
         if not Genre.objects.exists():  # --reuse-db keeps the seed across runs
             _seed()
             _assert_imports_analyzed()
+        rebuild_genre_selection_counts(if_stale=True)
         seed_region_snapshot()
         # Checked apart from the seed: a database reused from before song search existed still needs its first build.
         if not SongSearchState.load().ready:
