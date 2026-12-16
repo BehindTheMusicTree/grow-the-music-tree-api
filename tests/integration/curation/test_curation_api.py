@@ -129,6 +129,21 @@ class TestCase(AppTestCase):
         exported = self.api_client.get(path=export_url).json()[name]
         assert exported == [unmapped, {**shared, "code": "ES-LO"}, shared, row]
 
+    def test_genre_retirement_wave_approvals_accepts_only_a_sha256_fingerprint(self):
+        name = "genre_retirement_wave_approvals"
+        export_url = reverse("curation-export")
+        assert self.api_client.get(path=export_url).json()[name] == []
+        fingerprint = "a" * 64
+        for invalid in ("A" * 64, "a" * 63, "g" * 64, ""):
+            with self.subTest(invalid=invalid):
+                body = {"fingerprint": invalid, "reason": "Reviewed wave"}
+                assert self._create(body, name).status_code == status.HTTP_400_BAD_REQUEST
+        assert self._create({"fingerprint": fingerprint, "reason": "Reviewed wave"}, name).status_code == (
+            status.HTTP_201_CREATED
+        )
+        exported = self.api_client.get(path=export_url).json()[name]
+        assert exported == [{"fingerprint": fingerprint, "reason": "Reviewed wave"}]
+
     def test_create_then_row_snake_case_and_history(self):
         response = self._create(ITEM)
 

@@ -6379,6 +6379,7 @@ components:
       - genre_precedence
       - entity_additions
       - iso_3166_qids
+      - genre_retirement_wave_approvals
       - location_aliases
       - entity_exclusions
       - entity_lineage_overrides
@@ -6428,6 +6429,7 @@ components:
         * `genre_precedence` - genre_precedence
         * `entity_additions` - entity_additions
         * `iso_3166_qids` - iso_3166_qids
+        * `genre_retirement_wave_approvals` - genre_retirement_wave_approvals
         * `location_aliases` - location_aliases
         * `entity_exclusions` - entity_exclusions
         * `entity_lineage_overrides` - entity_lineage_overrides
@@ -11531,6 +11533,21 @@ components:
                 properties:
                   wikidata_id:
                     const: ''
+        genre_retirement_wave_approvals:
+          type: array
+          items:
+            type: object
+            properties:
+              fingerprint:
+                type: string
+                pattern: ^(?:[0-9a-f]{64}(?![\s\S]))$
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - fingerprint
+            - reason
+            additionalProperties: false
         location_aliases:
           type: array
           items:
@@ -11938,6 +11955,7 @@ components:
       - genre_precedence
       - entity_additions
       - iso_3166_qids
+      - genre_retirement_wave_approvals
       - location_aliases
       - entity_exclusions
       - entity_lineage_overrides

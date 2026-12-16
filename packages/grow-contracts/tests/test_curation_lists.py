@@ -83,6 +83,17 @@ def test_iso_3166_qids_columns_and_schema() -> None:
     )
 
 
+def test_genre_retirement_wave_approvals_schema() -> None:
+    spec = CURATION_LISTS["genre_retirement_wave_approvals"]
+    assert spec.source == "gold"
+    assert spec.key == ("fingerprint",)
+    assert spec.columns == ("fingerprint", "reason")
+    validator = Draft202012Validator(build_curation_export_schema()["properties"]["genre_retirement_wave_approvals"])
+    validator.validate([{"fingerprint": "a" * 64, "reason": "Reviewed wave"}])
+    for fingerprint in ("A" * 64, "a" * 63, "a" * 65, "g" * 64, "a" * 64 + "\n"):
+        assert not validator.is_valid([{"fingerprint": fingerprint, "reason": "x"}])
+
+
 @pytest.mark.parametrize(
     "row",
     [

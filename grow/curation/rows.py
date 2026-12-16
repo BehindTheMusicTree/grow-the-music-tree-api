@@ -19,6 +19,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     ENTITY_ID_PATTERN,
     EXCLUSIVE_LISTS,
     GENRE_ALIAS_LIST,
+    GENRE_RETIREMENT_WAVE_APPROVALS_LIST,
     GRAPH_ITEM_ID_PATTERN,
     GRAPH_LISTS,
     GRAPH_PAIR_LISTS,
@@ -32,6 +33,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     LOCATION_ALIASES_LIST,
     QID_ENTITY_LISTS,
     QID_PATTERN,
+    SHA256_PATTERN,
     TRADITION_ID_COLUMNS,
     is_optional_column,
     qid_columns,
@@ -138,6 +140,10 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         if list_name == ISO_3166_QIDS_LIST and column == "code" and not re.fullmatch(ISO_3166_CODE_PATTERN, value):
             errors[column] = "Must be an ISO 3166-1 alpha-2 or ISO 3166-2 code (FR, IT-TO)"
             continue
+        if list_name == GENRE_RETIREMENT_WAVE_APPROVALS_LIST and column == "fingerprint":
+            if not re.fullmatch(SHA256_PATTERN, value):
+                errors[column] = "Must be a lowercase SHA-256 hex digest (64 characters)"
+                continue
         if (column in qid_columns(list_name) and not re.fullmatch(QID_PATTERN, value)) or (
             column in TRADITION_ID_COLUMNS and not re.fullmatch(r"Q[0-9]+", value)
         ):

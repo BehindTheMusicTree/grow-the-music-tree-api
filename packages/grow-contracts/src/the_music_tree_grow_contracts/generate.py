@@ -16,12 +16,14 @@ from the_music_tree_grow_contracts.curation_lists import (
     EDGE_RELATIONS,
     ENTITY_ID_PATTERN,
     GENRE_ALIAS_LIST,
+    GENRE_RETIREMENT_WAVE_APPROVALS_LIST,
     GRAPH_ITEM_ID_PATTERN,
     GRAPH_LISTS,
     ISO_3166_CODE_PATTERN,
     ISO_3166_QIDS_LIST,
     ITEM_ID_PATTERN,
     QID_ENTITY_LISTS,
+    SHA256_PATTERN,
 )
 from the_music_tree_grow_contracts.curation_lists import (
     QID_PATTERN as STRICT_QID_PATTERN,
@@ -56,6 +58,8 @@ def _non_empty() -> dict[str, Any]:
 def _column_pattern(list_name: str, column: str, kind: str) -> str | None:
     if list_name == ISO_3166_QIDS_LIST and column == "code":
         return ISO_3166_CODE_PATTERN + r"(?![\s\S])"
+    if list_name == GENRE_RETIREMENT_WAVE_APPROVALS_LIST and column == "fingerprint":
+        return SHA256_PATTERN + r"(?![\s\S])"
     if kind == "item_id":
         graph_id = list_name in GRAPH_LISTS or (list_name == GENRE_ALIAS_LIST and column == "target_item_id")
         return GRAPH_ITEM_ID_PATTERN if graph_id else ITEM_ID_PATTERN

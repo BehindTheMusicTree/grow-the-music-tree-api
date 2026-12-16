@@ -30,7 +30,7 @@ uv run python -m the_music_tree_grow_contracts.generate
 ```
 
 `curation_export` always includes `location_aliases` (`alias_qid,canonical_qid,reason`), even when empty.
-`curation_export` always includes `iso_3166_qids` (`code,decision,wikidata_id,reason`), even when empty; `curation_lists.validate_iso_3166_decision` checks a row's `map`/`unmapped` rule.
+`curation_export` always includes `genre_retirement_wave_approvals` (`fingerprint,reason`): Gold releases a held genre retirement wave only when its fingerprint is listed here, the pattern being `SHA256_PATTERN` (64 lowercase hex). `curation_export` always includes `iso_3166_qids` (`code,decision,wikidata_id,reason`), even when empty; `curation_lists.validate_iso_3166_decision` checks a row's `map`/`unmapped` rule.
 Use `curation_lists.validate_location_aliases` on the sequence of QID pairs before indexing it by alias: the
 JSON Schema checks individual fields, not uniqueness of alias QIDs or disjointness of aliases and targets.
 
