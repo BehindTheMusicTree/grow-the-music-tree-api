@@ -1,6 +1,7 @@
 from rest_framework import status
 
-from grow.curation.rows import KEY_SEPARATOR, InvalidRow, RowConflict, check_edit
+from grow.curation.edges import find_edge_scene_split_error
+from grow.curation.rows import KEY_SEPARATOR, InvalidRow, RowConflict, check_edit, check_upsert
 from grow.curation.rule_set import find_rule_set_violations
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
@@ -110,6 +111,12 @@ class TestCase(GenreTestCase):
             },
         )
 
+    def _messages(self, kind: str) -> list[str]:
+        violations = find_rule_set_violations(
+            CurationEntry.objects.filter(user=None), GenreEdgeRule.objects.filter(user=None)
+        )
+        return [v.message for v in violations if v.kind == kind]
+
     def _rule_set_kinds(self) -> set[str]:
         violations = find_rule_set_violations(
             CurationEntry.objects.filter(user=None), GenreEdgeRule.objects.filter(user=None)
@@ -158,3 +165,104 @@ class TestCase(GenreTestCase):
         self._merge(OTHER, MERGED)
 
         assert "scene_conflict" in self._rule_set_kinds()
+
+    def test_source_with_two_targets_then_merge_conflict(self):
+        self._merge(UNDERGROUND, MERGED)
+        CurationEntry.objects.create(
+            user=None,
+            list_name="genre_merges",
+            key=f"{UNDERGROUND}{KEY_SEPARATOR}{OTHER}",
+            values={"decision_id": "merge-second", "decision_source": "gold"},
+            reason="r",
+        )
+
+        violations = find_rule_set_violations(
+            CurationEntry.objects.filter(user=None), GenreEdgeRule.objects.filter(user=None)
+        )
+        conflicts = [v for v in violations if v.kind == "merge_conflict"]
+
+        assert [v.message for v in conflicts] == [
+            f"genre_merges source {UNDERGROUND} has several targets ({OTHER}, {MERGED})"
+        ]
+
+    def test_merged_source_classified_under_its_target_then_only_classification_cycle(self):
+        source, global_parent = "LOCAL:self-source", "Q777020"
+        CurationEntry.objects.upsert(
+            "genre_additions",
+            {
+                "item_id": source,
+                "is_overview": False,
+                "label": source,
+                "decision_id": "add-self",
+                "decision_source": "gold",
+                "reason": "r",
+            },
+        )
+        CurationEntry.objects.upsert(
+            "global_roots",
+            {"item_id": global_parent, "decision_id": "root-x", "decision_source": "gold", "reason": "r"},
+        )
+        self._merge(source, MERGED)
+        GenreEdgeRule.objects.bulk_create(
+            [
+                GenreEdgeRule(
+                    user=None, relation="classification", item_id=MERGED, target_item_id=global_parent, action="assert"
+                ),
+                GenreEdgeRule(
+                    user=None, relation="classification", item_id=source, target_item_id=MERGED, action="assert"
+                ),
+            ]
+        )
+
+        kinds = self._rule_set_kinds()
+
+        assert "second_global_parent" not in kinds, self._messages("second_global_parent")
+        assert "classification_cycle" in kinds
+
+    def test_stored_broken_split_then_unrelated_parent_scene_edit_allowed(self):
+        commercial_child, stray = "Q777010", "Q777011"
+        CurationEntry.objects.bulk_create(
+            [
+                CurationEntry(
+                    user=None,
+                    list_name="global_genre_scene",
+                    key=commercial_child,
+                    values={"scene": "commercial"},
+                    reason="r",
+                )
+            ]
+        )
+        GenreEdgeRule.objects.bulk_create(
+            [
+                GenreEdgeRule(
+                    user=None, relation="classification", item_id=child, target_item_id=OTHER, action="assert"
+                )
+                for child in (commercial_child, stray)
+            ]
+        )
+
+        check_upsert(CurationEntry.objects.filter(user=None), "global_genre_scene", _scene(OTHER, "underground"))
+
+    def test_stored_broken_split_then_placing_its_parent_under_a_non_split_allowed(self):
+        commercial_child, stray = "Q777010", "Q777011"
+        CurationEntry.objects.bulk_create(
+            [
+                CurationEntry(
+                    user=None,
+                    list_name="global_genre_scene",
+                    key=commercial_child,
+                    values={"scene": "commercial"},
+                    reason="r",
+                )
+            ]
+        )
+        GenreEdgeRule.objects.bulk_create(
+            [
+                GenreEdgeRule(
+                    user=None, relation="classification", item_id=child, target_item_id=OTHER, action="assert"
+                )
+                for child in (commercial_child, stray)
+            ]
+        )
+
+        assert find_edge_scene_split_error(OTHER, COMMERCIAL) is None

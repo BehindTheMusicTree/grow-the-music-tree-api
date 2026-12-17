@@ -33,7 +33,7 @@ def global_parents(exclude_pk: Any = None) -> dict[str, str]:
 
 def find_edge_scene_split_error(item_id: str, target_item_id: str, exclude_pk: Any = None) -> str | None:
     """Why placing `item_id` directly under `target_item_id` would break a scene split, if it would."""
-    from grow.curation.rule_set import identity_items, involving, scene_map, scene_violations
+    from grow.curation.rule_set import identity_items, scene_map, scene_violations
 
     entries = CurationEntry.objects.filter(user=None)
     candidate = GenreEdgeRule(
@@ -46,8 +46,17 @@ def find_edge_scene_split_error(item_id: str, target_item_id: str, exclude_pk: A
     violations = scene_violations(
         entries, scene_map(entries), [*classification_asserts().exclude(pk=exclude_pk), candidate]
     )
-    involved = involving(violations, identity_items(entries, {item_id, target_item_id}))
-    return involved[0].message if involved else None
+    item_ids = identity_items(entries, {item_id})
+    target_ids = identity_items(entries, {target_item_id})
+
+    def involved(violation) -> bool:
+        # A split the item is a child of, or the split the item is placed under; a stored split it only parents is not.
+        if violation.parent is None:
+            return bool(violation.items & (item_ids | target_ids))
+        return bool(violation.items & (item_ids - {violation.parent})) or violation.parent in target_ids
+
+    hits = [v for v in violations if involved(v)]
+    return hits[0].message if hits else None
 
 
 def find_edge_rules(item_id: str) -> models.QuerySet[GenreEdgeRule]:

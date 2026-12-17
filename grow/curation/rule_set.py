@@ -63,6 +63,8 @@ class Violation:
     kind: str
     message: str
     items: frozenset[str]
+    # The effective parent of a scene_split violation, so a scene write can tell the split's parent from its children.
+    parent: str | None = None
 
 
 def known_kinds(entries: models.QuerySet, items: Iterable[str]) -> dict[str, str]:
@@ -148,17 +150,60 @@ def identity_items(entries: models.QuerySet, items: Iterable[str]) -> set[str]:
     return items | {targets.get(i, i) for i in items}
 
 
+def find_merge_conflict_violations(entries: models.QuerySet) -> list[Violation]:
+    """A merge source with several targets: its identity is not defined, so the stored rows are reported."""
+    targets_by_source: dict[str, set[str]] = {}
+    for key in entries.filter(list_name=MERGE_LIST).values_list("key", flat=True):
+        source, target = key.split(KEY_SEPARATOR, 1)
+        targets_by_source.setdefault(source, set()).add(target)
+    return [
+        Violation(
+            "merge_conflict",
+            f"genre_merges source {source} has several targets ({', '.join(sorted(found))})",
+            frozenset({source, *found}),
+        )
+        for source, found in sorted(targets_by_source.items())
+        if len(found) > 1
+    ]
+
+
 def _global_parent_pairs(
     entries: models.QuerySet, edges: Iterable[GenreEdgeRule], targets: Mapping[str, str]
 ) -> set[tuple[str, str]]:
-    """The (item, global parent) placements the classification asserts make, by effective identity."""
+    """The (item, global parent) placements the classification asserts make, by effective identity.
+
+    A placement under a merged source counts for its target, so the global evidence is read for both ends. A
+    placement whose two ends are one identity is a self loop, reported by `find_effective_self_loops` instead."""
     asserts = _classification_asserts(edges)
-    global_ids = known_global_genres(entries, {e.target_item_id for e in asserts})
-    return {
-        (targets.get(e.item_id, e.item_id), targets.get(e.target_item_id, e.target_item_id))
-        for e in asserts
-        if e.target_item_id in global_ids
-    }
+    global_ids = known_global_genres(
+        entries,
+        {e.target_item_id for e in asserts} | {targets.get(e.target_item_id, e.target_item_id) for e in asserts},
+    )
+    pairs = set()
+    for e in asserts:
+        parent = targets.get(e.target_item_id, e.target_item_id)
+        if e.target_item_id not in global_ids and parent not in global_ids:
+            continue
+        item = targets.get(e.item_id, e.item_id)
+        if item != parent:
+            pairs.add((item, parent))
+    return pairs
+
+
+def find_effective_self_loops(entries: models.QuerySet, edges: Iterable[GenreEdgeRule]) -> list[Violation]:
+    """A classification whose two ends are one identity once merges apply, e.g. S -> T with S merged into T."""
+    targets, _ = resolve_merges(merge_map(entries))
+    return [
+        Violation(
+            "classification_cycle",
+            f"Classification rules form the cycle {targets.get(e.item_id, e.item_id)} -> "
+            f"{targets.get(e.item_id, e.item_id)}",
+            frozenset({e.item_id, e.target_item_id}),
+        )
+        for e in _classification_asserts(edges)
+        if e.item_id != e.target_item_id
+        and targets.get(e.item_id, e.item_id) == targets.get(e.target_item_id, e.target_item_id)
+    ]
 
 
 def find_second_global_parents(entries: models.QuerySet, edges: Iterable[GenreEdgeRule]) -> list[Violation]:
@@ -423,7 +468,7 @@ def scene_violations(
     for parent in sorted(children):
         message = scene_split_group_error(identity_scene, parent, children[parent])
         if message:
-            violations.append(Violation("scene_split", message, frozenset({parent, *children[parent]})))
+            violations.append(Violation("scene_split", message, frozenset({parent, *children[parent]}), parent))
     return violations
 
 
@@ -517,7 +562,9 @@ def find_rule_set_violations(entries: models.QuerySet, edges: Iterable[GenreEdge
         message = find_other_pop_child_error(entries, POP_SIDE_LIST, key)
         if message:
             violations.append(Violation("pop_child", message, set(key.split("\t"))))
+    violations += find_merge_conflict_violations(entries)
     violations += find_merge_cycle_violations(entries)
+    violations += find_effective_self_loops(entries, edges)
     violations += find_scene_split_violations(entries, edges)
     violations += find_second_global_parents(entries, edges)
     violations += find_classification_cycles(edges)
