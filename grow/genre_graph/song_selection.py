@@ -9,7 +9,7 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GenreG
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions
 
 from grow.genre_graph.models import GenreClassificationParent
-from grow.genre_graph.selection import require_reference_graph, select_songs
+from grow.genre_graph.selection import require_reference_graph, select_songs, selected_node_ids
 from grow.genre_graph.service import DATASET_KEY
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
@@ -27,17 +27,32 @@ def parse_genre(value: str) -> UUID | None:
         raise ValidationError({"genre": "Must be a genre UUID or genreless."}) from None
 
 
+def _reject_genreless_selection(coverage, subgenres):
+    if coverage is not None:
+        raise ValidationError({"coverage": "Genreless has no coverage selection."})
+    if subgenres is not None:
+        raise ValidationError({"subgenres": "Genreless has no subgenres."})
+
+
 def select_genre_songs(songs, *, genre, coverage, subgenres):
     if genre is None:
         require_reference_graph()
-        if coverage is not None:
-            raise ValidationError({"coverage": "Genreless has no coverage selection."})
-        if subgenres is not None:
-            raise ValidationError({"subgenres": "Genreless has no subgenres."})
+        _reject_genreless_selection(coverage, subgenres)
         return songs.exclude(pk__in=effective_attributions(key=DATASET_KEY).values("track_id"))
     return select_songs(
         songs, genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres, use_legacy_size=False
     )
+
+
+def genre_selection_nodes(*, genre, coverage, subgenres) -> set[int] | None:
+    """Node ids a no-artist selection sums from the projection; None is the effective genreless bucket.
+
+    The caller validates the reference graph first (the view's `_selection_count_query`).
+    """
+    if genre is None:
+        _reject_genreless_selection(coverage, subgenres)
+        return None
+    return selected_node_ids(genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres)
 
 
 def song_counts(songs, country):

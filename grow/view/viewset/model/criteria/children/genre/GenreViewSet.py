@@ -31,6 +31,7 @@ from grow.genre_graph.selection import require_reference_graph
 from grow.genre_graph.service import reference_dataset
 from grow.genre_graph.snapshot import graph_snapshot
 from grow.genre_graph.song_selection import (
+    genre_selection_nodes,
     genre_tree,
     grouped_rollup,
     grouped_song_counts,
@@ -38,7 +39,7 @@ from grow.genre_graph.song_selection import (
     select_genre_songs,
     song_counts,
 )
-from grow.genre_selection_counts.reader import projected_exact_counts
+from grow.genre_selection_counts.reader import projected_exact_counts, projected_selection_counts
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
@@ -149,18 +150,35 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         require_reference_graph()
         return Response(genre_tree(reference_dataset().revision))
 
-    @extend_schema(parameters=[SelectionScopeQuery], responses=SelectionCountSerializer, filters=False)
+    @extend_schema(
+        parameters=[SelectionScopeQuery],
+        responses={
+            status.HTTP_200_OK: SelectionCountSerializer,
+            status.HTTP_503_SERVICE_UNAVAILABLE: OpenApiResponse(
+                description="Without artist, the genre selection count projection is not built, not ready or stale "
+                "(api-kit error envelope, code genre_selection_counts_unavailable). Requests with artist are not affected."
+            ),
+        },
+        filters=False,
+    )
     @action(detail=False, methods=["get"], url_path="selection-counts")
     @graph_snapshot
     def selection_counts(self, request):
         query, dataset = self._selection_count_query(request, SelectionScopeQuery)
-        songs = self._selection_count_songs(query.get("artist"))
         genre = parse_genre(query["genre"])
-        selected = select_genre_songs(
-            songs, genre=genre, coverage=query.get("coverage"), subgenres=query.get("subgenres")
-        )
+        coverage, subgenres = query.get("coverage"), query.get("subgenres")
+        artist = query.get("artist")
         country = viewer_country(request)
-        return self._selection_count_response({"genre_id": genre, **song_counts(selected, country)}, country, dataset)
+        if artist is None:
+            nodes = genre_selection_nodes(genre=genre, coverage=coverage, subgenres=subgenres)
+            catalogue_count, playable_count = projected_selection_counts(node_ids=nodes, country=country)
+            counts = {"catalogue_count": catalogue_count, "playable_count": playable_count}
+        else:
+            selected = select_genre_songs(
+                self._selection_count_songs(artist), genre=genre, coverage=coverage, subgenres=subgenres
+            )
+            counts = song_counts(selected, country)
+        return self._selection_count_response({"genre_id": genre, **counts}, country, dataset)
 
     @extend_schema(
         parameters=[GroupedSelectionQuery],

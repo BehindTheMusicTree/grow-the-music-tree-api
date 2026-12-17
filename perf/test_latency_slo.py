@@ -63,6 +63,8 @@ HEADERS = {
     "genre selection playback (small genre)": VIEWER_HEADERS,
     "genre selection counts (largest genre)": VIEWER_HEADERS,
     "genre selection counts (grouped)": VIEWER_HEADERS,
+    "genre selection counts (largest genre, genre_only)": VIEWER_HEADERS,
+    "genre selection counts (largest genre, regional)": VIEWER_HEADERS,
 }
 SONGS_PAGE_SIZE = 100
 
@@ -206,6 +208,14 @@ PATHS = {
     "genre selection counts (largest genre)": lambda: (
         reverse("genre-selection-counts"),
         {"genre": _largest_genre_uuid(), "subgenres": "extended"},
+    ),
+    "genre selection counts (largest genre, genre_only)": lambda: (
+        reverse("genre-selection-counts"),
+        {"genre": _largest_genre_uuid(), "coverage": "genre_only"},
+    ),
+    "genre selection counts (largest genre, regional)": lambda: (
+        reverse("genre-selection-counts"),
+        {"genre": _largest_genre_uuid(), "coverage": "genre_and_subgenres", "subgenres": "regional"},
     ),
     "genre selection counts (grouped)": lambda: (reverse("genre-grouped-selection-counts"), {}),
     "genre selection tree": lambda: (reverse("genre-tree"), {}),

@@ -2137,6 +2137,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/SelectionCount'
           description: ''
+        '503':
+          description: Without artist, the genre selection count projection is not
+            built, not ready or stale (api-kit error envelope, code genre_selection_counts_unavailable).
+            Requests with artist are not affected.
   /v1/genres/selection-counts/grouped/:
     get:
       operationId: v1_genres_selection_counts_grouped_retrieve
