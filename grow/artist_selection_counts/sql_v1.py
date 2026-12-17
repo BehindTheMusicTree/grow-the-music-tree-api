@@ -147,6 +147,7 @@ WATCHED = {
 }
 FUNCTIONS = (
     "grow_artist_selection_add(jsonb, jsonb)",
+    "grow_artist_selection_gate()",
     "grow_artist_selection_apply()",
     "grow_artist_selection_begin()",
     "grow_artist_selection_reset()",
@@ -157,13 +158,22 @@ FUNCTIONS = (
 def install():
     yield f"LOCK TABLE {SOURCE_TABLES} IN SHARE ROW EXCLUSIVE MODE NOWAIT"
     # Source writes wait for a rebuild's swap, so no trigger can write into a table the swap drops. Stop-the-world gate
-    # per the shared advisory lock; graph and attribution writes already take it (grow_song_genre_gate).
+    # on the shared advisory lock. Its own function, not grow_song_genre_gate: migration 0140's uninstall drops that
+    # function without CASCADE, which must not depend on this projection being installed.
+    yield f"""CREATE FUNCTION grow_artist_selection_gate() RETURNS trigger AS $$
+        BEGIN
+            IF current_setting('transaction_isolation') <> 'read committed' THEN
+                RAISE EXCEPTION 'Song genre writes require READ COMMITTED isolation';
+            END IF;
+            PERFORM pg_advisory_xact_lock({SOURCE_LOCK_KEY});
+            RETURN NULL;
+        END; $$ LANGUAGE plpgsql"""
     yield f"""CREATE TRIGGER grow_artist_selection_gate BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON {CREDIT}
-        FOR EACH STATEMENT EXECUTE FUNCTION grow_song_genre_gate()"""
+        FOR EACH STATEMENT EXECUTE FUNCTION grow_artist_selection_gate()"""
     yield f"""CREATE TRIGGER grow_artist_selection_gate BEFORE INSERT OR DELETE OR UPDATE OF user_id OR TRUNCATE ON {TRACK}
-        FOR EACH STATEMENT EXECUTE FUNCTION grow_song_genre_gate()"""
+        FOR EACH STATEMENT EXECUTE FUNCTION grow_artist_selection_gate()"""
     yield f"""CREATE TRIGGER grow_artist_selection_gate BEFORE INSERT OR DELETE OR TRUNCATE ON {SONG}
-        FOR EACH STATEMENT EXECUTE FUNCTION grow_song_genre_gate()"""
+        FOR EACH STATEMENT EXECUTE FUNCTION grow_artist_selection_gate()"""
     yield """CREATE FUNCTION grow_artist_selection_add(a jsonb, b jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
         SELECT coalesce(jsonb_object_agg(key, total) FILTER (WHERE total <> 0), '{}'::jsonb)
         FROM (
