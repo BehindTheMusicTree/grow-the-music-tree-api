@@ -4709,28 +4709,50 @@ paths:
       security: []
       responses:
         '200':
-          description: Visible and hidden targets for tradition placement.
+          description: Visible and hidden targets for tradition placement, version
+            1 or version 2 (dated nodes).
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  type: object
-                  properties:
-                    id:
-                      type: string
-                    name:
-                      type: string
-                    kind:
-                      type: string
-                    hidden:
-                      type: boolean
-                  required:
-                  - id
-                  - name
-                  - kind
-                  - hidden
-                  additionalProperties: false
+                  oneOf:
+                  - type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      kind:
+                        type: string
+                      hidden:
+                        type: boolean
+                    required:
+                    - id
+                    - name
+                    - kind
+                    - hidden
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      startYear:
+                        type:
+                        - integer
+                        - 'null'
+                      endYear:
+                        type:
+                        - integer
+                        - 'null'
+                    required:
+                    - id
+                    - name
+                    - startYear
+                    - endYear
+                    additionalProperties: false
         '404':
           description: No region map snapshot or file is available.
           content:

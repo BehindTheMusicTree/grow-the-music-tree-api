@@ -1,3 +1,6 @@
+import gzip
+import json
+
 from django.db import migrations, models
 
 
@@ -15,6 +18,8 @@ def _check_then_forget(apps, schema_editor):
     if len(snapshots) != 1:
         raise RuntimeError(f"expected at most one region map snapshot, found {len(snapshots)}")
     snapshot = snapshots[0]
+    if snapshot.hidden_regions_checksum == snapshot.checksum:
+        raise RuntimeError(f"snapshot {snapshot.checksum} repeats its checksum as the hidden regions file")
     expected = {snapshot.checksum} | ({snapshot.hidden_regions_checksum} - {None})
     if stored != expected:
         raise RuntimeError(f"stored region map files {sorted(stored)} differ from snapshot files {sorted(expected)}")
@@ -25,6 +30,12 @@ def _restore_hidden_checksum(apps, schema_editor):
     RegionMapFile = apps.get_model("grow", "RegionMapFile")
     stored = list(RegionMapFile.objects.values_list("sha256", flat=True))
     for snapshot in Snapshot.objects.all():
+        index = RegionMapFile.objects.filter(pk=snapshot.checksum).values_list("body", flat=True).first()
+        if index is not None and json.loads(gzip.decompress(bytes(index))).get("schemaVersion") == 2:
+            raise RuntimeError(
+                "the latest region map is version 2, which the previous readers cannot serve: "
+                "re-import a version 1 region map before reversing 0206"
+            )
         others = [sha for sha in stored if sha != snapshot.checksum]
         if len(others) == 1:
             snapshot.hidden_regions_checksum = others[0]

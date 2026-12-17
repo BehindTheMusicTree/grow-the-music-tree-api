@@ -51,14 +51,27 @@ def region_map_paths() -> dict[str, Any]:
             "viewsCount": {"type": "integer"},
         }
     )
-    attachable_row = object_schema(
-        {
-            "id": _STRING,
-            "name": _STRING,
-            "kind": _STRING,
-            "hidden": {"type": "boolean"},
-        }
-    )
+    # Version 1 targets carry a kind and a hidden flag; version 2 nodes carry their own period instead.
+    attachable_row = {
+        "oneOf": [
+            object_schema(
+                {
+                    "id": _STRING,
+                    "name": _STRING,
+                    "kind": _STRING,
+                    "hidden": {"type": "boolean"},
+                }
+            ),
+            object_schema(
+                {
+                    "id": _STRING,
+                    "name": _STRING,
+                    "startYear": {"type": ["integer", "null"]},
+                    "endYear": {"type": ["integer", "null"]},
+                }
+            ),
+        ]
+    }
     # The ordinary Django views do not appear in DRF's endpoint enumeration.
     return {
         reverse("region-map-index"): {
@@ -107,7 +120,7 @@ def region_map_paths() -> dict[str, Any]:
                 "responses": {
                     "200": _json_response(
                         {"type": "array", "items": attachable_row},
-                        "Visible and hidden targets for tradition placement.",
+                        "Visible and hidden targets for tradition placement, version 1 or version 2 (dated nodes).",
                     ),
                     "404": missing,
                 },

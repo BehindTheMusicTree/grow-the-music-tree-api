@@ -10535,13 +10535,18 @@ export type RegionMapAttachableError = RegionMapAttachableErrors[keyof RegionMap
 
 export type RegionMapAttachableResponses = {
     /**
-     * Visible and hidden targets for tradition placement.
+     * Visible and hidden targets for tradition placement, version 1 or version 2 (dated nodes).
      */
     200: Array<{
         id: string;
         name: string;
         kind: string;
         hidden: boolean;
+    } | {
+        id: string;
+        name: string;
+        startYear: number | null;
+        endYear: number | null;
     }>;
 };
 

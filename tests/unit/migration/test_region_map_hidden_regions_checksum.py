@@ -1,3 +1,5 @@
+import gzip
+
 from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
@@ -35,7 +37,8 @@ class TestCase(TransactionTestCase):
     def _store(self, *shas: str) -> None:
         apps = _apps(BEFORE)
         for sha256 in shas:
-            apps.get_model("grow", "RegionMapFile").objects.create(sha256=sha256, body=b"{}", size=2)
+            body = gzip.compress(b"{}")
+            apps.get_model("grow", "RegionMapFile").objects.create(sha256=sha256, body=body, size=len(body))
 
     def test_drops_the_column_on_an_empty_database(self):
         call_command("migrate", "grow", AFTER, verbosity=0)
@@ -77,3 +80,27 @@ class TestCase(TransactionTestCase):
         assert _apps(BEFORE).get_model("grow", "RegionMapFile").objects.count() == 3
         # Without this, the leaf migration that `tearDown` applies would refuse the same orphan.
         _apps(BEFORE).get_model("grow", "RegionMapFile").objects.filter(sha256="c" * 64).delete()
+
+    def test_refuses_a_hidden_checksum_equal_to_the_index_and_keeps_the_column(self):
+        self._store(INDEX_SHA)
+        _apps(BEFORE).get_model("grow", "RegionMapSnapshot").objects.create(
+            checksum=INDEX_SHA, hidden_regions_checksum=INDEX_SHA
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "repeats its checksum"):
+            call_command("migrate", "grow", AFTER, verbosity=0)
+
+        assert "hidden_regions_checksum" in _snapshot_columns()
+        # Without this, the leaf migration that `tearDown` applies would refuse the same snapshot.
+        _apps(BEFORE).get_model("grow", "RegionMapSnapshot").objects.update(hidden_regions_checksum=None)
+
+    def test_reverse_refuses_a_version_2_index(self):
+        body = gzip.compress(b'{"schemaVersion": 2}')
+        _apps(BEFORE).get_model("grow", "RegionMapFile").objects.create(sha256=INDEX_SHA, body=body, size=len(body))
+        _apps(BEFORE).get_model("grow", "RegionMapSnapshot").objects.create(checksum=INDEX_SHA)
+        call_command("migrate", "grow", AFTER, verbosity=0)
+
+        with self.assertRaisesRegex(RuntimeError, "version 2"):
+            call_command("migrate", "grow", BEFORE, verbosity=0)
+
+        assert "hidden_regions_checksum" not in _snapshot_columns()

@@ -756,7 +756,9 @@ class TestRegionMapImportRun(AppTestCase):
         graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
         self._sync([[_line("index.json", graph), _line("synthesized_overview_alerts.json", {"alerts": []})]])
 
-        targets = APIClient().get(reverse("region-map-attachable")).json()
+        response = APIClient().get(reverse("region-map-attachable"))
+        targets = response.json()
+        assert_response_matches_schema(response, reverse("region-map-attachable"))
 
         assert [target["id"] for target in targets] == ["A", "B", "X", "Z"]
         assert all(set(target) == {"id", "name", "startYear", "endYear"} for target in targets)
