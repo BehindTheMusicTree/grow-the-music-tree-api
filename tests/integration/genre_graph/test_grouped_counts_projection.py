@@ -12,6 +12,7 @@ from grow.genre_graph.service import reference_dataset, write_song_attributions
 from grow.genre_selection_counts import projection
 from grow.genre_selection_counts import sql_v1 as sql
 from grow.genre_selection_counts.models import GenreSelectionState
+from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable, projected_selection_counts
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.projection.fingerprint import fingerprint_from_definitions
 from tests.integration.criteria.test_reference_graph import assignment_revision, payload
@@ -100,6 +101,14 @@ def test_unbuilt_projection_refuses_scalar_counts(published, unbuild):
 def test_stale_fingerprint_refuses_scalar_counts(published):
     GenreSelectionState.objects.update(fingerprint="outdated")
     _assert_unavailable(_scalar())
+
+
+def test_empty_selection_is_zero_only_from_a_built_projection(published):
+    # An empty selection sums over no nodes, but it still reads the readiness check: never a zero from an unbuilt table.
+    assert projected_selection_counts(node_ids=set(), country=None) == (0, 0)
+    GenreSelectionState.objects.update(ready=False)
+    with pytest.raises(GenreSelectionCountsUnavailable):
+        projected_selection_counts(node_ids=set(), country=None)
 
 
 def test_invalid_scalar_scope_is_rejected_before_the_projection(published):

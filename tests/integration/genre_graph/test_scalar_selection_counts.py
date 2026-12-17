@@ -44,8 +44,8 @@ SHAPES = [
     pytest.param(SHAPE_QUERIES[4], id="restricted"),
 ]
 GENRES = ["LOCAL:dub", "LOCAL:reggae"]
-# Measured on the projection read path: 5 statements (genre_only) to 6 (with descendants), snapshot included.
-SCALAR_QUERY_BUDGET = 6
+# Measured on the projection read path: 3 statements (genre_only) to 4 (with descendants), the base count (#844).
+SCALAR_QUERY_BUDGET = 4
 
 
 @pytest.mark.parametrize("shape", SHAPES)

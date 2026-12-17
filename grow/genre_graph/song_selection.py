@@ -45,9 +45,11 @@ def select_genre_songs(songs, *, genre, coverage, subgenres):
 
 
 def genre_selection_nodes(*, genre, coverage, subgenres) -> set[int] | None:
-    """Node ids a no-artist selection sums from the projection; None is the effective genreless bucket."""
+    """Node ids a no-artist selection sums from the projection; None is the effective genreless bucket.
+
+    The caller validates the reference graph first (the view's `_selection_count_query`).
+    """
     if genre is None:
-        require_reference_graph()
         _reject_genreless_selection(coverage, subgenres)
         return None
     return selected_node_ids(genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres)

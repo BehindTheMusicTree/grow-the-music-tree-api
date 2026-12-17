@@ -163,9 +163,8 @@ def selected_node_ids(*, genre_id, coverage: CriteriaCoverage, subgenres=None) -
     """Active nodes whose attributions the genre selection counts, read in one graph-access query.
 
     The projection sums its exact buckets over these nodes. Inactive nodes fold into genreless there, so
-    they may appear here without changing the sum.
+    they may appear here without changing the sum. The caller validates the reference graph (one read per request).
     """
-    require_reference_graph()
     resolved = _resolved_genre(
         Genre.objects.select_related("graph_node"), genre_id=genre_id, coverage=coverage, subgenres=subgenres
     )

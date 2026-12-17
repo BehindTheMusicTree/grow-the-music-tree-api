@@ -52,29 +52,45 @@ GROUP BY 1
 
 # Same adjustment arithmetic as EXACT_QUERY, restricted to one selection before aggregation. Inactive nodes fold into
 # genreless, so a node selection matches the effective node and the genreless selection matches its NULL bucket.
+# The state row rides in the same statement, so a no-artist request reads the projection once for both.
 SCOPED_QUERY = f"""
-WITH adjusted AS (
+WITH state AS (
+    SELECT s.ready, s.fingerprint, (
+        SELECT array_agg(pg_get_functiondef(to_regprocedure(f)) ORDER BY o)
+        FROM unnest(%(functions)s::text[]) WITH ORDINALITY AS t(f, o)
+    ) AS definitions
+    FROM {sql.STATE} s WHERE s.id = 1
+), adjusted AS (
     SELECT node_id, adjustment FROM {sql.ADJUSTMENT} WHERE country = %(country)s
 ), genreless_adjustment AS (
     SELECT coalesce(sum(adjustment), 0) AS adjustment FROM adjusted WHERE node_id IS NULL
 )
-SELECT coalesce(sum(b.catalogue), 0),
-       coalesce(sum(CASE WHEN %(known)s
-                         THEN b.default_playable + CASE WHEN b.node_id IS NULL THEN g.adjustment
-                                                        ELSE coalesce(a.adjustment, 0) END
-                         ELSE b.unknown_playable END), 0)
-FROM {sql.BASE} b
-CROSS JOIN genreless_adjustment g
-LEFT JOIN {GenreGraphNode._meta.db_table} active ON active.id = b.node_id AND active.is_active
-LEFT JOIN adjusted a ON a.node_id = b.node_id
-WHERE (%(genreless)s AND active.id IS NULL)
-   OR (NOT %(genreless)s AND active.id = ANY(%(nodes)s::bigint[]))
+SELECT state.ready, state.fingerprint, state.definitions, scoped.catalogue, scoped.playable
+FROM (SELECT 1) AS anchor
+LEFT JOIN state ON true
+CROSS JOIN (
+    SELECT coalesce(sum(b.catalogue), 0) AS catalogue,
+           coalesce(sum(CASE WHEN %(known)s
+                             THEN b.default_playable + CASE WHEN b.node_id IS NULL THEN g.adjustment
+                                                            ELSE coalesce(a.adjustment, 0) END
+                             ELSE b.unknown_playable END), 0) AS playable
+    FROM {sql.BASE} b
+    CROSS JOIN genreless_adjustment g
+    LEFT JOIN {GenreGraphNode._meta.db_table} active ON active.id = b.node_id AND active.is_active
+    LEFT JOIN adjusted a ON a.node_id = b.node_id
+    WHERE (%(genreless)s AND active.id IS NULL)
+       OR (NOT %(genreless)s AND active.id = ANY(%(nodes)s::bigint[]))
+) scoped
 """
 
 
 def _require_built(cursor) -> None:
     cursor.execute(STATE_QUERY, [list(sql.FUNCTIONS)])
-    row = cursor.fetchone()
+    _require_ready(cursor.fetchone())
+
+
+def _require_ready(row) -> None:
+    """Fail closed unless the row (ready, stored fingerprint, routine definitions) matches the deployed projection."""
     if row is None or not row[0]:
         raise GenreSelectionCountsUnavailable
     _, stored, definitions = row
@@ -102,17 +118,16 @@ def projected_selection_counts(*, node_ids: set[int] | None, country: str | None
     Call inside the graph read snapshot.
     """
     with connection.cursor() as cursor:
-        _require_built(cursor)
-        if node_ids is not None and not node_ids:
-            return 0, 0
         cursor.execute(
             SCOPED_QUERY,
             {
+                "functions": list(sql.FUNCTIONS),
                 "nodes": sorted(node_ids or ()),
                 "genreless": node_ids is None,
                 "country": country,
                 "known": country is not None,
             },
         )
-        catalogue, playable = cursor.fetchone()
-        return int(catalogue), int(playable)
+        row = cursor.fetchone()
+        _require_ready(row[:3])
+        return int(row[3]), int(row[4])
