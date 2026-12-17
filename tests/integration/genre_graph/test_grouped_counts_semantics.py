@@ -3,10 +3,12 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework.test import APIClient
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess
 
 from grow.genre_graph.service import reference_dataset, write_song_attributions
 from grow.genre_selection_counts.projection import rebuild as rebuild_genre_selection_counts
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.song.Song import Song
 from tests.integration.criteria.test_reference_graph import assignment_revision, import_graph, payload
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.query_budget import QueryCounts
@@ -72,7 +74,26 @@ def test_grouped_counts_for_one_node_follow_region_rules(three_songs_at_one_node
     assert _counts(APIClient(), country=country, trusted=trusted) == expected
 
 
-GROUPED_QUERY_BUDGET = 5
+GROUPED_QUERY_BUDGET = 4
+
+
+@pytest.mark.parametrize("artist", [None, "artist"])
+def test_grouped_counts_aggregate_the_closure_in_sql(three_songs_at_one_node, artist):
+    # #845: the closure is rolled up by one SQL statement, never by loading access rows or songs into Python.
+    rebuild_genre_selection_counts()
+    query = {}
+    if artist:
+        query["artist"] = str(ModelFixtureFactory(None).create_artist("Rollup artist").pk)
+    with CaptureQueriesContext(connection) as queries:
+        response = APIClient().get(reverse("genre-grouped-selection-counts"), query)
+    assert response.status_code == 200
+    statements = [statement["sql"] for statement in queries.captured_queries]
+    rollups = [sql for sql in statements if GenreGraphAccess._meta.db_table in sql]
+    assert len(rollups) == 1, rollups
+    assert "unnest(" in rollups[0] and "GROUP BY" in rollups[0]
+    # The artist filter still counts exact buckets from songs (#847); only the global read is served by the projection.
+    if not artist:
+        assert not any(Song._meta.db_table in sql for sql in statements if sql is not rollups[0])
 
 
 def test_grouped_counts_query_count_is_constant_and_within_budget(three_songs_at_one_node, payload, settings):
