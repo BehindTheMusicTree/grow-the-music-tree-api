@@ -51,7 +51,7 @@ members = ["packages/grow-contracts"]
 the-music-tree-grow-contracts = { workspace = true }
 
 [tool.ruff]
-# Shared rule set vendored from the-music-tree-genre-kit/baselines/ruff.toml (itself vendored from hear-the-music-tree-api).
+# Shared rule set vendored from the-music-tree-genre-kit/baselines/ruff.toml.
 extend = "baselines/ruff.toml"
 extend-exclude = ["**/migrations"]
 

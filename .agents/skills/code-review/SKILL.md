@@ -4,7 +4,7 @@ description: Repository-specific context for reviewing pull requests in grow-the
 license: MIT
 ---
 
-`grow-the-music-tree-api` is a deployable Django/DRF service (uv, PEP 621), the Django app label is `grow` (not `api`) — flag any new code that assumes `api` as the label (e.g. in `apps.get_model()` calls or migration app references). It owns what used to be `hear-the-music-tree-api`'s `reference/*` namespace: a single-tenant, read-mostly canonical genre/tag/tree dataset. There is no per-user scoping and no "system user" concept here — that trick existed only in hear-api to fake single-tenancy inside a multi-tenant service.
+`grow-the-music-tree-api` is a deployable Django/DRF service (uv, PEP 621), the Django app label is `grow` (not `api`) — flag any new code that assumes `api` as the label (e.g. in `apps.get_model()` calls or migration app references). It owns a single-tenant, read-mostly canonical genre/tag/tree dataset. There is no per-user scoping and no "system user" concept here.
 
 ## Scope boundary
 
@@ -16,7 +16,7 @@ Flag any PR that:
 - Reimplements a class that already exists in one of these packages instead of importing/subclassing it.
 - Adds new generic (non-genre) infra directly in `grow/` instead of proposing it for api-kit.
 - Adds new genre/tag/criteria/tree logic directly in `grow/` instead of proposing it for genre-kit — this repo's own model code should be thin concrete subclasses (`Criteria(AbstractCriteria)`, `Genre`/`Tag` proxies) plus hook overrides for its own playlist-maintenance needs, not fresh tree-structure logic.
-- Domain code that is genuinely local to grow only (artist/album/playlist/manual-playlist/play/song — deliberately *not* shared with hear-api) is expected and fine here.
+- Domain code that is genuinely local to grow only (artist/album/playlist/manual-playlist/play/song) is expected and fine here.
 
 ## Config / fail-fast pattern
 
@@ -36,6 +36,6 @@ A PR that adds a path to `SKIP_FILES`, `SKIP_SUFFIXES` or `SKIP_PREFIXES` in `sc
 
 ## Style and tooling
 
-- Ruff config is vendored from `hear-the-music-tree-api/baselines/ruff.toml` (`line-length = 120`) via `extend` in `pyproject.toml` — don't suggest reformatting to a different line length or diverging from the vendored baseline.
+- Ruff config is vendored from the genre kit's `baselines/ruff.toml` (`line-length = 120`) via `extend` in `pyproject.toml` — don't suggest reformatting to a different line length or diverging from the vendored baseline.
 - `mypy` runs with several error codes disabled repo-wide because of Django's dynamic model/manager typing (see `[tool.mypy] disable_error_code`) — don't ask for stricter local `# type: ignore` cleanup that fights this.
 - No `print()`/debug leftovers.
