@@ -21,6 +21,7 @@ from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.region_map.RegionMapFile import RegionMapFile
 from grow.model.region_map.RegionMapSnapshot import RegionMapSnapshot
+from grow.region_map.bulk_import.merge import _unsafe_integers
 from grow.region_map.bulk_import.part_loader import canonical_bytes
 from grow.region_map.bulk_import.RegionMapFileStaging import RegionMapFileStaging
 from tests.utils.AppTestCase import AppTestCase
@@ -33,6 +34,12 @@ LOCAL_OVERVIEW = "LOCAL:region-q10690"
 TRADITION = "Q1062400"
 TILESET = "a" * 64
 GRAPH_FIXTURE = Path(__file__).parents[3] / "packages/grow-contracts/tests/fixtures/region_map/transfer_1713.graph.json"
+
+
+def test_unsafe_integers_name_their_path_and_skip_booleans():
+    document = {"a": [1, 2**53, True], "b": {"c": -(2**53)}, "d": 2**53 - 1}
+
+    assert list(_unsafe_integers(document, "index")) == ["index.a[1]", "index.b.c"]
 
 
 def _sha256(document: dict) -> str:
@@ -440,6 +447,14 @@ class TestRegionMapImportRun(AppTestCase):
         assert [region["id"] for region in json.loads(response.content)["regions"]] == ["A", "B", "X", "Z"]
         assert self._sync([lines]) == {"imported": 0, "skipped": 4}
         assert RegionMapSnapshot.objects.get() == snapshot
+
+    def test_v2_integers_outside_the_javascript_safe_range_are_refused(self):
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        graph["maxYear"] = 2**53
+        lines = [_line("index.json", graph), _line("synthesized_overview_alerts.json", {"alerts": []})]
+
+        self._refused([lines])
+        assert not RegionMapSnapshot.objects.exists()
 
     def test_wrong_sha256_then_400_and_nothing_staged(self):
         run_id = self.api_client.post(path=RUNS).data["run_id"]

@@ -104,3 +104,29 @@ class TestCase(TransactionTestCase):
             call_command("migrate", "grow", BEFORE, verbosity=0)
 
         assert "hidden_regions_checksum" not in _snapshot_columns()
+
+    def test_reverse_refuses_a_snapshot_without_its_index(self):
+        self._store(INDEX_SHA, HIDDEN_SHA)
+        _apps(BEFORE).get_model("grow", "RegionMapSnapshot").objects.create(
+            checksum=INDEX_SHA, hidden_regions_checksum=HIDDEN_SHA
+        )
+        call_command("migrate", "grow", AFTER, verbosity=0)
+        _apps(BEFORE).get_model("grow", "RegionMapFile").objects.filter(sha256=INDEX_SHA).delete()
+
+        with self.assertRaisesRegex(RuntimeError, "has no stored index"):
+            call_command("migrate", "grow", BEFORE, verbosity=0)
+
+        assert "hidden_regions_checksum" not in _snapshot_columns()
+
+    def test_reverse_refuses_more_than_one_file_besides_the_index(self):
+        self._store(INDEX_SHA, HIDDEN_SHA)
+        _apps(BEFORE).get_model("grow", "RegionMapSnapshot").objects.create(
+            checksum=INDEX_SHA, hidden_regions_checksum=HIDDEN_SHA
+        )
+        call_command("migrate", "grow", AFTER, verbosity=0)
+        self._store("c" * 64)
+
+        with self.assertRaisesRegex(RuntimeError, "at most one file besides the index"):
+            call_command("migrate", "grow", BEFORE, verbosity=0)
+
+        assert "hidden_regions_checksum" not in _snapshot_columns()

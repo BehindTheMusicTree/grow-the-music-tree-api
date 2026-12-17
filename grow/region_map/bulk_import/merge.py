@@ -1,5 +1,6 @@
 import gzip
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +19,8 @@ from grow.region_map.bulk_import.RegionMapFileStaging import RegionMapFileStagin
 from grow.region_map.genre_lexicon import genre_item_ids
 
 INDEX_PATH = "index.json"
+# The generated client parses JSON numbers as IEEE doubles: wider integers would be silently rounded there.
+JS_SAFE_INTEGER = 2**53 - 1
 # Version 1 only: the attachable targets kept out of the map. Version 2 has no hidden regions.
 HIDDEN_REGIONS_PATH = "hidden_regions.json"
 # Curation-only too: the import signal for `CurationReviewItem`, never served, so it must not travel in the index.
@@ -94,6 +97,21 @@ def _version(index: Any) -> int:
     return version
 
 
+def _unsafe_integers(value: Any, path: str) -> Iterator[str]:
+    """Paths of the integers outside the JavaScript safe range; booleans are not integers here."""
+    if isinstance(value, bool):
+        return
+    if isinstance(value, int):
+        if abs(value) > JS_SAFE_INTEGER:
+            yield path
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _unsafe_integers(item, f"{path}.{key}")
+    elif isinstance(value, list):
+        for position, item in enumerate(value):
+            yield from _unsafe_integers(item, f"{path}[{position}]")
+
+
 def _validated_documents(run_id: int) -> ValidatedDocuments:
     """Decodes and checks the run's documents before any mutation. The version selects both the file set and the
     schemas; a malformed version 2 never falls back to version 1."""
@@ -120,6 +138,8 @@ def _validated_documents(run_id: int) -> ValidatedDocuments:
     else:
         if errors := region_map_graph_errors(index):
             raise ValueError(errors[0])
+        if unsafe := next(_unsafe_integers(index, INDEX_PATH), None):
+            raise ValueError(f"{unsafe} is outside the JavaScript safe integer range")
         hidden = None
     item_ids = genre_item_ids(index, include_traditions=False)
     if unknown := item_ids - set(Genre.objects.region_map_genres(item_ids).values_list("item_id", flat=True)):

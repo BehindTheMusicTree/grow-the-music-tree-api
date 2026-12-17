@@ -26,18 +26,23 @@ def _check_then_forget(apps, schema_editor):
 
 
 def _restore_hidden_checksum(apps, schema_editor):
+    """Put back the separate hidden regions file as the snapshot's `hidden_regions_checksum`. Refuse when the stored
+    files cannot say which one it was: the previous readers need the index and at most one other file."""
     Snapshot = apps.get_model("grow", "RegionMapSnapshot")
     RegionMapFile = apps.get_model("grow", "RegionMapFile")
-    stored = list(RegionMapFile.objects.values_list("sha256", flat=True))
     for snapshot in Snapshot.objects.all():
-        index = RegionMapFile.objects.filter(pk=snapshot.checksum).values_list("body", flat=True).first()
-        if index is not None and json.loads(gzip.decompress(bytes(index))).get("schemaVersion") == 2:
+        index = RegionMapFile.objects.filter(sha256=snapshot.checksum).values_list("body", flat=True).first()
+        if index is None:
+            raise RuntimeError(f"snapshot {snapshot.checksum} has no stored index: cannot reverse 0206")
+        if json.loads(gzip.decompress(bytes(index))).get("schemaVersion") == 2:
             raise RuntimeError(
                 "the latest region map is version 2, which the previous readers cannot serve: "
                 "re-import a version 1 region map before reversing 0206"
             )
-        others = [sha for sha in stored if sha != snapshot.checksum]
-        if len(others) == 1:
+        others = list(RegionMapFile.objects.exclude(sha256=snapshot.checksum).values_list("sha256", flat=True))
+        if len(others) > 1:
+            raise RuntimeError(f"expected at most one file besides the index, found {len(others)}: cannot reverse 0206")
+        if others:
             snapshot.hidden_regions_checksum = others[0]
             snapshot.save(update_fields=["hidden_regions_checksum"])
 
