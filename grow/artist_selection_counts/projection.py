@@ -62,7 +62,7 @@ def rebuild(*, if_stale: bool = False, lock_timeout_ms: int = 5000) -> str:
             ON CONFLICT DO NOTHING""")
         # Published by row replacement in the same table, never by a table swap: a reader whose snapshot predates this
         # commit keeps reading the previous rows with the previous state. A new table would be empty to that snapshot.
-        cursor.execute(f"DROP TABLE IF EXISTS {NEW_ROWS}")
+        cursor.execute(f"DROP TABLE IF EXISTS pg_temp.{NEW_ROWS}")
         cursor.execute(f"CREATE TEMP TABLE {NEW_ROWS} ON COMMIT DROP AS SELECT {sql.COLUMNS} FROM {sql.BASE} LIMIT 0")
         cursor.execute(f"INSERT INTO {NEW_ROWS} ({sql.COLUMNS}) {sql.buckets(sql.FINE_TEMP)} ORDER BY 1, 2")
         rows = cursor.rowcount
