@@ -17,7 +17,7 @@ WRITTEN_MODELS = (ArtistSelectionCount, ArtistSelectionPolicy, ArtistSelectionSt
 # Above this many tracks in one merge, the capture costs more than a rebuild saves. The merge then leaves the
 # projection not ready, and readers fall back to the live aggregation until an operator rebuilds it.
 MAX_MERGE_SCOPE = 2_000_000
-NEW_TABLE = f"{sql.BASE}_new"
+NEW_ROWS = "artist_selection_rows"
 SCOPE = "artist_selection_scope"
 BEFORE = "artist_selection_before"
 
@@ -60,29 +60,21 @@ def rebuild(*, if_stale: bool = False, lock_timeout_ms: int = 5000) -> str:
         cursor.execute(f"""INSERT INTO {sql.POLICY} (policy)
             SELECT DISTINCT policy FROM {sql.FINE_TEMP} WHERE policy IS NOT NULL AND policy <> '{{}}'::jsonb
             ON CONFLICT DO NOTHING""")
-        # The new table gets its own identity, so the old table can be dropped without touching its sequence.
-        cursor.execute(f"DROP TABLE IF EXISTS {NEW_TABLE}")
-        cursor.execute(
-            f"CREATE TABLE {NEW_TABLE} (LIKE {sql.BASE} INCLUDING DEFAULTS INCLUDING IDENTITY INCLUDING CONSTRAINTS)"
-        )
-        cursor.execute(f"INSERT INTO {NEW_TABLE} ({sql.COLUMNS}) {sql.buckets(sql.FINE_TEMP)} ORDER BY 1, 2")
+        # Published by row replacement in the same table, never by a table swap: a reader whose snapshot predates this
+        # commit keeps reading the previous rows with the previous state. A new table would be empty to that snapshot.
+        cursor.execute(f"DROP TABLE IF EXISTS {NEW_ROWS}")
+        cursor.execute(f"CREATE TEMP TABLE {NEW_ROWS} ON COMMIT DROP AS SELECT {sql.COLUMNS} FROM {sql.BASE} LIMIT 0")
+        cursor.execute(f"INSERT INTO {NEW_ROWS} ({sql.COLUMNS}) {sql.buckets(sql.FINE_TEMP)} ORDER BY 1, 2")
         rows = cursor.rowcount
-        # Constraints are built after the fill, much faster than maintaining them row by row.
-        cursor.execute(f"""ALTER TABLE {NEW_TABLE} ADD CONSTRAINT {sql.BASE}_new_pkey PRIMARY KEY (id),
-            ADD CONSTRAINT artist_selection_bucket_new UNIQUE NULLS NOT DISTINCT (artist_id, node_id)""")
         cursor.execute(f"""SELECT coalesce(sum(catalogue), 0), (
             SELECT count(*) FROM {sql.CREDIT} c JOIN {sql.SONG} s ON s.track_id = c.track_id
             JOIN {sql.TRACK} t ON t.uuid = s.track_id WHERE t.user_id IS NULL
-        ) FROM {NEW_TABLE}""")
+        ) FROM {NEW_ROWS}""")
         total, expected = cursor.fetchone()
         if total != expected:
             raise ValueError(f"Catalogue conservation failed: {total} projected, {expected} credited songs")
-        cursor.execute(f"DROP TABLE {sql.BASE}")
-        cursor.execute(f"ALTER TABLE {NEW_TABLE} RENAME TO {sql.BASE}")
-        cursor.execute(f"ALTER TABLE {sql.BASE} RENAME CONSTRAINT {sql.BASE}_new_pkey TO {sql.BASE}_pkey")
-        cursor.execute(
-            f"ALTER TABLE {sql.BASE} RENAME CONSTRAINT artist_selection_bucket_new TO artist_selection_bucket"
-        )
+        cursor.execute(f"DELETE FROM {sql.BASE}")
+        cursor.execute(f"INSERT INTO {sql.BASE} ({sql.COLUMNS}) SELECT {sql.COLUMNS} FROM {NEW_ROWS} ORDER BY 1, 2")
         ArtistSelectionState.objects.update_or_create(
             pk=1, defaults={"ready": True, "fingerprint": digest, "rebuilt_on": timezone.now()}
         )

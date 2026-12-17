@@ -1,3 +1,5 @@
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -5,6 +7,7 @@ from django.db import DatabaseError, OperationalError, connection, transaction
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
+from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
 from grow.artist_selection_counts import projection
 from grow.artist_selection_counts import sql_v1 as sql
@@ -325,3 +328,131 @@ def test_truncating_a_source_clears_the_state(alias):
     assert not ArtistSelectionState.objects.filter(ready=True).exists()
     ok, _ = check()
     assert not ok
+
+
+def _multi_source_statement(song, artist):
+    # One statement that deletes a credit and updates a song: two sources in a single statement.
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute(
+            f"WITH gone AS (DELETE FROM {sql.CREDIT} WHERE track_id = %s RETURNING track_id) "
+            f"UPDATE {sql.SONG} SET youtube_video_id = NULL WHERE track_id = %s",
+            [song.pk, song.pk],
+        )
+
+
+def test_reader_in_a_repeatable_read_snapshot_keeps_its_rows_across_a_rebuild():
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("snapshot")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    song.artists.add(artist)
+    rebuild()
+    # Corrupt the buckets on purpose: the rebuild must repair them while the reader keeps its pre-rebuild view.
+    ArtistSelectionCount.objects.filter(artist_id=artist.uuid).update(catalogue=99)
+
+    def rebuild_elsewhere():
+        try:
+            rebuild()
+        finally:
+            connection.close()
+
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        assert _buckets(artist) == [(None, 99, 1, {})]
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(rebuild_elsewhere).result(timeout=30)
+        # Same snapshot after the rebuild committed: the old rows, never an empty table.
+        assert _buckets(artist) == [(None, 99, 1, {})]
+    assert _buckets(artist) == [(None, 1, 1, {})]
+
+
+def test_a_track_delete_cannot_share_a_statement_with_its_credits():
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("cte")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    rebuild()
+    song.artists.add(artist)
+    with (
+        pytest.raises(DatabaseError, match="one artist selection source"),
+        transaction.atomic(),
+        connection.cursor() as cursor,
+    ):
+        cursor.execute(
+            f"WITH c AS (DELETE FROM {sql.CREDIT} WHERE track_id = %s) DELETE FROM {sql.TRACK} WHERE uuid = %s",
+            [song.pk, song.pk],
+        )
+    ok, report = check()
+    assert ok, report
+
+
+def test_track_then_credits_then_song_in_one_transaction_leaves_the_buckets_exact():
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("deferred")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    rebuild()
+    song.artists.add(artist)
+    # Each statement touches one source; the deferred foreign keys hold the intermediate state until commit.
+    # Playlist rels are not a source: removed first, as the merge does.
+    TrackPlaylistRel.objects.filter(track_id=song.pk).delete()
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute(f"DELETE FROM {sql.TRACK} WHERE uuid = %s", [song.pk])
+        cursor.execute(f"DELETE FROM {sql.CREDIT} WHERE track_id = %s", [song.pk])
+        cursor.execute(f"DELETE FROM {sql.SONG} WHERE track_id = %s", [song.pk])
+    assert _buckets(artist) == []
+    ok, report = check()
+    assert ok, report
+
+
+def _advisory_waiters():
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+        return cursor.fetchone()[0]
+
+
+def test_multi_source_write_during_initial_publication_raises_after_the_gate(monkeypatch):
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("publishing")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    song.artists.add(artist)
+    # Not ready yet: the first publication is the one the writer must wait for.
+    ArtistSelectionState.objects.filter(pk=1).delete()
+    built = threading.Event()
+    release = threading.Event()
+    original = projection.sql.buckets
+
+    def paused_buckets(relation):
+        # Runs inside the publication, after it took the source gate: hold the gate until the writer queues on it.
+        built.set()
+        release.wait(timeout=30)
+        return original(relation)
+
+    monkeypatch.setattr(projection.sql, "buckets", paused_buckets)
+
+    def publish():
+        try:
+            return rebuild()
+        finally:
+            connection.close()
+
+    def write():
+        try:
+            _multi_source_statement(song, artist)
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        publication = pool.submit(publish)
+        try:
+            assert built.wait(timeout=30)
+            writer = pool.submit(write)
+            deadline = time.monotonic() + 30
+            while _advisory_waiters() == 0:
+                assert time.monotonic() < deadline, "the writer never queued on the source gate"
+                time.sleep(0.05)
+        finally:
+            release.set()
+        publication.result(timeout=30)
+        # The writer must read the readiness the publication committed, and refuse the two-source statement.
+        with pytest.raises(DatabaseError, match="one artist selection source"):
+            writer.result(timeout=30)
+    ok, report = check()
+    assert ok, report

@@ -5,6 +5,8 @@ NULL (catalogue only: no video, an unplayable reason, or a region list that allo
 or the normalized restriction itself (attemptable for some viewer countries only, counted through the dictionary).
 """
 
+from grow.genre_music.source_gate import SOURCE_LOCK_KEY
+
 TRACK = "the_music_tree_genre_kit_track"
 SONG = "grow_song"
 ATTRIBUTION = "the_music_tree_genre_kit_genregraphattribution"
@@ -177,9 +179,12 @@ def install():
             {merge_fold()};
             DELETE FROM pg_temp.{DELTA};
         END; $$"""
+    # The gate comes first: a statement that began during a rebuild reads the readiness the rebuild published, not the one
+    # before its swap. The statement-level gate trigger runs after this one (names sort so).
     yield f"""CREATE FUNCTION grow_artist_selection_begin() RETURNS trigger LANGUAGE plpgsql AS $$
         DECLARE active text := nullif(current_setting('grow.artist_selection_source', true), '');
         BEGIN
+            PERFORM pg_advisory_xact_lock({SOURCE_LOCK_KEY});
             IF NOT EXISTS (SELECT FROM {STATE} WHERE id = 1 AND ready) THEN RETURN NULL; END IF;
             IF active IS NOT NULL AND active <> TG_RELID::text THEN
                 RAISE EXCEPTION 'Change only one artist selection source per SQL statement';
@@ -190,10 +195,7 @@ def install():
     yield f"""CREATE FUNCTION grow_artist_selection_reset() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN DELETE FROM {STATE}; RETURN NULL; END; $$"""
     for alias, table in SOURCES.items():
-        # A track delete never sets the single-source marker: its cascades (songs) are the same statement's effects
-        # and would otherwise raise. A track cannot be deleted while credits reference it, so its statement adds nothing.
-        deletes = "" if alias == "t" else "DELETE OR "
-        yield f"""CREATE TRIGGER grow_artist_selection_begin BEFORE INSERT OR {deletes}UPDATE OF {WATCHED[alias]}
+        yield f"""CREATE TRIGGER grow_artist_selection_begin BEFORE INSERT OR DELETE OR UPDATE OF {WATCHED[alias]}
             ON {table} FOR EACH STATEMENT EXECUTE FUNCTION grow_artist_selection_begin()"""
         yield f"""CREATE TRIGGER grow_artist_selection_reset AFTER TRUNCATE ON {table}
             FOR EACH STATEMENT EXECUTE FUNCTION grow_artist_selection_reset()"""
