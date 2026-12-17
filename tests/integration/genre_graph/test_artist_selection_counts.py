@@ -470,10 +470,16 @@ def test_command_measures_builds_checks_and_repairs(artist_with_three_songs):
     assert call_command(COMMAND, "--if-stale") == "already current"
     assert _buckets(artist_with_three_songs)
     assert check()[0]
+    exact = _buckets(artist_with_three_songs)
+    ArtistSelectionCount.objects.filter(artist_id=artist_with_three_songs.uuid).update(catalogue=99)
+    assert not check()[0]
     call_command(COMMAND, "--rebuild")
     assert check()[0]
+    assert _buckets(artist_with_three_songs) == exact
 
 
 def test_command_requires_exactly_one_mode():
     with pytest.raises(CommandError):
         call_command(COMMAND)
+    with pytest.raises(CommandError):
+        call_command(COMMAND, "--measure", "--rebuild")
