@@ -34,12 +34,14 @@ SHAPE_QUERIES = [
     {"coverage": "genre_only"},
     {"coverage": "genre_and_subgenres", "subgenres": "regional"},
     {"coverage": "genre_and_subgenres", "subgenres": "extended"},
+    {"coverage": "genre_and_subgenres", "subgenres": "restricted"},
 ]
 SHAPES = [
     pytest.param(SHAPE_QUERIES[0], id="default"),
     pytest.param(SHAPE_QUERIES[1], id="genre_only"),
     pytest.param(SHAPE_QUERIES[2], id="regional"),
     pytest.param(SHAPE_QUERIES[3], id="extended"),
+    pytest.param(SHAPE_QUERIES[4], id="restricted"),
 ]
 GENRES = ["LOCAL:dub", "LOCAL:reggae"]
 # Measured on the projection read path: 5 statements (genre_only) to 6 (with descendants), snapshot included.
