@@ -288,15 +288,12 @@ def find_other_pop_child_error(
     return f"{root} already has the pop child {other_key.split(KEY_SEPARATOR, 1)[1]}; a root has at most one"
 
 
-def scene_split_error(scenes: dict[str, str], parents: dict[str, str], item_id: str) -> str | None:
-    """Why `item_id`'s placement under `parents[item_id]` would break a scene split, if it would.
+def scene_split_group_error(scenes: dict[str, str], parent: str, children: Iterable[str]) -> str | None:
+    """Why the effective `children` of `parent` break its scene split, if they do. `scenes` maps effective identities.
 
     A genre with a scene child is a split: its children are exactly one commercial and one underground scene node.
     Only curated placements are visible here; the pipeline's Gold stage checks the built tree."""
-    parent = parents.get(item_id)
-    if parent is None:
-        return None
-    children = [key for key, key_parent in parents.items() if key_parent == parent]
+    children = sorted(children)
     scene_children = [key for key in children if key in scenes]
     if not scene_children:
         return None
@@ -319,11 +316,14 @@ def find_scene_split_error(
     `grow.curation.edges.find_edge_scene_split_error`."""
     if list_name != SCENE_LIST:
         return None
-    from grow.curation.edges import global_parents
+    from grow.curation.edges import classification_asserts
+    from grow.curation.rule_set import identity_items, involving, scene_map, scene_violations
 
-    scenes = dict(queryset.exclude(pk=exclude_pk).filter(list_name=SCENE_LIST).values_list("key", "values__scene"))
+    scenes = scene_map(queryset.exclude(pk=exclude_pk))
     scenes[parsed.key] = parsed.values["scene"]
-    return scene_split_error(scenes, global_parents(), parsed.key)
+    violations = scene_violations(queryset, scenes, classification_asserts())
+    involved = involving(violations, identity_items(queryset, {parsed.key}))
+    return involved[0].message if involved else None
 
 
 def find_umbrella_leaf_error(list_name: str, key: str) -> str | None:

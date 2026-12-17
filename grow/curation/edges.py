@@ -5,7 +5,7 @@ from django.db import models
 from django.db.models import Q
 from the_music_tree_grow_contracts.curation_lists import EDGE_ACTIONS, EDGE_COLUMNS, EDGE_RELATIONS
 
-from grow.curation.rows import SCENE_LIST, InvalidRow, UpsertResult, scene_split_error
+from grow.curation.rows import InvalidRow, UpsertResult
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 
@@ -33,8 +33,21 @@ def global_parents(exclude_pk: Any = None) -> dict[str, str]:
 
 def find_edge_scene_split_error(item_id: str, target_item_id: str, exclude_pk: Any = None) -> str | None:
     """Why placing `item_id` directly under `target_item_id` would break a scene split, if it would."""
-    scenes = dict(CurationEntry.objects.filter(user=None, list_name=SCENE_LIST).values_list("key", "values__scene"))
-    return scene_split_error(scenes, {**global_parents(exclude_pk), item_id: target_item_id}, item_id)
+    from grow.curation.rule_set import identity_items, involving, scene_map, scene_violations
+
+    entries = CurationEntry.objects.filter(user=None)
+    candidate = GenreEdgeRule(
+        user=None,
+        relation=Relation.CLASSIFICATION,
+        item_id=item_id,
+        target_item_id=target_item_id,
+        action=Action.ASSERT,
+    )
+    violations = scene_violations(
+        entries, scene_map(entries), [*classification_asserts().exclude(pk=exclude_pk), candidate]
+    )
+    involved = involving(violations, identity_items(entries, {item_id, target_item_id}))
+    return involved[0].message if involved else None
 
 
 def find_edge_rules(item_id: str) -> models.QuerySet[GenreEdgeRule]:
@@ -93,6 +106,7 @@ def find_edge_candidate_error(
         find_second_global_parents,
         find_undeclared_local_edges,
         global_root_items,
+        identity_items,
         involving,
         known_kinds,
     )
@@ -112,7 +126,9 @@ def find_edge_candidate_error(
     if kind_violations:
         return "target_item_id", kind_violations[0].message
     if relation == Relation.CLASSIFICATION and action == Action.ASSERT:
-        violations = find_second_global_parents(entries, [*others.filter(item_id=item_id), candidate])
+        violations = involving(
+            find_second_global_parents(entries, [*others, candidate]), identity_items(entries, {item_id})
+        )
         violations += involving(find_classification_cycles([*others, candidate]), {item_id})
         if violations:
             return "target_item_id", violations[0].message

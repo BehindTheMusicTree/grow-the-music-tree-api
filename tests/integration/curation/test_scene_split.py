@@ -1,6 +1,7 @@
 from rest_framework import status
 
-from grow.curation.rows import InvalidRow, RowConflict, check_edit
+from grow.curation.rows import KEY_SEPARATOR, InvalidRow, RowConflict, check_edit
+from grow.curation.rule_set import find_rule_set_violations
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from tests.integration.criteria.GenreTestCase import GenreTestCase
@@ -8,6 +9,8 @@ from tests.integration.criteria.GenreTestCase import GenreTestCase
 SPLIT = "LOCAL:split-node"
 COMMERCIAL = "Q777001"
 UNDERGROUND = "LOCAL:split-underground"
+MERGED = "Q777006"
+OTHER = "LOCAL:split-other"
 
 
 def _canonical_parent(item_id: str, parent: str) -> str:
@@ -21,7 +24,7 @@ def _scene(item_id: str, scene: str) -> dict[str, str]:
 class TestCase(GenreTestCase):
     def setUp(self):
         super().setUp()
-        for item_id in (SPLIT, UNDERGROUND):
+        for item_id in (SPLIT, UNDERGROUND, OTHER):
             CurationEntry.objects.upsert(
                 "genre_additions",
                 {
@@ -94,3 +97,64 @@ class TestCase(GenreTestCase):
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert not GenreEdgeRule.objects.filter(user=None, item_id="Q777005").exists()
+
+    def _merge(self, source: str, target: str) -> None:
+        CurationEntry.objects.upsert(
+            "genre_merges",
+            {
+                "source_item_id": source,
+                "target_item_id": target,
+                "decision_id": f"merge-{source}",
+                "decision_source": "gold",
+                "reason": "r",
+            },
+        )
+
+    def _rule_set_kinds(self) -> set[str]:
+        violations = find_rule_set_violations(
+            CurationEntry.objects.filter(user=None), GenreEdgeRule.objects.filter(user=None)
+        )
+        return {v.kind for v in violations}
+
+    def test_merge_chain_resolves_to_its_end_under_split_then_created(self):
+        self._merge(UNDERGROUND, OTHER)
+        self._merge(OTHER, MERGED)
+
+        assert _canonical_parent(MERGED, SPLIT) == "created"
+
+    def test_merged_source_stands_for_its_target_under_split_then_created(self):
+        self._merge(UNDERGROUND, MERGED)
+
+        assert _canonical_parent(MERGED, SPLIT) == "created"
+
+    def test_stored_merged_child_under_split_then_no_scene_split(self):
+        self._merge(UNDERGROUND, MERGED)
+        GenreEdgeRule.objects.bulk_create(  # the stored shape of the staging 409: the target placed by a rule
+            [GenreEdgeRule(user=None, relation="classification", item_id=MERGED, target_item_id=SPLIT, action="assert")]
+        )
+
+        assert "scene_split" not in self._rule_set_kinds()
+
+    def test_merge_cycle_then_merge_cycle_violation(self):
+        first, second = "LOCAL:merge-a", "LOCAL:merge-b"
+        CurationEntry.objects.bulk_create(
+            [
+                CurationEntry(
+                    user=None,
+                    list_name="genre_merges",
+                    key=f"{source}{KEY_SEPARATOR}{target}",
+                    values={"decision_id": f"cycle-{source}", "decision_source": "gold"},
+                    reason="r",
+                )
+                for source, target in ((first, second), (second, first))
+            ]
+        )
+
+        assert "merge_cycle" in self._rule_set_kinds()
+
+    def test_merged_sources_with_different_scenes_then_scene_conflict(self):
+        self._merge(UNDERGROUND, MERGED)
+        CurationEntry.objects.upsert("global_genre_scene", _scene(OTHER, "commercial"))
+        self._merge(OTHER, MERGED)
+
+        assert "scene_conflict" in self._rule_set_kinds()
