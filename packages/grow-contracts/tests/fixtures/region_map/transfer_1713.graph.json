@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 2,
+  "buildYear": 2026,
+  "minYear": 1700,
+  "maxYear": 1720,
+  "tileset": "0000000000000000000000000000000000000000000000000000000000000000",
+  "genreHomes": {},
+  "regions": [
+    {
+      "id": "A",
+      "name": "A",
+      "startYear": 1600,
+      "endYear": null,
+      "parents": [
+        {
+          "id": "world",
+          "relation": "political",
+          "startYear": null,
+          "endYear": null
+        }
+      ],
+      "drawingId": "drawing-A",
+      "bbox": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "centroid": [
+        0.5,
+        0.5
+      ],
+      "overviewItemId": null,
+      "inheritedOverviewItemId": null,
+      "genres": [],
+      "songCount": 0,
+      "genreCount": 0
+    },
+    {
+      "id": "B",
+      "name": "B",
+      "startYear": 1600,
+      "endYear": null,
+      "parents": [
+        {
+          "id": "world",
+          "relation": "political",
+          "startYear": null,
+          "endYear": null
+        }
+      ],
+      "drawingId": "drawing-B",
+      "bbox": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "centroid": [
+        0.5,
+        0.5
+      ],
+      "overviewItemId": null,
+      "inheritedOverviewItemId": null,
+      "genres": [],
+      "songCount": 0,
+      "genreCount": 0
+    },
+    {
+      "id": "X",
+      "name": "X",
+      "startYear": 1600,
+      "endYear": null,
+      "parents": [
+        {
+          "id": "A",
+          "relation": "political",
+          "startYear": null,
+          "endYear": 1713
+        },
+        {
+          "id": "B",
+          "relation": "political",
+          "startYear": 1713,
+          "endYear": null
+        }
+      ],
+      "drawingId": "drawing-X",
+      "bbox": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "centroid": [
+        0.5,
+        0.5
+      ],
+      "overviewItemId": null,
+      "inheritedOverviewItemId": null,
+      "genres": [],
+      "songCount": 0,
+      "genreCount": 0
+    },
+    {
+      "id": "Z",
+      "name": "Z (memberless area)",
+      "startYear": 1600,
+      "endYear": null,
+      "parents": [
+        {
+          "id": "world",
+          "relation": "cultural",
+          "startYear": null,
+          "endYear": null
+        }
+      ],
+      "drawingId": "drawing-Z",
+      "bbox": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "centroid": [
+        0.5,
+        0.5
+      ],
+      "overviewItemId": null,
+      "inheritedOverviewItemId": null,
+      "genres": [],
+      "songCount": 0,
+      "genreCount": 0
+    }
+  ]
+}
