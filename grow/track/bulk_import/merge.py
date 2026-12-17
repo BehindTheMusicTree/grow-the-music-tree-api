@@ -16,6 +16,7 @@ from the_music_tree_genre_kit.genre_graph.models import (
 )
 from the_music_tree_genre_kit.track.Track import Track
 
+from grow.artist_selection_counts import projection as artist_selection
 from grow.artist_song import projection as artist_song_projection
 from grow.artist_song.rebuild import queue_artist_song_build_if_needed
 from grow.bulk_import.analyze import analyze_steps
@@ -470,6 +471,7 @@ WRITTEN_MODELS = (
     GenreMembershipCount,
     GenreCatalogueCount,
     *selection_counts.WRITTEN_MODELS,
+    *artist_selection.WRITTEN_MODELS,
     Artist,
     Genre.essential_songs.through,
     HistoryEntry,
@@ -578,12 +580,17 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         started = perf_counter()
         with report_step("capture_selection_counts"):
             maintain_counts = selection_counts.begin_import(cursor, delta=delta, run_id=run_id)
+            artist_counts = artist_selection.MergeMaintenance.begin(cursor)
         capture_ms = (perf_counter() - started) * 1000
         # No step before the publication writes grow_song.genre_id. Under this flag the genre statement triggers, which
         # Postgres cannot scope to the genre_id column, skip those updates instead of joining their transition tables
         # against every playlist rel (#709); the grow_song guard rejects a genre change while it is on.
         cursor.execute("SELECT set_config(%s, 'on', true)", [SONG_GENRE_UNCHANGED])
-        timings += run_steps(cursor, steps[: cut - 1], params)
+        changed_at = [label for label, _ in steps].index("analyze_changed_song") + 1
+        timings += run_steps(cursor, steps[:changed_at], params)
+        if artist_counts is not None:
+            artist_counts.capture("SELECT track_id FROM changed_song", "changed")
+        timings += run_steps(cursor, steps[changed_at : cut - 1], params)
         cursor.execute("SELECT set_config(%s, 'off', true)", [SONG_GENRE_UNCHANGED])
         # The song triggers stand down from the song inserts to the materialisation, which recomputes every genre this
         # run touched (new songs included) in one set-based step: per-row, the fill trigger derived each new song's
@@ -592,18 +599,31 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         timings += run_steps(cursor, steps[cut - 1 : cut], params)
         started = perf_counter()
         with report_step("publish_assignments"):
-            publish_assignments(run_id=run_id, dataset=dataset)
+            publish_assignments(
+                run_id=run_id,
+                dataset=dataset,
+                before_write=None if artist_counts is None else (lambda sql: artist_counts.capture(sql, "publication")),
+            )
         with report_step("materialize_song_genres"):
             cursor.execute(MATERIALIZE_SONG_GENRES)
         cursor.execute("SELECT set_config('grow.membership_maintenance', 'off', true)")
         timings.append({"label": "publish_assignments", "rowcount": -1, "ms": int((perf_counter() - started) * 1000)})
-        timings += run_steps(cursor, steps[cut:], params)
+        # The stale tracks are captured after their step creates the table and before anything deletes their rows.
+        after = steps[cut:]
+        stale_at = [label for label, _ in after].index("stale_tracks") + 1
+        timings += run_steps(cursor, after[:stale_at], params)
+        if artist_counts is not None:
+            artist_counts.capture("SELECT track_id FROM stale", "stale")
+        timings += run_steps(cursor, after[stale_at:], params)
         if maintain_counts:
             started = perf_counter()
             with report_step("publish_selection_counts"):
                 selection_counts.finish_import(cursor, delta=delta)
             elapsed = capture_ms + (perf_counter() - started) * 1000
             timings.append({"label": "selection_counts", "rowcount": -1, "ms": int(elapsed)})
+        if artist_counts is not None:
+            with report_step("publish_artist_selection_counts"):
+                timings.append(artist_counts.finish())
         timings += run_steps(cursor, analyze_steps(WRITTEN_MODELS), params)
         with report_step("final_count_and_tables"):
             cursor.execute("SELECT count(*), count(*) FILTER (WHERE assigned AND genre_id IS NULL) FROM song_import")

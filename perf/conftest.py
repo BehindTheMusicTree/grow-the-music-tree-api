@@ -16,6 +16,7 @@ from the_music_tree_genre_kit.criteria.track_playlist_rel.Fields import Fields a
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
 from grow.artist.bulk_import.merge import WRITTEN_MODELS as ARTIST_MERGE_MODELS
+from grow.artist_selection_counts.projection import rebuild as rebuild_artist_selection_counts
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.bulk_import.analyze import tables
 from grow.genre_graph.bulk_import.merge import GRAPH_REVISION_MODELS
@@ -140,6 +141,7 @@ def django_db_setup(django_db_setup, django_db_blocker):
             _seed()
             _assert_imports_analyzed()
         rebuild_genre_selection_counts(if_stale=True)
+        rebuild_artist_selection_counts(if_stale=True)
         seed_region_snapshot()
         # Checked apart from the seed: a database reused from before song search existed still needs its first build.
         if not SongSearchState.load().ready:

@@ -68,6 +68,7 @@ def main() -> None:
     step("repair genre membership counts", "verify_genre_membership_counts", "--repair")
     step("repair genre catalogue counts", "verify_genre_catalogue_counts", "--repair")
     step("rebuild genre selection counts", "rebuild_genre_selection_counts", "--if-stale")
+    step("rebuild artist selection counts", "rebuild_artist_selection_counts", "--if-stale")
     vacuum_analyze()
     log("preparation complete")
 

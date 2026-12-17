@@ -1,0 +1,226 @@
+import pytest
+from django.db import connection, transaction
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from grow.artist_selection_counts.models import ArtistSelectionCount, ArtistSelectionPolicy, ArtistSelectionState
+from grow.artist_selection_counts.projection import MergeMaintenance, rebuild
+from grow.artist_selection_counts.reader import projected_artist_exact_counts
+from grow.artist_selection_counts.verification import check
+from grow.genre_graph.service import reference_dataset, write_song_attributions
+from tests.integration.criteria.test_reference_graph import assignment_revision, payload
+from tests.integration.genre_graph.test_grouped_counts_semantics import three_songs_at_one_node
+from tests.utils.ModelFixtureFactory import ModelFixtureFactory
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+
+PROVENANCE = {"decisionId": "test", "source": "fixture", "rationale": "Explicit test assignment"}
+
+
+def _set_ready(ready=True):
+    ArtistSelectionState.objects.update_or_create(
+        pk=1, defaults={"ready": ready, "rebuilt_on": timezone.now(), "fingerprint": "test"}
+    )
+
+
+def _buckets(artist):
+    return list(
+        ArtistSelectionCount.objects.filter(artist_id=artist.uuid)
+        .order_by("node_id")
+        .values_list("node_id", "catalogue", "attemptable", "restricted")
+    )
+
+
+def test_smoke_credit_insert_and_delete_follow_the_triggers():
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("artist")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    _set_ready()
+    song.artists.add(artist)
+    assert _buckets(artist) == [(None, 1, 1, {})]
+    song.artists.remove(artist)
+    assert _buckets(artist) == []
+
+
+def test_smoke_restricted_song_moves_through_the_dictionary():
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("artist")
+    song = factory.create_song(
+        "one",
+        None,
+        youtube_video_id="abcdefghijk",
+        youtube_region_restriction={"mode": "allowed", "countries": ["FR"]},
+    )
+    _set_ready()
+    song.artists.add(artist)
+    [(node, catalogue, attemptable, restricted)] = _buckets(artist)
+    assert (node, catalogue, attemptable) == (None, 1, 0)
+    policy = ArtistSelectionPolicy.objects.get()
+    assert policy.policy == {"mode": "allowed", "countries": ["FR"]}
+    assert restricted == {str(policy.pk): 1}
+
+
+def test_smoke_orm_song_delete_is_counted_once():
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("artist")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    _set_ready()
+    song.artists.add(artist)
+    assert _buckets(artist) == [(None, 1, 1, {})]
+    song.delete()
+    assert _buckets(artist) == []
+
+
+def test_smoke_raw_delete_order_credit_then_song_is_counted_once():
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("artist")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    _set_ready()
+    song.artists.add(artist)
+    track_id = song.pk
+    with connection.cursor() as cursor:
+        cursor.execute("DELETE FROM the_music_tree_genre_kit_track_artists WHERE track_id = %s", [track_id])
+        assert _buckets(artist) == []
+        cursor.execute("DELETE FROM grow_song WHERE track_id = %s", [track_id])
+    assert _buckets(artist) == []
+
+
+def test_rebuild_matches_the_triggers_and_check_is_clean():
+
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("artist")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    other = factory.create_song(
+        "two",
+        None,
+        youtube_video_id="abcdefghijl",
+        youtube_region_restriction={"mode": "allowed", "countries": ["FR"]},
+    )
+    song.artists.add(artist)
+    other.artists.add(artist)
+    _set_ready(False)
+    summary = rebuild()
+    assert summary.startswith("rebuilt")
+    assert _buckets(artist)[0][1:3] == (2, 1)
+    ok, report = check()
+    assert ok, report
+
+
+def test_insert_after_the_swap_uses_the_identity_default():
+
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("artist")
+    first = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    rebuild()
+    first.artists.add(artist)
+    second = factory.create_song("two", None, youtube_video_id="abcdefghijl")
+    second.artists.add(artist)
+    assert _buckets(artist) == [(None, 2, 2, {})]
+    assert len(set(ArtistSelectionCount.objects.values_list("pk", flat=True))) == ArtistSelectionCount.objects.count()
+
+
+def test_projected_reader_returns_counts_only_when_ready_and_current():
+
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("artist")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    song.artists.add(artist)
+    assert projected_artist_exact_counts(artist_id=artist.uuid, country=None) is None
+    rebuild()
+    assert projected_artist_exact_counts(artist_id=artist.uuid, country=None) == {None: (1, 1)}
+    ArtistSelectionState.objects.filter(pk=1).update(fingerprint="stale")
+    assert projected_artist_exact_counts(artist_id=artist.uuid, country=None) is None
+    rebuild()
+    ArtistSelectionCount.objects.filter(artist_id=artist.uuid).update(catalogue=7)
+    assert projected_artist_exact_counts(artist_id=artist.uuid, country=None) == {None: (7, 1)}
+    ok, _ = check()
+    assert not ok
+
+
+def test_merge_maintenance_applies_a_capture_taken_before_its_write():
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("artist")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    song.artists.add(artist)
+    rebuild()
+    assert _buckets(artist) == [(None, 1, 1, {})]
+    # A write that bypasses the triggers: the merge's own capture and finish are what keep the buckets exact.
+    with transaction.atomic(), connection.cursor() as cursor:
+        maintenance = MergeMaintenance.begin(cursor)
+        assert maintenance is not None
+        maintenance.capture(f"SELECT track_id FROM grow_song WHERE track_id = '{song.pk}'", "test")
+        cursor.execute("UPDATE grow_song SET youtube_video_id = NULL WHERE track_id = %s", [song.pk])
+        entry = maintenance.finish()
+    assert entry["invalidated"] is False and entry["label"] == "artist_selection_counts"
+    assert _buckets(artist) == [(None, 1, 0, {})]
+    ok, report = check()
+    assert ok, report
+
+
+@pytest.fixture
+def artist_with_three_songs(three_songs_at_one_node, settings):
+    # Every playability class of #827's fixture, credited to one artist; the viewer token makes country headers count.
+    settings.VIEWER_CONTEXT_TOKEN = "trusted"
+    artist = ModelFixtureFactory(None).create_artist("parity")
+    for song in three_songs_at_one_node:
+        song.artists.add(artist)
+    return artist
+
+
+def _grouped(artist, country):
+    headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted"}
+    if country:
+        headers["HTTP_X_VIEWER_COUNTRY"] = country
+    response = APIClient().get(reverse("genre-grouped-selection-counts"), {"artist": str(artist.uuid)}, **headers)
+    assert response.status_code == 200, response.content[:300]
+    return response.json()
+
+
+@pytest.mark.parametrize("country", [None, "FR", "US", "XX"])
+def test_artist_projection_answers_like_the_live_path(artist_with_three_songs, country):
+    rebuild()
+    projected = _grouped(artist_with_three_songs, country)
+    assert projected["results"], projected
+    ArtistSelectionState.objects.filter(pk=1).update(ready=False)
+    live = _grouped(artist_with_three_songs, country)
+    assert projected == live
+
+
+def test_artist_without_songs_is_zero_and_falls_back_when_unbuilt(artist_with_three_songs):
+    nobody = ModelFixtureFactory(None).create_artist("nobody")
+    rebuild()
+    unknown = APIClient().get(reverse("genre-grouped-selection-counts"), {"artist": str(nobody.uuid)})
+    assert unknown.status_code == 200
+    assert {(row["catalogueCount"], row["playableCount"]) for row in unknown.json()["results"]} == {(0, 0)}
+    # Never 503: an unbuilt projection serves the same answer from songs.
+    ArtistSelectionState.objects.filter(pk=1).delete()
+    fallback = _grouped(artist_with_three_songs, "FR")
+    assert fallback["results"]
+    assert projected_artist_exact_counts(artist_id=artist_with_three_songs.uuid, country="FR") is None
+
+
+def test_tampered_routine_falls_back_to_the_live_path(artist_with_three_songs):
+    rebuild()
+    projected = _grouped(artist_with_three_songs, "FR")
+    # A replaced definition changes the fingerprint: the reader must not trust the buckets.
+    ArtistSelectionState.objects.filter(pk=1).update(fingerprint="0" * 64)
+    assert _grouped(artist_with_three_songs, "FR") == projected
+    assert projected_artist_exact_counts(artist_id=artist_with_three_songs.uuid, country="FR") is None
+
+
+def test_attribution_move_keeps_the_buckets_exact(artist_with_three_songs, three_songs_at_one_node):
+    rebuild()
+    song = three_songs_at_one_node[0]
+    dataset = reference_dataset()
+    write_song_attributions(
+        song_id=song.pk,
+        attributions={"LOCAL:roots": [PROVENANCE]},
+        expected_revision=dataset.revision,
+        expected_membership_revision=dataset.membership_revision,
+        expected_assignment_revision=assignment_revision(song.pk),
+    )
+    ok, report = check()
+    assert ok, report
+    assert sum(catalogue for _, catalogue, _, _ in _buckets(artist_with_three_songs)) == 3

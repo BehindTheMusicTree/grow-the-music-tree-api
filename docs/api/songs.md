@@ -124,7 +124,8 @@ below apply. The old catalogue and playlist routes continue to coexist during th
 Migration `0204` installs empty tables and statement triggers, not a catalogue backfill. `GET /v1/genres/selection-counts/` and `GET /v1/genres/selection-counts/grouped/`
 without `artist` read these buckets: they return 503 with `details.code: "genre_selection_counts_unavailable"` until the
 projection is built and ready, or while its definition fingerprint differs from the deployed code; it never returns zeros
-or scans the catalogue. Grouped counts with `artist` still aggregate that artist's songs. Rollback reverts the reader code
+or scans the catalogue. Grouped counts with `artist` read that artist's buckets (`grow_artist_selection_count`, migration `0206`) when those are
+ready and current, and otherwise aggregate that artist's songs live; they never return 503. Rollback reverts the reader code
 to the song-table aggregation and leaves the buckets and triggers intact. The counters store direct `grow` node IDs (including unbound nodes), not ancestors or
 playlist memberships. A missing attribution has its own NULL bucket. Known viewers use a default plus a signed
 country adjustment; unknown viewers have a separate count. Never interpret an unbuilt projection as zero songs.
@@ -152,6 +153,14 @@ cutover. Old writers still fire the database triggers. Keep the existing reader 
 maintenance, drain writers, take the catalogue source gate in a transaction and clear `grow_genre_selection_state`.
 Rebuild and check before relying on counts again. Roll back application code before reversing migration `0204`.
 Installation refuses busy writers; reversal also refuses busy readers. Drain conflicting work and retry the migration.
+
+The artist buckets (`grow_artist_selection_count`, `grow_artist_selection_policy`, `grow_artist_selection_state`) follow
+the same protocol with `manage.py rebuild_artist_selection_counts` (`--measure`, `--if-stale`, `--rebuild`, `--check`).
+Song merges maintain them by capture and compare: a merge takes the state out of ready, records the buckets of the
+affected tracks before its writes and applies the difference afterwards. A merge whose affected scope exceeds 2,000,000
+tracks leaves the projection not ready and logs a warning; it is not rebuilt automatically, so the reader serves the
+live aggregation until an operator runs `--if-stale` in a window and then `--check`. Deploy with
+`rebuild_artist_selection_counts --if-stale` in a maintenance window; without it the artist path stays on songs.
 
 #### Pagination modes
 

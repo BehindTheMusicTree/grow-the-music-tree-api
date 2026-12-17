@@ -84,6 +84,9 @@ REBUILD = frozenset(
         "grow_genre_selection_count",
         "grow_genre_selection_adjustment",
         "grow_genre_selection_state",
+        "grow_artist_selection_count",
+        "grow_artist_selection_policy",
+        "grow_artist_selection_state",
     ]
 )
 # Projections whose data is retained: expensive to rebuild (song search takes hours at catalogue scale), pruned to the

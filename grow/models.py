@@ -3,6 +3,7 @@ from the_music_tree_genre_kit.playlist.Playlist import Playlist
 from the_music_tree_genre_kit.track.Track import Track
 
 from grow.artist.bulk_import.ArtistImportStaging import ArtistImportStaging
+from grow.artist_selection_counts.models import ArtistSelectionCount, ArtistSelectionPolicy, ArtistSelectionState
 from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
@@ -59,6 +60,9 @@ __all__ = [
     "ArtistImportStaging",
     "ArtistLink",
     "ArtistMembership",
+    "ArtistSelectionCount",
+    "ArtistSelectionPolicy",
+    "ArtistSelectionState",
     "ArtistSong",
     "ArtistSongState",
     "BulkImportDeletion",

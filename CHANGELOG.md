@@ -38,6 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Improved
 
+- `GET /v1/genres/selection-counts/grouped/?artist=<uuid>` reads the artist's exact `(artist, node)` buckets when they are current (#857), instead of aggregating the artist's songs on every request. The response is unchanged; when the buckets are absent, unready or stale it falls back to the live aggregation and never returns 503. Migration `0206` adds `grow_artist_selection_count`, `grow_artist_selection_policy` and `grow_artist_selection_state`, maintained by the graph and song merges and by the statement triggers. Deploy note: run `manage.py rebuild_artist_selection_counts --if-stale` in a maintenance window, then `--check`; until then the artist path stays on songs. Benchmarks: the catalogue schema and restore include the three tables (rebuilt by preparation); the perf suite reports the artist grouped counts with plan guards in `tests/integration/perf/test_artist_selection_plan.py`. Covered by `tests/integration/genre_graph/test_artist_selection_counts.py` and `tests/integration/track/song/test_semantic_import_merge.py`.
+
 - Global grouped genre counts look up one country's adjustments through an index on `country` (#854), replacing a scan of every adjustment row; the response is unchanged.
 - `GET /v1/genres/selection-counts/grouped/` renders its grouped counts without the recursive camelCase pass over every row (#846): the response bytes are unchanged, and rendering the 6,261-row staging payload costs about 80% less CPU locally (`benchmarks/grouped_rendering.py`). Covered by `tests/integration/genre_graph/test_grouped_counts_rendering.py`, which compares bodies with the previous renderer and guards against the recursive pass.
 
