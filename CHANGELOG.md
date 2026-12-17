@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Improved
 
+- Global grouped genre counts look up one country's adjustments through an index on `country` (#854), replacing a scan of every adjustment row; the response is unchanged.
 - `GET /v1/genres/selection-counts/grouped/` renders its grouped counts without the recursive camelCase pass over every row (#846): the response bytes are unchanged, and rendering the 6,261-row staging payload costs about 80% less CPU locally (`benchmarks/grouped_rendering.py`). Covered by `tests/integration/genre_graph/test_grouped_counts_rendering.py`, which compares bodies with the previous renderer and guards against the recursive pass.
 
 ### Fixed

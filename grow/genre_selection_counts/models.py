@@ -33,6 +33,10 @@ class GenreSelectionAdjustment(models.Model):
                 fields=["node_id", "country"], nulls_distinct=False, name="genre_selection_country"
             ),
         ]
+        # Global reads select one country before joining nodes; the key above leads with node_id.
+        indexes = [
+            models.Index(fields=["country"], name="genre_adj_country_lookup"),
+        ]
 
 
 class GenreSelectionState(models.Model):
