@@ -98,10 +98,11 @@ def _version(index: Any) -> int:
 
 
 def _unsafe_integers(value: Any, path: str) -> Iterator[str]:
-    """Paths of the integers outside the JavaScript safe range; booleans are not integers here."""
+    """Paths of the integers outside the JavaScript safe range. JSON Schema takes `2.0**53` as an integer too, and the
+    generated client rejects it as well; booleans are not integers here."""
     if isinstance(value, bool):
         return
-    if isinstance(value, int):
+    if isinstance(value, int) or (isinstance(value, float) and value.is_integer()):
         if abs(value) > JS_SAFE_INTEGER:
             yield path
     elif isinstance(value, dict):

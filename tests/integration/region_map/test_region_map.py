@@ -37,9 +37,9 @@ GRAPH_FIXTURE = Path(__file__).parents[3] / "packages/grow-contracts/tests/fixtu
 
 
 def test_unsafe_integers_name_their_path_and_skip_booleans():
-    document = {"a": [1, 2**53, True], "b": {"c": -(2**53)}, "d": 2**53 - 1}
+    document = {"a": [1, 2**53, True], "b": {"c": -(2**53)}, "d": 2**53 - 1, "e": 2.0**53, "f": 1.5}
 
-    assert list(_unsafe_integers(document, "index")) == ["index.a[1]", "index.b.c"]
+    assert list(_unsafe_integers(document, "index")) == ["index.a[1]", "index.b.c", "index.e"]
 
 
 def _sha256(document: dict) -> str:
@@ -450,10 +450,10 @@ class TestRegionMapImportRun(AppTestCase):
 
     def test_v2_integers_outside_the_javascript_safe_range_are_refused(self):
         graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
-        graph["maxYear"] = 2**53
-        lines = [_line("index.json", graph), _line("synthesized_overview_alerts.json", {"alerts": []})]
-
-        self._refused([lines])
+        for max_year in (2**53, 2.0**53):
+            graph["maxYear"] = max_year
+            lines = [_line("index.json", graph), _line("synthesized_overview_alerts.json", {"alerts": []})]
+            self._refused([lines])
         assert not RegionMapSnapshot.objects.exists()
 
     def test_wrong_sha256_then_400_and_nothing_staged(self):
