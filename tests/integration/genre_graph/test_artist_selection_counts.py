@@ -3,6 +3,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import DatabaseError, OperationalError, connection, transaction
 from django.urls import reverse
 from django.utils import timezone
@@ -21,6 +23,7 @@ from tests.integration.genre_graph.test_grouped_counts_semantics import three_so
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
 pytestmark = pytest.mark.django_db(transaction=True)
+COMMAND = "rebuild_artist_selection_counts"
 
 
 PROVENANCE = {"decisionId": "test", "source": "fixture", "rationale": "Explicit test assignment"}
@@ -456,3 +459,21 @@ def test_multi_source_write_during_initial_publication_raises_after_the_gate(mon
             writer.result(timeout=30)
     ok, report = check()
     assert ok, report
+
+
+def test_command_measures_builds_checks_and_repairs(artist_with_three_songs):
+    assert "compute_ms" in call_command(COMMAND, "--measure")
+    assert not ArtistSelectionState.objects.exists()
+    with pytest.raises(CommandError):
+        call_command(COMMAND, "--check")
+    call_command(COMMAND, "--if-stale")
+    assert call_command(COMMAND, "--if-stale") == "already current"
+    assert _buckets(artist_with_three_songs)
+    assert check()[0]
+    call_command(COMMAND, "--rebuild")
+    assert check()[0]
+
+
+def test_command_requires_exactly_one_mode():
+    with pytest.raises(CommandError):
+        call_command(COMMAND)
