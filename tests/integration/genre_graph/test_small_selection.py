@@ -65,6 +65,7 @@ def test_genre_selection_catalogue_and_playback(songs):
     params = {"genre": genre.pk, "subgenres": "extended"}
     catalogue = client.get(reverse("song-selection"), params)
     playable = client.get(reverse("song-selection"), {**params, "playable": "true"})
+    rebuild_genre_selection_counts()
     counts = client.get(reverse("genre-selection-counts"), params)
 
     assert catalogue.status_code == playable.status_code == counts.status_code == 200
@@ -237,6 +238,7 @@ def test_selection_pages_and_counts_respect_viewer_country(songs, settings):
     params = {"genre": genre.pk, "subgenres": "extended"}
     client = APIClient()
     headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": "FR"}
+    rebuild_genre_selection_counts()
     with CaptureQueriesContext(connection) as queries:
         result = client.get(
             reverse("song-selection"), {**params, "playable": "true", "page_size": 1, "ordering": "title"}, **headers
