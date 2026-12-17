@@ -31,5 +31,6 @@ exec gunicorn grow.wsgi:application \
     --workers "${GUNICORN_WORKERS:-2}" \
     --timeout "${GUNICORN_TIMEOUT:-120}" \
     --access-logfile=- \
+    --access-logformat='%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s" duration_seconds=%(L)s' \
     --error-logfile=- \
     --log-level=info
