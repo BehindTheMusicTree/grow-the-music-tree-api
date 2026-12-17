@@ -1,9 +1,13 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
-from django.db import connection, transaction
+from django.db import DatabaseError, OperationalError, connection, transaction
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from grow.artist_selection_counts import projection
+from grow.artist_selection_counts import sql_v1 as sql
 from grow.artist_selection_counts.models import ArtistSelectionCount, ArtistSelectionPolicy, ArtistSelectionState
 from grow.artist_selection_counts.projection import MergeMaintenance, rebuild
 from grow.artist_selection_counts.reader import projected_artist_exact_counts
@@ -17,6 +21,10 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 
 PROVENANCE = {"decisionId": "test", "source": "fixture", "rationale": "Explicit test assignment"}
+
+
+class _Rollback(Exception):
+    pass
 
 
 def _set_ready(ready=True):
@@ -224,3 +232,96 @@ def test_attribution_move_keeps_the_buckets_exact(artist_with_three_songs, three
     ok, report = check()
     assert ok, report
     assert sum(catalogue for _, catalogue, _, _ in _buckets(artist_with_three_songs)) == 3
+
+
+def test_one_statement_may_not_touch_two_sources():
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("multi")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    song.artists.add(artist)
+    _set_ready()
+    # A single statement's effects on credits and songs cannot be captured by one before/after comparison.
+    with (
+        pytest.raises(DatabaseError, match="one artist selection source"),
+        transaction.atomic(),
+        connection.cursor() as cursor,
+    ):
+        cursor.execute(
+            f"WITH gone AS (DELETE FROM {sql.CREDIT} WHERE track_id = %s RETURNING track_id) "
+            "UPDATE grow_song SET youtube_video_id = NULL WHERE track_id = %s",
+            [song.pk, song.pk],
+        )
+
+
+def _credit_then_roll_back(song, artist):
+    with transaction.atomic():
+        song.artists.add(artist)
+        raise _Rollback
+
+
+def test_rolled_back_credit_leaves_the_buckets_unchanged():
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("rolled")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    rebuild()
+    before = _buckets(artist)
+    with pytest.raises(_Rollback):
+        _credit_then_roll_back(song, artist)
+    assert _buckets(artist) == before == []
+    ok, report = check()
+    assert ok, report
+
+
+def test_failed_conservation_rolls_back_the_swap(monkeypatch):
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("conserved")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    song.artists.add(artist)
+    rebuild()
+    state_before = ArtistSelectionState.objects.get(pk=1)
+    # A bucket build that inflates every catalogue count must fail the conservation check before the swap.
+    original = projection.sql.buckets
+    monkeypatch.setattr(
+        projection.sql,
+        "buckets",
+        lambda relation: (
+            f"SELECT artist_id, node_id, catalogue + 1, attemptable, restricted FROM ({original(relation)}) b"
+        ),
+    )
+    ArtistSelectionCount.objects.filter(artist_id=artist.uuid).update(catalogue=99)
+    with pytest.raises(ValueError, match="conservation failed"):
+        projection.rebuild()
+    assert ArtistSelectionState.objects.get(pk=1).fingerprint == state_before.fingerprint
+    assert _buckets(artist)[0][1] == 99
+    assert not check()[0]
+
+
+def test_credit_writer_excludes_rebuild_until_commit():
+    factory = ModelFixtureFactory(None)
+    artist = factory.create_artist("gate")
+    song = factory.create_song("one", None, youtube_video_id="abcdefghijk")
+    rebuild()
+
+    def try_rebuild():
+        try:
+            rebuild(lock_timeout_ms=100)
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=1) as pool, transaction.atomic():
+        song.artists.add(artist)
+        with pytest.raises(OperationalError, match="lock timeout"):
+            pool.submit(try_rebuild).result(timeout=5)
+    assert check()[0]
+
+
+@pytest.mark.parametrize("alias", sorted(sql.SOURCES))
+def test_truncating_a_source_clears_the_state(alias):
+    rebuild()
+    assert ArtistSelectionState.objects.filter(pk=1, ready=True).exists()
+    with connection.cursor() as cursor:
+        cursor.execute(f"TRUNCATE {sql.SOURCES[alias]} CASCADE")
+    # The reset trigger drops the state row: readers fall back to the songs until an operator rebuilds.
+    assert not ArtistSelectionState.objects.filter(ready=True).exists()
+    ok, _ = check()
+    assert not ok

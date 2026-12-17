@@ -17,6 +17,8 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from grow.artist.bulk_import.ArtistImportStaging import ArtistImportStaging
+from grow.artist_selection_counts.projection import rebuild as rebuild_artist_selection_counts
+from grow.artist_selection_counts.verification import check as check_artist_selection_counts
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.copy_part import FlushingWriter
@@ -469,10 +471,13 @@ class TestImportRunMerge(AppTestCase):
         factory.create_song(title="Song", genre=None, artists=[credited])
         factory.create_artist("Stale")
         self._sync([ARTIST, PERSON])
+        rebuild_artist_selection_counts()
 
         self._sync([{**PERSON, "release_groups": []}])
 
         assert sorted(Artist.objects.values_list("_name", flat=True)) == ["Credited", "Roger Waters"]
+        ok, report = check_artist_selection_counts()
+        assert ok, report
         assert not ArtistMembership.objects.exists() and not ArtistLink.objects.exists()
         assert not Album.objects.exists()
 

@@ -2,6 +2,7 @@ import uuid
 from unittest.mock import patch
 
 import pytest
+from django.db import connection
 from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
@@ -167,6 +168,39 @@ class TestSemanticImportMerge(AppTestCase):
         assert data["status"] == "success", data
         # No automatic rebuild: readers fall back to songs until an operator rebuilds (decision 8).
         assert not ArtistSelectionState.objects.get(pk=1).ready
+
+    def test_unchanged_rerun_does_not_rewrite_buckets(self):
+        rebuild()
+        song = {**SONG, "artist_musicbrainz_id": ARTIST_MBID}
+        kept = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Old", "artist_musicbrainz_id": ARTIST_MBID}
+        empty = {
+            **NO_GENRE,
+            "musicbrainz_recording_id": str(uuid.uuid4()),
+            "title": "Empty",
+            "youtube_video_id": "zzz111yyyxx",
+            "artist_musicbrainz_id": ARTIST_MBID,
+        }
+        assignments = {
+            MBID: [self._identity(self.rock)],
+            OTHER_MBID: [self._identity(self.rock)],
+            empty["musicbrainz_recording_id"]: [],
+        }
+        data = self._run([song, kept, empty], assignments)
+        assert data["status"] == "success", data
+
+        def bucket_versions():
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT id, xmin::text FROM grow_artist_selection_count ORDER BY id")
+                return cursor.fetchall()
+
+        before = bucket_versions()
+        assert before, "the first run must have written buckets"
+        data = self._run([song, kept, empty], assignments)
+        assert data["status"] == "success", data
+        # Identical payload: the merge changes no row, so no bucket is rewritten (same xmin).
+        assert bucket_versions() == before
+        ok, report = check()
+        assert ok, report
 
     def test_locked_song_keeps_its_assignment(self):
         Song.objects.filter(pk=self.existing.pk).update(is_manually_edited=True)
