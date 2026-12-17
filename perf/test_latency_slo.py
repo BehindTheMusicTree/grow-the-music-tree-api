@@ -44,6 +44,9 @@ SLO_MS = {
     "artist-songs?ordering=-albumYear (Canned Heat)": 110,
     "genre-playlist-tracks (front: viewer FR, coverage+subgenres)": 340,
     "genre-playlist-tracks (front: viewer FR, genre_only)": 30,
+    # Calibrated on develop run 50106888799 (2026-12-17): pooled p50 6.0 ms and 8.4 ms, ceiling 3x rounded up.
+    "genre selection counts (largest genre, genre_only)": 20,
+    "genre selection counts (largest genre, regional)": 30,
 }
 
 VIEWER_TOKEN = "perf-viewer-token"
