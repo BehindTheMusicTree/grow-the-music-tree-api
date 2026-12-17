@@ -2,6 +2,7 @@ import gzip
 import hashlib
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -12,6 +13,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset, GenreGraphNode
+from the_music_tree_grow_contracts import region_map_index_errors
 
 from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.model.criteria.children.genre.Genre import Genre
@@ -19,7 +21,6 @@ from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.region_map.RegionMapFile import RegionMapFile
 from grow.model.region_map.RegionMapSnapshot import RegionMapSnapshot
-from grow.region_map.bulk_import.merge import _check_index
 from grow.region_map.bulk_import.part_loader import canonical_bytes
 from grow.region_map.bulk_import.RegionMapFileStaging import RegionMapFileStaging
 from tests.utils.AppTestCase import AppTestCase
@@ -31,6 +32,7 @@ GENRE = "Q11399"
 LOCAL_OVERVIEW = "LOCAL:region-q10690"
 TRADITION = "Q1062400"
 TILESET = "a" * 64
+GRAPH_FIXTURE = Path(__file__).parents[3] / "packages/grow-contracts/tests/fixtures/region_map/transfer_1713.graph.json"
 
 
 def _sha256(document: dict) -> str:
@@ -107,8 +109,9 @@ def _bind_graph_genre(genre: Genre, item_id: str, *, active: bool = True) -> Non
 
 def test_check_index_raises_the_first_semantic_error():
     head = _region("Q1009", startYear=1972, members=[_member("Q60023785", 1972, 1960), _member("Q1009", 1972)])
-    with pytest.raises(ValueError, match="world worldZoneIds name unknown regions: Q3"):
-        _check_index(_index([head], worldZoneIds=["Q3"]), [])
+    assert region_map_index_errors(_index([head], worldZoneIds=["Q3"]))[0] == (
+        "world worldZoneIds name unknown regions: Q3"
+    )
 
 
 def test_ndjson_wire_schema_matches_the_gzip_part_and_document_paths():
@@ -136,8 +139,9 @@ def _file(body: bytes) -> str:
 
 
 def _snapshot(body: bytes, hidden_body: bytes | None = None) -> RegionMapSnapshot:
-    hidden_checksum = None if hidden_body is None else _file(hidden_body)
-    return RegionMapSnapshot.objects.create(checksum=_file(body), hidden_regions_checksum=hidden_checksum)
+    if hidden_body is not None:
+        _file(hidden_body)
+    return RegionMapSnapshot.objects.create(checksum=_file(body))
 
 
 HIDDEN = {"id": "Q1", "name": "One", "kind": "admin_unit", "parentId": "world"}
@@ -419,6 +423,24 @@ class TestRegionMapImportRun(AppTestCase):
         assert not RegionMapFileStaging.objects.exists()
         assert not BulkImportRun.objects.exists()
 
+    def test_v2_round_trip_serves_complete_graph(self):
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        lines = [
+            _line("index.json", graph),
+            _line("synthesized_overview_alerts.json", {"alerts": []}),
+        ]
+
+        result = self._sync([lines])
+
+        assert result == {"imported": 4, "skipped": 0}
+        response = APIClient().get(INDEX)
+        assert json.loads(response.content) == graph
+        assert response.content == canonical_bytes(graph)
+        snapshot = RegionMapSnapshot.objects.get()
+        assert [region["id"] for region in json.loads(response.content)["regions"]] == ["A", "B", "X", "Z"]
+        assert self._sync([lines]) == {"imported": 0, "skipped": 4}
+        assert RegionMapSnapshot.objects.get() == snapshot
+
     def test_wrong_sha256_then_400_and_nothing_staged(self):
         run_id = self.api_client.post(path=RUNS).data["run_id"]
         document = _index()
@@ -665,7 +687,10 @@ class TestRegionMapImportRun(AppTestCase):
         assert self._sync(_parts(hidden=[HIDDEN]))["imported"] == 1
 
         snapshot = RegionMapSnapshot.objects.get()
-        assert snapshot.hidden_regions_checksum == _sha256({"regions": [HIDDEN]})
+        assert set(RegionMapFile.objects.values_list("sha256", flat=True)) == {
+            snapshot.checksum,
+            _sha256({"regions": [HIDDEN]}),
+        }
         assert "hiddenRegions" not in json.loads(APIClient().get(INDEX).content)
         assert [t["id"] for t in APIClient().get(reverse("region-map-attachable")).json() if t["hidden"]] == ["Q1"]
 
@@ -675,8 +700,64 @@ class TestRegionMapImportRun(AppTestCase):
 
         assert self._sync(_parts(hidden=[{**HIDDEN, "name": "Uno"}]))["imported"] == 1
 
-        assert RegionMapSnapshot.objects.get().hidden_regions_checksum == _sha256(
-            {"regions": [{**HIDDEN, "name": "Uno"}]}
-        )
+        assert set(RegionMapFile.objects.values_list("sha256", flat=True)) == {
+            RegionMapSnapshot.objects.get().checksum,
+            _sha256({"regions": [{**HIDDEN, "name": "Uno"}]}),
+        }
         assert RegionMapFile.objects.count() == 2
         assert [t["name"] for t in APIClient().get(reverse("region-map-attachable")).json() if t["hidden"]] == ["Uno"]
+
+    def test_schema_version_selects_the_file_set_without_fallback(self):
+        self._sync(_parts(alerts=[ALERT]))
+        kept = RegionMapSnapshot.objects.get()
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        alerts = _line("synthesized_overview_alerts.json", {"alerts": []})
+        refused = [
+            _parts(_index(schemaVersion=1)),
+            _parts(_index(schemaVersion=True)),
+            _parts(_index(schemaVersion="2")),
+            _parts(_index(schemaVersion=3)),
+            _parts(_index(schemaVersion=2.0)),
+            _parts(_index(schemaVersion=None)),
+            [[_line("index.json", graph), _line("hidden_regions.json", {"regions": []}), alerts]],
+            [[_line("index.json", graph)]],
+            [[_line("index.json", {**graph, "tileset": "nope"}), alerts]],
+        ]
+
+        for parts in refused:
+            self._refused(parts)
+
+        assert list(RegionMapSnapshot.objects.all()) == [kept]
+        assert CurationReviewItem.objects.get().reason == "synthetic_overview_superseded"
+        assert not RegionMapFileStaging.objects.exists()
+
+    def test_v1_and_v2_imports_replace_each_others_files(self):
+        self._sync(_parts(hidden=[HIDDEN]))
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        self._sync([[_line("index.json", graph), _line("synthesized_overview_alerts.json", {"alerts": []})]])
+        assert set(RegionMapFile.objects.values_list("sha256", flat=True)) == {RegionMapSnapshot.objects.get().checksum}
+
+        self._sync(_parts(hidden=[HIDDEN]))
+
+        assert RegionMapFile.objects.count() == 2
+        assert [t["id"] for t in APIClient().get(reverse("region-map-attachable")).json() if t["hidden"]] == ["Q1"]
+
+    def test_failed_publication_keeps_previous_alerts(self):
+        self._sync(_parts(alerts=[ALERT]))
+        # A changed index, so the merge reaches the publication (an unchanged one is skipped before it).
+        with patch.object(RegionMapFile.objects, "bulk_create", side_effect=RuntimeError("publication failed")):
+            response = self._commit(_parts(_index(tileset="b" * 64), alerts=[]))
+
+        assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+        assert CurationReviewItem.objects.get().reason == "synthetic_overview_superseded"
+        assert RegionMapSnapshot.objects.get().checksum == _sha256(_index())
+
+    def test_v2_attachable_lists_every_node_with_its_period(self):
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        self._sync([[_line("index.json", graph), _line("synthesized_overview_alerts.json", {"alerts": []})]])
+
+        targets = APIClient().get(reverse("region-map-attachable")).json()
+
+        assert [target["id"] for target in targets] == ["A", "B", "X", "Z"]
+        assert all(set(target) == {"id", "name", "startYear", "endYear"} for target in targets)
+        assert targets[2] == {"id": "X", "name": "X", "startYear": 1600, "endYear": None}

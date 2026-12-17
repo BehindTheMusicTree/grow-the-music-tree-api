@@ -2890,6 +2890,7 @@ export type RegionMap = {
     worldChildIds: RegionMapIds;
     worldZoneIds: RegionMapIds;
     regions: Array<RegionMapCountry | RegionMapAdminUnit | RegionMapCity | RegionMapZone>;
+    schemaVersion?: null;
 };
 
 export type RegionMapBox = [
@@ -3007,6 +3008,85 @@ export type RegionMapZone = unknown & {
     genres: Array<RegionMapGenre>;
     songCount: number;
     genreCount: number;
+};
+
+/**
+ * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
+ */
+export type RegionMapGraph = {
+    schemaVersion: 2;
+    buildYear: number;
+    /**
+     * Earliest selectable year, inclusive and finite (selector bounds are not open-ended).
+     */
+    minYear: number;
+    /**
+     * Latest selectable year, inclusive and finite (selector bounds are not open-ended).
+     */
+    maxYear: number;
+    tileset: string;
+    /**
+     * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
+     */
+    genreHomes: {
+        [key: string]: Array<string>;
+    };
+    regions: Array<RegionMapGraphRegion>;
+};
+
+export type RegionMapGraphBox = [
+    number,
+    number,
+    number,
+    number
+];
+
+export type RegionMapGraphGenre = {
+    itemId: string;
+    relation: 'global' | 'regional' | 'tradition';
+};
+
+export type RegionMapGraphParent = {
+    id: string;
+    relation: 'political' | 'cultural' | 'point';
+    startYear: number | null;
+    endYear: number | null;
+};
+
+export type RegionMapGraphRegion = {
+    id: string;
+    name: string;
+    isoCode?: string;
+    startYear: number | null;
+    endYear: number | null;
+    parents: Array<RegionMapGraphParent>;
+    /**
+     * Explicit historical period references, oldest first; metadata, not navigation.
+     */
+    periodIds?: Array<string>;
+    members?: Array<RegionMapGraphLineageMember>;
+    bbox: RegionMapGraphBox | null;
+    mainBbox?: RegionMapGraphBox;
+    centroid: [
+        number,
+        number
+    ] | null;
+    overviewItemId: string | null;
+    inheritedOverviewItemId: string | null;
+    genres: Array<RegionMapGraphGenre>;
+    songCount: number;
+    genreCount: number;
+    /**
+     * Tileset feature drawing this region; null when undrawn. Shared drawings are allowed and imply no containment.
+     */
+    drawingId: string | null;
+};
+
+export type RegionMapGraphLineageMember = {
+    id: string;
+    name: string;
+    startYear: number | null;
+    endYear: number | null;
 };
 
 /**
@@ -3178,17 +3258,22 @@ export type LegacyRegionMap = {
         id: string;
         [key: string]: unknown;
     }>;
+    schemaVersion?: null;
     [key: string]: unknown;
 };
 
 export type RegionMapImportRow = {
+    path: 'hidden_regions.json';
+    sha256: string;
+    document: HiddenRegions;
+} | {
     path: 'index.json';
     sha256: string;
     document: RegionMap;
 } | {
-    path: 'hidden_regions.json';
+    path: 'index.json';
     sha256: string;
-    document: HiddenRegions;
+    document: RegionMapGraph;
 } | {
     path: 'synthesized_overview_alerts.json';
     sha256: string;
@@ -5443,6 +5528,85 @@ export type GrowResponseCriteriaDetailed = {
     updatedOn: string | null;
 };
 
+/**
+ * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
+ */
+export type GrowResponseRegionMapGraph = {
+    schemaVersion: 2;
+    buildYear: number;
+    /**
+     * Earliest selectable year, inclusive and finite (selector bounds are not open-ended).
+     */
+    minYear: number;
+    /**
+     * Latest selectable year, inclusive and finite (selector bounds are not open-ended).
+     */
+    maxYear: number;
+    tileset: string;
+    /**
+     * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
+     */
+    genreHomes: {
+        [key: string]: Array<string>;
+    };
+    regions: Array<GrowResponseRegionMapGraphRegion>;
+};
+
+export type GrowResponseRegionMapGraphRegion = {
+    id: string;
+    name: string;
+    isoCode?: string;
+    startYear: number | null;
+    endYear: number | null;
+    parents: Array<GrowResponseRegionMapGraphParent>;
+    /**
+     * Explicit historical period references, oldest first; metadata, not navigation.
+     */
+    periodIds?: Array<string>;
+    members?: Array<GrowResponseRegionMapGraphLineageMember>;
+    bbox: GrowResponseRegionMapGraphBox | null;
+    mainBbox?: GrowResponseRegionMapGraphBox;
+    centroid: [
+        number,
+        number
+    ] | null;
+    overviewItemId: string | null;
+    inheritedOverviewItemId: string | null;
+    genres: Array<GrowResponseRegionMapGraphGenre>;
+    songCount: number;
+    genreCount: number;
+    /**
+     * Tileset feature drawing this region; null when undrawn. Shared drawings are allowed and imply no containment.
+     */
+    drawingId: string | null;
+};
+
+export type GrowResponseRegionMapGraphParent = {
+    id: string;
+    relation: string;
+    startYear: number | null;
+    endYear: number | null;
+};
+
+export type GrowResponseRegionMapGraphLineageMember = {
+    id: string;
+    name: string;
+    startYear: number | null;
+    endYear: number | null;
+};
+
+export type GrowResponseRegionMapGraphBox = [
+    number,
+    number,
+    number,
+    number
+];
+
+export type GrowResponseRegionMapGraphGenre = {
+    itemId: string;
+    relation: string;
+};
+
 export type GrowResponseRegionMap = {
     /**
      * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
@@ -5454,6 +5618,7 @@ export type GrowResponseRegionMap = {
     worldChildIds: GrowResponseRegionMapIds;
     worldZoneIds: GrowResponseRegionMapIds;
     regions: Array<GrowResponseRegionMapCountry | GrowResponseRegionMapAdminUnit | GrowResponseRegionMapCity | GrowResponseRegionMapZone>;
+    schemaVersion?: null;
     [key: string]: unknown;
 };
 
@@ -5590,6 +5755,7 @@ export type GrowResponseLegacyRegionMap = {
         id: string;
         [key: string]: unknown;
     }>;
+    schemaVersion?: null;
     [key: string]: unknown;
 };
 
@@ -6740,6 +6906,13 @@ export type RegionMapBoxWritable = [
 
 export type RegionMapIdsWritable = Array<string>;
 
+export type RegionMapGraphBoxWritable = [
+    number,
+    number,
+    number,
+    number
+];
+
 export type GenreTreeParentRefsWritable = Array<string>;
 
 export type GenreGraphIdentityWritable = string;
@@ -7708,6 +7881,13 @@ export type GrowResponseCriteriaDetailedWritable = {
     tracksCount: number;
     updatedOn: string | null;
 };
+
+export type GrowResponseRegionMapGraphBoxWritable = [
+    number,
+    number,
+    number,
+    number
+];
 
 export type GrowResponseRegionMapIdsWritable = Array<string>;
 
@@ -10289,7 +10469,7 @@ export type RegionMapIndexResponses = {
     /**
      * Latest region map. The ETag is specific to the encoding.
      */
-    200: GrowResponseRegionMap | GrowResponseLegacyRegionMap;
+    200: GrowResponseRegionMapGraph | GrowResponseRegionMap | GrowResponseLegacyRegionMap;
 };
 
 export type RegionMapIndexResponse = RegionMapIndexResponses[keyof RegionMapIndexResponses];

@@ -4,11 +4,13 @@ import * as z from 'zod';
 
 import { zGrowResponseLegacyRegionMap } from './zGrowResponseLegacyRegionMap.js';
 import { zGrowResponseRegionMap } from './zGrowResponseRegionMap.js';
+import { zGrowResponseRegionMapGraph } from './zGrowResponseRegionMapGraph.js';
 
 /**
  * Latest region map. The ETag is specific to the encoding.
  */
 export const zRegionMapIndexResponse = z.union([
+    zGrowResponseRegionMapGraph,
     zGrowResponseRegionMap,
     zGrowResponseLegacyRegionMap
 ]);

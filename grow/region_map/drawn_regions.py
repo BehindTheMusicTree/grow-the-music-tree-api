@@ -23,7 +23,7 @@ def drawn_region_ids() -> frozenset[str]:
         snapshot = RegionMapSnapshot.objects.first()
         if snapshot is None:
             return frozenset()
-        key = f"region-map-drawn:v1:{snapshot.checksum}"
+        key = f"region-map-drawn:v2:{snapshot.checksum}"
         try:
             ids = cache.get(key)
         except RedisError:
@@ -34,9 +34,12 @@ def drawn_region_ids() -> frozenset[str]:
         body = RegionMapFile.objects.filter(pk=snapshot.checksum).values_list("body", flat=True).first()
         if body is None:
             continue
-        ids = frozenset(
-            region["id"] for region in json.loads(gzip.decompress(bytes(body)))["regions"] if "id" in region
-        )
+        index = json.loads(gzip.decompress(bytes(body)))
+        # Version 2 lists undrawn nodes too: only a drawing makes a node drawn. Version 1 lists drawn regions only.
+        if index.get("schemaVersion") == 2:
+            ids = frozenset(region["id"] for region in index["regions"] if region.get("drawingId") is not None)
+        else:
+            ids = frozenset(region["id"] for region in index["regions"] if "id" in region)
         try:
             cache.set(key, ids, DRAWN_TTL_SECONDS)
         except RedisError:

@@ -14,5 +14,6 @@ export const zLegacyRegionMap = z.looseObject({
     })),
     hiddenRegions: z.array(z.looseObject({
         id: z.string()
-    })).optional()
+    })).optional(),
+    schemaVersion: z.null().optional()
 });

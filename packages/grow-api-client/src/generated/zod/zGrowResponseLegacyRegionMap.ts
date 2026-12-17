@@ -14,5 +14,6 @@ export const zGrowResponseLegacyRegionMap = z.looseObject({
     })),
     hiddenRegions: z.array(z.looseObject({
         id: z.string()
-    })).optional()
+    })).optional(),
+    schemaVersion: z.null().optional()
 });
