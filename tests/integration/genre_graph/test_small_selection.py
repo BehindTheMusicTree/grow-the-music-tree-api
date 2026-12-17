@@ -474,6 +474,32 @@ def test_grouped_counts_match_single_genre_counts_under_negative_buckets(songs, 
         assert single.json()["playableCount"] == result["playableCount"]
 
 
+@pytest.mark.parametrize("country", [None, "FR", "US"])
+@pytest.mark.parametrize("with_songs", [True, False])
+def test_grouped_counts_match_single_genre_counts_for_an_artist(songs, settings, with_songs, country):
+    # #845: the artist path rolls up in SQL too; an artist without songs must yield zeros, not an error on empty lists.
+    settings.VIEWER_CONTEXT_TOKEN = "trusted"
+    artist = ModelFixtureFactory(None).create_artist("Rollup parity artist")
+    if with_songs:
+        songs["dub"].artists.add(artist)
+        songs["french dub"].artists.add(artist)
+    rebuild_genre_selection_counts()
+    headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted"}
+    if country:
+        headers["HTTP_X_VIEWER_COUNTRY"] = country
+    client = APIClient()
+    grouped = client.get(reverse("genre-grouped-selection-counts"), {"artist": artist.pk}, **headers)
+    assert grouped.status_code == 200
+    assert grouped.json()["results"]
+    for result in grouped.json()["results"]:
+        genre = result["genreId"] or "genreless"
+        single = client.get(reverse("genre-selection-counts"), {"genre": genre, "artist": artist.pk}, **headers)
+        assert single.json()["catalogueCount"] == result["catalogueCount"]
+        assert single.json()["playableCount"] == result["playableCount"]
+    if not with_songs:
+        assert all(result["catalogueCount"] == 0 for result in grouped.json()["results"])
+
+
 def test_grouped_counts_do_not_scan_song_tables(songs):
     # Publish outside the capture: the request must read the buckets, not rebuild them.
     rebuild_genre_selection_counts()
