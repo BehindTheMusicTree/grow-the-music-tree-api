@@ -14,6 +14,7 @@ from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS, EDGE_CO
 | `artist` | Artist import row |
 | `genealogy` | Music tradition genealogy import |
 | `region_map`, `hidden_regions`, `synthesized_overview_alerts` | Files of a region map import |
+| `region_map_graph` | Version 2 document of a region map import: the whole dated graph (`schemaVersion: 2`) |
 | `curation_resolutions` | Curation resolutions the pipeline reports |
 | `curation_export` | `GET /v1/curation/export/` response |
 
@@ -21,6 +22,14 @@ from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS, EDGE_CO
 its lineage of states in chronological order, the last one being the head itself. A `country` without `members` is a
 former state: it has an `endYear`, no children and no zone, and may be a member of several heads. `admin_unit` and `city`
 may carry `startYear`/`endYear`; a `zone` has no dates.
+
+Version 2 (`region_map_graph`) is the dated graph: no `kind`, no reverse lists. Each region
+parents itself through dated `parents` entries `{id, relation, startYear, endYear}`, where `relation` is `political`
+(administrative; `political` to `world` is independence), `cultural` (area membership; a top-level area links to
+`world`) or `point` (city attachment). `region_map_graph_errors(graph)` checks what the schema cannot: effective
+intervals, coverage of every selectable year (`minYear` to `maxYear`, both inclusive), overlaps, cycles and area chains.
+Hidden regions are not part of version 2: a tradition attaches only to a region of the graph. Several political parents may hold at the same time (a transfer, a shared administration): only overlaps of the same parent edge, political versus point, and world versus non-world are errors. Shared fixtures for the pipelines and the frontend, read from the repository (not shipped in the wheel): `tests/fixtures/region_map/transfer_1713.*.json`
+(X is A in 1712 and B in 1713).
 
 `curation_export.schema.json` is generated from `curation_lists.py`. After changing a list, regenerate it from the
 repository root:

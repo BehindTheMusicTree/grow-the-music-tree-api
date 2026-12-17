@@ -7,7 +7,7 @@ they are schema-valid, and grow stores them.
 
 import pytest
 from jsonschema import Draft7Validator
-from the_music_tree_grow_contracts import load_schema, region_map_index_errors
+from the_music_tree_grow_contracts import first_error, load_schema, region_map_index_errors
 
 from tests.integration.region_map.test_region_map import ALERT, GENRE, HIDDEN, TRADITION, _index, _member, _region
 from tests.utils.json_schema import keys_used, property_names
@@ -95,3 +95,56 @@ def _valid(regions: list[dict]) -> bool:
 def test_schema_rejects_malformed_regions(region):
     accepted = region["id"] == "Q142" and region.get("startYear", 0) is None
     assert _valid([region]) is accepted
+
+
+def _dated_region(region_id: str, **overrides) -> dict:
+    region = _region(region_id, **overrides)
+    del region["kind"], region["parentId"], region["childIds"], region["zoneIds"]
+    region.pop("cityIds", None)
+    region.pop("periodIds", None)
+    region.setdefault("drawingId", f"drawing-{region_id}")
+    return region
+
+
+def test_dated_graph_has_no_intrinsic_kind():
+    # X's political parent changes at 1713: A until it, B from it, both regions keep their own lifespans.
+    graph = {
+        "schemaVersion": 2,
+        "buildYear": 2026,
+        "minYear": 1600,
+        "maxYear": 2000,
+        "tileset": "0" * 64,
+        "genreHomes": {},
+        "regions": [
+            _dated_region("Q142", startYear=1600, endYear=None, members=None, parents=[]),
+            _dated_region("Q143", startYear=1600, endYear=None, members=None, parents=[]),
+            _dated_region(
+                "Q100",
+                startYear=1600,
+                endYear=None,
+                members=None,
+                parents=[
+                    {"id": "Q142", "relation": "political", "startYear": None, "endYear": 1713},
+                    {"id": "Q143", "relation": "political", "startYear": 1713, "endYear": None},
+                ],
+            ),
+        ],
+    }
+
+    assert first_error("region_map_graph", graph) is None
+    assert all("kind" not in region for region in graph["regions"])
+
+
+@pytest.mark.parametrize("legacy", [{"kind": "country"}, {"parentId": None}, {"childIds": []}, {"zoneIds": []}])
+def test_dated_graph_rejects_legacy_hierarchy_fields(legacy):
+    graph = {
+        "schemaVersion": 2,
+        "buildYear": 2026,
+        "minYear": 1600,
+        "maxYear": 2000,
+        "tileset": "0" * 64,
+        "genreHomes": {},
+        "regions": [_dated_region("Q142", startYear=1600, endYear=None, members=None, parents=[]) | legacy],
+    }
+
+    assert first_error("region_map_graph", graph) is not None
