@@ -1,16 +1,18 @@
 from uuid import UUID
 
+from django.db import connection
 from django.db.models import Case, Count, F, FilteredRelation, Q, When
 from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
 from the_music_tree_genre_kit.criteria.selection.coverage import parse_coverage
-from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GraphScope
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GenreGraphNode, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions
 
 from grow.genre_graph.models import GenreClassificationParent
 from grow.genre_graph.selection import require_reference_graph, select_songs
 from grow.genre_graph.service import DATASET_KEY
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.criteria.Criteria import Criteria
 from grow.youtube_regions import attemptable, with_region_status
 
 GENRELESS = "genreless"
@@ -67,27 +69,56 @@ def grouped_song_counts(songs, country):
     return grouped_rollup(exact_counts)
 
 
+# The closure join runs in the database (#845): the Python loop over every access row cost ~0.3 s per global read.
+# A genre's scope follows its own node state (global: restricted, otherwise extended), and the access row includes
+# the node itself, so every genre also counts its own exact bucket.
+ROLLUP_QUERY = f"""
+WITH exact AS (
+    SELECT node_id, catalogue, playable
+    FROM unnest(%(nodes)s::bigint[], %(catalogue)s::bigint[], %(playable)s::bigint[])
+        AS e(node_id, catalogue, playable)
+), totals AS (
+    SELECT access.ancestor_id,
+           sum(exact.catalogue) AS catalogue,
+           sum(exact.playable) AS playable
+    FROM exact
+    JOIN {GenreGraphAccess._meta.db_table} access
+        ON access.dataset_id = %(dataset)s AND access.descendant_id = exact.node_id
+    JOIN {GenreGraphNode._meta.db_table} ancestor ON ancestor.id = access.ancestor_id
+    WHERE access.scope = CASE WHEN ancestor.state = 'global' THEN %(restricted)s ELSE %(extended)s END
+    GROUP BY access.ancestor_id
+)
+SELECT genre.{Genre._meta.pk.column}, coalesce(totals.catalogue, 0), coalesce(totals.playable, 0)
+FROM {Genre._meta.db_table} genre
+JOIN {Criteria._meta.db_table} criteria ON criteria.{Criteria._meta.pk.column} = genre.{Genre._meta.pk.column}
+JOIN {GenreGraphNode._meta.db_table} node
+    ON node.id = criteria.graph_node_id AND node.dataset_id = %(dataset)s AND node.is_active
+LEFT JOIN totals ON totals.ancestor_id = node.id
+WHERE criteria.user_id IS NULL
+ORDER BY genre.{Genre._meta.pk.column}
+"""
+
+
 def grouped_rollup(exact_counts):
     """Roll exact per-node counts up to each genre through its graph access, plus the genreless total."""
-    genres = list(
-        Genre.objects.filter(user__isnull=True, graph_node__dataset_id=DATASET_KEY, graph_node__is_active=True)
-        .order_by("pk")
-        .values_list("pk", "graph_node_id", "graph_node__state")
-    )
-    scopes = {node: GraphScope.RESTRICTED if state == "global" else GraphScope.EXTENDED for _, node, state in genres}
-    totals = dict.fromkeys(scopes, (0, 0))
-    for ancestor, descendant, scope in GenreGraphAccess.objects.filter(
-        dataset_id=DATASET_KEY, scope__in=[GraphScope.RESTRICTED, GraphScope.EXTENDED]
-    ).values_list("ancestor_id", "descendant_id", "scope"):
-        if scopes.get(ancestor) != scope or descendant not in exact_counts:
-            continue
-        catalogue, playable = totals[ancestor]
-        exact_catalogue, exact_playable = exact_counts[descendant]
-        totals[ancestor] = catalogue + exact_catalogue, playable + exact_playable
+    buckets = [(node, *counts) for node, counts in exact_counts.items() if node is not None]
+    with connection.cursor() as cursor:
+        cursor.execute(
+            ROLLUP_QUERY,
+            {
+                "nodes": [node for node, _, _ in buckets],
+                "catalogue": [catalogue for _, catalogue, _ in buckets],
+                "playable": [playable for _, _, playable in buckets],
+                "dataset": DATASET_KEY,
+                "restricted": GraphScope.RESTRICTED.value,
+                "extended": GraphScope.EXTENDED.value,
+            },
+        )
+        rows = cursor.fetchall()
     genreless_catalogue, genreless_playable = exact_counts.get(None, (0, 0))
     return [
-        {"genre_id": genre, "catalogue_count": totals[node][0], "playable_count": totals[node][1]}
-        for genre, node, _ in genres
+        {"genre_id": genre, "catalogue_count": int(catalogue), "playable_count": int(playable)}
+        for genre, catalogue, playable in rows
     ] + [{"genre_id": None, "catalogue_count": genreless_catalogue, "playable_count": genreless_playable}]
 
 
