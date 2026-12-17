@@ -8,6 +8,7 @@ from typing import Any
 from jsonschema import Draft7Validator, Draft202012Validator
 from jsonschema.protocols import Validator
 
+from .region_map_graph import region_map_graph_errors as region_map_graph_errors
 from .region_map_index import region_map_index_errors as region_map_index_errors
 
 SCHEMAS_DIR = Path(__file__).parent / "schemas"
@@ -15,6 +16,7 @@ SCHEMA_NAMES = (
     "artist",
     "genealogy",
     "region_map",
+    "region_map_graph",
     "hidden_regions",
     "synthesized_overview_alerts",
     "curation_resolutions",
