@@ -82,6 +82,7 @@ from grow.serializer.schema.genre_selection import (
     SelectionScopeQuery,
     SelectionTreeSerializer,
 )
+from grow.view.grouped_selection_counts_renderer import GroupedSelectionCountsRenderer
 from grow.view.permission.IsAdmin import IsAdmin
 from grow.view.permission.IsPipelineOrAdmin import IsPipelineOrAdmin
 from grow.view.viewset.mixin.BulkImportRunMixin import enqueue_merge, import_run_status_action
@@ -190,7 +191,12 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         },
         filters=False,
     )
-    @action(detail=False, methods=["get"], url_path="selection-counts/grouped")
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="selection-counts/grouped",
+        renderer_classes=[GroupedSelectionCountsRenderer],
+    )
     @graph_snapshot
     def grouped_selection_counts(self, request):
         query, dataset = self._selection_count_query(request, GroupedSelectionQuery)
