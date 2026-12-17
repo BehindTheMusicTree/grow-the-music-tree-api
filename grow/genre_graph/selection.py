@@ -3,12 +3,12 @@ from functools import lru_cache, reduce
 from uuid import UUID
 
 from django.contrib.postgres.expressions import ArraySubquery
-from django.db.models import BigIntegerField, BooleanField, Case, F, Func, OuterRef, QuerySet, Subquery, Value, When
+from django.db.models import BigIntegerField, BooleanField, Case, F, Func, OuterRef, Q, QuerySet, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
-from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset, GenreGraphNode, GraphScope
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GenreGraphDataset, GenreGraphNode, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions, select_tracks, selected_attributions
 
 from grow.genre_graph.service import DATASET_KEY, reference_dataset
@@ -144,6 +144,46 @@ def attributed_songs(songs: QuerySet) -> QuerySet:
     return songs.filter(pk__in=effective_attributions(key=DATASET_KEY).values("track_id"))
 
 
+def _resolved_genre(genres: QuerySet, *, genre_id, coverage: CriteriaCoverage, subgenres):
+    """The canonical genre, its node and selection parts; None when the genre selects nothing."""
+    try:
+        genre = genres.get(pk=genre_id, user__isnull=True)
+    except Genre.DoesNotExist:
+        return None
+    node = genre.graph_node
+    if node is None or node.dataset_id != DATASET_KEY:
+        raise ValidationError({"genre": "Genre has no reference graph identity mapping."})
+    if not node.is_active:
+        return None
+    tree = "global" if node.state == "global" else "regional"
+    return genre, node, _selection_parts(coverage, subgenres, tree)
+
+
+def selected_node_ids(*, genre_id, coverage: CriteriaCoverage, subgenres=None) -> set[int]:
+    """Active nodes whose attributions the genre selection counts, read in one graph-access query.
+
+    The projection sums its exact buckets over these nodes. Inactive nodes fold into genreless there, so
+    they may appear here without changing the sum.
+    """
+    require_reference_graph()
+    resolved = _resolved_genre(
+        Genre.objects.select_related("graph_node"), genre_id=genre_id, coverage=coverage, subgenres=subgenres
+    )
+    if resolved is None:
+        return set()
+    _, node, parts = resolved
+    nodes = {node.pk} if any(not inc and scope != GraphScope.EXPRESSIONS for scope, inc in parts) else set()
+    scopes = [scope for scope, inc in parts if inc]
+    if scopes:
+        descendants = GenreGraphAccess.objects.filter(
+            reduce(operator.or_, (Q(scope=scope) for scope in scopes)),
+            dataset_id=node.dataset_id,
+            ancestor_id=node.pk,
+        )
+        nodes.update(descendants.values_list("descendant_id", flat=True))
+    return nodes
+
+
 def select_songs(
     songs: QuerySet, *, genre_id, coverage: CriteriaCoverage, subgenres=None, use_legacy_size: bool = True
 ) -> QuerySet:
@@ -151,17 +191,10 @@ def select_songs(
     genres = Genre.objects.select_related("graph_node")
     if use_legacy_size:
         genres = genres.annotate(selection_size=_parts_size(coverage, subgenres))
-    try:
-        genre = genres.get(pk=genre_id, user__isnull=True)
-    except Genre.DoesNotExist:
+    resolved = _resolved_genre(genres, genre_id=genre_id, coverage=coverage, subgenres=subgenres)
+    if resolved is None:
         return songs.none()
-    node = genre.graph_node
-    if node is None or node.dataset_id != DATASET_KEY:
-        raise ValidationError({"genre": "Genre has no reference graph identity mapping."})
-    if not node.is_active:
-        return songs.none()
-    tree = "global" if node.state == "global" else "regional"
-    parts = _selection_parts(coverage, subgenres, tree)
+    genre, node, parts = resolved
     if not use_legacy_size:
         selection = tuple(parts)
         track_ids = _selection_track_ids(node, selection)

@@ -71,6 +71,47 @@ def test_artist_counts_do_not_depend_on_the_projection(published):
     assert _grouped(artist=str(uuid4())).status_code == 200
 
 
+def _scalar(**query):
+    genre = Genre.objects.get(graph_node__identity=NODE)
+    return APIClient().get(reverse("genre-selection-counts"), {"genre": str(genre.pk), **query})
+
+
+SCALAR_SCOPE = {"coverage": "genre_and_subgenres", "subgenres": "extended"}
+
+
+@pytest.mark.parametrize("query", [{}, SCALAR_SCOPE], ids=["default", "extended"])
+def test_published_projection_serves_scalar_counts(published, query):
+    assert _scalar(**query).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "unbuild",
+    [
+        lambda: GenreSelectionState.objects.update(ready=False),
+        lambda: GenreSelectionState.objects.all().delete(),
+    ],
+    ids=["not-ready", "no-state-row"],
+)
+def test_unbuilt_projection_refuses_scalar_counts(published, unbuild):
+    unbuild()
+    _assert_unavailable(_scalar(**SCALAR_SCOPE))
+
+
+def test_stale_fingerprint_refuses_scalar_counts(published):
+    GenreSelectionState.objects.update(fingerprint="outdated")
+    _assert_unavailable(_scalar())
+
+
+def test_invalid_scalar_scope_is_rejected_before_the_projection(published):
+    GenreSelectionState.objects.update(ready=False)
+    assert _scalar(coverage="bogus").status_code == 400
+
+
+def test_artist_scalar_counts_do_not_depend_on_the_projection(published):
+    GenreSelectionState.objects.update(ready=False)
+    assert _scalar(artist=str(uuid4())).status_code == 200
+
+
 def test_fingerprint_from_definitions_matches_the_stored_digest():
     with connection.cursor() as cursor:
         definitions = []

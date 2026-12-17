@@ -8984,6 +8984,13 @@ export type V1GenresSelectionCountsRetrieveData = {
     url: '/v1/genres/selection-counts/';
 };
 
+export type V1GenresSelectionCountsRetrieveErrors = {
+    /**
+     * Without artist, the genre selection count projection is not built, not ready or stale (api-kit error envelope, code genre_selection_counts_unavailable). Requests with artist are not affected.
+     */
+    503: unknown;
+};
+
 export type V1GenresSelectionCountsRetrieveResponses = {
     200: GrowResponseSelectionCount;
 };
