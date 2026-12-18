@@ -2889,149 +2889,6 @@ export type Genealogy = {
 };
 
 /**
- * Hidden regions
- */
-export type HiddenRegions = {
-    regions: Array<{
-        id: string;
-        name: string;
-        kind: 'admin_unit' | 'country';
-        parentId: string;
-    }>;
-};
-
-export type RegionMap = {
-    /**
-     * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
-     */
-    genreHomes: {
-        [key: string]: Array<string>;
-    };
-    tileset: string;
-    worldChildIds: RegionMapIds;
-    worldZoneIds: RegionMapIds;
-    regions: Array<RegionMapCountry | RegionMapAdminUnit | RegionMapCity | RegionMapZone>;
-    schemaVersion?: null;
-};
-
-export type RegionMapBox = [
-    number,
-    number,
-    number,
-    number
-];
-
-export type RegionMapIds = Array<string>;
-
-export type RegionMapGenre = {
-    itemId: string;
-    relation: 'global' | 'regional' | 'tradition';
-};
-
-export type RegionMapLineageMember = {
-    id: string;
-    name: string;
-    startYear: number | null;
-    endYear: number | null;
-};
-
-export type RegionMapCountry = unknown & {
-    id: string;
-    name: string;
-    kind: 'country';
-    isoCode?: string;
-    parentId: string | null;
-    childIds: RegionMapIds;
-    zoneIds: RegionMapIds;
-    cityIds?: RegionMapIds;
-    bbox: RegionMapBox | null;
-    mainBbox?: RegionMapBox;
-    centroid: [
-        number,
-        number
-    ] | null;
-    overviewItemId: string | null;
-    inheritedOverviewItemId: string | null;
-    genres: Array<RegionMapGenre>;
-    songCount: number;
-    genreCount: number;
-    startYear: number | null;
-    endYear: number | null;
-    members?: Array<RegionMapLineageMember>;
-};
-
-export type RegionMapAdminUnit = unknown & {
-    id: string;
-    name: string;
-    kind: 'admin_unit';
-    isoCode?: string;
-    parentId: string | null;
-    childIds: RegionMapIds;
-    zoneIds: RegionMapIds;
-    cityIds?: RegionMapIds;
-    bbox: RegionMapBox | null;
-    mainBbox?: RegionMapBox;
-    centroid: [
-        number,
-        number
-    ] | null;
-    overviewItemId: string | null;
-    inheritedOverviewItemId: string | null;
-    genres: Array<RegionMapGenre>;
-    songCount: number;
-    genreCount: number;
-    startYear?: number;
-    endYear?: number | null;
-};
-
-export type RegionMapCity = unknown & {
-    id: string;
-    name: string;
-    kind: 'city';
-    isoCode?: string;
-    parentId: string | null;
-    childIds: RegionMapIds;
-    zoneIds: RegionMapIds;
-    cityIds?: RegionMapIds;
-    bbox: RegionMapBox | null;
-    mainBbox?: RegionMapBox;
-    centroid: [
-        number,
-        number
-    ] | null;
-    overviewItemId: string | null;
-    inheritedOverviewItemId: string | null;
-    genres: Array<RegionMapGenre>;
-    songCount: number;
-    genreCount: number;
-    startYear?: number;
-    endYear?: number | null;
-};
-
-export type RegionMapZone = unknown & {
-    id: string;
-    name: string;
-    kind: 'zone';
-    isoCode?: string;
-    parentId: string | null;
-    childIds: RegionMapIds;
-    zoneIds: RegionMapIds;
-    cityIds?: RegionMapIds;
-    periodIds?: RegionMapIds;
-    bbox: RegionMapBox | null;
-    mainBbox?: RegionMapBox;
-    centroid: [
-        number,
-        number
-    ] | null;
-    overviewItemId: string | null;
-    inheritedOverviewItemId: string | null;
-    genres: Array<RegionMapGenre>;
-    songCount: number;
-    genreCount: number;
-};
-
-/**
  * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
  */
 export type RegionMapGraph = {
@@ -3263,35 +3120,7 @@ export type ArtistUploadRow = {
     };
 };
 
-/**
- * Index archived before the current region map contract. Hidden regions may be inline.
- */
-export type LegacyRegionMap = {
-    tileset: string;
-    regions: Array<{
-        genres: Array<{
-            itemId: string;
-            [key: string]: unknown;
-        }>;
-        [key: string]: unknown;
-    }>;
-    hiddenRegions?: Array<{
-        id: string;
-        [key: string]: unknown;
-    }>;
-    schemaVersion?: null;
-    [key: string]: unknown;
-};
-
 export type RegionMapImportRow = {
-    path: 'hidden_regions.json';
-    sha256: string;
-    document: HiddenRegions;
-} | {
-    path: 'index.json';
-    sha256: string;
-    document: RegionMap;
-} | {
     path: 'index.json';
     sha256: string;
     document: RegionMapGraph;
@@ -5646,158 +5475,6 @@ export type GrowResponseRegionMapGraphGenre = {
     relation: string;
 };
 
-export type GrowResponseRegionMap = {
-    /**
-     * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
-     */
-    genreHomes: {
-        [key: string]: Array<string>;
-    };
-    tileset: string;
-    worldChildIds: GrowResponseRegionMapIds;
-    worldZoneIds: GrowResponseRegionMapIds;
-    regions: Array<GrowResponseRegionMapCountry | GrowResponseRegionMapAdminUnit | GrowResponseRegionMapCity | GrowResponseRegionMapZone>;
-    schemaVersion?: null;
-    [key: string]: unknown;
-};
-
-export type GrowResponseRegionMapIds = Array<string>;
-
-export type GrowResponseRegionMapCountry = unknown & {
-    id: string;
-    name: string;
-    kind: 'country';
-    isoCode?: string;
-    parentId: string | null;
-    childIds: GrowResponseRegionMapIds;
-    zoneIds: GrowResponseRegionMapIds;
-    cityIds?: GrowResponseRegionMapIds;
-    bbox: GrowResponseRegionMapBox | null;
-    mainBbox?: GrowResponseRegionMapBox;
-    centroid: [
-        number,
-        number
-    ] | null;
-    overviewItemId: string | null;
-    inheritedOverviewItemId: string | null;
-    genres: Array<GrowResponseRegionMapGenre>;
-    songCount: number;
-    genreCount: number;
-    startYear: number | null;
-    endYear: number | null;
-    members?: Array<GrowResponseRegionMapLineageMember>;
-};
-
-export type GrowResponseRegionMapBox = [
-    number,
-    number,
-    number,
-    number
-];
-
-export type GrowResponseRegionMapGenre = {
-    itemId: string;
-    relation: string;
-};
-
-export type GrowResponseRegionMapLineageMember = {
-    id: string;
-    name: string;
-    startYear: number | null;
-    endYear: number | null;
-};
-
-export type GrowResponseRegionMapAdminUnit = unknown & {
-    id: string;
-    name: string;
-    kind: 'admin_unit';
-    isoCode?: string;
-    parentId: string | null;
-    childIds: GrowResponseRegionMapIds;
-    zoneIds: GrowResponseRegionMapIds;
-    cityIds?: GrowResponseRegionMapIds;
-    bbox: GrowResponseRegionMapBox | null;
-    mainBbox?: GrowResponseRegionMapBox;
-    centroid: [
-        number,
-        number
-    ] | null;
-    overviewItemId: string | null;
-    inheritedOverviewItemId: string | null;
-    genres: Array<GrowResponseRegionMapGenre>;
-    songCount: number;
-    genreCount: number;
-    startYear?: number;
-    endYear?: number | null;
-};
-
-export type GrowResponseRegionMapCity = unknown & {
-    id: string;
-    name: string;
-    kind: 'city';
-    isoCode?: string;
-    parentId: string | null;
-    childIds: GrowResponseRegionMapIds;
-    zoneIds: GrowResponseRegionMapIds;
-    cityIds?: GrowResponseRegionMapIds;
-    bbox: GrowResponseRegionMapBox | null;
-    mainBbox?: GrowResponseRegionMapBox;
-    centroid: [
-        number,
-        number
-    ] | null;
-    overviewItemId: string | null;
-    inheritedOverviewItemId: string | null;
-    genres: Array<GrowResponseRegionMapGenre>;
-    songCount: number;
-    genreCount: number;
-    startYear?: number;
-    endYear?: number | null;
-};
-
-export type GrowResponseRegionMapZone = unknown & {
-    id: string;
-    name: string;
-    kind: 'zone';
-    isoCode?: string;
-    parentId: string | null;
-    childIds: GrowResponseRegionMapIds;
-    zoneIds: GrowResponseRegionMapIds;
-    cityIds?: GrowResponseRegionMapIds;
-    periodIds?: GrowResponseRegionMapIds;
-    bbox: GrowResponseRegionMapBox | null;
-    mainBbox?: GrowResponseRegionMapBox;
-    centroid: [
-        number,
-        number
-    ] | null;
-    overviewItemId: string | null;
-    inheritedOverviewItemId: string | null;
-    genres: Array<GrowResponseRegionMapGenre>;
-    songCount: number;
-    genreCount: number;
-};
-
-/**
- * Index archived before the current region map contract. Hidden regions may be inline.
- */
-export type GrowResponseLegacyRegionMap = {
-    tileset: string;
-    regions: Array<{
-        genres: Array<{
-            itemId: string;
-            [key: string]: unknown;
-        }>;
-        [key: string]: unknown;
-    }>;
-    hiddenRegions?: Array<{
-        id: string;
-        [key: string]: unknown;
-    }>;
-    schemaVersion?: null;
-    [key: string]: unknown;
-};
-
 export type AlbumDetailedWritable = {
     year: string | null;
     albumArtists: Array<unknown>;
@@ -6942,15 +6619,6 @@ export type ArtistImportRowMbidWritable = string;
 
 export type ArtistImportRowYearWritable = number | null;
 
-export type RegionMapBoxWritable = [
-    number,
-    number,
-    number,
-    number
-];
-
-export type RegionMapIdsWritable = Array<string>;
-
 export type RegionMapGraphBoxWritable = [
     number,
     number,
@@ -7933,15 +7601,6 @@ export type GrowResponseCriteriaDetailedWritable = {
 };
 
 export type GrowResponseRegionMapGraphBoxWritable = [
-    number,
-    number,
-    number,
-    number
-];
-
-export type GrowResponseRegionMapIdsWritable = Array<string>;
-
-export type GrowResponseRegionMapBoxWritable = [
     number,
     number,
     number,
@@ -10519,7 +10178,7 @@ export type RegionMapIndexResponses = {
     /**
      * Latest region map. The ETag is specific to the encoding.
      */
-    200: GrowResponseRegionMapGraph | GrowResponseRegionMap | GrowResponseLegacyRegionMap;
+    200: GrowResponseRegionMapGraph;
 };
 
 export type RegionMapIndexResponse = RegionMapIndexResponses[keyof RegionMapIndexResponses];
@@ -10585,14 +10244,9 @@ export type RegionMapAttachableError = RegionMapAttachableErrors[keyof RegionMap
 
 export type RegionMapAttachableResponses = {
     /**
-     * Visible and hidden targets for tradition placement, version 1 or version 2 (dated nodes).
+     * Every dated node of the latest region map, drawn or not, for tradition placement.
      */
     200: Array<{
-        id: string;
-        name: string;
-        kind: string;
-        hidden: boolean;
-    } | {
         id: string;
         name: string;
         startYear: number | null;

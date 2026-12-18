@@ -36,8 +36,9 @@ def _restore_hidden_checksum(apps, schema_editor):
             raise RuntimeError(f"snapshot {snapshot.checksum} has no stored index: cannot reverse 0206")
         if json.loads(gzip.decompress(bytes(index))).get("schemaVersion") == 2:
             raise RuntimeError(
-                "the latest region map is version 2, which the previous readers cannot serve: "
-                "re-import a version 1 region map before reversing 0207"
+                "the latest region map is version 2, which the previous readers cannot serve: restore the version 1 "
+                "index and hidden regions file from the operator backup before reversing 0207 "
+                "(docs/operations/region-map-v1-rollback.md)"
             )
         others = list(RegionMapFile.objects.exclude(sha256=snapshot.checksum).values_list("sha256", flat=True))
         if len(others) > 1:

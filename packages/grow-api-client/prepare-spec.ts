@@ -35,17 +35,7 @@ export function prepareSpec(document: Document): Document {
   const prepared = structuredClone(document);
   const components = prepared.components.schemas;
 
-  // The generator drops boolean schemas, so the unversioned indexes (widened to accept extra fields) would accept a
-  // malformed version 2 document. Their zod branches allow only an absent (or null) `schemaVersion`; the committed spec
-  // keeps `false`.
-  for (const name of ["RegionMap", "LegacyRegionMap"]) {
-    const unversioned = components[name];
-    if (typeof unversioned === "object" && unversioned.properties) {
-      unversioned.properties.schemaVersion = { type: "null" };
-    }
-  }
-
-  function responseSchema(schema: Schema, preserveMapFields = false): Schema {
+  function responseSchema(schema: Schema): Schema {
     return mapSchema(schema, (object) => {
       if (object.$ref?.startsWith(componentPrefix)) {
         const name = object.$ref.slice(componentPrefix.length);
@@ -53,14 +43,9 @@ export function prepareSpec(document: Document): Document {
         if (!(responseName in components)) {
           if (!(name in components)) throw new Error(`Missing schema ${name}`);
           components[responseName] = true;
-          components[responseName] = responseSchema(components[name], name === "RegionMap");
+          components[responseName] = responseSchema(components[name]);
         }
         object.$ref = componentPrefix + responseName;
-      }
-
-      // The current and archived index formats overlap. Either union branch must preserve the stored map.
-      if (preserveMapFields && object.properties && object.additionalProperties === false) {
-        object.additionalProperties = true;
       }
 
       if ((object.type === undefined || object.type === "string") &&

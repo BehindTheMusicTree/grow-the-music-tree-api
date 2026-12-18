@@ -30,7 +30,7 @@ def wire_validator(document, fragment):
 
 
 # Embedded Gold contracts (embed_wire_contracts): their optionality belongs to the pipeline contract.
-EMBEDDED_CONTRACT_PREFIXES = ("GenreGraph_", "RegionMap_", "RegionMapGraph_", "LegacyRegionMap")
+EMBEDDED_CONTRACT_PREFIXES = ("GenreGraph_", "RegionMapGraph_")
 
 # Response properties that are really omitted from some responses, by component: dict-built responses whose keys
 # depend on the data. Every other readable property is always emitted, hence required.

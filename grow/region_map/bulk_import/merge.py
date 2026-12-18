@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.db import transaction
-from the_music_tree_grow_contracts import first_error, region_map_graph_errors, region_map_index_errors
+from the_music_tree_grow_contracts import first_error, region_map_graph_errors
 
 from grow.bulk_import.lifecycle import execute_merge
 from grow.bulk_import.progress import report_step
@@ -19,25 +19,17 @@ from grow.region_map.bulk_import.RegionMapFileStaging import RegionMapFileStagin
 from grow.region_map.genre_lexicon import genre_item_ids
 
 INDEX_PATH = "index.json"
+SCHEMA_VERSION = 2
 # The generated client parses JSON numbers as IEEE doubles: wider integers would be silently rounded there.
 JS_SAFE_INTEGER = 2**53 - 1
-# Version 1 only: the attachable targets kept out of the map. Version 2 has no hidden regions.
-HIDDEN_REGIONS_PATH = "hidden_regions.json"
 # Curation-only too: the import signal for `CurationReviewItem`, never served, so it must not travel in the index.
 OVERVIEW_ALERTS_PATH = "synthesized_overview_alerts.json"
 # Each file is checked against the contract schema of the same name (`the_music_tree_grow_contracts`), which also keeps the served index
 # byte-for-byte within the strict client schema. Tradition genres come from the genealogy, not the genre trees, so grow
 # has no `Genre` for them.
-SCHEMA_NAMES_BY_VERSION = {
-    1: {
-        INDEX_PATH: "region_map",
-        HIDDEN_REGIONS_PATH: "hidden_regions",
-        OVERVIEW_ALERTS_PATH: "synthesized_overview_alerts",
-    },
-    2: {
-        INDEX_PATH: "region_map_graph",
-        OVERVIEW_ALERTS_PATH: "synthesized_overview_alerts",
-    },
+SCHEMA_NAMES = {
+    INDEX_PATH: "region_map_graph",
+    OVERVIEW_ALERTS_PATH: "synthesized_overview_alerts",
 }
 LISTED_MAX = 20
 _ALERT_PREFIX = "synthetic_overview_"
@@ -47,7 +39,6 @@ _ALERT_PREFIX = "synthetic_overview_"
 class ValidatedDocuments:
     hashes: dict[str, str]
     index: dict[str, Any]
-    hidden: list[dict[str, Any]] | None
     alerts: list[dict[str, Any]]
 
 
@@ -58,8 +49,7 @@ def merge_region_map_import_run(
     Swaps in the committed run's region map index as the only snapshot, in one transaction. The geometry is not stored
     here: the index references the immutable tileset (`tileset`, a sha256) that the pipeline published to object storage
     before this commit, so clients flip between geometry and stats atomically with the index. An index identical to the
-    latest snapshot's is recorded as skipped. The index's version (`schemaVersion`, absent for version 1) selects the
-    file set: version 1 uploads the index, `hidden_regions.json` and the alerts; version 2 uploads the index and the alerts.
+    latest snapshot's is recorded as skipped. The run uploads the index and the alerts, nothing else.
     """
     return execute_merge(run_id, attempt_id, RegionMapFileStaging, lambda: _merge(run_id, record))
 
@@ -85,16 +75,17 @@ def _decode(run_id: int, path: str) -> Any:
     return json.loads(gzip.decompress(_staged_body(run_id, path)))
 
 
-def _version(index: Any) -> int:
+def _check_version(index: Any) -> None:
     if not isinstance(index, dict):
         raise ValueError(f"{INDEX_PATH} must be an object")
     if "schemaVersion" not in index:
-        return 1
+        raise ValueError(f"{INDEX_PATH} has no schemaVersion; only version {SCHEMA_VERSION} is accepted")
     version = index["schemaVersion"]
     # `bool` is an `int` in Python: a boolean is not a version.
-    if type(version) is not int or version != 2:
-        raise ValueError(f"{INDEX_PATH} has unsupported schemaVersion {version!r}")
-    return version
+    if type(version) is not int or version != SCHEMA_VERSION:
+        raise ValueError(
+            f"{INDEX_PATH} has unsupported schemaVersion {version!r}; only version {SCHEMA_VERSION} is accepted"
+        )
 
 
 def _unsafe_integers(value: Any, path: str) -> Iterator[str]:
@@ -114,39 +105,29 @@ def _unsafe_integers(value: Any, path: str) -> Iterator[str]:
 
 
 def _validated_documents(run_id: int) -> ValidatedDocuments:
-    """Decodes and checks the run's documents before any mutation. The version selects both the file set and the
-    schemas; a malformed version 2 never falls back to version 1."""
+    """Decodes and checks the run's documents before any mutation."""
     hashes = _staged_hashes(run_id)
     if INDEX_PATH not in hashes:
         raise ValueError(f"import run {run_id} must upload {INDEX_PATH}")
     index = _decode(run_id, INDEX_PATH)
-    version = _version(index)
-    schemas = SCHEMA_NAMES_BY_VERSION[version]
-    if hashes.keys() != schemas.keys():
+    _check_version(index)
+    if hashes.keys() != SCHEMA_NAMES.keys():
         raise ValueError(
-            f"import run {run_id} must upload exactly {_listed(set(schemas))} for version {version}, "
-            f"got {_listed(set(hashes))}"
+            f"import run {run_id} must upload exactly {_listed(set(SCHEMA_NAMES))}, got {_listed(set(hashes))}"
         )
-    for path, name in schemas.items():
+    for path, name in SCHEMA_NAMES.items():
         document = index if path == INDEX_PATH else _decode(run_id, path)
         if error := first_error(name, document):
             raise ValueError(f"{path} violates its Gold schema: {error}")
-    if version == 1:
-        if errors := region_map_index_errors(index):
-            raise ValueError(errors[0])
-        hidden = _decode(run_id, HIDDEN_REGIONS_PATH)["regions"]
-        _check_hidden_regions(index, hidden)
-    else:
-        if errors := region_map_graph_errors(index):
-            raise ValueError(errors[0])
-        if unsafe := next(_unsafe_integers(index, INDEX_PATH), None):
-            raise ValueError(f"{unsafe} is outside the JavaScript safe integer range")
-        hidden = None
+    if errors := region_map_graph_errors(index):
+        raise ValueError(errors[0])
+    if unsafe := next(_unsafe_integers(index, INDEX_PATH), None):
+        raise ValueError(f"{unsafe} is outside the JavaScript safe integer range")
     item_ids = genre_item_ids(index, include_traditions=False)
     if unknown := item_ids - set(Genre.objects.region_map_genres(item_ids).values_list("item_id", flat=True)):
         raise ValueError(f"region genres missing from grow: {_listed(unknown)}")
     alerts = _decode(run_id, OVERVIEW_ALERTS_PATH)["alerts"]
-    return ValidatedDocuments(hashes=hashes, index=index, hidden=hidden, alerts=alerts)
+    return ValidatedDocuments(hashes=hashes, index=index, alerts=alerts)
 
 
 def _replace_overview_alerts(alerts: list[dict[str, Any]]) -> None:
@@ -165,33 +146,15 @@ def _replace_overview_alerts(alerts: list[dict[str, Any]]) -> None:
     )
 
 
-def _check_hidden_regions(index: dict[str, Any], hidden: list[dict[str, Any]]) -> None:
-    """Hidden regions are attachable targets kept out of the map: unique ids, never shadowing a drawn region."""
-    region_ids = {region["id"] for region in index["regions"]}
-    hidden_ids: set[str] = set()
-    for region in hidden:
-        if region["id"] in hidden_ids:
-            raise ValueError(f"hidden region {region['id']} is listed twice")
-        hidden_ids.add(region["id"])
-    if both := hidden_ids & region_ids:
-        raise ValueError(f"hidden regions are also drawn regions: {_listed(both)}")
-    for region in hidden:
-        parent = region["parentId"]
-        if parent != "world" and parent not in region_ids | hidden_ids:
-            raise ValueError(f"hidden region {region['id']} parentId {parent!r} is unknown")
-
-
 def _merge(run_id: int, record: bool) -> dict[str, Any]:
     with report_step("validate_index"):
         documents = _validated_documents(run_id)
-    index, hashes = documents.index, documents.hashes
-    checksum = hashes[INDEX_PATH]
-    # Version 1 keeps its hidden file; version 2 stores only the index. Alerts are never stored.
-    stored_paths = [path for path in (INDEX_PATH, HIDDEN_REGIONS_PATH) if path in hashes]
-    count = len(index["regions"])
+    # Only the index is stored: the alerts are never served.
+    checksum = documents.hashes[INDEX_PATH]
+    count = len(documents.index["regions"])
     latest = RegionMapSnapshot.objects.first()
     stored = set(RegionMapFile.objects.values_list("sha256", flat=True))
-    unchanged = latest is not None and latest.checksum == checksum and stored == {hashes[path] for path in stored_paths}
+    unchanged = latest is not None and latest.checksum == checksum and stored == {checksum}
     with report_step("publish_snapshot"), transaction.atomic():
         run = None
         if record:
@@ -201,12 +164,12 @@ def _merge(run_id: int, record: bool) -> dict[str, Any]:
         _replace_overview_alerts(documents.alerts)
         if unchanged:
             return {"imported": 0, "skipped": count}
-        files = [(hashes[path], _staged_body(run_id, path)) for path in stored_paths]
+        body = _staged_body(run_id, INDEX_PATH)
         RegionMapFile.objects.bulk_create(
-            [RegionMapFile(sha256=sha, body=body, size=len(body)) for sha, body in files], ignore_conflicts=True
+            [RegionMapFile(sha256=checksum, body=body, size=len(body))], ignore_conflicts=True
         )
         # Only the latest index is served; the tilesets it references are immutable and live in object storage.
         RegionMapSnapshot.objects.all().delete()
         RegionMapSnapshot.objects.create(checksum=checksum, import_run=run)
-        RegionMapFile.objects.exclude(sha256__in=[sha for sha, _ in files]).delete()
+        RegionMapFile.objects.exclude(sha256=checksum).delete()
     return {"imported": count, "skipped": 0}

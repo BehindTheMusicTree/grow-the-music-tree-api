@@ -5,8 +5,7 @@ from grow.model.import_run.ImportRun import ImportRun
 
 class RegionMapSnapshot(models.Model):
     """One pipeline export of the region map. `checksum` is its index's sha256, which is also the index's
-    `RegionMapFile`. Version 1 imports also store their hidden regions file, which is the only other `RegionMapFile` of
-    the snapshot; version 2 stores the index alone."""
+    `RegionMapFile`: the index is the only file a snapshot stores."""
 
     created_on = models.DateTimeField(auto_now_add=True)
     checksum = models.CharField(max_length=64, unique=True)

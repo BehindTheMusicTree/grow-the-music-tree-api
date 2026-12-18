@@ -35,11 +35,8 @@ def drawn_region_ids() -> frozenset[str]:
         if body is None:
             continue
         index = json.loads(gzip.decompress(bytes(body)))
-        # Version 2 lists undrawn nodes too: only a drawing makes a node drawn. Version 1 lists drawn regions only.
-        if index.get("schemaVersion") == 2:
-            ids = frozenset(region["id"] for region in index["regions"] if region.get("drawingId") is not None)
-        else:
-            ids = frozenset(region["id"] for region in index["regions"] if "id" in region)
+        # The index lists undrawn nodes too: only a drawing makes a node drawn.
+        ids = frozenset(region["id"] for region in index["regions"] if region["drawingId"] is not None)
         try:
             cache.set(key, ids, DRAWN_TTL_SECONDS)
         except RedisError:

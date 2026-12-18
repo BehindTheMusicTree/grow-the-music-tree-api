@@ -4,7 +4,6 @@ import { test } from "node:test";
 import {
   knownOrFallback,
   zArtistImportRow,
-  zHiddenRegions,
   zSynthesizedOverviewAlerts,
   zHistoryAction,
   zRegionMapGenresResponse,
@@ -26,8 +25,7 @@ for (const [name, schema] of [
   ["genre-playlist-tree", zV1GenrePlaylistsTreeListResponse],
   ["song-without-album-or-video", zV1LibrarySongsRetrieveResponse],
   ["genealogy", zV1GenealogyRetrieveResponse],
-  ["region-map", zRegionMapIndexResponse],
-  ["hidden-regions", zHiddenRegions],
+  ["region-map-graph", zRegionMapIndexResponse],
   ["synthesized-overview-alerts", zSynthesizedOverviewAlerts],
   ["curation-export", zV1CurationExportRetrieveResponse],
 ]) {
@@ -57,25 +55,21 @@ test("history parsing still validates its required fields", () => {
   }
 });
 
-test("region map parsing accepts a nested future kind and retains its bounding box", () => {
-  const map = fixture("region-map");
+test("region map parsing drops a future region field and retains its bounding box", () => {
+  const map = fixture("region-map-graph");
   const [region] = map.regions;
-  region.kind = "new_kind";
   region.futureField = { value: 42 };
   const [parsed] = zRegionMapIndexResponse.parse(map).regions;
-  assert.equal(parsed.kind, "new_kind");
+  assert.equal("futureField" in parsed, false);
   assert.deepEqual(parsed.bbox, region.bbox);
 });
 
-test("an archived index retains its world, region, genre and hidden-region fields", () => {
-  const map = fixture("region-map");
+test("an index retains its region genre and inherited overview fields", () => {
+  const map = fixture("region-map-graph");
   const [region] = map.regions;
-  region.drillable = true;
-  region.genres = [{ itemId: "Q1", relation: "regional", rule: "origin" }];
-  map.hiddenRegions = [{ id: "Q2", name: "Hidden", parentId: region.id }];
   assert.deepEqual(zRegionMapIndexResponse.parse(map), map);
   delete region.inheritedOverviewItemId;
-  assert.deepEqual(zRegionMapIndexResponse.parse(map), map);
+  assert.equal(zRegionMapIndexResponse.safeParse(map).success, false);
 });
 
 function graphFixture() {
@@ -95,7 +89,7 @@ test("a malformed or unsupported version never parses as the index response", ()
     { ...graph, tileset: "nope" },
     { ...graph, schemaVersion: "2" },
     { ...graph, schemaVersion: 3 },
-    { ...fixture("region-map"), schemaVersion: 2 },
+    Object.fromEntries(Object.entries(fixture("region-map-graph")).filter(([key]) => key !== "schemaVersion")),
   ];
   for (const document of invalid) {
     assert.equal(zRegionMapIndexResponse.safeParse(document).success, false, JSON.stringify(document).slice(0, 80));
