@@ -126,6 +126,22 @@ class TestCase(AppTestCase):
         assert Genre.objects.filter(pk=target.pk).exists()
         assert GenreTmtIdRedirect.objects.filter(genre_id=target.pk).exists()
 
+    def test_alias_of_writes_the_merge_rule_through_upsert_admin_rule_with_provenance(self):
+        self._install()
+        real = upsert_admin_rule
+
+        with patch("grow.model.criteria.children.genre.GenreManager.upsert_admin_rule", side_effect=real) as spy:
+            assert self._alias().status_code == status.HTTP_200_OK
+
+        merge_calls = [call for call in spy.call_args_list if call.args[0] == "genre_merges"]
+        assert len(merge_calls) == 1
+        row = merge_calls[0].args[1]
+        assert set(row) == {"source_item_id", "target_item_id"}
+        assert set(merge_calls[0].kwargs["provenance"]) == {"decisionId", "source", "rationale"}
+        rule = CurationEntry.objects.get(list_name="genre_merges", user=None)
+        assert set(rule.values) == {"decision_id", "decision_source"}
+        assert rule.reason == merge_calls[0].kwargs["provenance"]["rationale"]
+
     def test_alias_of_then_counts_follow_source_attributions(self):
         self._install()
 
