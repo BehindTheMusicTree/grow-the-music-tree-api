@@ -105,6 +105,7 @@ class TestCase(GenreTestCase):
             "genre_merges",
             {
                 "source_item_id": source,
+                "operation": "merge",
                 "target_item_id": target,
                 "decision_id": f"merge-{source}",
                 "decision_source": "gold",
@@ -151,7 +152,7 @@ class TestCase(GenreTestCase):
                     user=None,
                     list_name="genre_merges",
                     key=f"{source}{KEY_SEPARATOR}{target}",
-                    values={"decision_id": f"cycle-{source}", "decision_source": "gold"},
+                    values={"operation": "merge", "decision_id": f"cycle-{source}", "decision_source": "gold"},
                     reason="r",
                 )
                 for source, target in ((first, second), (second, first))
@@ -173,7 +174,7 @@ class TestCase(GenreTestCase):
             user=None,
             list_name="genre_merges",
             key=f"{UNDERGROUND}{KEY_SEPARATOR}{OTHER}",
-            values={"decision_id": "merge-second", "decision_source": "gold"},
+            values={"operation": "merge", "decision_id": "merge-second", "decision_source": "gold"},
             reason="r",
         )
 
@@ -329,7 +330,7 @@ class TestCase(GenreTestCase):
             user=None,
             list_name="genre_merges",
             key=f"{source}{KEY_SEPARATOR}{second}",
-            values={"decision_id": "merge-second", "decision_source": "gold"},
+            values={"operation": "merge", "decision_id": "merge-second", "decision_source": "gold"},
             reason="r",
         )
         GenreEdgeRule.objects.bulk_create(
@@ -406,6 +407,7 @@ class ExportTestCase(GenreTestCase):
             "genre_merges",
             {
                 "source_item_id": self.MERGED_SOURCE,
+                "operation": "merge",
                 "target_item_id": self.MERGE_TARGET,
                 "decision_id": "merge-underground-electronic",
                 "decision_source": "gold",

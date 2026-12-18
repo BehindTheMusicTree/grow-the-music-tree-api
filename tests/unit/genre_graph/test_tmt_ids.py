@@ -37,8 +37,8 @@ def test_fresh_id_skips_candidates_already_held():
         # R4: any other shared target leaves a redirect behind.
         ("Q111", "Q222", False, ["Q111"], False),
         ("LOCAL:x", "LOCAL:dub", False, ["LOCAL:x"], False),
-        # Characterization before #861: the same shape carries the id whether the curator meant a replacement or a merge.
-        # The explicit `operation` replaces this inference, so this case is expected to change then.
+        # Automatic decisions keep this inference. A curated merge decides by its `operation` (#861): the same shape
+        # is no evidence of intent, so the curated path never reaches this function.
         ("LOCAL:underground-electronic", "Q7883674", False, ["LOCAL:underground-electronic"], True),
     ],
 )

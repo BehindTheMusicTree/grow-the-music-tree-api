@@ -288,6 +288,7 @@ class TestEffectiveSelfLoopOnWrite(AppTestCase):
             "genre_merges",
             {
                 "source_item_id": self.SOURCE,
+                "operation": "merge",
                 "target_item_id": self.TARGET,
                 "decision_id": "merge-source",
                 "decision_source": "gold",
