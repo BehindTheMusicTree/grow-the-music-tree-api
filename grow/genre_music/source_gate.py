@@ -1,5 +1,8 @@
 from django.db import connections
 
+# The shared source gate: `grow_song_genre_gate` (SQL) takes the same key, see the migration that installs it.
+SOURCE_LOCK_KEY = 716731928417
+
 
 def lock_catalogue_sources(*, using: str = "default") -> None:
     """Take the existing source gate before loading state for a managed mutation.
@@ -11,4 +14,4 @@ def lock_catalogue_sources(*, using: str = "default") -> None:
         cursor.execute("SHOW transaction_isolation")
         if cursor.fetchone()[0] != "read committed":
             raise ValueError("Catalogue writes require READ COMMITTED isolation")
-        cursor.execute("SELECT pg_advisory_xact_lock(716731928417)")
+        cursor.execute(f"SELECT pg_advisory_xact_lock({SOURCE_LOCK_KEY})")
