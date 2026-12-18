@@ -61,9 +61,9 @@ def song_counts(songs, country):
     )
 
 
-def grouped_song_counts(songs, country):
-    """Grouped counts of an artist-scoped queryset (the global read uses the projection, see reader.py)."""
-    exact_counts = {
+def exact_song_counts(songs, country) -> dict[int | None, tuple[int, int]]:
+    """Exact (catalogue, playable) per effective node of a queryset: the live fallback of the artist read (#857)."""
+    return {
         node: (catalogue, playable)
         for node, catalogue, playable in with_region_status(songs, country)
         .order_by()
@@ -81,7 +81,6 @@ def grouped_song_counts(songs, country):
         .annotate(catalogue_count=Count("pk"), playable_count=Count("pk", filter=attemptable(country)))
         .values_list("effective_node", "catalogue_count", "playable_count")
     }
-    return grouped_rollup(exact_counts)
 
 
 # The closure join runs in the database (#845): the Python loop over every access row cost ~0.3 s per global read.

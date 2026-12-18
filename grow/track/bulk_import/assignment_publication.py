@@ -1,11 +1,12 @@
 """Validate and publish complete staged assignment sets inside the song merge transaction."""
 
+from collections.abc import Callable
 from contextlib import contextmanager
 from uuid import UUID, uuid4
 
 from django.db import connection, transaction
 from rest_framework.exceptions import ValidationError
-from the_music_tree_genre_kit.genre_graph.models import GenreGraphEvidence, GenreGraphNode
+from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphEvidence, GenreGraphNode
 from the_music_tree_genre_kit.genre_graph.publication import publish_staged_attributions
 from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict, graph_write_transaction
 
@@ -26,11 +27,12 @@ def assignment_write_transaction(*, expected_graph: UUID, expected_membership: U
             yield dataset
 
 
-def publish_assignments(*, run_id: int, dataset) -> None:
+def publish_assignments(*, run_id: int, dataset, before_write: Callable[[str], None] | None = None) -> None:
     """Publish against song_import(mbid, track_id, is_locked), already created by the song merge.
 
     The caller enters assignment_write_transaction before all song and projection writes. A staged row is required for
-    every uploaded song, including locked songs and explicitly empty assignments.
+    every uploaded song, including locked songs and explicitly empty assignments. `before_write` receives the SQL of the
+    tracks whose attribution node this publication changes, before the first attribution write.
     """
     if not connection.in_atomic_block:
         raise RuntimeError("Assignment publication requires an outer PostgreSQL transaction")
@@ -40,8 +42,9 @@ def publish_assignments(*, run_id: int, dataset) -> None:
     flat = f"song_assign_flat_{suffix}"
     desired = f"song_assign_desired_{suffix}"
     p, f, d = (quote(name) for name in (population, flat, desired))
-    staging, nodes, evidence = (
-        quote(model._meta.db_table) for model in (SongAssignmentStaging, GenreGraphNode, GenreGraphEvidence)
+    staging, nodes, evidence, attribution = (
+        quote(model._meta.db_table)
+        for model in (SongAssignmentStaging, GenreGraphNode, GenreGraphEvidence, GenreGraphAttribution)
     )
     with connection.cursor() as cursor:
         cursor.execute(
@@ -109,6 +112,12 @@ def publish_assignments(*, run_id: int, dataset) -> None:
         # The kit compares complete sets through correlated lookups for each track.
         cursor.execute(f"CREATE INDEX ON {d} (track_id, node_id, evidence_id)")
         cursor.execute(f"ANALYZE {d}")
+        if before_write is not None:
+            before_write(
+                f"""SELECT p.track_id FROM {p} p LEFT JOIN (SELECT DISTINCT track_id, node_id FROM {d}) d
+                USING (track_id) LEFT JOIN {attribution} a ON a.track_id = p.track_id AND a.dataset_id = 'grow'
+                WHERE d.node_id IS DISTINCT FROM a.node_id"""
+            )
         # Chunked like the initial graph import: deferred constraint checks drain after each chunk (the first also
         # drains those of the songs the merge inserted) instead of a 31M-track first load queuing them until commit.
         publish_staged_attributions(
