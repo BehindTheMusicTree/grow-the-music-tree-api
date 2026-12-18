@@ -317,12 +317,13 @@ def find_scene_split_error(
     if list_name != SCENE_LIST:
         return None
     from grow.curation.edges import classification_asserts
-    from grow.curation.rule_set import identity_items, scene_map, scene_violations
+    from grow.curation.rule_set import effective_items, resolved_merges, scene_map, scene_violations
 
     scenes = scene_map(queryset.exclude(pk=exclude_pk))
     scenes[parsed.key] = parsed.values["scene"]
-    violations = scene_violations(queryset, scenes, classification_asserts())
-    identities = identity_items(queryset, {parsed.key})
+    targets, _ = resolved_merges(queryset)
+    violations = scene_violations(queryset, scenes, classification_asserts(), targets)
+    identities = effective_items(targets, {parsed.key})
     # A split stored broken above the edited row is not this write's to repair: only a split the row is a child of counts.
     involved = [v for v in violations if v.items & (identities - {v.parent})]
     return involved[0].message if involved else None

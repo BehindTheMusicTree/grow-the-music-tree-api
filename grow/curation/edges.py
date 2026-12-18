@@ -33,7 +33,7 @@ def global_parents(exclude_pk: Any = None) -> dict[str, str]:
 
 def find_edge_scene_split_error(item_id: str, target_item_id: str, exclude_pk: Any = None) -> str | None:
     """Why placing `item_id` directly under `target_item_id` would break a scene split, if it would."""
-    from grow.curation.rule_set import identity_items, scene_map, scene_violations
+    from grow.curation.rule_set import effective_items, resolved_merges, scene_map, scene_violations
 
     entries = CurationEntry.objects.filter(user=None)
     candidate = GenreEdgeRule(
@@ -43,11 +43,12 @@ def find_edge_scene_split_error(item_id: str, target_item_id: str, exclude_pk: A
         target_item_id=target_item_id,
         action=Action.ASSERT,
     )
+    targets, _ = resolved_merges(entries)
     violations = scene_violations(
-        entries, scene_map(entries), [*classification_asserts().exclude(pk=exclude_pk), candidate]
+        entries, scene_map(entries), [*classification_asserts().exclude(pk=exclude_pk), candidate], targets
     )
-    item_ids = identity_items(entries, {item_id})
-    target_ids = identity_items(entries, {target_item_id})
+    item_ids = effective_items(targets, {item_id})
+    target_ids = effective_items(targets, {target_item_id})
 
     def involved(violation) -> bool:
         # A split the item is a child of, or the split the item is placed under; a stored split it only parents is not.
@@ -107,6 +108,7 @@ def find_edge_candidate_error(
     """The `(field, message)` of the first rule-set violation a rule would add to the stored edges, if any."""
     from grow.curation.rule_set import (
         declared_edge_items,
+        effective_items,
         excluded_items,
         find_classification_cycles,
         find_edge_kind_violations,
@@ -115,9 +117,9 @@ def find_edge_candidate_error(
         find_second_global_parents,
         find_undeclared_local_edges,
         global_root_items,
-        identity_items,
         involving,
         known_kinds,
+        resolved_merges,
     )
 
     if relation not in EDGE_RELATIONS:
@@ -135,8 +137,9 @@ def find_edge_candidate_error(
     if kind_violations:
         return "target_item_id", kind_violations[0].message
     if relation == Relation.CLASSIFICATION and action == Action.ASSERT:
+        targets, _ = resolved_merges(entries)
         violations = involving(
-            find_second_global_parents(entries, [*others, candidate]), identity_items(entries, {item_id})
+            find_second_global_parents(entries, [*others, candidate], targets), effective_items(targets, {item_id})
         )
         violations += involving(find_classification_cycles([*others, candidate]), {item_id})
         if violations:

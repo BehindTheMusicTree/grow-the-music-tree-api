@@ -132,10 +132,21 @@ def find_root_parent_conflicts(
     ]
 
 
-def merge_map(entries: models.QuerySet) -> dict[str, str]:
-    """Merge source -> target, as stored."""
+def merge_pairs(entries: models.QuerySet) -> list[tuple[str, str]]:
+    """Merge (source, target) pairs as stored, one read of the merge list."""
     keys = entries.filter(list_name=MERGE_LIST).values_list("key", flat=True)
-    return {source: target for source, target in (key.split(KEY_SEPARATOR, 1) for key in keys)}
+    return [(source, target) for source, target in (key.split(KEY_SEPARATOR, 1) for key in keys)]
+
+
+def resolved_merges(entries: models.QuerySet) -> tuple[dict[str, str], set[str]]:
+    """The effective identities of the stored merges (see `resolve_merges`), from one read of the merge list."""
+    return resolve_merges(dict(merge_pairs(entries)))
+
+
+def effective_items(targets: Mapping[str, str], items: Iterable[str]) -> set[str]:
+    """The items with their effective identities: a violation names the identity a merged source stands for."""
+    items = set(items)
+    return items | {targets.get(i, i) for i in items}
 
 
 def scene_map(entries: models.QuerySet) -> dict[str, str]:
@@ -143,18 +154,10 @@ def scene_map(entries: models.QuerySet) -> dict[str, str]:
     return dict(entries.filter(list_name=SCENE_LIST).values_list("key", "values__scene"))
 
 
-def identity_items(entries: models.QuerySet, items: Iterable[str]) -> set[str]:
-    """The items with their effective identities: a violation names the identity a merged source stands for."""
-    targets, _ = resolve_merges(merge_map(entries))
-    items = set(items)
-    return items | {targets.get(i, i) for i in items}
-
-
-def find_merge_conflict_violations(entries: models.QuerySet) -> list[Violation]:
+def find_merge_conflict_violations(pairs: Iterable[tuple[str, str]]) -> list[Violation]:
     """A merge source with several targets: its identity is not defined, so the stored rows are reported."""
     targets_by_source: dict[str, set[str]] = {}
-    for key in entries.filter(list_name=MERGE_LIST).values_list("key", flat=True):
-        source, target = key.split(KEY_SEPARATOR, 1)
+    for source, target in pairs:
         targets_by_source.setdefault(source, set()).add(target)
     return [
         Violation(
@@ -190,9 +193,8 @@ def _global_parent_pairs(
     return pairs
 
 
-def find_effective_self_loops(entries: models.QuerySet, edges: Iterable[GenreEdgeRule]) -> list[Violation]:
+def find_effective_self_loops(edges: Iterable[GenreEdgeRule], targets: Mapping[str, str]) -> list[Violation]:
     """A classification whose two ends are one identity once merges apply, e.g. S -> T with S merged into T."""
-    targets, _ = resolve_merges(merge_map(entries))
     return [
         Violation(
             "classification_cycle",
@@ -206,22 +208,23 @@ def find_effective_self_loops(entries: models.QuerySet, edges: Iterable[GenreEdg
     ]
 
 
-def find_second_global_parents(entries: models.QuerySet, edges: Iterable[GenreEdgeRule]) -> list[Violation]:
+def find_second_global_parents(
+    entries: models.QuerySet, edges: Iterable[GenreEdgeRule], targets: Mapping[str, str]
+) -> list[Violation]:
     """An item that classification asserts place under several global genres: a genre has at most one.
 
     Read by effective identity, so a merged source and its target are one genre."""
-    targets, _ = resolve_merges(merge_map(entries))
     parents: dict[str, set[str]] = {}
     for item, parent in _global_parent_pairs(entries, edges, targets):
         parents.setdefault(item, set()).add(parent)
     return [
         Violation(
             "second_global_parent",
-            f"{item} has several global parents ({', '.join(sorted(targets))}); a genre has at most one",
-            frozenset({item, *targets}),
+            f"{item} has several global parents ({', '.join(sorted(found))}); a genre has at most one",
+            frozenset({item, *found}),
         )
-        for item, targets in sorted(parents.items())
-        if len(targets) > 1
+        for item, found in sorted(parents.items())
+        if len(found) > 1
     ]
 
 
@@ -439,13 +442,12 @@ def find_graph_violations(rows: list[GraphRow], additions: set[str]) -> list[Vio
 
 
 def scene_violations(
-    entries: models.QuerySet, scenes: dict[str, str], edges: Iterable[GenreEdgeRule]
+    entries: models.QuerySet, scenes: dict[str, str], edges: Iterable[GenreEdgeRule], targets: Mapping[str, str]
 ) -> list[Violation]:
     """Scene conflicts and scene splits by effective identity. `scenes` maps the raw scene keys to their scenes.
 
     A merged source stands for its target: its scene and its placements count for the target. A split is checked
     on the effective children of each parent, so a scene merged into a child of a split is not a stray child."""
-    targets, _ = resolve_merges(merge_map(entries))
     keys_by_identity: dict[str, set[str]] = {}
     scenes_by_identity: dict[str, set[str]] = {}
     for key, scene in scenes.items():
@@ -472,12 +474,13 @@ def scene_violations(
     return violations
 
 
-def find_scene_split_violations(entries: models.QuerySet, edges: Iterable[GenreEdgeRule]) -> list[Violation]:
-    return scene_violations(entries, scene_map(entries), edges)
+def find_scene_split_violations(
+    entries: models.QuerySet, edges: Iterable[GenreEdgeRule], targets: Mapping[str, str]
+) -> list[Violation]:
+    return scene_violations(entries, scene_map(entries), edges, targets)
 
 
-def find_merge_cycle_violations(entries: models.QuerySet) -> list[Violation]:
-    _, looping = resolve_merges(merge_map(entries))
+def find_merge_cycle_violations(looping: set[str]) -> list[Violation]:
     if not looping:
         return []
     return [
@@ -562,11 +565,13 @@ def find_rule_set_violations(entries: models.QuerySet, edges: Iterable[GenreEdge
         message = find_other_pop_child_error(entries, POP_SIDE_LIST, key)
         if message:
             violations.append(Violation("pop_child", message, set(key.split("\t"))))
-    violations += find_merge_conflict_violations(entries)
-    violations += find_merge_cycle_violations(entries)
-    violations += find_effective_self_loops(entries, edges)
-    violations += find_scene_split_violations(entries, edges)
-    violations += find_second_global_parents(entries, edges)
+    merges = merge_pairs(entries)
+    targets, looping = resolve_merges(dict(merges))
+    violations += find_merge_conflict_violations(merges)
+    violations += find_merge_cycle_violations(looping)
+    violations += find_effective_self_loops(edges, targets)
+    violations += find_scene_split_violations(entries, edges, targets)
+    violations += find_second_global_parents(entries, edges, targets)
     violations += find_classification_cycles(edges)
     kinds = known_kinds(entries, {item for e in edges for item in (e.item_id, e.target_item_id)})
     violations += find_edge_kind_violations(kinds, edges)
