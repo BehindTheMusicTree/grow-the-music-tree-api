@@ -25,3 +25,21 @@ def test_replacements_through_a_merge_chain_into_one_target_are_a_violation():
 
     donors = [v for v in violations if v.kind == "merge_replacement_donors"]
     assert [v.items for v in donors] == [frozenset({"Q1", "LOCAL:a", "LOCAL:b"})]
+
+
+def test_a_replacement_followed_by_a_merge_in_its_chain_is_a_violation():
+    violations = find_graph_violations(
+        [_merge("LOCAL:a", "LOCAL:b", "replace"), _merge("LOCAL:b", "Q1", "merge")], set()
+    )
+
+    chain = [v for v in violations if v.kind == "merge_replacement_chain"]
+    assert [v.items for v in chain] == [frozenset({"LOCAL:a", "LOCAL:b"})]
+    assert not [v for v in violations if v.kind == "merge_replacement_donors"]
+
+
+def test_a_merge_followed_by_a_replacement_in_its_chain_is_not_a_violation():
+    violations = find_graph_violations(
+        [_merge("LOCAL:a", "LOCAL:b", "merge"), _merge("LOCAL:b", "Q1", "replace")], set()
+    )
+
+    assert not [v for v in violations if v.kind in ("merge_replacement_chain", "merge_replacement_donors")]

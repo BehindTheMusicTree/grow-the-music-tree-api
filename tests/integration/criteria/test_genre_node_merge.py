@@ -218,6 +218,23 @@ class TestCase(AppTestCase):
                 graph,
             )
 
+    def test_replace_followed_by_a_merge_in_its_chain_is_refused(self):
+        before = self._install()
+        source_identity = f"LOCAL:{self.source.pk}"
+        target_identity = f"LOCAL:{self.target.pk}"
+        root_identity = f"LOCAL:{self.root.pk}"
+        self._merge_rule(source_identity, target_identity, operation="replace")
+        self._merge_rule(target_identity, root_identity)
+        graph = _normalized_graph(current_payload(before))
+        provenance = {"decisionId": f"{source_identity}-{target_identity}", "source": "test", "rationale": "test"}
+
+        with self.assertRaises(GraphValidationError):
+            _validate_retirements(
+                {source_identity: {"target": root_identity, "operation": "replace", "provenance": provenance}},
+                {source_identity},
+                graph,
+            )
+
     def test_alias_of_then_counts_follow_source_attributions(self):
         self._install()
 
@@ -358,7 +375,7 @@ class TestCase(AppTestCase):
         assert source_identity not in {node["id"] for node in current_payload(applied)["nodes"]}
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is False
 
-    def _merge_rule(self, source, target):
+    def _merge_rule(self, source, target, operation="merge"):
         CurationEntry.objects.create(
             user=None,
             list_name="genre_merges",
@@ -366,7 +383,7 @@ class TestCase(AppTestCase):
             values={
                 "source_item_id": source,
                 "target_item_id": target,
-                "operation": "merge",
+                "operation": operation,
                 "decision_id": f"{source}-{target}",
                 "decision_source": "test",
             },

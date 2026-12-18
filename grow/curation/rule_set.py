@@ -23,7 +23,7 @@ from the_music_tree_grow_contracts.curation_lists import (
 )
 
 from grow.curation.edges import Action, Relation
-from grow.curation.identity import Resolution, resolve_pairs
+from grow.curation.identity import Resolution, chain_operations, resolve_pairs
 from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX, ROOTS, is_declared_local_item, placed_items
 from grow.curation.rows import (
     KEY_SEPARATOR,
@@ -464,20 +464,33 @@ def find_graph_violations(rows: list[GraphRow], additions: set[str]) -> list[Vio
 
 def _find_replacement_donors(rows: list[GraphRow]) -> list[Violation]:
     """A replacement hands its effective target the stable id of one donor: a second donor for the same effective
-    target has no id to take, whether it merges into it directly or through a chain."""
+    target has no id to take, whether it merges into it directly or through a chain. A replacement followed by a merge
+    in its chain does not hand its id on at all, so it is refused rather than recorded as a replacement."""
     pairs: list[tuple[str, str]] = []
-    for list_name, key, _ in rows:
+    links: dict[str, tuple[str, str | None]] = {}
+    for list_name, key, values in rows:
         if list_name == MERGE_LIST:
             source, target = key.split(KEY_SEPARATOR, 1)
             pairs.append((source, target))
+            links[source] = (target, values.get("operation"))
     targets = resolve_pairs(pairs).targets
     donors: dict[str, list[str]] = {}
+    violations: list[Violation] = []
     for list_name, key, values in rows:
         if list_name == MERGE_LIST and values.get("operation") == "replace":
-            source = key.split(KEY_SEPARATOR, 1)[0]
-            if source in targets:
-                donors.setdefault(targets[source], []).append(source)
-    return [
+            source, target = key.split(KEY_SEPARATOR, 1)
+            if source not in targets:
+                continue
+            if any(operation != "replace" for operation in chain_operations(source, links, targets[source])):
+                violations.append(
+                    Violation(
+                        "merge_replacement_chain",
+                        f"genre_merges replacement {source} is followed by a merge in its chain to {targets[source]}",
+                        frozenset({source, target}),
+                    )
+                )
+            donors.setdefault(targets[source], []).append(source)
+    violations.extend(
         Violation(
             "merge_replacement_donors",
             f"genre_merges replacements of {target} have several donors ({', '.join(sorted(sources))})",
@@ -485,7 +498,8 @@ def _find_replacement_donors(rows: list[GraphRow]) -> list[Violation]:
         )
         for target, sources in sorted(donors.items())
         if len(sources) > 1
-    ]
+    )
+    return violations
 
 
 def scene_violations(
