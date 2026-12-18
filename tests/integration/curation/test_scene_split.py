@@ -1,9 +1,9 @@
 from django.urls import reverse
 from rest_framework import status
 
-from grow.curation.edges import find_edge_scene_split_error
+from grow.curation.edges import find_edge_candidate_error, find_edge_scene_split_error
 from grow.curation.rows import KEY_SEPARATOR, InvalidRow, RowConflict, check_edit, check_upsert
-from grow.curation.rule_set import find_rule_set_violations
+from grow.curation.rule_set import find_rule_set_violations, find_stored_violations
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from tests.integration.criteria.GenreTestCase import GenreTestCase
@@ -268,6 +268,118 @@ class TestCase(GenreTestCase):
 
         assert find_edge_scene_split_error(OTHER, COMMERCIAL) is None
 
+    def _declare(self, *item_ids: str) -> None:
+        for item_id in item_ids:
+            CurationEntry.objects.upsert(
+                "genre_additions",
+                {
+                    "item_id": item_id,
+                    "is_overview": False,
+                    "label": item_id,
+                    "decision_id": f"add-{item_id}",
+                    "decision_source": "gold",
+                    "reason": "r",
+                },
+            )
+
+    def test_merge_closing_a_classification_loop_then_cycle_violation(self):
+        first, second, third = "LOCAL:loop-a", "LOCAL:loop-b", "LOCAL:loop-c"
+        self._declare(first, second, third)
+        GenreEdgeRule.objects.bulk_create(
+            [
+                GenreEdgeRule(
+                    user=None, relation="classification", item_id=first, target_item_id=second, action="assert"
+                ),
+                GenreEdgeRule(
+                    user=None, relation="classification", item_id=second, target_item_id=third, action="assert"
+                ),
+            ]
+        )
+        self._merge(third, first)
+
+        assert self._messages("classification_cycle") == [
+            "Classification rules form the cycle LOCAL:loop-a -> LOCAL:loop-b -> LOCAL:loop-a"
+        ]
+
+    def test_classification_closing_a_merged_loop_then_400_and_nothing_stored(self):
+        first, second, third = "LOCAL:write-a", "LOCAL:write-b", "LOCAL:write-c"
+        self._declare(first, second, third)
+        stored = self.api_client.post(
+            path=reverse("curation-edges"),
+            data={"relation": "classification", "itemId": first, "targetItemId": second, "action": "assert"},
+            format="json",
+        )
+        assert stored.status_code == status.HTTP_201_CREATED, stored.content
+        self._merge(third, first)
+
+        rejected = self.api_client.post(
+            path=reverse("curation-edges"),
+            data={"relation": "classification", "itemId": second, "targetItemId": third, "action": "assert"},
+            format="json",
+        )
+
+        assert rejected.status_code == status.HTTP_400_BAD_REQUEST, rejected.content
+        assert not GenreEdgeRule.objects.filter(item_id=second, target_item_id=third).exists()
+
+    def test_placement_under_a_conflicted_source_then_no_cycle_report(self):
+        source, first, second = "LOCAL:conflict-source", "Q777030", "Q777031"
+        self._declare(source)
+        self._merge(source, first)
+        CurationEntry.objects.create(
+            user=None,
+            list_name="genre_merges",
+            key=f"{source}{KEY_SEPARATOR}{second}",
+            values={"decision_id": "merge-second", "decision_source": "gold"},
+            reason="r",
+        )
+        GenreEdgeRule.objects.bulk_create(
+            [
+                GenreEdgeRule(
+                    user=None, relation="classification", item_id=second, target_item_id=source, action="assert"
+                )
+            ]
+        )
+
+        kinds = self._rule_set_kinds()
+
+        assert "merge_conflict" in kinds
+        assert "classification_cycle" not in kinds
+
+    def test_placement_under_a_scene_conflicted_genre_then_allowed(self):
+        child = "LOCAL:unrelated-child"
+        self._declare(child)
+        self._merge(UNDERGROUND, MERGED)
+        CurationEntry.objects.upsert("global_genre_scene", _scene(OTHER, "commercial"))
+        self._merge(OTHER, MERGED)
+
+        assert "scene_conflict" in self._rule_set_kinds()
+        assert find_edge_candidate_error("classification", child, MERGED, "assert") is None
+
+    def test_unknown_source_merged_into_a_global_genre_then_second_global_parent(self):
+        source, global_one, global_two, child = "LOCAL:unknown-source", "Q777040", "Q777041", "LOCAL:merged-child"
+        for item_id in (global_one, global_two):
+            CurationEntry.objects.create(
+                user=None,
+                list_name="global_roots",
+                key=item_id,
+                values={"decision_id": f"r-{item_id}", "decision_source": "gold"},
+                reason="r",
+            )
+        self._declare(source, child)
+        self._merge(source, global_one)
+        GenreEdgeRule.objects.bulk_create(
+            [
+                GenreEdgeRule(
+                    user=None, relation="classification", item_id=child, target_item_id=source, action="assert"
+                ),
+                GenreEdgeRule(
+                    user=None, relation="classification", item_id=child, target_item_id=global_two, action="assert"
+                ),
+            ]
+        )
+
+        assert "second_global_parent" in self._rule_set_kinds()
+
 
 class ExportTestCase(GenreTestCase):
     # The staging shape of #860: a merged source placed under a split, next to its target's own placement.
@@ -331,3 +443,12 @@ class ExportTestCase(GenreTestCase):
         response = self.api_client.get(path=reverse("curation-export"))
 
         assert response.status_code == status.HTTP_409_CONFLICT
+
+    def test_split_with_only_its_underground_child_curated_then_export_200(self):
+        # Gold also builds a split's children from Wikidata, which Grow can't see: a missing partner in the curation is
+        # not proof of a broken export, so the export does not demand it (completeness decision pending, see the plan).
+        GenreEdgeRule.objects.filter(user=None, item_id=self.COMMERCIAL_CHILD, target_item_id=self.SPLIT_NODE).delete()
+
+        response = self.api_client.get(path=reverse("curation-export"))
+
+        assert response.status_code == status.HTTP_200_OK, [v.message for v in find_stored_violations()]
