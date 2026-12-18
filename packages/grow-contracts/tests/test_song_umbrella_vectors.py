@@ -28,7 +28,8 @@ def test_steps_reference_existing_nodes_and_expect_consistent_outcomes() -> None
                 assert expected["umbrella"] is umbrella, (case["id"], child["parent"])
                 assert expected["target"] == assigned, (case["id"], "first child must not reassign the song")
                 if "toRefine" in expected:
-                    assert expected["toRefine"] is (umbrella and assigned is not None), (case["id"], child["parent"])
+                    refine = assigned is not None and _targets_umbrella(graph, assigned)
+                    assert expected["toRefine"] is refine, (case["id"], child["parent"])
             elif step["op"] == "assign":
                 target = step["target"]
                 assert target in graph, (case["id"], target)
