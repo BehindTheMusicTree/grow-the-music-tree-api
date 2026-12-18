@@ -13,7 +13,8 @@ export const zGraphImportInput = z.object({
             decisionId: z.string().regex(/\S/),
             source: z.string().regex(/\S/),
             rationale: z.string().regex(/\S/)
-        })
+        }),
+        operation: z.enum(['replace', 'merge']).optional()
     })).optional(),
     expectedRevision: z.uuid().nullable()
 });

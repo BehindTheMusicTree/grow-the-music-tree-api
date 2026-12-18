@@ -476,6 +476,22 @@ def test_stale_replay_of_the_applied_import_answers_current_revision_without_ana
     assert ImportRun.objects.order_by("pk").last().skipped_count == len(changed["nodes"])
 
 
+def test_receipt_of_a_pre_operation_retirement_keeps_its_shape_and_replays(payload):
+    api = client("pipeline")
+    original = import_and_wait(api, payload)
+    changed = _without_identity(payload, "LOCAL:french-dub")
+    mapping = dict(GenreGraphImport.objects.get(pk=original).mapping)
+    del mapping["LOCAL:french-dub"]
+    retirements = {"LOCAL:french-dub": _retirement(None)}
+    updated = import_and_wait(api, changed, original, mapping, retirements)
+
+    # Receipts written before explicit operations hold no `operation` key; a replay must keep matching them.
+    assert GenreGraphImport.objects.get(pk=updated).retirements == retirements
+    response = api.post(runs_url(), body(changed, original, mapping, retirements), format="json")
+    assert response.status_code == status.HTTP_202_ACCEPTED, response.content
+    assert status_of(api, response.json()["taskId"])["result"]["revision"] == updated
+
+
 def test_stale_post_without_the_applied_retirements_or_changing_the_graph_is_409(payload):
     api = client("pipeline")
     original = import_and_wait(api, payload)

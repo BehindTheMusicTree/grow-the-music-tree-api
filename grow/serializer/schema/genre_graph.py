@@ -18,7 +18,17 @@ EVIDENCE_SCHEMA = object_schema(
 )
 RETIREMENTS_SCHEMA = {
     "type": "object",
-    "additionalProperties": object_schema({"target": {"type": ["string", "null"]}, "provenance": PROVENANCE_SCHEMA}),
+    "additionalProperties": {
+        "type": "object",
+        "properties": {
+            "target": {"type": ["string", "null"]},
+            "provenance": PROVENANCE_SCHEMA,
+            # Curated merges only: an automatic retirement carries no operation.
+            "operation": {"type": "string", "enum": ["replace", "merge"]},
+        },
+        "required": ["target", "provenance"],
+        "additionalProperties": False,
+    },
 }
 ASSIGNMENTS_SCHEMA = {
     "type": "object",

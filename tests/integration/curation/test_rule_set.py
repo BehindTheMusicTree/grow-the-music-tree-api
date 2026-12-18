@@ -245,7 +245,7 @@ class TestGraphViolations(AppTestCase):
 
 class TestMergeLocals(AppTestCase):
     def test_merge_naming_undeclared_local_then_violation(self):
-        _graph("genre_merges", "LOCAL:x\tQ1", "d1")
+        _graph("genre_merges", "LOCAL:x\tQ1", "d1", operation="merge")
 
         assert _kinds() == ["undeclared_local"]
 
@@ -265,7 +265,7 @@ class TestMergeLocals(AppTestCase):
             reason="r",
         )
         _root("LOCAL:x")
-        _graph("genre_merges", "LOCAL:x\tQ1", "d1")
+        _graph("genre_merges", "LOCAL:x\tQ1", "d1", operation="merge")
 
         assert _violations() == []
 
@@ -296,7 +296,7 @@ class TestMergeLocals(AppTestCase):
 
     def test_merge_local_declared_by_genre_addition_then_no_violation(self):
         _local("LOCAL:x", "genre", "d1")
-        _graph("genre_merges", "LOCAL:x\tQ1", "d2")
+        _graph("genre_merges", "LOCAL:x\tQ1", "d2", operation="merge")
 
         assert _violations() == []
 

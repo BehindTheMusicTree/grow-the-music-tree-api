@@ -861,7 +861,7 @@ class TestCase(AppTestCase):
             user=None,
             list_name="genre_merges",
             key="LOCAL:x\tQ1",
-            values={"decision_id": "d-1", "decision_source": "gold"},
+            values={"operation": "merge", "decision_id": "d-1", "decision_source": "gold"},
             reason="r",
         )
 

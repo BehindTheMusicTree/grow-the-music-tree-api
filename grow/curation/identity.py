@@ -2,7 +2,7 @@
 
 Pure functions, no ORM: the curation rules and the write paths project placements through them."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 
@@ -63,3 +63,17 @@ def resolve_pairs(pairs: Iterable[tuple[str, str]]) -> Resolution:
         else:
             resolution.unresolved.add(source)
     return resolution
+
+
+def chain_operations(source: str, links: Mapping[str, tuple[str, str | None]], end: str) -> list[str | None]:
+    """The operations of the direct merge rules from `source` to its effective identity `end`, in order.
+
+    `links` maps each source to its direct (target, operation). A replace hands its id to the end of its chain only when
+    every link after it keeps handing ids on: a later merge keeps the end's id and redirects the donor's instead."""
+    operations: list[str | None] = []
+    node = source
+    while node != end:
+        target, operation = links[node]
+        operations.append(operation)
+        node = target
+    return operations

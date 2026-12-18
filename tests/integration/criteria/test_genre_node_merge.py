@@ -14,12 +14,14 @@ from grow.curation.admin_rules import upsert_admin_rule
 from grow.genre_graph.models import GenreGraphImport
 from grow.genre_graph.service import (
     DATASET_KEY,
+    _normalized_graph,
     _validate_no_merged_source,
+    _validate_retirements,
     import_reference_graph,
     restore_reference_graph,
     song_genre,
 )
-from grow.genre_graph.tmt_ids import mint_tmt_id
+from grow.genre_graph.tmt_ids import assign_tmt_ids, mint_tmt_id
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
@@ -125,6 +127,113 @@ class TestCase(AppTestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
         assert Genre.objects.filter(pk=target.pk).exists()
         assert GenreTmtIdRedirect.objects.filter(genre_id=target.pk).exists()
+
+    def test_alias_of_writes_the_merge_rule_through_upsert_admin_rule_with_provenance(self):
+        self._install()
+        real = upsert_admin_rule
+
+        with patch("grow.model.criteria.children.genre.GenreManager.upsert_admin_rule", side_effect=real) as spy:
+            assert self._alias().status_code == status.HTTP_200_OK
+
+        merge_calls = [call for call in spy.call_args_list if call.args[0] == "genre_merges"]
+        assert len(merge_calls) == 1
+        row = merge_calls[0].args[1]
+        assert set(row) == {"source_item_id", "target_item_id", "operation"}
+        assert set(merge_calls[0].kwargs["provenance"]) == {"decisionId", "source", "rationale"}
+        rule = CurationEntry.objects.get(list_name="genre_merges", user=None)
+        assert set(rule.values) == {"operation", "decision_id", "decision_source"}
+        assert rule.reason == merge_calls[0].kwargs["provenance"]["rationale"]
+
+    def _id_handover(self, operation):
+        self._install()
+        source = Genre.objects.get(pk=self.source.pk)
+        target = Genre.objects.get(pk=self.target.pk)
+        ids = (source.tmt_id, target.tmt_id)
+        decision = {
+            "target": target.genre_graph_id,
+            "operation": operation,
+            "provenance": {"decisionId": "d", "source": "s", "rationale": "r"},
+        }
+        assign_tmt_ids(
+            bindings={target.genre_graph_id: target.pk},
+            unbound=set(),
+            genres={source.pk: source, target.pk: target},
+            retirements={source.genre_graph_id: decision},
+        )
+        target.refresh_from_db()
+        return ids, target
+
+    def test_explicit_merge_keeps_the_target_id_even_when_a_local_source_meets_a_wikidata_target(self):
+        (source_id, target_id), target = self._id_handover("merge")
+
+        assert target.tmt_id == target_id
+        assert GenreTmtIdRedirect.objects.get(tmt_id=source_id).genre_id == target.pk
+
+    def test_explicit_replace_hands_the_source_id_to_the_target(self):
+        (source_id, target_id), target = self._id_handover("replace")
+
+        assert target.tmt_id == source_id
+        assert Genre.objects.get(pk=self.source.pk).tmt_id is None
+        assert GenreTmtIdRedirect.objects.get(tmt_id=target_id).genre_id == target.pk
+
+    def test_curated_retirement_must_match_its_merge_rule_and_automatic_one_cannot_retire_a_merged_source(self):
+        before = self._install()
+        source_identity = f"LOCAL:{self.source.pk}"
+        target_identity = f"LOCAL:{self.target.pk}"
+        self._merge_rule(source_identity, target_identity)
+        graph = _normalized_graph(current_payload(before))
+        provenance = {"decisionId": f"{source_identity}-{target_identity}", "source": "test", "rationale": "test"}
+
+        def check(decision):
+            _validate_retirements({source_identity: decision}, {source_identity}, graph)
+
+        check({"target": target_identity, "operation": "merge", "provenance": provenance})
+        for decision in (
+            {"target": target_identity, "operation": "replace", "provenance": provenance},
+            {"target": target_identity, "provenance": provenance},
+            {"target": None, "operation": "merge", "provenance": provenance},
+        ):
+            with self.assertRaises(GraphValidationError):
+                check(decision)
+
+    def test_curated_retirement_through_a_merge_chain_names_its_direct_rule_and_the_chain_end(self):
+        before = self._install()
+        source_identity = f"LOCAL:{self.source.pk}"
+        target_identity = f"LOCAL:{self.target.pk}"
+        root_identity = f"LOCAL:{self.root.pk}"
+        self._merge_rule(source_identity, target_identity)
+        self._merge_rule(target_identity, root_identity)
+        graph = _normalized_graph(current_payload(before))
+        provenance = {"decisionId": f"{source_identity}-{target_identity}", "source": "test", "rationale": "test"}
+
+        _validate_retirements(
+            {source_identity: {"target": root_identity, "operation": "merge", "provenance": provenance}},
+            {source_identity},
+            graph,
+        )
+        with self.assertRaises(GraphValidationError):
+            _validate_retirements(
+                {source_identity: {"target": target_identity, "operation": "merge", "provenance": provenance}},
+                {source_identity},
+                graph,
+            )
+
+    def test_replace_followed_by_a_merge_in_its_chain_is_refused(self):
+        before = self._install()
+        source_identity = f"LOCAL:{self.source.pk}"
+        target_identity = f"LOCAL:{self.target.pk}"
+        root_identity = f"LOCAL:{self.root.pk}"
+        self._merge_rule(source_identity, target_identity, operation="replace")
+        self._merge_rule(target_identity, root_identity)
+        graph = _normalized_graph(current_payload(before))
+        provenance = {"decisionId": f"{source_identity}-{target_identity}", "source": "test", "rationale": "test"}
+
+        with self.assertRaises(GraphValidationError):
+            _validate_retirements(
+                {source_identity: {"target": root_identity, "operation": "replace", "provenance": provenance}},
+                {source_identity},
+                graph,
+            )
 
     def test_alias_of_then_counts_follow_source_attributions(self):
         self._install()
@@ -266,7 +375,7 @@ class TestCase(AppTestCase):
         assert source_identity not in {node["id"] for node in current_payload(applied)["nodes"]}
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is False
 
-    def _merge_rule(self, source, target):
+    def _merge_rule(self, source, target, operation="merge"):
         CurationEntry.objects.create(
             user=None,
             list_name="genre_merges",
@@ -274,10 +383,11 @@ class TestCase(AppTestCase):
             values={
                 "source_item_id": source,
                 "target_item_id": target,
+                "operation": operation,
                 "decision_id": f"{source}-{target}",
                 "decision_source": "test",
-                "reason": "test",
             },
+            reason="test",
         )
 
     def test_import_unchanged_graph_naming_merged_source_then_refused(self):

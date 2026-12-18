@@ -285,6 +285,13 @@
             "type": "string",
             "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$"
           },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "replace",
+              "merge"
+            ]
+          },
           "decision_id": {
             "type": "string",
             "minLength": 1
@@ -301,6 +308,7 @@
         "required": [
           "source_item_id",
           "target_item_id",
+          "operation",
           "decision_id",
           "decision_source",
           "reason"

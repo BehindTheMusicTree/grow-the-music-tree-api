@@ -711,6 +711,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 {
                     "source_item_id": source.genre_graph_id,
                     "target_item_id": target.genre_graph_id,
+                    "operation": "merge",
                 },
                 actor,
                 provenance=provenance,

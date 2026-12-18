@@ -37,6 +37,9 @@ def test_fresh_id_skips_candidates_already_held():
         # R4: any other shared target leaves a redirect behind.
         ("Q111", "Q222", False, ["Q111"], False),
         ("LOCAL:x", "LOCAL:dub", False, ["LOCAL:x"], False),
+        # Automatic decisions keep this inference. A curated merge decides by its `operation` (#861): the same shape
+        # is no evidence of intent, so the curated path never reaches this function.
+        ("LOCAL:underground-electronic", "Q7883674", False, ["LOCAL:underground-electronic"], True),
     ],
 )
 def test_handover_only_for_a_rename_or_a_local_replacement(source, target, target_unbound, sources_to_target, carried):
