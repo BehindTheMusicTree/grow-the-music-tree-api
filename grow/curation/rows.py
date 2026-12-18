@@ -321,9 +321,9 @@ def find_scene_split_error(
 
     scenes = scene_map(queryset.exclude(pk=exclude_pk))
     scenes[parsed.key] = parsed.values["scene"]
-    targets, _ = resolved_merges(queryset)
-    violations = scene_violations(queryset, scenes, classification_asserts(), targets)
-    identities = effective_items(targets, {parsed.key})
+    resolution = resolved_merges(queryset)
+    violations = scene_violations(queryset, scenes, classification_asserts(), resolution)
+    identities = effective_items(resolution, {parsed.key})
     # A split stored broken above the edited row is not this write's to repair: only a split the row is a child of counts.
     involved = [v for v in violations if v.items & (identities - {v.parent})]
     return involved[0].message if involved else None

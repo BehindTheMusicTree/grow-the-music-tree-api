@@ -43,17 +43,18 @@ def find_edge_scene_split_error(item_id: str, target_item_id: str, exclude_pk: A
         target_item_id=target_item_id,
         action=Action.ASSERT,
     )
-    targets, _ = resolved_merges(entries)
+    resolution = resolved_merges(entries)
     violations = scene_violations(
-        entries, scene_map(entries), [*classification_asserts().exclude(pk=exclude_pk), candidate], targets
+        entries, scene_map(entries), [*classification_asserts().exclude(pk=exclude_pk), candidate], resolution
     )
-    item_ids = effective_items(targets, {item_id})
-    target_ids = effective_items(targets, {target_item_id})
+    item_ids = effective_items(resolution, {item_id})
+    target_ids = effective_items(resolution, {target_item_id})
 
     def involved(violation) -> bool:
-        # A split the item is a child of, or the split the item is placed under; a stored split it only parents is not.
+        # A scene conflict is not a placement's to repair. A split the item is a child of, or the split the item is
+        # placed under; a stored split it only parents is not.
         if violation.parent is None:
-            return bool(violation.items & (item_ids | target_ids))
+            return False
         return bool(violation.items & (item_ids - {violation.parent})) or violation.parent in target_ids
 
     hits = [v for v in violations if involved(v)]
@@ -112,6 +113,7 @@ def find_edge_candidate_error(
         excluded_items,
         find_classification_cycles,
         find_edge_kind_violations,
+        find_effective_classification_cycles,
         find_effective_self_loops,
         find_excluded_edge_conflicts,
         find_root_parent_conflicts,
@@ -138,12 +140,12 @@ def find_edge_candidate_error(
     if kind_violations:
         return "target_item_id", kind_violations[0].message
     if relation == Relation.CLASSIFICATION and action == Action.ASSERT:
-        targets, _ = resolved_merges(entries)
-        violations = involving(
-            find_second_global_parents(entries, [*others, candidate], targets), effective_items(targets, {item_id})
-        )
+        resolution = resolved_merges(entries)
+        item_ids = effective_items(resolution, {item_id})
+        violations = involving(find_second_global_parents(entries, [*others, candidate], resolution), item_ids)
         violations += involving(find_classification_cycles([*others, candidate]), {item_id})
-        violations += involving(find_effective_self_loops([*others, candidate], targets), {item_id})
+        violations += involving(find_effective_classification_cycles([*others, candidate], resolution), item_ids)
+        violations += involving(find_effective_self_loops([*others, candidate], resolution), {item_id})
         if violations:
             return "target_item_id", violations[0].message
         if kinds.get(target_item_id) != "overview":
