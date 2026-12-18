@@ -1,3 +1,4 @@
+from django.urls import reverse
 from rest_framework import status
 
 from grow.curation.edges import find_edge_scene_split_error
@@ -266,3 +267,67 @@ class TestCase(GenreTestCase):
         )
 
         assert find_edge_scene_split_error(OTHER, COMMERCIAL) is None
+
+
+class ExportTestCase(GenreTestCase):
+    # The staging shape of #860: a merged source placed under a split, next to its target's own placement.
+    SPLIT_NODE = "LOCAL:core-electronic"
+    MERGED_SOURCE = "LOCAL:underground-electronic"
+    MERGE_TARGET = "Q7883674"
+    COMMERCIAL_CHILD = "Q851213"
+
+    def setUp(self):
+        super().setUp()
+        for item_id in (self.SPLIT_NODE, self.MERGED_SOURCE):
+            CurationEntry.objects.upsert(
+                "genre_additions",
+                {
+                    "item_id": item_id,
+                    "is_overview": False,
+                    "label": item_id,
+                    "decision_id": f"add-{item_id}",
+                    "decision_source": "gold",
+                    "reason": "r",
+                },
+            )
+        CurationEntry.objects.upsert(
+            "genre_merges",
+            {
+                "source_item_id": self.MERGED_SOURCE,
+                "target_item_id": self.MERGE_TARGET,
+                "decision_id": "merge-underground-electronic",
+                "decision_source": "gold",
+                "reason": "r",
+            },
+        )
+        for item_id, scene in (
+            (self.MERGE_TARGET, "underground"),
+            (self.COMMERCIAL_CHILD, "commercial"),
+        ):
+            CurationEntry.objects.upsert("global_genre_scene", _scene(item_id, scene))
+        for item_id in (self.MERGED_SOURCE, self.MERGE_TARGET, self.COMMERCIAL_CHILD):
+            _canonical_parent(item_id, self.SPLIT_NODE)
+
+    def test_merged_source_under_split_then_export_200_with_rows_unchanged(self):
+        response = self.api_client.get(path=reverse("curation-export"))
+
+        assert response.status_code == status.HTTP_200_OK
+        assert "merge-underground-electronic" in response.text
+        assert CurationEntry.objects.filter(user=None, list_name="genre_merges").count() == 1
+        assert GenreEdgeRule.objects.filter(
+            user=None, item_id=self.MERGED_SOURCE, target_item_id=self.SPLIT_NODE
+        ).exists()
+
+    def test_real_third_child_under_split_then_export_409(self):
+        stray = "Q851999"
+        GenreEdgeRule.objects.bulk_create(
+            [
+                GenreEdgeRule(
+                    user=None, relation="classification", item_id=stray, target_item_id=self.SPLIT_NODE, action="assert"
+                )
+            ]
+        )
+
+        response = self.api_client.get(path=reverse("curation-export"))
+
+        assert response.status_code == status.HTTP_409_CONFLICT
