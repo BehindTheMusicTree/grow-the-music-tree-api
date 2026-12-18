@@ -100,7 +100,7 @@ class TestCase(TransactionTestCase):
         _apps(BEFORE).get_model("grow", "RegionMapSnapshot").objects.create(checksum=INDEX_SHA)
         call_command("migrate", "grow", AFTER, verbosity=0)
 
-        with self.assertRaisesRegex(RuntimeError, "version 2"):
+        with self.assertRaisesRegex(RuntimeError, "docs/operations/region-map-v1-rollback.md"):
             call_command("migrate", "grow", BEFORE, verbosity=0)
 
         assert "hidden_regions_checksum" not in _snapshot_columns()

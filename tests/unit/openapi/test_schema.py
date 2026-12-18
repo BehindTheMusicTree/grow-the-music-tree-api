@@ -436,7 +436,7 @@ def test_genealogy_import_and_read_use_the_same_json_contract(schema):
     ("name", "key", "wrong_case", "wrong_type"),
     [
         ("genealogy", "traditionLinks", "tradition_links", {}),
-        ("region_map", "tileset", "tileSet", 123),
+        ("region_map_graph", "tileset", "tileSet", 123),
         ("curation_export", "exported_on", "exportedOn", []),
     ],
 )
@@ -457,12 +457,12 @@ def test_embedded_contract_matches_package_on_positive_and_negative_examples(sch
 
 
 def test_region_bbox_rejects_invalid_nested_types_and_tuple_positions(schema):
-    sample = wire_fixture("region-map")
-    validator = wire_validator(schema, component_ref("RegionMap"))
+    sample = wire_fixture("region-map-graph")
+    validator = wire_validator(schema, component_ref("RegionMapGraph"))
     for invalid in ([0, 91, 1, 1], [0, 0, 1], [False, 0, 1, 1], [0, 0, 1, 1, 2]):
         changed = deepcopy(sample)
         changed["regions"][0]["bbox"] = invalid
-        assert first_error("region_map", changed) is not None
+        assert first_error("region_map_graph", changed) is not None
         assert not validator.is_valid(changed)
 
 

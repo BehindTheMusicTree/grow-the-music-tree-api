@@ -1,42 +1,27 @@
-"""Gold region map export (index, hidden regions, synthesized overview alerts): grow validates each file against its
-own JSON Schema at import time.
+"""Gold region map export (index, synthesized overview alerts): grow validates each file against its own JSON Schema at
+import time.
 
-The samples are the integration test's documents, with one fully populated region: every schema property appears in them,
-they are schema-valid, and grow stores them.
+The samples are the integration test's documents: the version 2 index is schema-valid and carries every property of its
+schema, and the alerts file is the integration test's alerts document.
 """
 
 import pytest
 from jsonschema import Draft7Validator
-from the_music_tree_grow_contracts import first_error, load_schema, region_map_index_errors
+from the_music_tree_grow_contracts import first_error, load_schema, region_map_graph_errors
 
-from tests.integration.region_map.test_region_map import ALERT, GENRE, HIDDEN, TRADITION, _index, _member, _region
+from tests.integration.region_map.test_region_map import ALERT, _index, _region
 from tests.utils.json_schema import keys_used, property_names
 
+# The schema still declares the optional lineage fields: one region carries them so the sample covers every property.
 FULL_REGION = _region(
     "Q142",
     isoCode="FR",
-    childIds=["Q90"],
-    zoneIds=["Q91"],
-    cityIds=["Q90"],
     mainBbox=[0, 0, 1, 1],
-    startYear=1800,
-    members=[_member("Q93", 1800, 1900), _member("Q142", 1900)],
-    genres=[{"itemId": GENRE, "relation": "global"}, {"itemId": TRADITION, "relation": "tradition"}],
+    periodIds=["Q93"],
+    members=[{"id": "Q142", "name": "Q142", "startYear": 1600, "endYear": None}],
 )
 SAMPLES = {
-    "region_map": _index(
-        [
-            FULL_REGION,
-            _region("Q90", kind="city", parentId="Q142"),
-            _region("Q91", kind="zone", parentId="Q142", periodIds=["Q93"]),
-            _region("Q92", kind="admin_unit", parentId="Q142", startYear=1950, endYear=2000),
-            _region("Q93", startYear=1800, endYear=1900, members=None),
-        ],
-        worldChildIds=["Q142", "Q93"],
-        worldZoneIds=["Q91"],
-        genreHomes={GENRE: ["Q142"]},
-    ),
-    "hidden_regions": {"regions": [HIDDEN]},
+    "region_map_graph": _index([FULL_REGION]),
     "synthesized_overview_alerts": {"alerts": [ALERT]},
 }
 
@@ -58,52 +43,7 @@ def test_sample_is_schema_valid(name):
 
 
 def test_region_map_sample_passes_semantic_validation():
-    assert region_map_index_errors(SAMPLES["region_map"]) == []
-
-
-def _valid(regions: list[dict]) -> bool:
-    return Draft7Validator(load_schema("region_map")).is_valid({**SAMPLES["region_map"], "regions": regions})
-
-
-@pytest.mark.parametrize(
-    "region",
-    [
-        _region(startYear="1900"),
-        _region(startYear=None, endYear=None, members=[_member("Q142", None, None)]),
-        {key: value for key, value in _region().items() if key != "startYear"},
-        _region(members=[]),
-        _region(members=[{**_member("Q142"), "extra": 1}]),
-        _region(members=[{key: value for key, value in _member("Q142").items() if key != "name"}]),
-        _region(kind="province"),
-        _region("Q91", kind="zone", startYear=1900),
-        _region("Q90", kind="city", startYear="1900"),
-        _region(unknown=1),
-    ],
-    ids=[
-        "string-year",
-        "null-years-are-schema-valid",
-        "country-without-startYear",
-        "empty-members",
-        "member-unknown-key",
-        "member-missing-name",
-        "unknown-kind",
-        "zone-with-date",
-        "city-string-year",
-        "unknown-key",
-    ],
-)
-def test_schema_rejects_malformed_regions(region):
-    accepted = region["id"] == "Q142" and region.get("startYear", 0) is None
-    assert _valid([region]) is accepted
-
-
-def _dated_region(region_id: str, **overrides) -> dict:
-    region = _region(region_id, **overrides)
-    del region["kind"], region["parentId"], region["childIds"], region["zoneIds"]
-    region.pop("cityIds", None)
-    region.pop("periodIds", None)
-    region.setdefault("drawingId", f"drawing-{region_id}")
-    return region
+    assert region_map_graph_errors(SAMPLES["region_map_graph"]) == []
 
 
 def test_dated_graph_has_no_intrinsic_kind():
@@ -116,13 +56,12 @@ def test_dated_graph_has_no_intrinsic_kind():
         "tileset": "0" * 64,
         "genreHomes": {},
         "regions": [
-            _dated_region("Q142", startYear=1600, endYear=None, members=None, parents=[]),
-            _dated_region("Q143", startYear=1600, endYear=None, members=None, parents=[]),
-            _dated_region(
+            _region("Q142", startYear=1600, endYear=None, parents=[]),
+            _region("Q143", startYear=1600, endYear=None, parents=[]),
+            _region(
                 "Q100",
                 startYear=1600,
                 endYear=None,
-                members=None,
                 parents=[
                     {"id": "Q142", "relation": "political", "startYear": None, "endYear": 1713},
                     {"id": "Q143", "relation": "political", "startYear": 1713, "endYear": None},
@@ -144,7 +83,7 @@ def test_dated_graph_rejects_legacy_hierarchy_fields(legacy):
         "maxYear": 2000,
         "tileset": "0" * 64,
         "genreHomes": {},
-        "regions": [_dated_region("Q142", startYear=1600, endYear=None, members=None, parents=[]) | legacy],
+        "regions": [_region("Q142", startYear=1600, endYear=None, parents=[]) | legacy],
     }
 
     assert first_error("region_map_graph", graph) is not None

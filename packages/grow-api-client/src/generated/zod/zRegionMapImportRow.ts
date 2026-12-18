@@ -2,22 +2,10 @@
 
 import * as z from 'zod';
 
-import { zHiddenRegions } from './zHiddenRegions.js';
-import { zRegionMap } from './zRegionMap.js';
 import { zRegionMapGraph } from './zRegionMapGraph.js';
 import { zSynthesizedOverviewAlerts } from './zSynthesizedOverviewAlerts.js';
 
 export const zRegionMapImportRow = z.union([
-    z.object({
-        path: z.literal('hidden_regions.json'),
-        sha256: z.string().regex(/^[0-9a-f]{64}$/),
-        document: zHiddenRegions
-    }),
-    z.object({
-        path: z.literal('index.json'),
-        sha256: z.string().regex(/^[0-9a-f]{64}$/),
-        document: zRegionMap
-    }),
     z.object({
         path: z.literal('index.json'),
         sha256: z.string().regex(/^[0-9a-f]{64}$/),

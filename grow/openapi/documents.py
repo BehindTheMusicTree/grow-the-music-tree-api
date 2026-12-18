@@ -18,8 +18,6 @@ GROW_DOCUMENTS = {
     "artist": "ArtistImportRow",
     "curation_export": "CurationExport",
     "genealogy": "Genealogy",
-    "hidden_regions": "HiddenRegions",
-    "region_map": "RegionMap",
     "region_map_graph": "RegionMapGraph",
     "synthesized_overview_alerts": "SynthesizedOverviewAlerts",
 }

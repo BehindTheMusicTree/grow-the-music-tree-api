@@ -3,35 +3,12 @@ from typing import Any
 from django.urls import reverse
 
 from grow.openapi.documents import component_ref, object_schema
-from grow.region_map.bulk_import.merge import SCHEMA_NAMES_BY_VERSION
+from grow.region_map.bulk_import.merge import SCHEMA_NAMES
 
 _STRING = {"type": "string"}
 _HEADER = {"schema": _STRING}
 _ETAG = {"ETag": {"schema": _STRING, "required": True}}
 _IF_NONE_MATCH = {"name": "If-None-Match", "in": "header", **_HEADER}
-
-
-def legacy_region_map() -> dict[str, Any]:
-    # Old indexes were checked before storage, then served byte for byte even after the format changed.
-    genre = object_schema({"itemId": _STRING}, closed=False)
-    region = object_schema({"genres": {"type": "array", "items": genre}}, closed=False)
-    hidden_region = object_schema({"id": _STRING}, closed=False)
-    for schema in (genre, region, hidden_region):
-        schema["additionalProperties"] = True
-    return {
-        "type": "object",
-        "additionalProperties": True,
-        "description": "Index archived before the current region map contract. Hidden regions may be inline.",
-        "required": ["tileset", "regions"],
-        "not": {"required": ["files"]},
-        "properties": {
-            "tileset": {"type": "string", "pattern": "^[0-9a-f]{64}$", "maxLength": 64},
-            "regions": {"type": "array", "items": region},
-            "hiddenRegions": {"type": "array", "items": hidden_region},
-            # A versioned document is never archived, so a malformed version 2 cannot pass as one.
-            "schemaVersion": False,
-        },
-    }
 
 
 def _json_response(schema: dict[str, Any], description: str, **kwargs: Any) -> dict[str, Any]:
@@ -51,27 +28,14 @@ def region_map_paths() -> dict[str, Any]:
             "viewsCount": {"type": "integer"},
         }
     )
-    # Version 1 targets carry a kind and a hidden flag; version 2 nodes carry their own period instead.
-    attachable_row = {
-        "oneOf": [
-            object_schema(
-                {
-                    "id": _STRING,
-                    "name": _STRING,
-                    "kind": _STRING,
-                    "hidden": {"type": "boolean"},
-                }
-            ),
-            object_schema(
-                {
-                    "id": _STRING,
-                    "name": _STRING,
-                    "startYear": {"type": ["integer", "null"]},
-                    "endYear": {"type": ["integer", "null"]},
-                }
-            ),
-        ]
-    }
+    attachable_row = object_schema(
+        {
+            "id": _STRING,
+            "name": _STRING,
+            "startYear": {"type": ["integer", "null"]},
+            "endYear": {"type": ["integer", "null"]},
+        }
+    )
     # The ordinary Django views do not appear in DRF's endpoint enumeration.
     return {
         reverse("region-map-index"): {
@@ -82,13 +46,7 @@ def region_map_paths() -> dict[str, Any]:
                 "parameters": [_IF_NONE_MATCH, {"name": "Accept-Encoding", "in": "header", **_HEADER}],
                 "responses": {
                     "200": _json_response(
-                        {
-                            "anyOf": [
-                                component_ref("RegionMapGraph"),
-                                component_ref("RegionMap"),
-                                component_ref("LegacyRegionMap"),
-                            ]
-                        },
+                        component_ref("RegionMapGraph"),
                         "Latest region map. The ETag is specific to the encoding.",
                         headers={**_ETAG, "Content-Encoding": {"schema": {"const": "gzip"}}},
                     ),
@@ -120,7 +78,7 @@ def region_map_paths() -> dict[str, Any]:
                 "responses": {
                     "200": _json_response(
                         {"type": "array", "items": attachable_row},
-                        "Visible and hidden targets for tradition placement, version 1 or version 2 (dated nodes).",
+                        "Every dated node of the latest region map, drawn or not, for tradition placement.",
                     ),
                     "404": missing,
                 },
@@ -130,8 +88,6 @@ def region_map_paths() -> dict[str, Any]:
 
 
 def region_map_import_row(component_names: dict[str, str]) -> dict[str, Any]:
-    # `index.json` has one schema per version, so a path can match two branches: `anyOf`, not `oneOf`.
-    pairs = sorted({(path, name) for schemas in SCHEMA_NAMES_BY_VERSION.values() for path, name in schemas.items()})
     return {
         "anyOf": [
             object_schema(
@@ -142,6 +98,6 @@ def region_map_import_row(component_names: dict[str, str]) -> dict[str, Any]:
                 },
                 closed=False,
             )
-            for path, name in pairs
+            for path, name in sorted(SCHEMA_NAMES.items())
         ]
     }

@@ -3,16 +3,11 @@
 import * as z from 'zod';
 
 /**
- * Visible and hidden targets for tradition placement, version 1 or version 2 (dated nodes).
+ * Every dated node of the latest region map, drawn or not, for tradition placement.
  */
-export const zRegionMapAttachableResponse = z.array(z.union([z.object({
-        id: z.string(),
-        name: z.string(),
-        kind: z.string(),
-        hidden: z.boolean()
-    }), z.object({
-        id: z.string(),
-        name: z.string(),
-        startYear: z.int().nullable(),
-        endYear: z.int().nullable()
-    })]));
+export const zRegionMapAttachableResponse = z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    startYear: z.int().nullable(),
+    endYear: z.int().nullable()
+}));

@@ -14,7 +14,12 @@ from tests.utils.song_graph import install_graph_from_parents
 
 
 def _snapshot(*region_ids: str) -> RegionMapSnapshot:
-    return _stored({"regions": [{"id": region_id} for region_id in region_ids]})
+    return _stored(
+        {
+            "schemaVersion": 2,
+            "regions": [{"id": region_id, "drawingId": f"drawing-{region_id}"} for region_id in region_ids],
+        }
+    )
 
 
 def _stored(index: dict) -> RegionMapSnapshot:
