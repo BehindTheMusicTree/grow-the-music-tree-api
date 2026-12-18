@@ -56,7 +56,10 @@ class SongCurationManager:
         lock_catalogue_sources()
         lock_writes(CurationEntry.objects.all())
         if genre is not None:
-            genre.refresh_from_db()
+            try:
+                genre.refresh_from_db()
+            except Genre.DoesNotExist:
+                raise invalid("genre", "This genre was deleted before the assignment could be written")
         if genre is not None and genre.wikidata_id is None:
             raise invalid("genre", "Only a wikidata-backed genre can be assigned; no curation list names the others")
         from grow.genre_graph.service import set_song_genre, song_attribution_state, song_genre
