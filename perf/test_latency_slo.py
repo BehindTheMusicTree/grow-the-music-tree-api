@@ -171,9 +171,10 @@ def _artist_songs_playable_first() -> tuple[str, dict]:
 
 
 def _songs_by_rare_artist_name() -> tuple[str, dict]:
-    artist = Artist.objects.filter(user__isnull=True, recording_count=1).order_by("musicbrainz_artist_id").first()
-    assert artist, "fixture has no artist credited on a single song"
-    return reverse("song-list"), {"artists_name": artist.name, "with_total": "true", "page_size": SONGS_PAGE_SIZE}
+    # The fixture has no artist MBIDs, and a single credit need not mean a rare substring.
+    params = {"artists_name": "Evanescence", "with_total": "true", "page_size": SONGS_PAGE_SIZE}
+    assert len(_songs_get(params)["results"]) == 1, "expected one song matching Evanescence in the perf fixture"
+    return reverse("song-list"), params
 
 
 PATHS = {
