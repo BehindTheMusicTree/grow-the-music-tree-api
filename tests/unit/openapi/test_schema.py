@@ -235,7 +235,7 @@ def test_song_curation_operations_are_typed(schema):
     assert patch["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith("/PatchedSongYoutubePatch")
     assert _ok_body(schema, "/v1/library/songs/{uuid}/", "patch")["$ref"].endswith("/SongFull")
     assign = _ok_body(schema, "/v1/library/songs/assign-genre/", "post")["$ref"].rsplit("/", 1)[-1]
-    assert set(schema["components"]["schemas"][assign]["properties"]) == {"previous", "undoToken"}
+    assert set(schema["components"]["schemas"][assign]["properties"]) == {"previous", "undoToken", "warning"}
     assert set(paths["/v1/library/songs/assign-genre/undo/"]["post"]["responses"]) == {"204"}
     assert set(paths["/v1/library/songs/{uuid}/"]["delete"]["responses"]) == {"204"}
 

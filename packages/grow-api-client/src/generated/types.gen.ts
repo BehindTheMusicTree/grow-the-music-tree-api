@@ -2067,6 +2067,12 @@ export type SongAssignGenre = {
 export type SongAssignGenreResult = {
     previous: Array<SongPreviousGenre>;
     undoToken: string;
+    /**
+     * Set when the genre is an umbrella: accepted, not blocked.
+     *
+     * * `umbrella` - umbrella
+     */
+    warning: WarningEnum | NullEnum;
 };
 
 export type SongAssignGenreUndo = {
@@ -2377,6 +2383,11 @@ export type UnresolvedGenreTagsReport = {
  * * `split_silver` - split_silver
  */
 export type VariantEnum = 'bronze_only' | 'legacy_silver' | 'split_silver';
+
+/**
+ * * `umbrella` - umbrella
+ */
+export type WarningEnum = 'umbrella';
 
 export type WikidataItemsResult = {
     itemCount: number;
@@ -5006,6 +5017,12 @@ export type GrowResponseGraphAssignmentTokens = {
 export type GrowResponseSongAssignGenreResult = {
     previous: Array<GrowResponseSongPreviousGenre>;
     undoToken: string;
+    /**
+     * Set when the genre is an umbrella: accepted, not blocked.
+     *
+     * * `umbrella` - umbrella
+     */
+    warning: GrowResponseWarningEnum | GrowResponseNullEnum;
 };
 
 export type GrowResponseSongPreviousGenre = {
@@ -5016,6 +5033,11 @@ export type GrowResponseSongPreviousGenre = {
      */
     undoable: boolean;
 };
+
+/**
+ * * `umbrella` - umbrella
+ */
+export type GrowResponseWarningEnum = string;
 
 export type GrowResponseSongSearchResult = {
     readonly uuid: string;
@@ -6872,6 +6894,11 @@ export type TypeEnumWritable = 'person' | 'group' | 'orchestra' | 'choir' | 'cha
 export type VariantEnumWritable = 'bronze_only' | 'legacy_silver' | 'split_silver';
 
 /**
+ * * `umbrella` - umbrella
+ */
+export type WarningEnumWritable = 'umbrella';
+
+/**
  * * `http` - http
  * * `transport` - transport
  * * `timeout` - timeout
@@ -7597,6 +7624,11 @@ export type GrowResponseSongFullWritable = {
     firstReleaseYear: number | null;
     essentialGenres: Array<unknown>;
 };
+
+/**
+ * * `umbrella` - umbrella
+ */
+export type GrowResponseWarningEnumWritable = string;
 
 export type GrowResponseSongSearchResultWritable = {
     title: string;

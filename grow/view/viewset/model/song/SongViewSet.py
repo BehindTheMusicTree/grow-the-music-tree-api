@@ -295,7 +295,7 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         serializer = SongAssignGenreSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            previous, undo_token = SongCurationManager().assign_genre(
+            previous, undo_token, warning = SongCurationManager().assign_genre(
                 serializer.validated_data["songs"], serializer.validated_data["genre"], request.user
             )
         except GraphValidationError:
@@ -304,7 +304,7 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
             return Response(
                 {"detail": "The reference graph refused this genre assignment."}, status=status.HTTP_400_BAD_REQUEST
             )
-        return Response({"previous": previous, "undo_token": undo_token})
+        return Response({"previous": previous, "undo_token": undo_token, "warning": warning})
 
     @action(detail=False, methods=["post"], url_path="assign-genre/undo", permission_classes=[IsAdmin])
     def undo_assign_genre(self, request):
