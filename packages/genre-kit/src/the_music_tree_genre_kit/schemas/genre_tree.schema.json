@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/BehindTheMusicTree/the-music-tree-genre-kit/src/the_music_tree_genre_kit/schemas/genre_tree.schema.json",
+  "$id": "https://github.com/BehindTheMusicTree/grow-the-music-tree-api/packages/genre-kit/src/the_music_tree_genre_kit/schemas/genre_tree.schema.json",
   "title": "Genre tree export",
   "type": "object",
   "properties": {
