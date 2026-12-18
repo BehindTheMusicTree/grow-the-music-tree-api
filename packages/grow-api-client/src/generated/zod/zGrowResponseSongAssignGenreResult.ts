@@ -2,9 +2,15 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponseSongPreviousGenre } from './zGrowResponseSongPreviousGenre.js';
+import { zGrowResponseWarningEnum } from './zGrowResponseWarningEnum.js';
 
 export const zGrowResponseSongAssignGenreResult = z.object({
     previous: z.array(zGrowResponseSongPreviousGenre),
-    undoToken: z.uuid()
+    undoToken: z.uuid(),
+    warning: z.union([
+        zGrowResponseWarningEnum,
+        zGrowResponseNullEnum
+    ])
 });

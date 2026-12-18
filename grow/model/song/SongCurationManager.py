@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from django.db import transaction
@@ -47,15 +47,18 @@ class SongCurationManager:
         return str(song.musicbrainz_recording_id)
 
     @transaction.atomic
-    def assign_genre(self, songs: list[Song], genre: Genre | None, actor: Any) -> tuple[list[dict[str, Any]], UUID]:
-        """Links, moves or (genre None) unlinks songs. Returns each one's previous genre uuid and an undo token whose
-        snapshot (previous attributions, assignment revision, curation rule) `undo_assign_genre` restores exactly."""
+    def assign_genre(
+        self, songs: list[Song], genre: Genre | None, actor: Any
+    ) -> tuple[list[dict[str, Any]], UUID, Literal["umbrella"] | None]:
+        """Links, moves or (genre None) unlinks songs. Returns each one's previous genre uuid, an undo token whose
+        snapshot (previous attributions, assignment revision, curation rule) `undo_assign_genre` restores exactly, and
+        an `umbrella` warning when the target is an umbrella genre (accepted, not blocked)."""
         lock_catalogue_sources()
         lock_writes(CurationEntry.objects.all())
+        if genre is not None:
+            genre.refresh_from_db()
         if genre is not None and genre.wikidata_id is None:
             raise invalid("genre", "Only a wikidata-backed genre can be assigned; no curation list names the others")
-        if genre is not None and genre.is_umbrella:
-            raise invalid("genre", f"{genre.name} is an umbrella genre; assign one of its sub-genres instead")
         from grow.genre_graph.service import set_song_genre, song_attribution_state, song_genre
 
         keys = [self._stable_key(song) for song in songs]
@@ -91,7 +94,8 @@ class SongCurationManager:
             entry["attributions"] = before[0]
             entry["assignment_revision"] = str(after[1])
             entries.append(entry)
-        return previous, SongGenreUndo.objects.create(actor=actor, entries=entries).token
+        warning = "umbrella" if genre is not None and genre.is_umbrella else None
+        return previous, SongGenreUndo.objects.create(actor=actor, entries=entries).token, warning
 
     @transaction.atomic
     def undo_assign_genre(self, token: UUID, actor: Any) -> None:

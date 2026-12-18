@@ -29,3 +29,6 @@ class SongPreviousGenreSerializer(serializers.Serializer):
 class SongAssignGenreResultSerializer(serializers.Serializer):
     previous = SongPreviousGenreSerializer(many=True)
     undo_token = serializers.UUIDField()
+    warning = serializers.ChoiceField(
+        choices=["umbrella"], allow_null=True, help_text="Set when the genre is an umbrella: accepted, not blocked."
+    )
