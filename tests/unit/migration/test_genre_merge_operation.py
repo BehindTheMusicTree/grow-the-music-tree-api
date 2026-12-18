@@ -32,9 +32,9 @@ class TestGenreMergeOperation(TransactionTestCase):
 
     def test_unreviewed_rule_stops_the_migration_without_writing(self):
         apps = migrate(BEFORE)
-        rule = self._rule(apps, "LOCAL:underground-electronic", "Q7883674")
+        rule = self._rule(apps, "LOCAL:unreviewed-genre", "Q1")
 
-        with pytest.raises(RuntimeError, match="LOCAL:underground-electronic"):
+        with pytest.raises(RuntimeError, match="LOCAL:unreviewed-genre"):
             migration.forwards(apps, None)
 
         rule.refresh_from_db()
@@ -56,6 +56,12 @@ class TestGenreMergeOperation(TransactionTestCase):
             "operation": "replace",
         }
         assert rule.reason == "r"
+
+    def test_shipped_mapping_is_the_staging_review(self):
+        assert migration.REVIEWED_MERGE_OPERATIONS == {
+            ("LOCAL:underground-electronic", "Q7883674"): "replace",
+            ("Q21006606", "Q188994"): "merge",
+        }
 
     def test_migration_applies_on_the_real_leaf_with_no_rules(self):
         migrate(AFTER)

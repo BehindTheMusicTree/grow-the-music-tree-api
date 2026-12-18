@@ -11,9 +11,14 @@ from django.db import migrations
 LIST_NAME = "genre_merges"
 KEY_SEPARATOR = "\t"
 
-REVIEWED_MERGE_OPERATIONS: dict[tuple[str, str], str] = {}
-"""(source identity, target identity) -> operation, from the read-only staging preflight of the rules. Empty until
-that review is recorded: a deploy with unreviewed rules fails here rather than guessing."""
+REVIEWED_MERGE_OPERATIONS: dict[tuple[str, str], str] = {
+    # Staging preflight (#861), decided by the curator: the Core electronic underground side takes the Wikidata identity
+    ("LOCAL:underground-electronic", "Q7883674"): "replace",
+    # Staging preflight (#861), decided by the curator: Bass is absorbed into Drum and bass, which keeps its id
+    ("Q21006606", "Q188994"): "merge",
+}
+"""(source identity, target identity) -> operation, from the read-only staging preflight of the rules. A rule not listed
+here stops the migration, so a deploy with an unreviewed rule fails rather than guessing."""
 
 
 def forwards(apps, schema_editor):
