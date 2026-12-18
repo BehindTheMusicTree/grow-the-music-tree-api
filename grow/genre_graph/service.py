@@ -37,7 +37,7 @@ from grow.genre_graph.cardinality import find_cardinality_violations
 from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.curation_export import load_curation_export, parse_curation_exported_on
 from grow.genre_graph.models import GenreGraphImport
-from grow.genre_graph.overview_names import resolve_overview_names
+from grow.genre_graph.overview_names import label_holder, resolve_overview_names
 from grow.genre_graph.overview_transfers import (
     OVERVIEW_REPLACEMENT_PREFIX,
     OVERVIEW_REPLACEMENT_RATIONALE,
@@ -405,6 +405,17 @@ def _project_overview_names(nodes: list[dict]) -> dict[str, str]:
         for finding in findings
     )
     return names
+
+
+def overview_label_conflict(key: str, label: str) -> str | None:
+    """Id of the node already shown as `label` if `key` takes it, else None, read from the live graph."""
+    if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
+        return None
+    nodes = current_payload(reference_dataset())["nodes"]
+    curated = dict(
+        CurationEntry.objects.filter(user=None, list_name="label_overrides").values_list("key", "values__display_label")
+    )
+    return label_holder(nodes, curated, key, label)
 
 
 def refresh_overview_names() -> None:

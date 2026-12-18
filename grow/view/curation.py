@@ -51,6 +51,7 @@ from grow.curation.rows import (
     lock_writes,
 )
 from grow.curation.rule_set import Violation, find_stored_violations
+from grow.genre_graph.service import overview_label_conflict
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationExport import CurationExport
@@ -110,11 +111,17 @@ def _row(request: Request) -> dict[str, Any]:
 
 def _validate(list_name: str, row: dict[str, Any], exclude_pk: Any = None) -> ParsedRow:
     try:
-        return check_edit(_entries(), list_name, row, exclude_pk)
+        parsed = check_edit(_entries(), list_name, row, exclude_pk)
     except InvalidRow as e:
         raise ValidationError({"row": e.errors}) from e
     except RowConflict as e:
         raise ValidationError({"row": str(e)}) from e
+    if list_name == "label_overrides":
+        # A clash with another node is refused here, unlike an import clash, which is qualified: the curator chose this text.
+        label = parsed.values["display_label"]
+        if holder := overview_label_conflict(parsed.key, label):
+            raise ValidationError({"row": f'"{label}" is already shown by {holder}'})
+    return parsed
 
 
 def _apply_essential_songs(list_name: str, *item_ids: str | None, written_key: str | None = None) -> None:

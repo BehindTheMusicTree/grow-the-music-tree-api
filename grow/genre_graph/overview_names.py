@@ -106,3 +106,15 @@ def resolve_overview_names(
             names.update(proposal)
             del findings[key]
     return names, [findings[key] for key in sorted(findings)]
+
+
+def label_holder(nodes: Iterable[dict], curated: Mapping[str, str], identity: str, label: str) -> str | None:
+    """Id of another node already shown as `label` once `identity` takes it, or None when the label is free."""
+    target = _key(label)
+    for node in nodes:
+        if node["id"] == identity:
+            continue
+        shown = curated.get(node["id"], node["name"]) if node["isOverview"] else node["name"]
+        if _key(shown) == target:
+            return node["id"]
+    return None

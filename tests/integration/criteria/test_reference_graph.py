@@ -146,6 +146,24 @@ def test_overview_names_are_one_projection_and_live_overrides_are_reversible(pay
     assert {r["name"] for r in Genre.objects.region_lexicon(ids)} == expected
 
 
+def test_curated_label_clashing_with_another_node_is_refused(payload):
+    import_graph(_homonyms(payload))
+    client = APIClient()
+    client.credentials(HTTP_X_API_KEY=settings.CURATION_API_KEY)
+    kwargs = {"list_name": "label_overrides"}
+    url = reverse("curation-entries", kwargs=kwargs)
+    row = {"item_id": "LOCAL:france", "display_label": "Ancient Mesopotamia", "reason": "reviewed"}
+    assert client.post(url, {"row": row}, format="json").status_code == 201
+    clash = client.post(url, {"row": {**row, "item_id": "LOCAL:jamaica"}}, format="json")
+    assert clash.status_code == 400, clash.content
+    assert "LOCAL:france" in clash.content.decode()
+    entry = CurationEntry.objects.get(**kwargs, key="LOCAL:france")
+    detail = reverse("curation-entry", kwargs={**kwargs, "uuid": entry.pk})
+    # The raw name of the uncurated homonym is taken too.
+    assert client.patch(detail, {"row": {"display_label": "music of Mesopotamia"}}, format="json").status_code == 400
+    assert client.patch(detail, {"row": {"display_label": "Ancient Mesopotamia"}}, format="json").status_code == 200
+
+
 def test_admin_rename_of_bound_local_overview_survives_publication(payload):
     original = import_graph(_homonyms(payload))
     actor = User.objects.create_user(username="curator")

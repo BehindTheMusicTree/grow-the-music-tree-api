@@ -3,7 +3,7 @@ from itertools import permutations
 
 import pytest
 
-from grow.genre_graph.overview_names import NameFinding, resolve_overview_names
+from grow.genre_graph.overview_names import NameFinding, label_holder, resolve_overview_names
 
 
 def overview(identity, name="music of Georgia", **place):
@@ -83,3 +83,16 @@ def test_no_inferred_end(ongoing):
     else:
         assert len(findings) == 1
         assert set(names.values()) == {"music of Georgia"}
+
+
+def test_label_holder_finds_the_node_a_curated_label_would_clash_with():
+    nodes = [
+        {"id": "LOCAL:a", "name": "music of X", "isOverview": True, "place": {}},
+        {"id": "LOCAL:b", "name": "music of Y", "isOverview": True, "place": {}},
+        {"id": "LOCAL:c", "name": "Jazz", "isOverview": False},
+    ]
+    assert label_holder(nodes, {"LOCAL:b": "Ancient X"}, "LOCAL:a", "Ancient X") == "LOCAL:b"
+    assert label_holder(nodes, {}, "LOCAL:a", "Jazz") == "LOCAL:c"
+    assert label_holder(nodes, {}, "LOCAL:a", "music of Y") == "LOCAL:b"
+    assert label_holder(nodes, {"LOCAL:b": "Ancient X"}, "LOCAL:a", "music of Y") is None
+    assert label_holder(nodes, {}, "LOCAL:a", "music of X") is None
