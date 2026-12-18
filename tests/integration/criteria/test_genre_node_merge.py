@@ -196,6 +196,28 @@ class TestCase(AppTestCase):
             with self.assertRaises(GraphValidationError):
                 check(decision)
 
+    def test_curated_retirement_through_a_merge_chain_names_its_direct_rule_and_the_chain_end(self):
+        before = self._install()
+        source_identity = f"LOCAL:{self.source.pk}"
+        target_identity = f"LOCAL:{self.target.pk}"
+        root_identity = f"LOCAL:{self.root.pk}"
+        self._merge_rule(source_identity, target_identity)
+        self._merge_rule(target_identity, root_identity)
+        graph = _normalized_graph(current_payload(before))
+        provenance = {"decisionId": f"{source_identity}-{target_identity}", "source": "test", "rationale": "test"}
+
+        _validate_retirements(
+            {source_identity: {"target": root_identity, "operation": "merge", "provenance": provenance}},
+            {source_identity},
+            graph,
+        )
+        with self.assertRaises(GraphValidationError):
+            _validate_retirements(
+                {source_identity: {"target": target_identity, "operation": "merge", "provenance": provenance}},
+                {source_identity},
+                graph,
+            )
+
     def test_alias_of_then_counts_follow_source_attributions(self):
         self._install()
 

@@ -463,12 +463,20 @@ def find_graph_violations(rows: list[GraphRow], additions: set[str]) -> list[Vio
 
 
 def _find_replacement_donors(rows: list[GraphRow]) -> list[Violation]:
-    """A replacement hands the target the stable id of one donor: a second donor for the same target has no id to take."""
+    """A replacement hands its effective target the stable id of one donor: a second donor for the same effective
+    target has no id to take, whether it merges into it directly or through a chain."""
+    pairs: list[tuple[str, str]] = []
+    for list_name, key, _ in rows:
+        if list_name == MERGE_LIST:
+            source, target = key.split(KEY_SEPARATOR, 1)
+            pairs.append((source, target))
+    targets = resolve_pairs(pairs).targets
     donors: dict[str, list[str]] = {}
     for list_name, key, values in rows:
         if list_name == MERGE_LIST and values.get("operation") == "replace":
-            source, target = key.split(KEY_SEPARATOR, 1)
-            donors.setdefault(target, []).append(source)
+            source = key.split(KEY_SEPARATOR, 1)[0]
+            if source in targets:
+                donors.setdefault(targets[source], []).append(source)
     return [
         Violation(
             "merge_replacement_donors",

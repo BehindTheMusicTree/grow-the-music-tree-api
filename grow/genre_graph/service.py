@@ -30,6 +30,7 @@ from the_music_tree_grow_contracts.curation_lists import COLUMN_CHOICES, QID_PAT
 
 from grow.bulk_import.progress import report_step
 from grow.curation.essential_songs import apply_essential_songs
+from grow.curation.identity import Resolution, resolve_pairs
 from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
 from grow.curation.rows import KEY_SEPARATOR, lock_writes
 from grow.genre_graph.cardinality import find_cardinality_violations
@@ -221,14 +222,17 @@ def _stored_merges() -> dict[str, dict]:
     return {key: {**values, "reason": reason} for key, values, reason in rows}
 
 
-def _validate_curated_retirement(identity: str, decision: dict, merges: dict[str, dict]) -> None:
-    """A curated retirement names the operation of a stored merge rule with the same source, target and provenance."""
+def _validate_curated_retirement(identity: str, decision: dict, rules: dict[str, dict], resolution: Resolution) -> None:
+    """A curated retirement names the operation of the stored rule that retires its source: the rule to the source's
+    direct target, with the same provenance. Its target is the effective identity of that rule's merge chain."""
     provenance = decision["provenance"]
-    rule = merges.get(f"{identity}{KEY_SEPARATOR}{decision['target']}")
+    rule = rules.get(identity)
     if (
         decision["operation"] not in MERGE_OPERATIONS
         or decision["target"] is None
+        or identity in resolution.conflicts
         or rule is None
+        or resolution.targets.get(identity) != decision["target"]
         or rule.get("operation") != decision["operation"]
         or rule.get("decision_id") != provenance["decisionId"]
         or rule.get("decision_source") != provenance["source"]
@@ -241,7 +245,9 @@ def _validate_retirements(decisions, retired: set, graph: GenreGraph) -> None:
     if not isinstance(decisions, dict) or set(decisions) != retired:
         raise GraphValidationError("Retirements must name every removed identity exactly once")
     merges = _stored_merges()
-    merged_sources = {key.split(KEY_SEPARATOR, 1)[0] for key in merges}
+    rules = {key.split(KEY_SEPARATOR, 1)[0]: rule for key, rule in merges.items()}
+    resolution = resolve_pairs([(source, target) for source, target in (key.split(KEY_SEPARATOR, 1) for key in merges)])
+    merged_sources = set(rules)
     for identity, decision in decisions.items():
         if not isinstance(decision, dict) or set(decision) not in (
             {"target", "provenance"},
@@ -260,7 +266,7 @@ def _validate_retirements(decisions, retired: set, graph: GenreGraph) -> None:
                 raise GraphValidationError(f"Overview replacement takes no merge operation: {identity}")
             _validate_overview_replacement(identity, decision, graph)
         elif "operation" in decision:
-            _validate_curated_retirement(identity, decision, merges)
+            _validate_curated_retirement(identity, decision, rules, resolution)
         elif identity in merged_sources:
             raise GraphValidationError(f"A curated merge source is retired with its operation only: {identity}")
 
