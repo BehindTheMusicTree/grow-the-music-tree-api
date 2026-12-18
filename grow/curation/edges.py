@@ -112,6 +112,7 @@ def find_edge_candidate_error(
         excluded_items,
         find_classification_cycles,
         find_edge_kind_violations,
+        find_effective_self_loops,
         find_excluded_edge_conflicts,
         find_root_parent_conflicts,
         find_second_global_parents,
@@ -142,6 +143,7 @@ def find_edge_candidate_error(
             find_second_global_parents(entries, [*others, candidate], targets), effective_items(targets, {item_id})
         )
         violations += involving(find_classification_cycles([*others, candidate]), {item_id})
+        violations += involving(find_effective_self_loops([*others, candidate], targets), {item_id})
         if violations:
             return "target_item_id", violations[0].message
         if kinds.get(target_item_id) != "overview":
