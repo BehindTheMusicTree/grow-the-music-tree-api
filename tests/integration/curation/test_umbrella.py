@@ -3,11 +3,13 @@ from importlib import import_module
 from django.apps import apps
 from django.urls import reverse
 from rest_framework import status
+from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 
 from grow.curation.rows import InvalidRow
 from grow.genre_graph.service import song_genre
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
+from grow.model.song.SongCurationManager import SongCurationManager
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_song_graph
 
@@ -158,3 +160,14 @@ class TestCase(AppTestCase):
         assert list(CurationEntry.objects.filter(list_name="genre_precedence").values_list("key", flat=True)) == [
             "Q3071\tQ11399"
         ]
+
+    def test_assign_genre_deleted_after_loading_then_validation_error(self):
+        techno = self._genre("Techno", "Q9", is_umbrella=True)
+        song = self.model_fixture_factory.create_song("Song", None, musicbrainz_recording_id=MB_ID)
+        techno.delete()
+
+        with self.assertRaises(AppValidationException) as raised:
+            SongCurationManager().assign_genre([song], techno, actor=None)
+
+        assert "was deleted" in str(raised.exception.detail)
+        assert not CurationEntry.objects.filter(list_name="song_genre").exists()
