@@ -17,6 +17,7 @@ from the_music_tree_genre_kit.genre_graph.models import (
 )
 from the_music_tree_genre_kit.playlist.Playlist import Playlist
 
+from grow.artist_selection_counts.models import ArtistSelectionCount, ArtistSelectionPolicy, ArtistSelectionState
 from grow.bulk_import.analyze import analyze
 from grow.bulk_import.lifecycle import execute_merge
 from grow.bulk_import.progress import report_step
@@ -63,6 +64,9 @@ ASSIGNMENT_MODELS = (
     GenreGraphAttributionEvidence,
     GenreGraphAttributionRevision,
     GenreGraphAssignmentState,
+    ArtistSelectionCount,
+    ArtistSelectionPolicy,
+    ArtistSelectionState,
 )
 SONG_PROJECTION_MODELS = (Song, GenreCatalogueCount, GenreMembershipCount, TrackPlaylistRel)
 

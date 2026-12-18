@@ -23,6 +23,7 @@ from the_music_tree_genre_kit.playlist.Playlist import Playlist
 from the_music_tree_genre_kit.serializer.model.criteria.input.tree_import.Fields import Fields
 from the_music_tree_genre_kit.serializer.model.criteria.input.tree_import.serializer import CriteriaTreeImportSerializer
 
+from grow.artist_selection_counts.reader import projected_artist_exact_counts
 from grow.bulk_import.analyze import analyze
 from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.lifecycle import accept_attempt
@@ -31,10 +32,10 @@ from grow.genre_graph.selection import require_reference_graph
 from grow.genre_graph.service import reference_dataset
 from grow.genre_graph.snapshot import graph_snapshot
 from grow.genre_graph.song_selection import (
+    exact_song_counts,
     genre_selection_nodes,
     genre_tree,
     grouped_rollup,
-    grouped_song_counts,
     parse_genre,
     select_genre_songs,
     song_counts,
@@ -203,9 +204,13 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         country = viewer_country(request)
         artist = query.get("artist")
         if artist is None:
-            counts = grouped_rollup(projected_exact_counts(country=country))
+            exact = projected_exact_counts(country=country)
         else:
-            counts = grouped_song_counts(self._selection_count_songs(artist), country)
+            # The artist's buckets are exact when current; otherwise the same counts come from its songs.
+            exact = projected_artist_exact_counts(artist_id=artist, country=country)
+            if exact is None:
+                exact = exact_song_counts(self._selection_count_songs(artist), country)
+        counts = grouped_rollup(exact)
         return self._selection_count_response({"results": counts}, country, dataset)
 
     @staticmethod

@@ -1,6 +1,8 @@
 import uuid
+from unittest.mock import patch
 
 import pytest
+from django.db import connection
 from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
@@ -12,9 +14,12 @@ from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphDataset,
 )
 
+from grow.artist_selection_counts.models import ArtistSelectionState
+from grow.artist_selection_counts.projection import rebuild
+from grow.artist_selection_counts.verification import check
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.song.Song import Song
-from tests.integration.track.song.test_song_import_runs import MBID, OTHER_MBID, RUNS, SONG, _gzip_ndjson
+from tests.integration.track.song.test_song_import_runs import ARTIST_MBID, MBID, OTHER_MBID, RUNS, SONG, _gzip_ndjson
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_song_graph
 
@@ -109,6 +114,93 @@ class TestSemanticImportMerge(AppTestCase):
         # grow no longer writes the legacy column: the import leaves it unset, the attribution is the only authority.
         assert self.existing.genre_id is None
         assert GenreGraphAttributionRevision.objects.filter(track_id=self.existing.pk).count() >= 2
+
+    def test_artist_selection_counts_stay_exact_across_changed_and_stale_songs(self):
+        rebuild()
+        # Songs carry their artist MBID so their credits match the stored rows.
+        song = {**SONG, "artist_musicbrainz_id": ARTIST_MBID}
+        kept = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Old", "artist_musicbrainz_id": ARTIST_MBID}
+        # Unassigned in the first run: its materialized genre stays NULL, so the second run's new assignment does not
+        # make the row changed, and only the publication moves its bucket.
+        empty = {
+            **NO_GENRE,
+            "musicbrainz_recording_id": str(uuid.uuid4()),
+            "title": "Empty",
+            "youtube_video_id": "zzz111yyyxx",
+            "youtube_region_restriction": {"mode": "allowed", "countries": ["FR"]},
+            "artist_musicbrainz_id": ARTIST_MBID,
+        }
+        data = self._run(
+            [song, kept, empty],
+            {
+                MBID: [self._identity(self.rock)],
+                OTHER_MBID: [self._identity(self.rock)],
+                empty["musicbrainz_recording_id"]: [],
+            },
+        )
+        assert data["status"] == "success", data
+        assert ArtistSelectionState.objects.get(pk=1).ready
+        ok, report = check()
+        assert ok, report
+        data = self._run(
+            [song, kept, empty],
+            {
+                MBID: [self._identity(self.rock)],
+                OTHER_MBID: [self._identity(self.jazz)],
+                empty["musicbrainz_recording_id"]: [self._identity(self.jazz)],
+            },
+        )
+        assert data["status"] == "success", data
+        ok, report = check()
+        assert ok, report
+        # The existing song is missing from the run: the stale step deletes it, and the buckets must follow.
+        data = self._run([song], {MBID: [self._identity(self.rock)]})
+        assert data["status"] == "success", data
+        assert not Song.objects.filter(musicbrainz_recording_id=OTHER_MBID).exists()
+        ok, report = check()
+        assert ok, report
+
+    def test_scope_over_the_threshold_leaves_the_projection_not_ready(self):
+        rebuild()
+        song = {**SONG, "artist_musicbrainz_id": ARTIST_MBID}
+        with patch("grow.artist_selection_counts.projection.MAX_MERGE_SCOPE", 0):
+            data = self._run([song], {MBID: [self._identity(self.rock)]})
+        assert data["status"] == "success", data
+        # No automatic rebuild: readers fall back to songs until an operator rebuilds (decision 8).
+        assert not ArtistSelectionState.objects.get(pk=1).ready
+
+    def test_unchanged_rerun_does_not_rewrite_buckets(self):
+        rebuild()
+        song = {**SONG, "artist_musicbrainz_id": ARTIST_MBID}
+        kept = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Old", "artist_musicbrainz_id": ARTIST_MBID}
+        empty = {
+            **NO_GENRE,
+            "musicbrainz_recording_id": str(uuid.uuid4()),
+            "title": "Empty",
+            "youtube_video_id": "zzz111yyyxx",
+            "artist_musicbrainz_id": ARTIST_MBID,
+        }
+        assignments = {
+            MBID: [self._identity(self.rock)],
+            OTHER_MBID: [self._identity(self.rock)],
+            empty["musicbrainz_recording_id"]: [],
+        }
+        data = self._run([song, kept, empty], assignments)
+        assert data["status"] == "success", data
+
+        def bucket_versions():
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT id, xmin::text FROM grow_artist_selection_count ORDER BY id")
+                return cursor.fetchall()
+
+        before = bucket_versions()
+        assert before, "the first run must have written buckets"
+        data = self._run([song, kept, empty], assignments)
+        assert data["status"] == "success", data
+        # Identical payload: the merge changes no row, so no bucket is rewritten (same xmin).
+        assert bucket_versions() == before
+        ok, report = check()
+        assert ok, report
 
     def test_locked_song_keeps_its_assignment(self):
         Song.objects.filter(pk=self.existing.pk).update(is_manually_edited=True)

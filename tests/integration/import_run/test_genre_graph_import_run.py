@@ -19,6 +19,8 @@ from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphDataset
 
+from grow.artist_selection_counts.projection import rebuild as rebuild_artist_selection_counts
+from grow.artist_selection_counts.verification import check as check_artist_selection_counts
 from grow.authentication.ApiKeyAuthentication import PipelineUser
 from grow.authentication.Principal import Principal
 from grow.bulk_import.analyze import tables
@@ -341,6 +343,9 @@ def test_tables_written_by_the_import_are_all_analyzed(payload):
     factory = ModelFixtureFactory(None)
     source = factory.create_genre("Existing genre")
     song = factory.create_song("Assigned", source)
+    # A credited song makes the artist buckets depend on the attributions the retirement moves.
+    song.artists.add(factory.create_artist("Credited"))
+    rebuild_artist_selection_counts()
     api = client("pipeline")
     mapping = {node["id"]: None for node in payload["nodes"]}
     mapping["LOCAL:french-dub"] = str(source.pk)
@@ -417,6 +422,8 @@ def test_tables_written_by_the_import_are_all_analyzed(payload):
         q.removeprefix("ANALYZE ").strip('"') for q in sql if q.startswith("ANALYZE ")
     }
     assert Song.objects.get(pk=song.pk).membership_genre_id is None
+    ok, report = check_artist_selection_counts()
+    assert ok, report
 
 
 def test_committed_graph_run_retries_cleanup_without_republication(payload):

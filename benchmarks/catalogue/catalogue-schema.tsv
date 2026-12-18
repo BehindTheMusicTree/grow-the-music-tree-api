@@ -120,6 +120,18 @@ grow_artist_membership|ended|boolean|NO
 grow_artist_membership|roles|jsonb|NO
 grow_artist_membership|group_id|uuid|NO
 grow_artist_membership|member_id|uuid|NO
+grow_artist_selection_count|id|bigint|NO
+grow_artist_selection_count|artist_id|uuid|NO
+grow_artist_selection_count|node_id|bigint|YES
+grow_artist_selection_count|catalogue|bigint|NO
+grow_artist_selection_count|attemptable|bigint|NO
+grow_artist_selection_count|restricted|jsonb|NO
+grow_artist_selection_policy|id|bigint|NO
+grow_artist_selection_policy|policy|jsonb|NO
+grow_artist_selection_state|id|bigint|NO
+grow_artist_selection_state|ready|boolean|NO
+grow_artist_selection_state|rebuilt_on|timestamp with time zone|NO
+grow_artist_selection_state|fingerprint|character varying|NO
 grow_artist_song|title|text|NO
 grow_artist_song|album_year|smallint|YES
 grow_artist_song|artist_id|uuid|NO

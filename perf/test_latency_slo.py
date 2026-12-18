@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from django.core.cache import cache
 from django.db import connection
+from django.db.models import Count
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework import status
@@ -68,6 +69,8 @@ HEADERS = {
     "genre selection counts (grouped)": VIEWER_HEADERS,
     "genre selection counts (largest genre, genre_only)": VIEWER_HEADERS,
     "genre selection counts (largest genre, regional)": VIEWER_HEADERS,
+    "genre selection counts (grouped, artist most credited)": VIEWER_HEADERS,
+    "genre selection counts (grouped, artist small)": VIEWER_HEADERS,
 }
 SONGS_PAGE_SIZE = 100
 
@@ -79,6 +82,12 @@ def _large_playlist(name: str) -> str:
 def _largest_artist_genre_counts() -> str:
     artist = Artist.objects.get(_name="Canned Heat", user__isnull=True)
     return reverse("artist-genre-counts", kwargs={"pk": artist.uuid})
+
+
+def _artist_by_credits(ordering: str) -> Artist:
+    # Report-only grouped-count scenarios: the artist's song count bounds the live fallback they are compared with.
+    artists = Artist.objects.filter(user__isnull=True).annotate(songs=Count("tracks_of_artist")).filter(songs__gt=0)
+    return artists.order_by(ordering, "pk").first()
 
 
 def _artist_songs(ordering: str) -> tuple[str, dict]:
@@ -221,6 +230,14 @@ PATHS = {
         {"genre": _largest_genre_uuid(), "coverage": "genre_and_subgenres", "subgenres": "regional"},
     ),
     "genre selection counts (grouped)": lambda: (reverse("genre-grouped-selection-counts"), {}),
+    "genre selection counts (grouped, artist most credited)": lambda: (
+        reverse("genre-grouped-selection-counts"),
+        {"artist": str(_artist_by_credits("-songs").uuid)},
+    ),
+    "genre selection counts (grouped, artist small)": lambda: (
+        reverse("genre-grouped-selection-counts"),
+        {"artist": str(_artist_by_credits("songs").uuid)},
+    ),
     "genre selection tree": lambda: (reverse("genre-tree"), {}),
     # The fixture walks every song in milliseconds; perf/test_artists_name_plan.py and staging guard the scale case.
     "songs artists_name (rare, with total)": _songs_by_rare_artist_name,
