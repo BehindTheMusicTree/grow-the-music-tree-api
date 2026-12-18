@@ -109,16 +109,22 @@ def resolve_overview_names(
 
 
 def label_holders(
-    nodes: Iterable[dict], curated: Mapping[str, str], labels: Mapping[str, str], vacated: Collection[str] = ()
+    nodes: Iterable[dict],
+    curated: Mapping[str, str],
+    labels: Mapping[str, str],
+    vacated: Collection[str] = (),
+    live_names: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """Refused keys of a batch that writes `labels` (key -> label), mapped to the id of the node already shown as the label.
 
     Judged on `curated`, the state before the batch: a state reached mid-batch passes through clashes that the final
     state does not have. `vacated` keys move away from their entry and show their raw name afterwards. A curated node
-    shows its curated label, an uncurated one also keeps its raw name taken, as the resolver reserves it. Written keys
+    shows its curated label. An uncurated `LOCAL:` non-overview node shows its `live_names` entry alone, since a rename
+    writes no override for it. Any other uncurated node also keeps its raw name taken, as the resolver reserves it. Written keys
     occupy only their new label, so they can clash with each other."""
     nodes = list(nodes)
     shown, _ = resolve_overview_names(nodes, curated)
+    live_names = live_names or {}
     occupied: dict[str, set[str]] = {}
     for node in nodes:
         identity, raw = node["id"], node["name"]
@@ -128,6 +134,8 @@ def label_holders(
             names = {raw}
         elif identity in curated:
             names = {curated[identity]}
+        elif identity in live_names:
+            names = {live_names[identity]}
         else:
             names = {shown.get(identity, raw), raw}
         occupied[identity] = {_key(name) for name in names}

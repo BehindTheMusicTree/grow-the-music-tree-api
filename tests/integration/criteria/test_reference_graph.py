@@ -280,6 +280,41 @@ def test_admin_rename_into_a_name_a_curated_wikidata_genre_left(payload):
     assert labels == {"Q900001": "Steppers style", "Q900002": "Steppers"}
 
 
+def test_admin_rename_into_a_name_a_local_genre_left(payload):
+    changed = deepcopy(payload)
+    changed["nodes"].append({"id": "Q900001", "name": "Steppers", "isOverview": False, "isUmbrella": False})
+    changed["globalRoots"].append(_global_root("Q900001"))
+    steppers = ModelFixtureFactory(None).create_genre("Steppers", wikidata_id="Q900001")
+    import_graph(_with_own_export(changed))
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    reggae = Genre.objects.get(genre_graph_id="LOCAL:reggae")
+    steppers.refresh_from_db()
+    # Nothing is imported between the two writes: the local genre's new name must free its old one at once.
+    Genre.objects.update_instance(reggae, actor=actor, name="Reggae roots")
+    Genre.objects.update_instance(steppers, actor=actor, name="Reggae")
+    steppers.refresh_from_db()
+    assert steppers.name == "Reggae"
+    assert not CurationEntry.objects.filter(list_name="label_overrides", key="LOCAL:reggae").exists()
+
+
+def test_group_rename_frees_a_local_genre_name_for_a_wikidata_genre(payload):
+    changed = deepcopy(payload)
+    changed["nodes"].append({"id": "Q900001", "name": "Steppers", "isOverview": False, "isUmbrella": False})
+    changed["globalRoots"].append(_global_root("Q900001"))
+    steppers = ModelFixtureFactory(None).create_genre("Steppers", wikidata_id="Q900001")
+    import_graph(_with_own_export(changed))
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    reggae = Genre.objects.get(genre_graph_id="LOCAL:reggae")
+    Genre.objects.validate_name_conflict_group(
+        user=None, names={steppers.uuid: "Reggae", reggae.uuid: "Reggae roots"}, actor=actor
+    )
+    steppers.refresh_from_db()
+    reggae.refresh_from_db()
+    assert (steppers.name, reggae.name) == ("Reggae", "Reggae roots")
+
+
 def test_admin_rename_of_bound_local_overview_survives_publication(payload):
     original = import_graph(_homonyms(payload))
     actor = User.objects.create_user(username="curator")

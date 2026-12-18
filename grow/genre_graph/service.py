@@ -418,14 +418,28 @@ def overview_label_state() -> tuple[list[dict], dict[str, str]] | None:
     return nodes, curated
 
 
+def _live_local_names(nodes: list[dict], curated: dict[str, str]) -> dict[str, str]:
+    """Names the uncurated `LOCAL:` non-overview genres show now. Renaming one writes no label override, so its payload
+    name stays stale until the next import."""
+    identities = [
+        node["id"]
+        for node in nodes
+        if node["id"].startswith("LOCAL:") and not node["isOverview"] and node["id"] not in curated
+    ]
+    return dict(
+        Genre.objects.filter(user__isnull=True, genre_graph_id__in=identities).values_list("genre_graph_id", "_name")
+    )
+
+
 def overview_label_conflicts(
     state: tuple[list[dict], dict[str, str]] | None, labels: dict[str, str], vacated: tuple[str, ...] = ()
 ) -> dict[str, str]:
-    """Refused keys of a write batch (key -> holder id) judged on `state`, as `overview_label_state` read it."""
-    if state is None:
+    """Refused keys of a write batch (key -> holder id) judged on `state`, as `overview_label_state` read it, with the
+    live names of the uncurated `LOCAL:` genres as they stand when this is called."""
+    if state is None or not labels:
         return {}
     nodes, curated = state
-    return label_holders(nodes, curated, labels, vacated)
+    return label_holders(nodes, curated, labels, vacated, live_names=_live_local_names(nodes, curated))
 
 
 def overview_label_conflict(key: str, label: str, previous_key: str | None = None) -> str | None:

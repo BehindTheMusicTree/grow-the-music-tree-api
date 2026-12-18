@@ -161,3 +161,15 @@ def test_curated_non_overview_node_frees_its_payload_name():
     # Q1 shows its curated label, so its payload name "Y" is free for Q2.
     assert label_holder(nodes, {"Q1": "W"}, "Q2", "Y") is None
     assert label_holders(nodes, {"Q1": "W"}, {"Q2": "Y"}) == {}
+
+
+def test_live_local_name_replaces_the_payload_name_of_a_non_overview_node():
+    nodes = [
+        {"id": "LOCAL:b", "name": "Y", "isOverview": False},
+        {"id": "Q2", "name": "Z", "isOverview": False},
+    ]
+    live = {"LOCAL:b": "W"}
+    assert label_holders(nodes, {}, {"Q2": "Y"}, live_names=live) == {}
+    assert label_holders(nodes, {}, {"Q2": "W"}, live_names=live) == {"Q2": "LOCAL:b"}
+    # Without a live name, the payload name still holds.
+    assert label_holders(nodes, {}, {"Q2": "Y"}) == {"Q2": "LOCAL:b"}
