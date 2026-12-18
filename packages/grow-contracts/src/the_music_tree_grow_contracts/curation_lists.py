@@ -2,7 +2,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, NotRequired, TypedDict
 
 ADDITION_LABEL_COLUMN = "label"
 GLOBAL_ROOTS_LIST = "global_roots"
@@ -153,6 +153,13 @@ Source = Literal["wikidata", "musicbrainz", "gold", "geohistory"]
 """The pipeline consuming the list."""
 
 
+class CurationColumnSpec(TypedDict):
+    name: str
+    kind: str
+    optional: bool
+    choices: NotRequired[list[str]]
+
+
 @dataclass(frozen=True)
 class CurationList:
     source: Source
@@ -169,8 +176,9 @@ class CurationList:
     def has_reason(self) -> bool:
         return REASON_COLUMN in self.columns
 
-    def column_specs(self, list_name: str) -> tuple[dict[str, str | bool], ...]:
+    def column_specs(self, list_name: str) -> tuple[CurationColumnSpec, ...]:
         qids = qid_columns(list_name)
+        choices = COLUMN_CHOICES.get(list_name, {})
         return tuple(
             {
                 "name": c,
@@ -188,6 +196,7 @@ class CurationList:
                 if c in BOOL_COLUMNS
                 else "text",
                 "optional": is_optional_column(c, list_name) and c not in self.key,
+                **({"choices": list(choices[c])} if c in choices else {}),
             }
             for c in self.columns
         )
@@ -249,10 +258,12 @@ CURATION_LISTS: dict[str, CurationList] = {
     "genre_merges": _graph_list(
         ("source_item_id", "target_item_id"),
         ("operation",),
-        "A node merged into another through the graph: the source's relations, display children and attributions "
-        "move to the target and the source is retired. `operation` is `replace` (the target takes the source's "
-        "stable id and the target's previous id redirects to it) or `merge` (the target keeps its id and the source's "
-        "id redirects to it).",
+        "A node merged into another through the graph: the source is retired, and with both operations its children, "
+        "other relations and attributions move to the target and the two scenes are united (different scenes fail). "
+        "`operation` chooses whose placement is kept (classification parents, display anchor and global root status; "
+        "the other's classification parents are dropped) and which stable id survives: with `merge` the target's (the "
+        "source's id redirects to it), with `replace` the source's (the target takes it and its previous id redirects "
+        "to it; a source absent from the graph leaves the target's placement).",
     ),
     "regional_overview_types": _graph_list(
         ("item_id",),
