@@ -419,7 +419,7 @@ class TestCase(AppTestCase):
         region = self.model_fixture_factory.create_genre("Region")
         self._install_graph(
             {regional: [regional_song], region: []},
-            relations=[(regional, self.rock, "classification"), (regional, region, "classification")],
+            relations=[(regional, self.rock, "expression"), (regional, region, "classification")],
             node_overrides={region: {"isOverview": True}},
         )
         genre = str(self.rock.uuid)

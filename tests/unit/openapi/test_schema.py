@@ -471,7 +471,10 @@ def test_graph_input_and_response_embed_graph_with_distinct_mapping_nullability(
     for name in ("GraphImportInput", "ReferenceGraph"):
         component = components[name]
         graph = component["properties"]["graph"]
-        assert _ref(graph.get("allOf", [graph])[0]) == "GenreGraph"
+        if name == "GraphImportInput":
+            assert _ref(graph.get("allOf", [graph])[0]) == "GenreGraph"
+        else:
+            assert [_ref(option) for option in graph["oneOf"]] == ["GenreGraph", "LegacyGenreGraph"]
         assert "graph" in component["required"]
         mapping = wire_validator(schema, component["properties"]["mapping"])
         assert mapping.is_valid({"LOCAL:opaque-key": None}) == (name == "GraphImportInput")

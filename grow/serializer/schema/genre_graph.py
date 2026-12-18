@@ -70,8 +70,13 @@ class GraphAssignmentTokensSerializer(GraphTokensSerializer):
     assignment_revision = serializers.UUIDField(allow_null=True)
 
 
+@extend_schema_field({"oneOf": [component_ref("GenreGraph"), component_ref("LegacyGenreGraph")]})
+class StoredGraphField(serializers.DictField):
+    pass
+
+
 class ReferenceGraphSerializer(GraphTokensSerializer):
-    graph = GenreGraphField(help_text="The reference graph payload, verbatim.")
+    graph = StoredGraphField(help_text="The reference graph payload, verbatim. Reads remain on v8 until replacement.")
     mapping = serializers.DictField(child=serializers.UUIDField(), help_text="Node identity to genre uuid.")
 
 

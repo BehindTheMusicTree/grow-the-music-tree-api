@@ -43,6 +43,7 @@ from the_music_tree_grow_contracts.curation_lists import (
 )
 
 from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
+from grow.genre_music.source_gate import lock_catalogue_sources
 
 KEY_SEPARATOR = "\t"
 POP_SIDE_LIST = "global_genre_pop_side"
@@ -237,9 +238,12 @@ def to_csv_row(list_name: str, key: str, values: dict[str, Any], reason: str) ->
     }
 
 
-def lock_writes(queryset: models.QuerySet) -> None:
+def lock_writes(queryset: models.QuerySet, *, projects_names: bool = False) -> None:
     """Serializes curation writes until the current transaction ends, so concurrent writes can't each pass the
     cross-row exclusivity and cycle checks against a state missing the other's row."""
+    # Updating Criteria._name takes the source gate via a statement trigger. Match the graph publisher's order.
+    if projects_names:
+        lock_catalogue_sources(using=queryset.db)
     # ponytail: one lock for every list, per-list keys if curation writes ever contend.
     connection = connections[queryset.db]
     with connection.cursor() as cursor:
@@ -538,7 +542,7 @@ def check_upsert(
 
     Migrations pass `check_edges=False`: the edge table may not exist at their point in history."""
     parsed = parse_row(list_name, row)
-    lock_writes(entries)
+    lock_writes(entries, projects_names=list_name == "label_overrides")
     conflict = find_exclusivity_conflict(entries, list_name, parsed.key)
     if conflict:
         raise InvalidRow(
@@ -580,7 +584,7 @@ def check_edit(entries: models.QuerySet, list_name: str, row: dict[str, Any], ex
 
     Raises `InvalidRow` or `RowConflict`."""
     parsed = parse_row(list_name, row)
-    lock_writes(entries)
+    lock_writes(entries, projects_names=list_name == "label_overrides")
     if entries.filter(list_name=list_name, key=parsed.key).exclude(pk=exclude_pk).exists():
         raise RowConflict(f"An entry with this key already exists in {list_name}")
     if list_name == LOCATION_ALIASES_LIST:

@@ -25,7 +25,7 @@ from .models import (
 )
 from .retirements import remap_retirements
 
-GRAPH_CONTRACT_VERSION = 8
+GRAPH_CONTRACT_VERSION = 9
 
 
 class GraphRevisionConflict(GraphValidationError):
@@ -159,7 +159,13 @@ def replace_graph(
 
 @transaction.atomic
 def merge_graph_nodes(
-    *, key: str, source: str, target: str, provenance: Mapping[str, str], expected_revision: UUID
+    *,
+    key: str,
+    source: str,
+    target: str,
+    provenance: Mapping[str, str],
+    expected_revision: UUID,
+    operation: str = "merge",
 ) -> GenreGraphDataset:
     """Absorb ``source`` into ``target`` as one revision; attributions follow the retirement.
 
@@ -173,7 +179,7 @@ def merge_graph_nodes(
     if expected_revision != dataset.revision:
         raise GraphRevisionConflict(f"Graph revision changed for {key}; reload before merging nodes")
     current = load_stored_graph(current_payload(dataset), key=key)
-    merged = current.merged(source, target, provenance)
+    merged = current.merged(source, target, provenance, operation=operation)
     if merged is current:
         return dataset
     return replace_graph(

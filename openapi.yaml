@@ -9300,9 +9300,11 @@ components:
           type: string
           format: uuid
         graph:
-          allOf:
+          oneOf:
           - $ref: '#/components/schemas/GenreGraph'
-          description: The reference graph payload, verbatim.
+          - $ref: '#/components/schemas/LegacyGenreGraph'
+          description: The reference graph payload, verbatim. Reads remain on v8 until
+            replacement.
         mapping:
           type: object
           additionalProperties:
@@ -13143,7 +13145,7 @@ components:
       minItems: 1
       uniqueItems: true
     GenreGraph:
-      title: Semantic genre graph, contract 8
+      title: Semantic genre graph, contract 9
       type: object
       required:
       - contractVersion
@@ -13156,7 +13158,7 @@ components:
         contractVersion:
           type: integer
           enum:
-          - 8
+          - 9
         curationExportedOn:
           type: string
           format: date-time
@@ -13176,6 +13178,59 @@ components:
       type: string
       pattern: ^(Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$
       maxLength: 255
+    GenreGraph_place:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - isOngoing
+      properties:
+        id:
+          type: string
+          pattern: ^Q[1-9][0-9]*$
+        name:
+          type: string
+          minLength: 1
+        kind:
+          enum:
+          - country
+          - admin_unit
+          - city
+          - cultural_region
+          - macro_region
+        startYear:
+          type: integer
+          not:
+            const: 0
+        endYear:
+          type: integer
+          not:
+            const: 0
+        isOngoing:
+          type: boolean
+        enclosing:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - name
+          properties:
+            id:
+              type: string
+              pattern: ^Q[1-9][0-9]*$
+            name:
+              type: string
+              minLength: 1
+      allOf:
+      - if:
+          properties:
+            isOngoing:
+              const: true
+        then:
+          not:
+            required:
+            - endYear
     GenreGraph_provenance:
       type: object
       required:
@@ -13212,6 +13267,8 @@ components:
           type: boolean
         displayParentId:
           $ref: '#/components/schemas/GenreGraph_identity'
+        place:
+          $ref: '#/components/schemas/GenreGraph_place'
         side:
           type: string
           enum:
@@ -13270,6 +13327,14 @@ components:
         then:
           required:
           - isUmbrella
+      - if:
+          properties:
+            isOverview:
+              const: false
+        then:
+          not:
+            required:
+            - place
     GenreGraph_relation:
       type: object
       required:
@@ -13287,6 +13352,7 @@ components:
           enum:
           - classification
           - derivation
+          - expression
           - influence
           - succession
         provenance:
@@ -13302,6 +13368,166 @@ components:
           $ref: '#/components/schemas/GenreGraph_identity'
         provenance:
           $ref: '#/components/schemas/GenreGraph_provenance'
+    LegacyGenreGraph:
+      title: Semantic genre graph, contract 8
+      type: object
+      required:
+      - contractVersion
+      - curationExportedOn
+      - nodes
+      - relations
+      - globalRoots
+      additionalProperties: false
+      properties:
+        contractVersion:
+          type: integer
+          enum:
+          - 8
+        curationExportedOn:
+          type: string
+          format: date-time
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegacyGenreGraph_node'
+        relations:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegacyGenreGraph_relation'
+        globalRoots:
+          type: array
+          items:
+            $ref: '#/components/schemas/LegacyGenreGraph_globalRoot'
+    LegacyGenreGraph_identity:
+      type: string
+      pattern: ^(Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$
+      maxLength: 255
+    LegacyGenreGraph_provenance:
+      type: object
+      required:
+      - decisionId
+      - source
+      - rationale
+      additionalProperties: false
+      properties:
+        decisionId:
+          type: string
+          minLength: 1
+        source:
+          type: string
+          minLength: 1
+        rationale:
+          type: string
+          minLength: 1
+    LegacyGenreGraph_node:
+      type: object
+      required:
+      - id
+      - name
+      - isOverview
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/LegacyGenreGraph_identity'
+        name:
+          type: string
+          minLength: 1
+        isOverview:
+          type: boolean
+        isUmbrella:
+          type: boolean
+        displayParentId:
+          $ref: '#/components/schemas/LegacyGenreGraph_identity'
+        side:
+          type: string
+          enum:
+          - pop
+        scene:
+          type: string
+          enum:
+          - commercial
+          - underground
+        summary:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        summarySourceUrl:
+          type: string
+          minLength: 1
+        image:
+          type: object
+          properties:
+            url:
+              type: string
+              pattern: ^https://
+              maxLength: 2048
+            pageUrl:
+              type: string
+              pattern: ^https://
+              maxLength: 2048
+            author:
+              type:
+              - string
+              - 'null'
+              minLength: 1
+            license:
+              type: string
+              minLength: 1
+            licenseUrl:
+              type:
+              - string
+              - 'null'
+              pattern: ^https?://
+              maxLength: 2048
+          required:
+          - url
+          - pageUrl
+          - author
+          - license
+          - licenseUrl
+          additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            isOverview:
+              const: true
+        then:
+          required:
+          - isUmbrella
+    LegacyGenreGraph_relation:
+      type: object
+      required:
+      - childId
+      - parentId
+      - type
+      - provenance
+      additionalProperties: false
+      properties:
+        childId:
+          $ref: '#/components/schemas/LegacyGenreGraph_identity'
+        parentId:
+          $ref: '#/components/schemas/LegacyGenreGraph_identity'
+        type:
+          enum:
+          - classification
+          - derivation
+          - influence
+          - succession
+        provenance:
+          $ref: '#/components/schemas/LegacyGenreGraph_provenance'
+    LegacyGenreGraph_globalRoot:
+      type: object
+      required:
+      - nodeId
+      - provenance
+      additionalProperties: false
+      properties:
+        nodeId:
+          $ref: '#/components/schemas/LegacyGenreGraph_identity'
+        provenance:
+          $ref: '#/components/schemas/LegacyGenreGraph_provenance'
     ArtistUploadRow:
       title: Artist upload row
       description: An artist NDJSON line. Older exports may omit optional fields.

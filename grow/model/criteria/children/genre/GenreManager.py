@@ -25,6 +25,7 @@ from grow.curation.rule_set import known_kinds
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
+from grow.model.curation.CurationEntryManager import OverviewLabelClash, deferred_overview_labels
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
@@ -303,7 +304,12 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             instance.has_name_conflict = False
             instance.save(update_fields=["has_name_conflict"])
             self._lock(instance)
-            self._upsert_rule(instance, "label_overrides", actor, display_label=instance.name)
+            if instance.genre_graph_id and instance.graph_node.is_overview:
+                upsert_admin_rule(
+                    "label_overrides", {"item_id": instance.genre_graph_id, "display_label": instance.name}, actor
+                )
+            else:
+                self._upsert_rule(instance, "label_overrides", actor, display_label=instance.name)
             if self._is_local_item(instance):
                 self._relabel_addition(instance, actor)
         HistoryEntry.objects.record(
@@ -558,18 +564,33 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             taken.add(name.lower())
         # Park renamed rows on their uuid first, so names can be swapped within the group without
         # tripping the unique-name constraint mid-loop.
-        for uuid, name in names.items():
-            if name != genres[uuid].name:
-                self.filter(pk=genres[uuid].pk).update(_name=str(uuid))
-        for uuid, name in names.items():
-            genre = genres[uuid]
-            if name != genre.name:
-                self.update_instance(genre, actor=actor, name=name)
-            elif genre.has_name_conflict:
-                genre.has_name_conflict = False
-                genre.save(update_fields=["has_name_conflict"])
-                self._lock(genre)
-                HistoryEntry.objects.record(genre, action=HistoryAction.NAME_CONFLICT_RESOLVED, actor=actor)
+        # The labels are judged once the batch is final: a swap passes through intermediate states that clash.
+        try:
+            with deferred_overview_labels():
+                for uuid, name in names.items():
+                    if name != genres[uuid].name:
+                        self.filter(pk=genres[uuid].pk).update(_name=str(uuid))
+                for uuid, name in names.items():
+                    genre = genres[uuid]
+                    if name != genre.name:
+                        self.update_instance(genre, actor=actor, name=name)
+                    elif genre.has_name_conflict:
+                        genre.has_name_conflict = False
+                        genre.save(update_fields=["has_name_conflict"])
+                        self._lock(genre)
+                        HistoryEntry.objects.record(genre, action=HistoryAction.NAME_CONFLICT_RESOLVED, actor=actor)
+        except InvalidRow as e:
+            message = f"Can't record this edit in label_overrides: {e.errors['display_label']}"
+            if isinstance(e, OverviewLabelClash):
+                # The refused entry is a genre of this group: its row is the one the admin must change.
+                owner = next((g for g in genres.values() if e.key in (g.genre_graph_id, g.wikidata_id)), None)
+                if owner is not None:
+                    raise AppValidationException(
+                        field_name=str(owner.uuid),
+                        message=message,
+                        field_validation_error_code=FieldValidationErrorCode.NAME_DUPLICATE,
+                    ) from e
+            raise invalid("display_label", message) from e
 
     def get_unaccepted_roots(self, user: Any) -> list[Genre]:
         return list(self.filter(user=user, is_unaccepted_root=True, is_excluded=False).order_by("_name"))

@@ -227,7 +227,7 @@ class TestCriteriaDetail(GenreTestCase):
         parent = self.model_fixture_factory.create_genre("Canonical parent")
         child = self.model_fixture_factory.create_genre("Canonical child", parent=parent)
         regional = self.model_fixture_factory.create_genre("Regional child", tree_name="regional")
-        link_extra_parents(regional, parent, child)
+        link_extra_parents(regional, child)
         regional_child = self.model_fixture_factory.create_genre(
             "Regional grandchild", parent=regional, tree_name="regional"
         )

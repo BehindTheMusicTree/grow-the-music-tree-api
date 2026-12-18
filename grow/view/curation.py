@@ -231,14 +231,17 @@ class CurationEntriesView(CurationView):
         if list_name == GENRE_ALIAS_LIST:
             row = prepare_alias_write(row)
         parsed = _validate(list_name, row)
-        entry = CurationEntry.objects.create(
-            actor=request.user,
-            user=None,
-            list_name=list_name,
-            key=parsed.key,
-            values=parsed.values,
-            reason=parsed.reason,
-        )
+        try:
+            entry = CurationEntry.objects.create(
+                actor=request.user,
+                user=None,
+                list_name=list_name,
+                key=parsed.key,
+                values=parsed.values,
+                reason=parsed.reason,
+            )
+        except InvalidRow as e:
+            raise ValidationError({"row": e.errors}) from e
         _apply_essential_songs(list_name, entry.row.get("item_id"), written_key=entry.key)
         return Response(_serialize(entry), status=status.HTTP_201_CREATED)
 
@@ -248,7 +251,7 @@ class CurationEntryView(CurationView):
 
     def _get(self, list_name: str, uuid: str) -> CurationEntry:
         _check_list(list_name)
-        lock_writes(_entries())
+        lock_writes(_entries(), projects_names=list_name == "label_overrides")
         return get_object_or_404(_entries(), list_name=list_name, uuid=uuid)
 
     @extend_schema(operation_id="v1_curation_entries_retrieve", responses=CurationRuleSerializer)
@@ -266,9 +269,12 @@ class CurationEntryView(CurationView):
         row = _row(request)
         row = prepare_alias_write(row, entry) if list_name == GENRE_ALIAS_LIST else {**entry.row, **row}
         parsed = _validate(list_name, row, exclude_pk=entry.pk)
-        entry = CurationEntry.objects.update_instance(
-            entry, actor=request.user, key=parsed.key, values=parsed.values, reason=parsed.reason
-        )
+        try:
+            entry = CurationEntry.objects.update_instance(
+                entry, actor=request.user, key=parsed.key, values=parsed.values, reason=parsed.reason
+            )
+        except InvalidRow as e:
+            raise ValidationError({"row": e.errors}) from e
         _apply_essential_songs(list_name, old_item_id, entry.row.get("item_id"), written_key=entry.key)
         return Response(_serialize(entry))
 

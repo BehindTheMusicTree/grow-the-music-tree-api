@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 from django.db import DatabaseError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
-from the_music_tree_genre_graph import GenreGraph
+from the_music_tree_genre_graph import GenreGraph, GraphValidationError
 
 APP = "the_music_tree_genre_kit"
 BEFORE = (APP, "0031_trackplaylistrel_genre_track_idx")
@@ -87,7 +87,8 @@ def test_conversions_drop_overview_type_and_derive_umbrellas():
     assert migration.to_v7(V7) is None
     assert migration.to_v7(V8) == restored(V8)
     assert migration.to_v8(restored(V8)) == V8
-    GenreGraph(V8)
+    with pytest.raises(GraphValidationError, match="Invalid graph contract"):
+        GenreGraph(V8)
 
 
 @pytest.mark.django_db(transaction=True)

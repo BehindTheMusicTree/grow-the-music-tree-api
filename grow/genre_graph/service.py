@@ -1,6 +1,6 @@
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from uuid import UUID, uuid4
 
 from django.db import connection, transaction
@@ -37,6 +37,7 @@ from grow.genre_graph.cardinality import find_cardinality_violations
 from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.curation_export import load_curation_export, parse_curation_exported_on
 from grow.genre_graph.models import GenreGraphImport
+from grow.genre_graph.overview_names import label_holders, resolve_overview_names
 from grow.genre_graph.overview_transfers import (
     OVERVIEW_REPLACEMENT_PREFIX,
     OVERVIEW_REPLACEMENT_RATIONALE,
@@ -123,7 +124,8 @@ def reference_dataset() -> GenreGraphDataset:
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
     except GenreGraphDataset.DoesNotExist as error:
         raise GraphValidationError(_NO_REFERENCE_DATASET) from error
-    if dataset.contract_version != GRAPH_CONTRACT_VERSION:
+    # The v8 projections remain readable until Gold replaces them. Never parse a v8 archive as v9.
+    if dataset.contract_version not in (8, GRAPH_CONTRACT_VERSION):
         raise GraphValidationError(
             f"Stored reference graph is not in contract {GRAPH_CONTRACT_VERSION}: re-import required"
         )
@@ -384,6 +386,88 @@ def _report_cardinality_violations(graph: GenreGraph) -> None:
     )
 
 
+def _project_overview_names(nodes: list[dict]) -> dict[str, str]:
+    curated = dict(
+        CurationEntry.objects.filter(user=None, list_name="label_overrides").values_list("key", "values__display_label")
+    )
+    names, findings = resolve_overview_names(nodes, curated)
+    reason = CurationReviewItem.Reason.OVERVIEW_NAME_AMBIGUOUS
+    CurationReviewItem.objects.filter(reason=reason).delete()
+    # The item names an overview still waiting for a curated label; regular genres sharing the label stay in the evidence only.
+    undecided = {node["id"] for node in nodes if node["isOverview"] and node["id"] not in curated}
+    CurationReviewItem.objects.bulk_create(
+        CurationReviewItem(
+            column="item_id",
+            item_id=next(member for member in finding.members if member in undecided),
+            reason=reason,
+            evidence=asdict(finding),
+        )
+        for finding in findings
+    )
+    return names
+
+
+def overview_label_state() -> tuple[list[dict], dict[str, str]] | None:
+    """Nodes and curated label overrides the overview labels are judged on, read from the live graph; None without one."""
+    if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
+        return None
+    nodes = current_payload(reference_dataset())["nodes"]
+    curated = dict(
+        CurationEntry.objects.filter(user=None, list_name="label_overrides").values_list("key", "values__display_label")
+    )
+    return nodes, curated
+
+
+def _live_local_names(nodes: list[dict], curated: dict[str, str]) -> dict[str, str]:
+    """Names the uncurated `LOCAL:` non-overview genres show now. Renaming one writes no label override, so its payload
+    name stays stale until the next import."""
+    identities = [
+        node["id"]
+        for node in nodes
+        if node["id"].startswith("LOCAL:") and not node["isOverview"] and node["id"] not in curated
+    ]
+    return dict(
+        Genre.objects.filter(user__isnull=True, genre_graph_id__in=identities).values_list("genre_graph_id", "_name")
+    )
+
+
+def overview_label_conflicts(
+    state: tuple[list[dict], dict[str, str]] | None, labels: dict[str, str], vacated: tuple[str, ...] = ()
+) -> dict[str, str]:
+    """Refused keys of a write batch (key -> holder id) judged on `state`, as `overview_label_state` read it, with the
+    live names of the uncurated `LOCAL:` genres as they stand when this is called."""
+    if state is None or not labels:
+        return {}
+    nodes, curated = state
+    return label_holders(nodes, curated, labels, vacated, live_names=_live_local_names(nodes, curated))
+
+
+def overview_label_conflict(key: str, label: str, previous_key: str | None = None) -> str | None:
+    """Id of the node already shown as `label` if `key` takes it, else None, read from the live graph. `previous_key`
+    is the key of the entry this write moves, if any."""
+    vacated = () if previous_key is None else (previous_key,)
+    return overview_label_conflicts(overview_label_state(), {key: label}, vacated).get(key)
+
+
+def refresh_overview_names() -> None:
+    """Called under the curation write lock. Do not lock the dataset after it.
+
+    Removing an override restores the current raw payload, which can still contain a Silver label until the next run.
+    """
+    if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
+        return
+    names = _project_overview_names(current_payload(reference_dataset())["nodes"])
+    changed = []
+    for genre in Genre.objects.filter(user=None, genre_graph_id__in=names).only("genre_graph_id", "_name"):
+        name = names[genre.genre_graph_id]
+        if genre._name != name:
+            genre._name = name
+            changed.append(genre)
+    if changed:
+        Genre.objects.bulk_update(changed, ["_name"], batch_size=250)
+        GenreTreeVersion.objects.filter(pk=1).update(token=uuid4())
+
+
 def _publish_revision(
     *,
     dataset,
@@ -405,6 +489,8 @@ def _publish_revision(
         curation_exported_on=exported_on,
     )
     with report_step("publish_graph_revision"):
+        payload = graph.to_payload()
+        names = _project_overview_names(payload["nodes"])
         nodes = {node.identity: node for node in dataset.nodes.all()}
         # Bind first so distinct concepts can use the same display label.
         # An adopted legacy row is bound for the first time here, so a rename hands it the id like a new row.
@@ -433,7 +519,7 @@ def _publish_revision(
                     graph_node=nodes[identity],
                     genre_graph_id=identity,
                     user=None,
-                    _name=data["name"],
+                    _name=names.get(identity, data["name"]),
                     tree_name=tree_name,
                     is_umbrella=data.get("isUmbrella", False),
                 )
@@ -442,7 +528,7 @@ def _publish_revision(
             else:
                 # The complete semantic graph was validated above; legacy per-node saves
                 # would validate a temporary display projection while bindings are rebuilt.
-                genre._name = data["name"]
+                genre._name = names.get(identity, data["name"])
                 genre.tree_name = tree_name
                 genre.is_umbrella = data.get("isUmbrella", False)
                 metadata.append(genre)
@@ -458,7 +544,7 @@ def _publish_revision(
             projection.append(genre)
         Genre.objects.bulk_update(projection, ["parent", "root"], batch_size=250)
         placed = _place_kept_genres(genres, set(kept), nodes) if kept is not None else None
-        project_classification_parents(graph.to_payload())
+        project_classification_parents(payload)
         project_genre_closures(DATASET_KEY)
     if placed is not None:
         _report_kept_genres(placed)
@@ -628,6 +714,7 @@ def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) ->
         current = GenreGraphDataset.objects.select_for_update().filter(pk=DATASET_KEY).first()
     if current is None:
         raise GraphValidationError(_NO_REFERENCE_DATASET)
+    lock_writes(CurationEntry.objects.filter(user=None))
     with report_step("lock_graph_curation"):
         state = _curation_state()
     materialization = SongMaterialization(dataset_key=DATASET_KEY, initial=False)

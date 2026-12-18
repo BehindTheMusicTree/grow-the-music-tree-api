@@ -328,7 +328,7 @@ def test_cold_1710_node_shared_ancestry_publication_uses_staged_closure():
     parent_ids = [f"LOCAL:parent-{index}" for index in range(8)]
     leaf_ids = [f"LOCAL:leaf-{index}" for index in range(1701)]
     payload = {
-        "contractVersion": 8,
+        "contractVersion": 9,
         "curationExportedOn": "2026-11-14T00:00:00Z",
         "nodes": [
             {"id": identity, "name": identity, "isOverview": False}
