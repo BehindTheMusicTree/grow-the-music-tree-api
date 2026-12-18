@@ -108,3 +108,16 @@ def test_label_holder_compares_the_qualified_names_the_tree_shows():
     # Uncurated homonyms keep their raw name taken, as the resolver reserves it.
     assert label_holder(nodes, {}, "LOCAL:c", "music of Mesopotamia") == "LOCAL:a"
     assert label_holder(nodes, {"LOCAL:a": "Ancient"}, "LOCAL:c", "music of Mesopotamia") == "LOCAL:b"
+
+
+def test_label_holder_reads_the_names_shown_before_the_write():
+    # A has no place evidence: its override is what keeps B and C qualified, so A's own override must still count.
+    nodes = [
+        {"id": "LOCAL:a", "name": "X", "isOverview": True, "place": {}},
+        {"id": "LOCAL:b", "name": "X", "isOverview": True, "place": {"kind": "country"}},
+        {"id": "LOCAL:c", "name": "X", "isOverview": True, "place": {"kind": "city"}},
+    ]
+    assert label_holder(nodes, {"LOCAL:a": "Z"}, "LOCAL:a", "X (country)") == "LOCAL:b"
+    # Moving A's override to C frees its label, and A shows its raw name afterwards.
+    assert label_holder(nodes, {"LOCAL:a": "Z"}, "LOCAL:c", "Z") == "LOCAL:a"
+    assert label_holder(nodes, {"LOCAL:a": "Z"}, "LOCAL:c", "Z", vacated="LOCAL:a") is None

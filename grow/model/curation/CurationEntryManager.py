@@ -41,11 +41,11 @@ class CurationEntryManager(StandardResourceManager):
         refresh_overview_names()
 
     @staticmethod
-    def _check_overview_label(pk: Any, key: str, values: dict[str, Any]) -> None:
+    def _check_overview_label(previous_key: str | None, key: str, values: dict[str, Any]) -> None:
         from grow.genre_graph.service import overview_label_conflict
 
         label = values["display_label"]
-        if holder := overview_label_conflict(key, label, exclude_pk=pk):
+        if holder := overview_label_conflict(key, label, previous_key=previous_key):
             # Refused, not qualified: the curator chose this text, and every write path must keep the same rule.
             raise InvalidRow({"display_label": f'"{label}" is already shown by {holder}'})
 
@@ -77,7 +77,7 @@ class CurationEntryManager(StandardResourceManager):
         refresh = self._lock_overview_names(instance.list_name, instance.user_id)
         if refresh:
             self._check_overview_label(
-                instance.pk, kwargs.get("key", instance.key), kwargs.get("values", instance.values)
+                instance.key, kwargs.get("key", instance.key), kwargs.get("values", instance.values)
             )
         old_value = self._snapshot(instance)
         instance = super().update_instance(instance, **kwargs)

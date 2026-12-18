@@ -108,19 +108,26 @@ def resolve_overview_names(
     return names, [findings[key] for key in sorted(findings)]
 
 
-def label_holder(nodes: Iterable[dict], curated: Mapping[str, str], identity: str, label: str) -> str | None:
+def label_holder(
+    nodes: Iterable[dict], curated: Mapping[str, str], identity: str, label: str, vacated: str | None = None
+) -> str | None:
     """Id of another node already shown as `label` once `identity` takes it, or None when the label is free.
 
-    Compares the names the tree shows. An uncurated node also keeps its raw name taken, as the resolver reserves it."""
+    `curated` is the state before the write, so the names are the ones shown now: removing the entry first would
+    reshuffle the qualifications of other nodes. `vacated` is the key this write moves away from: it shows its raw name
+    afterwards. An uncurated node also keeps its raw name taken, as the resolver reserves it."""
     nodes = list(nodes)
     shown, _ = resolve_overview_names(nodes, curated)
     target = _key(label)
     for node in nodes:
         if node["id"] == identity:
             continue
-        names = {shown.get(node["id"], node["name"])}
-        if node["id"] not in curated:
-            names.add(node["name"])
+        if node["id"] == vacated:
+            names = {node["name"]}
+        else:
+            names = {shown.get(node["id"], node["name"])}
+            if node["id"] not in curated:
+                names.add(node["name"])
         if target in {_key(name) for name in names}:
             return node["id"]
     return None

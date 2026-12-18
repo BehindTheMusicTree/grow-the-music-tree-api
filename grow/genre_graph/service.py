@@ -1,7 +1,6 @@
 import json
 import re
 from dataclasses import asdict, dataclass
-from typing import Any
 from uuid import UUID, uuid4
 
 from django.db import connection, transaction
@@ -408,16 +407,16 @@ def _project_overview_names(nodes: list[dict]) -> dict[str, str]:
     return names
 
 
-def overview_label_conflict(key: str, label: str, exclude_pk: Any = None) -> str | None:
-    """Id of the node already shown as `label` if `key` takes it, else None, read from the live graph. The entry at
-    `exclude_pk` is the one being written: it does not keep its previous label."""
+def overview_label_conflict(key: str, label: str, previous_key: str | None = None) -> str | None:
+    """Id of the node already shown as `label` if `key` takes it, else None, read from the live graph. `previous_key`
+    is the key of the entry this write moves, if any."""
     if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
         return None
     nodes = current_payload(reference_dataset())["nodes"]
-    entries = CurationEntry.objects.filter(user=None, list_name="label_overrides")
-    if exclude_pk is not None:
-        entries = entries.exclude(pk=exclude_pk)
-    return label_holder(nodes, dict(entries.values_list("key", "values__display_label")), key, label)
+    curated = dict(
+        CurationEntry.objects.filter(user=None, list_name="label_overrides").values_list("key", "values__display_label")
+    )
+    return label_holder(nodes, curated, key, label, vacated=previous_key)
 
 
 def refresh_overview_names() -> None:
