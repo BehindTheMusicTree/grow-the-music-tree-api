@@ -78,10 +78,11 @@ class TestCase(AppTestCase):
         assert "Rock" in [row["criteria"] and row["criteria"]["name"] for row in response.json()]
 
     def test_tree_matches_list_except_tree_only_payload_omissions(self):
-        metal = self.model_fixture_factory.create_genre("Metal", summary="Heavy", wikidata_id="Q38848")
+        self.model_fixture_factory.create_genre("Metal", summary="Heavy", wikidata_id="Q38848")
         punk = Genre.objects.get(name="Punk")
         regional = Genre.objects.get(name="Italian progressive rock")
-        link_extra_parents(regional, self.rock, metal)
+        # A regional genre has one global original (expression): a second global parent is rejected.
+        link_extra_parents(regional, self.rock)
         self.model_fixture_factory.create_genre("Zeuhl", parent=regional, tree_name="regional")
         self.model_fixture_factory.create_song(title="Song", genre=punk)
         self.model_fixture_factory.create_tag("Live")

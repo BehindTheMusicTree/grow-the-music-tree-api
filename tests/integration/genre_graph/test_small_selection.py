@@ -129,7 +129,9 @@ def test_genre_tree_and_grouped_counts(songs):
     assert tree.status_code == counts.status_code == 200
     dub, french_dub = [str(_genre(identity).pk) for identity in ("LOCAL:dub", "LOCAL:french-dub")]
     assert {node["uuid"] for node in tree.json()["nodes"]} >= {dub, french_dub}
-    assert {"parentId": dub, "childId": french_dub} in tree.json()["edges"]
+    # v9: french dub is an expression of dub, not a tree edge; its tree edge is its display parent, france.
+    assert {"parentId": dub, "childId": french_dub} not in tree.json()["edges"]
+    assert {"parentId": str(_genre("LOCAL:france").pk), "childId": french_dub} in tree.json()["edges"]
     for result in counts.json()["results"]:
         genre = result["genreId"] or "genreless"
         assert client.get(reverse("genre-selection-counts"), {"genre": genre}).json() == result
@@ -193,7 +195,7 @@ def test_genre_tree_keeps_one_node_per_genre_and_every_parent_edge(songs):
     assert {(edge["parentId"], edge["childId"]) for edge in body["edges"]} == expected
     french_dub = _genre("LOCAL:french-dub")
     incoming = {(edge["parentId"], edge["childId"]) for edge in body["edges"] if edge["childId"] == str(french_dub.pk)}
-    assert incoming == {(str(_genre(identity).pk), str(french_dub.pk)) for identity in ("LOCAL:dub", "LOCAL:france")}
+    assert incoming == {(str(_genre("LOCAL:france").pk), str(french_dub.pk))}
 
 
 def test_selection_uses_all_published_paths_without_duplicate_songs(songs, payload):
@@ -202,8 +204,17 @@ def test_selection_uses_all_published_paths_without_duplicate_songs(songs, paylo
     dub = _genre("LOCAL:dub")
     direct = next(r for r in payload["relations"] if r["childId"] == "LOCAL:dub")
     through_roots = {**direct, "parentId": "LOCAL:roots"}
-    outside_reggae = {**direct, "parentId": "LOCAL:country"}
+    # A regional parent would make dub regional under reggae (global): the outside path needs a global root.
+    payload["nodes"].append({"id": "LOCAL:outside-global", "name": "Outside global", "isOverview": False})
+    payload["globalRoots"].append(
+        {
+            "nodeId": "LOCAL:outside-global",
+            "provenance": {"decisionId": "test-outside-global", "source": "fixture", "rationale": "Synthetic."},
+        }
+    )
+    outside_reggae = {**direct, "parentId": "LOCAL:outside-global"}
     mapping = {genre.graph_node.identity: str(genre.pk) for genre in Genre.objects.select_related("graph_node")}
+    mapping["LOCAL:outside-global"] = None
     dataset = reference_dataset()
     payload["relations"] += [through_roots, outside_reggae]
     artist = ModelFixtureFactory(None).create_artist("Dub fixture artist")
