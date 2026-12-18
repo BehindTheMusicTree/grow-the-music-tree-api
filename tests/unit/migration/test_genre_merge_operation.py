@@ -6,9 +6,9 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
-BEFORE = [("grow", "0206_artist_selection_counts")]
-AFTER = [("grow", "0207_genre_merge_operation")]
-migration = importlib.import_module("grow.migrations.0207_genre_merge_operation")
+BEFORE = [("grow", "0208_region_parent_overrides_curation_list")]
+AFTER = [("grow", "0209_genre_merge_operation")]
+migration = importlib.import_module("grow.migrations.0209_genre_merge_operation")
 
 
 def migrate(targets):

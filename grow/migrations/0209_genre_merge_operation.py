@@ -37,7 +37,7 @@ def forwards(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0206_artist_selection_counts"),
+        ("grow", "0208_region_parent_overrides_curation_list"),
     ]
 
     operations = [
