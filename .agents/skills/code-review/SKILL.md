@@ -26,9 +26,9 @@ Flag any PR that:
 
 Read `.agents/rules/migrations.md` before reviewing migration changes. Check model changes have matching migrations and validate MTI database/state behavior; hand-authored operations may be necessary.
 
-## Cross-repo dependency pins
+## Dependency pins
 
-`pyproject.toml` directly pins `the-music-tree-genre-kit` via a Git tag; `uv.lock` records its transitive dependencies, including api-kit. When reviewing a PR that bumps either pin, confirm it points at a real tag on that package's `main` (not a feature branch), that the corresponding change has already merged and gone green in its own CI, and that `uv.lock` was regenerated in the same commit — a stale lockfile after a pin bump is easy to miss in review. Also watch for git-ref conflicts: if two dependencies-of-dependencies pin the same shared package to different refs, `uv lock` fails even when one ref is a strict ancestor of the other (uv does not do content-based dedup across git refs).
+The API Kit and the Genre Kit are uv workspace members under `packages/`, edited in this repo, so they have no Git pin to bump. `the-music-tree-genre-graph` (a genre-kit dependency) is pinned by version from PyPI in `uv.lock`. When reviewing a change to its version, confirm the release exists on PyPI and that `uv.lock` was regenerated in the same commit; a stale lockfile is easy to miss in review.
 
 ## Perf routing
 
