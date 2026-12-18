@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Adds `load_song_umbrella_vectors()` and the versioned `fixtures/song_umbrella_v1.json`: shared cases for song assignments to umbrella genres (assignment before or after the first child, subgenre refinement), consumed by the API and Gold tests. No schema change.
+
 ## 0.8.0
 
 - Adds the version 2 dated graph: `region_map_graph` (`schemaVersion: 2`), with dated `parents` of relation `political`, `cultural` or `point`, no intrinsic `kind` and no reverse lists. `region_map_graph_errors(graph)` validates coverage over the inclusive selector bounds, overlaps, cycles and area chains. Hidden regions are not part of version 2. The version 1 `region_map` and `hidden_regions` schemas are unchanged.
