@@ -28,6 +28,8 @@ class CurationReviewItem(models.Model):
         GENRE_NOT_IN_GRAPH = "genre_not_in_graph"
         """A genre grow holds with no node in the reference graph (a `LOCAL:` genre Gold stopped emitting) is kept by
         the import; `item_id` is its `wikidata_id` (empty if none) and `evidence` its uuid, kept parent and songs."""
+        OVERVIEW_NAME_AMBIGUOUS = "overview_name_ambiguous"
+        """Homonyms without a safe distinction. The first sorted member identifies the group in evidence."""
         CLASSIFICATION_CARDINALITY = "classification_cardinality"
         """A genre of the imported graph with too many lineage parents: a global genre has at most one (none for a
         global root) and a regional genre at most one global parent. Reported, never rejected."""
@@ -41,7 +43,7 @@ class CurationReviewItem(models.Model):
         Reason.ALIAS_TARGET_INELIGIBLE,
         Reason.ALIAS_SOURCE_AUTO_RESOLVED,
     )
-    GRAPH_REASONS = (Reason.GENRE_NOT_IN_GRAPH, Reason.CLASSIFICATION_CARDINALITY)
+    GRAPH_REASONS = (Reason.GENRE_NOT_IN_GRAPH, Reason.CLASSIFICATION_CARDINALITY, Reason.OVERVIEW_NAME_AMBIGUOUS)
     """Alerts grow computes when it imports the reference graph; the pipeline's reports neither send nor clear them."""
     SYNTHETIC_OVERVIEW_REASONS = (
         Reason.SYNTHETIC_OVERVIEW_SUPERSEDED,
@@ -73,7 +75,9 @@ class CurationReviewItem(models.Model):
                     & models.Q(key__isnull=True)
                     & (
                         models.Q(reason__startswith="synthetic_overview_")
-                        | models.Q(reason__in=["genre_not_in_graph", "classification_cardinality"])
+                        | models.Q(
+                            reason__in=["genre_not_in_graph", "classification_cardinality", "overview_name_ambiguous"]
+                        )
                     )
                 ),
                 name="curation_review_item_rule_xor_list_key",

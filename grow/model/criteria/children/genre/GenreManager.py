@@ -303,7 +303,12 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             instance.has_name_conflict = False
             instance.save(update_fields=["has_name_conflict"])
             self._lock(instance)
-            self._upsert_rule(instance, "label_overrides", actor, display_label=instance.name)
+            if instance.genre_graph_id and instance.graph_node.is_overview:
+                upsert_admin_rule(
+                    "label_overrides", {"item_id": instance.genre_graph_id, "display_label": instance.name}, actor
+                )
+            else:
+                self._upsert_rule(instance, "label_overrides", actor, display_label=instance.name)
             if self._is_local_item(instance):
                 self._relabel_addition(instance, actor)
         HistoryEntry.objects.record(

@@ -390,9 +390,11 @@ import run (it avoids the `query_timeout` 503 of the synchronous `PUT` at prod s
 
 The kit's lineage routes `GET /v1/{genres,tags}/tree/` and `POST /v1/{genres,tags}/tree/import/` answer 405, and the admin no longer writes parents through the legacy `parent` field: the graph is the only source. The lineage tables (`CriteriaLineageRel` and the additional/secondary parent links) were dropped in migration 0193.
 
-Both operations require `contractVersion: 8`. An overview is umbrella exactly when it has a member (a `classification` child). A classification (restricted or a regional expression) can coexist
-with derivation on the same directed pair. An explicit influence on a pair already classified or derived is rejected
-with 400 before publication. Derivation and influence alone grant no semantic descendant access.
+Both graph import operations require `contractVersion: 9`. Deploy the reader before the v9 producer and coordinate the switch before the next import. Until replacement, the graph GET returns the stored v8 payload verbatim, and selection, tree reads and curation export use the existing projections. Supply that revision, UUID mapping and explicit retirements for the first v9 import. Failed publication rolls back to v8. The API does not infer v9 relationships from old archives: merges and restores require a v9 graph.
+
+Classification stays within one scope. A regional genre can have one global original (`expression`), which grants selection access but is not a classification or display parent. Derivation requires a regional child and cannot duplicate classification. Derivation and influence alone grant no semantic descendant access. An overview is umbrella exactly when it has a classification child.
+
+Overview nodes may carry `place` evidence. The graph endpoint preserves raw labels. The tree, search and map lexicon use Grow's display labels: curated `label_overrides` take precedence, then homonyms are distinguished consistently by place kind, enclosing place or dates. Without enough evidence the names stay unchanged and one `overview_name_ambiguous` review item lists the group. Editing an override refreshes the projection immediately; deleting it restores the current graph label, which may still reflect an upstream override until the next import.
 
 `GET /v1/library/songs/<song UUID>/attributions/` returns `revision`,
 `membershipRevision`, `assignmentRevision`, complete direct `attributions`,

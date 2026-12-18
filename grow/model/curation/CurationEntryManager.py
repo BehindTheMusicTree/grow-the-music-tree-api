@@ -28,9 +28,24 @@ class CurationEntryManager(StandardResourceManager):
         """Text of a history snapshot holding `column: value`, to filter history without parsing JSON."""
         return json.dumps({column: value})[1:-1]
 
+    def _lock_overview_names(self, list_name: str, user_id: Any) -> bool:
+        if list_name != "label_overrides" or user_id is not None:
+            return False
+        lock_writes(self.filter(user=None), projects_names=True)
+        return True
+
+    @staticmethod
+    def _refresh_overview_names() -> None:
+        from grow.genre_graph.service import refresh_overview_names
+
+        refresh_overview_names()
+
     @transaction.atomic
     def create(self, actor: Any = None, **kwargs) -> CurationEntry:
+        refresh = self._lock_overview_names(kwargs["list_name"], kwargs.get("user_id", kwargs.get("user")))
         instance = super().create(**kwargs)
+        if refresh:
+            self._refresh_overview_names()
         HistoryEntry.objects.record(
             instance, action=HistoryAction.CREATED, actor=actor, new_value=self._snapshot(instance)
         )
@@ -48,8 +63,11 @@ class CurationEntryManager(StandardResourceManager):
     @transaction.atomic
     def update_instance(self, instance: CurationEntry, actor: Any = None, **kwargs) -> CurationEntry:
         self._clear_alias_review(instance)
+        refresh = self._lock_overview_names(instance.list_name, instance.user_id)
         old_value = self._snapshot(instance)
         instance = super().update_instance(instance, **kwargs)
+        if refresh:
+            self._refresh_overview_names()
         HistoryEntry.objects.record(
             instance,
             action=HistoryAction.UPDATED,
@@ -62,10 +80,13 @@ class CurationEntryManager(StandardResourceManager):
     @transaction.atomic
     def delete_instance(self, instance: CurationEntry, actor: Any = None) -> None:
         self._clear_alias_review(instance)
+        refresh = self._lock_overview_names(instance.list_name, instance.user_id)
         HistoryEntry.objects.record(
             instance, action=HistoryAction.DELETED, actor=actor, old_value=self._snapshot(instance)
         )
         instance.delete()
+        if refresh:
+            self._refresh_overview_names()
 
     @transaction.atomic
     def upsert(

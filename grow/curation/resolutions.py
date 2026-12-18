@@ -67,7 +67,7 @@ def apply_wikidata_resolutions(remaps: list[dict[str, Any]], review: list[dict[s
     with `review` plus the remaps clashing with another entry; the region map's synthetic overview alerts are left
     alone. A remap whose entry or `from` id is gone is skipped: an admin already fixed it."""
     entries = CurationEntry.objects.filter(user=None)
-    lock_writes(entries)
+    lock_writes(entries, projects_names=any(r.get("list") == "label_overrides" for r in remaps))
     review = list(review)
     edge_remaps = [r for r in remaps if _is_edge_item(r)]
     remaps = [r for r in remaps if not _is_edge_item(r)]

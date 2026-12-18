@@ -7,6 +7,7 @@ from django.db import transaction
 from grow.curation.edges import upsert_edge_row
 from grow.curation.rows import import_csv_dir
 from grow.curation.rule_set import find_stored_violations
+from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.curation.CurationEntry import CurationEntry
 
 
@@ -19,6 +20,8 @@ class Command(BaseCommand):
     def handle(self, *args, directory: Path, **options) -> None:
         try:
             with transaction.atomic():
+                # Earlier lists can already hold the curation lock when label overrides are processed.
+                lock_catalogue_sources()
                 results = import_csv_dir(
                     directory,
                     # A batch can repair an intermediate chain; validate the final state before committing.

@@ -1,6 +1,9 @@
 """Seed helpers shared by perf/conftest.py and scripts/seed_dev_db.py (pure Python, no Django).
 
-The pinned Gold graph (`1_genre_graph.json.gz`) is posted as the pipeline posts it, to `genres/graph/import-runs/`.
+The pinned benchmark graph (`1_genre_graph.json.gz`) is posted as the pipeline posts it, to `genres/graph/import-runs/`.
+Until the first contract 9 Gold refresh, the v8 seed uses synthetic `perf:contract-9` edges: 766 single global
+originals become expressions and the three ambiguous parents of Q2913982 become derivations. Benchmark only;
+never infer editorial decisions from these edges.
 Songs carry a genre name only, so the assignments part resolves each name to a graph node.
 """
 

@@ -248,7 +248,7 @@ class CurationEntryView(CurationView):
 
     def _get(self, list_name: str, uuid: str) -> CurationEntry:
         _check_list(list_name)
-        lock_writes(_entries())
+        lock_writes(_entries(), projects_names=list_name == "label_overrides")
         return get_object_or_404(_entries(), list_name=list_name, uuid=uuid)
 
     @extend_schema(operation_id="v1_curation_entries_retrieve", responses=CurationRuleSerializer)

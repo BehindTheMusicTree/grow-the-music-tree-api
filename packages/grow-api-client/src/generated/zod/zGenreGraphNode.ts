@@ -3,6 +3,7 @@
 import * as z from 'zod';
 
 import { zGenreGraphIdentity } from './zGenreGraphIdentity.js';
+import { zGenreGraphPlace } from './zGenreGraphPlace.js';
 
 export const zGenreGraphNode = z.intersection(z.unknown(), z.object({
     id: zGenreGraphIdentity,
@@ -10,6 +11,7 @@ export const zGenreGraphNode = z.intersection(z.unknown(), z.object({
     isOverview: z.boolean(),
     isUmbrella: z.boolean().optional(),
     displayParentId: zGenreGraphIdentity.optional(),
+    place: zGenreGraphPlace.optional(),
     side: z.enum(['pop']).optional(),
     scene: z.enum(['commercial', 'underground']).optional(),
     summary: z.string().min(1).optional(),

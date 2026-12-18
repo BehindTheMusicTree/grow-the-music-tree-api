@@ -1941,9 +1941,9 @@ export type ReferenceGraph = {
     revision: string;
     membershipRevision: string;
     /**
-     * The reference graph payload, verbatim.
+     * The reference graph payload, verbatim. Reads remain on v8 until replacement.
      */
-    graph: GenreGraph;
+    graph: GenreGraph | LegacyGenreGraph;
     /**
      * Node identity to genre uuid.
      */
@@ -3161,10 +3161,10 @@ export type GenreTreeNode = {
 export type GenreTreeParentRefs = Array<string>;
 
 /**
- * Semantic genre graph, contract 8
+ * Semantic genre graph, contract 9
  */
 export type GenreGraph = {
-    contractVersion: 8;
+    contractVersion: 9;
     curationExportedOn: string;
     nodes: Array<GenreGraphNode>;
     relations: Array<GenreGraphRelation>;
@@ -3172,6 +3172,19 @@ export type GenreGraph = {
 };
 
 export type GenreGraphIdentity = string;
+
+export type GenreGraphPlace = unknown & {
+    id: string;
+    name: string;
+    kind?: 'country' | 'admin_unit' | 'city' | 'cultural_region' | 'macro_region';
+    startYear?: number;
+    endYear?: number;
+    isOngoing: boolean;
+    enclosing?: {
+        id: string;
+        name: string;
+    };
+};
 
 export type GenreGraphProvenance = {
     decisionId: string;
@@ -3185,6 +3198,7 @@ export type GenreGraphNode = unknown & {
     isOverview: boolean;
     isUmbrella?: boolean;
     displayParentId?: GenreGraphIdentity;
+    place?: GenreGraphPlace;
     side?: 'pop';
     scene?: 'commercial' | 'underground';
     summary?: string;
@@ -3202,13 +3216,64 @@ export type GenreGraphNode = unknown & {
 export type GenreGraphRelation = {
     childId: GenreGraphIdentity;
     parentId: GenreGraphIdentity;
-    type: 'classification' | 'derivation' | 'influence' | 'succession';
+    type: 'classification' | 'derivation' | 'expression' | 'influence' | 'succession';
     provenance: GenreGraphProvenance;
 };
 
 export type GenreGraphGlobalRoot = {
     nodeId: GenreGraphIdentity;
     provenance: GenreGraphProvenance;
+};
+
+/**
+ * Semantic genre graph, contract 8
+ */
+export type LegacyGenreGraph = {
+    contractVersion: 8;
+    curationExportedOn: string;
+    nodes: Array<LegacyGenreGraphNode>;
+    relations: Array<LegacyGenreGraphRelation>;
+    globalRoots: Array<LegacyGenreGraphGlobalRoot>;
+};
+
+export type LegacyGenreGraphIdentity = string;
+
+export type LegacyGenreGraphProvenance = {
+    decisionId: string;
+    source: string;
+    rationale: string;
+};
+
+export type LegacyGenreGraphNode = unknown & {
+    id: LegacyGenreGraphIdentity;
+    name: string;
+    isOverview: boolean;
+    isUmbrella?: boolean;
+    displayParentId?: LegacyGenreGraphIdentity;
+    side?: 'pop';
+    scene?: 'commercial' | 'underground';
+    summary?: string;
+    description?: string;
+    summarySourceUrl?: string;
+    image?: {
+        url: string;
+        pageUrl: string;
+        author: string | null;
+        license: string;
+        licenseUrl: string | null;
+    };
+};
+
+export type LegacyGenreGraphRelation = {
+    childId: LegacyGenreGraphIdentity;
+    parentId: LegacyGenreGraphIdentity;
+    type: 'classification' | 'derivation' | 'influence' | 'succession';
+    provenance: LegacyGenreGraphProvenance;
+};
+
+export type LegacyGenreGraphGlobalRoot = {
+    nodeId: LegacyGenreGraphIdentity;
+    provenance: LegacyGenreGraphProvenance;
 };
 
 /**
@@ -4745,9 +4810,9 @@ export type GrowResponseReferenceGraph = {
     revision: string;
     membershipRevision: string;
     /**
-     * The reference graph payload, verbatim.
+     * The reference graph payload, verbatim. Reads remain on v8 until replacement.
      */
-    graph: GrowResponseGenreGraph;
+    graph: GrowResponseGenreGraph | GrowResponseLegacyGenreGraph;
     /**
      * Node identity to genre uuid.
      */
@@ -4757,10 +4822,10 @@ export type GrowResponseReferenceGraph = {
 };
 
 /**
- * Semantic genre graph, contract 8
+ * Semantic genre graph, contract 9
  */
 export type GrowResponseGenreGraph = {
-    contractVersion: 8;
+    contractVersion: 9;
     curationExportedOn: string;
     nodes: Array<GrowResponseGenreGraphNode>;
     relations: Array<GrowResponseGenreGraphRelation>;
@@ -4773,6 +4838,7 @@ export type GrowResponseGenreGraphNode = unknown & {
     isOverview: boolean;
     isUmbrella?: boolean;
     displayParentId?: GrowResponseGenreGraphIdentity;
+    place?: GrowResponseGenreGraphPlace;
     side?: string;
     scene?: string;
     summary?: string;
@@ -4788,6 +4854,19 @@ export type GrowResponseGenreGraphNode = unknown & {
 };
 
 export type GrowResponseGenreGraphIdentity = string;
+
+export type GrowResponseGenreGraphPlace = unknown & {
+    id: string;
+    name: string;
+    kind?: string;
+    startYear?: number;
+    endYear?: number;
+    isOngoing: boolean;
+    enclosing?: {
+        id: string;
+        name: string;
+    };
+};
 
 export type GrowResponseGenreGraphRelation = {
     childId: GrowResponseGenreGraphIdentity;
@@ -4805,6 +4884,57 @@ export type GrowResponseGenreGraphProvenance = {
 export type GrowResponseGenreGraphGlobalRoot = {
     nodeId: GrowResponseGenreGraphIdentity;
     provenance: GrowResponseGenreGraphProvenance;
+};
+
+/**
+ * Semantic genre graph, contract 8
+ */
+export type GrowResponseLegacyGenreGraph = {
+    contractVersion: 8;
+    curationExportedOn: string;
+    nodes: Array<GrowResponseLegacyGenreGraphNode>;
+    relations: Array<GrowResponseLegacyGenreGraphRelation>;
+    globalRoots: Array<GrowResponseLegacyGenreGraphGlobalRoot>;
+};
+
+export type GrowResponseLegacyGenreGraphNode = unknown & {
+    id: GrowResponseLegacyGenreGraphIdentity;
+    name: string;
+    isOverview: boolean;
+    isUmbrella?: boolean;
+    displayParentId?: GrowResponseLegacyGenreGraphIdentity;
+    side?: string;
+    scene?: string;
+    summary?: string;
+    description?: string;
+    summarySourceUrl?: string;
+    image?: {
+        url: string;
+        pageUrl: string;
+        author: string | null;
+        license: string;
+        licenseUrl: string | null;
+    };
+};
+
+export type GrowResponseLegacyGenreGraphIdentity = string;
+
+export type GrowResponseLegacyGenreGraphRelation = {
+    childId: GrowResponseLegacyGenreGraphIdentity;
+    parentId: GrowResponseLegacyGenreGraphIdentity;
+    type: string;
+    provenance: GrowResponseLegacyGenreGraphProvenance;
+};
+
+export type GrowResponseLegacyGenreGraphProvenance = {
+    decisionId: string;
+    source: string;
+    rationale: string;
+};
+
+export type GrowResponseLegacyGenreGraphGlobalRoot = {
+    nodeId: GrowResponseLegacyGenreGraphIdentity;
+    provenance: GrowResponseLegacyGenreGraphProvenance;
 };
 
 export type GrowResponseGraphTokens = {
@@ -6962,6 +7092,8 @@ export type GenreTreeParentRefsWritable = Array<string>;
 
 export type GenreGraphIdentityWritable = string;
 
+export type LegacyGenreGraphIdentityWritable = string;
+
 /**
  * * `healthy` - healthy
  * * `degraded` - degraded
@@ -7550,6 +7682,8 @@ export type GrowResponseCriteriaOverviewWritable = {
 };
 
 export type GrowResponseGenreGraphIdentityWritable = string;
+
+export type GrowResponseLegacyGenreGraphIdentityWritable = string;
 
 export type GrowResponseGenreNameConflictGroupWritable = {
     name: string;

@@ -1,0 +1,85 @@
+from copy import deepcopy
+from itertools import permutations
+
+import pytest
+
+from grow.genre_graph.overview_names import NameFinding, resolve_overview_names
+
+
+def overview(identity, name="music of Georgia", **place):
+    return {"id": identity, "name": name, "isOverview": True, "place": place}
+
+
+def test_ambiguous_group_and_curated_escape():
+    name = "music of Mesopotamia"
+    local, other = "LOCAL:region-q11767", "Q6942178"
+    nodes = [overview(local, name, kind="cultural_region"), {"id": other, "name": name, "isOverview": True}]
+    assert resolve_overview_names(nodes, {}) == (
+        {local: name, other: name},
+        [NameFinding(name, (local, other), {other: ("nature", "enclosing", "period")})],
+    )
+    assert resolve_overview_names(nodes, {other: "Ancient Mesopotamia"}) == (
+        {local: name, other: "Ancient Mesopotamia"},
+        [],
+    )
+    nodes[1]["place"] = {"kind": "country"}
+    assert resolve_overview_names(nodes, {}) == ({local: f"{name} (cultural region)", other: f"{name} (country)"}, [])
+
+
+def test_minimal_symmetric_reversible_and_order_independent():
+    nodes = [
+        overview("a", kind="country", enclosing={"name": "Caucasus"}),
+        overview(
+            "b", "Music  of \N{FULLWIDTH LATIN CAPITAL LETTER G}eorgia", kind="admin_unit", enclosing={"name": "US"}
+        ),
+    ]
+    original = deepcopy(nodes)
+    for order in permutations(nodes):
+        assert resolve_overview_names(order, {}) == (
+            {
+                "a": "music of Georgia (country)",
+                "b": "Music  of \N{FULLWIDTH LATIN CAPITAL LETTER G}eorgia (administrative region)",
+            },
+            [],
+        )
+    assert nodes == original
+    assert resolve_overview_names(nodes[:1], {}) == ({"a": "music of Georgia"}, [])
+    nodes.append({"id": "c", "name": "music of Georgia (country)", "isOverview": False})
+    assert resolve_overview_names(nodes, {}) == (
+        {"a": "music of Georgia (Caucasus)", "b": "Music  of \N{FULLWIDTH LATIN CAPITAL LETTER G}eorgia (US)"},
+        [],
+    )
+
+
+def test_fixed_names_and_existing_parentheses():
+    name = "music of Congo (Brazzaville)"
+    nodes = [overview("a", name, kind="country"), {"id": "b", "name": name, "isOverview": False}]
+    assert resolve_overview_names(nodes, {}) == ({"a": name + " (country)"}, [])
+    assert resolve_overview_names(nodes, {"a": name}) == ({"a": name}, [])
+
+
+def test_pair_is_needed():
+    nodes = [
+        overview("a", kind="city", enclosing={"name": "US"}),
+        overview("b", kind="country", enclosing={"name": "US"}),
+        overview("c", kind="city", enclosing={"name": "UK"}),
+    ]
+    names, findings = resolve_overview_names(nodes, {})
+    assert not findings
+    assert names == {
+        "a": "music of Georgia (city, US)",
+        "b": "music of Georgia (country, US)",
+        "c": "music of Georgia (city, UK)",
+    }
+
+
+@pytest.mark.parametrize("ongoing", [False, True])
+def test_no_inferred_end(ongoing):
+    nodes = [overview("a", startYear=-3100, endYear=-539), overview("b", startYear=1991, isOngoing=ongoing)]
+    names, findings = resolve_overview_names(nodes, {})
+    if ongoing:
+        assert names == {"a": "music of Georgia (3100 BC\N{EN DASH}539 BC)", "b": "music of Georgia (since 1991)"}
+        assert not findings
+    else:
+        assert len(findings) == 1
+        assert set(names.values()) == {"music of Georgia"}

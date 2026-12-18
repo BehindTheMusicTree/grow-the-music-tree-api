@@ -3,10 +3,14 @@
 import * as z from 'zod';
 
 import { zGrowResponseGenreGraph } from './zGrowResponseGenreGraph.js';
+import { zGrowResponseLegacyGenreGraph } from './zGrowResponseLegacyGenreGraph.js';
 
 export const zGrowResponseReferenceGraph = z.object({
     revision: z.uuid(),
     membershipRevision: z.uuid(),
-    graph: zGrowResponseGenreGraph,
+    graph: z.union([
+        zGrowResponseGenreGraph,
+        zGrowResponseLegacyGenreGraph
+    ]),
     mapping: z.record(z.string(), z.uuid())
 });

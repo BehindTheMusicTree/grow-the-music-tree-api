@@ -60,7 +60,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         return {"decisionId": decision, "source": "fixture:song-graph", "rationale": "Synthetic test decision."}
 
     # Compared by primary key: ``genre.parent`` is a Criteria, which never equals a Genre instance.
-    declared = {(child.pk, parent.pk) for child, parent, _kind in relations}
+    declared = {(child.pk, parent.pk) for child, parent, kind in relations if kind in {"classification", "succession"}}
     classified_parents = {parent.pk for _child, parent, kind in relations if kind == "classification"}
     assigned = {genre.pk for genre in assignments}
     nodes = []
@@ -83,7 +83,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         if genre not in non_roots and not node["isOverview"]
     ]
     payload = {
-        "contractVersion": 8,
+        "contractVersion": 9,
         "curationExportedOn": "2026-11-14T00:00:00Z",
         "nodes": nodes,
         "relations": [
@@ -182,14 +182,18 @@ def install_graph_from_parents():
     genres = list(Genre.objects.filter(user__isnull=True).exclude(name=TEST_REGION))
     by_pk = {genre.pk: genre for genre in genres}
     regional_pks = {genre.pk for genre in genres if genre.tree_name != "global"}
-    classifications, tops = [], []
+    classifications, expressions, tops = [], [], []
     for genre in genres:
         parent_pks = [
             *([genre.parent_id] if genre.parent_id else []),
             *_EXTRA_PARENTS.get(genre.pk, ()),
         ]
         parents = [by_pk[pk] for pk in dict.fromkeys(parent_pks) if pk in by_pk]
-        classifications.extend((genre, parent) for parent in parents)
+        for parent in parents:
+            if genre.pk in regional_pks and parent.pk not in regional_pks:
+                expressions.append((genre, parent, "expression"))
+            else:
+                classifications.append((genre, parent))
         if genre.pk in regional_pks and not any(parent.pk in regional_pks for parent in parents):
             tops.append(genre)
     assignments = {genre: [] for genre in genres}
@@ -203,7 +207,7 @@ def install_graph_from_parents():
         overrides[overview] = {"isOverview": True}
         regional = dict.fromkeys(tops, overview)
     dataset = install_song_graph(
-        assignments, classifications=classifications, node_overrides=overrides, regional=regional
+        assignments, classifications=classifications, relations=expressions, node_overrides=overrides, regional=regional
     )
     # install_song_graph writes attributions only; the genre playlist rels come from the song side, as in the song import merge.
     for song, _genre in _SONG_GENRES:

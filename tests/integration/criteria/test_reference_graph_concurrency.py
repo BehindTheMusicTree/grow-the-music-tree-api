@@ -27,12 +27,19 @@ from grow.genre_music.catalogue_verification import derived_song_genres, verify_
 from grow.genre_music.membership import verify_membership_counts
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from grow.track.bulk_import.merge import _merge
-from tests.integration.criteria.test_reference_graph import _retirement, _without_identity, graph_client, import_graph
+from tests.integration.criteria.test_reference_graph import (
+    _homonyms,
+    _retirement,
+    _without_identity,
+    graph_client,
+    import_graph,
+)
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
 
@@ -43,6 +50,36 @@ def reference_configuration(db):
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     if not GenrePlaylist.objects.filter(user=None, criteria=None).exists():
         GenrePlaylist.objects.create(user=None, criteria=None, type_id=0)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_label_and_publication_agree():
+    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
+    original = import_graph(payload)
+    barrier = Barrier(2)
+
+    def run(operation):
+        try:
+            with transaction.atomic():
+                with connections["default"].cursor() as cursor:
+                    cursor.execute("SET LOCAL lock_timeout = '10s'")
+                barrier.wait(timeout=10)
+                operation()
+        finally:
+            connections.close_all()
+
+    def write():
+        CurationEntry.objects.upsert(
+            "label_overrides", {"item_id": "LOCAL:france", "display_label": "Ancient Mesopotamia", "reason": "reviewed"}
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        writer = pool.submit(run, write)
+        publication = pool.submit(run, lambda: import_graph(_homonyms(payload), revision=original.revision))
+        writer.result(timeout=30)
+        publication.result(timeout=30)
+    assert Genre.objects.get(genre_graph_id="LOCAL:france").name == "Ancient Mesopotamia"
+    assert Genre.objects.get(genre_graph_id="LOCAL:jamaica").name == "music of Mesopotamia"
 
 
 @pytest.mark.django_db(transaction=True)

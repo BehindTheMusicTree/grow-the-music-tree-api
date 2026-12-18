@@ -11,6 +11,7 @@ export const zGenreGraphRelation = z.object({
     type: z.enum([
         'classification',
         'derivation',
+        'expression',
         'influence',
         'succession'
     ]),
