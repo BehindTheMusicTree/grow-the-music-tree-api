@@ -5,7 +5,7 @@ from django.db import models
 from django.db.models import Q
 from the_music_tree_grow_contracts.curation_lists import EDGE_ACTIONS, EDGE_COLUMNS, EDGE_RELATIONS
 
-from grow.curation.rows import SCENE_LIST, InvalidRow, UpsertResult, scene_split_error
+from grow.curation.rows import InvalidRow, UpsertResult
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 
@@ -33,8 +33,32 @@ def global_parents(exclude_pk: Any = None) -> dict[str, str]:
 
 def find_edge_scene_split_error(item_id: str, target_item_id: str, exclude_pk: Any = None) -> str | None:
     """Why placing `item_id` directly under `target_item_id` would break a scene split, if it would."""
-    scenes = dict(CurationEntry.objects.filter(user=None, list_name=SCENE_LIST).values_list("key", "values__scene"))
-    return scene_split_error(scenes, {**global_parents(exclude_pk), item_id: target_item_id}, item_id)
+    from grow.curation.rule_set import effective_items, resolved_merges, scene_map, scene_violations
+
+    entries = CurationEntry.objects.filter(user=None)
+    candidate = GenreEdgeRule(
+        user=None,
+        relation=Relation.CLASSIFICATION,
+        item_id=item_id,
+        target_item_id=target_item_id,
+        action=Action.ASSERT,
+    )
+    resolution = resolved_merges(entries)
+    violations = scene_violations(
+        entries, scene_map(entries), [*classification_asserts().exclude(pk=exclude_pk), candidate], resolution
+    )
+    item_ids = effective_items(resolution, {item_id})
+    target_ids = effective_items(resolution, {target_item_id})
+
+    def involved(violation) -> bool:
+        # A scene conflict is not a placement's to repair. A split the item is a child of, or the split the item is
+        # placed under; a stored split it only parents is not.
+        if violation.parent is None:
+            return False
+        return bool(violation.items & (item_ids - {violation.parent})) or violation.parent in target_ids
+
+    hits = [v for v in violations if involved(v)]
+    return hits[0].message if hits else None
 
 
 def find_edge_rules(item_id: str) -> models.QuerySet[GenreEdgeRule]:
@@ -85,9 +109,12 @@ def find_edge_candidate_error(
     """The `(field, message)` of the first rule-set violation a rule would add to the stored edges, if any."""
     from grow.curation.rule_set import (
         declared_edge_items,
+        effective_items,
         excluded_items,
         find_classification_cycles,
         find_edge_kind_violations,
+        find_effective_classification_cycles,
+        find_effective_self_loops,
         find_excluded_edge_conflicts,
         find_root_parent_conflicts,
         find_second_global_parents,
@@ -95,6 +122,7 @@ def find_edge_candidate_error(
         global_root_items,
         involving,
         known_kinds,
+        resolved_merges,
     )
 
     if relation not in EDGE_RELATIONS:
@@ -112,8 +140,12 @@ def find_edge_candidate_error(
     if kind_violations:
         return "target_item_id", kind_violations[0].message
     if relation == Relation.CLASSIFICATION and action == Action.ASSERT:
-        violations = find_second_global_parents(entries, [*others.filter(item_id=item_id), candidate])
+        resolution = resolved_merges(entries)
+        item_ids = effective_items(resolution, {item_id})
+        violations = involving(find_second_global_parents(entries, [*others, candidate], resolution), item_ids)
         violations += involving(find_classification_cycles([*others, candidate]), {item_id})
+        violations += involving(find_effective_classification_cycles([*others, candidate], resolution), item_ids)
+        violations += involving(find_effective_self_loops([*others, candidate], resolution), {item_id})
         if violations:
             return "target_item_id", violations[0].message
         if kinds.get(target_item_id) != "overview":

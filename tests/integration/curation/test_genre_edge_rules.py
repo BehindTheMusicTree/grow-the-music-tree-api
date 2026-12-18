@@ -275,3 +275,27 @@ class TestHistoryByList(AppTestCase):
 
             assert response.status_code == status.HTTP_400_BAD_REQUEST, name
             assert response.json()["details"]["fieldErrors"]["list"][0]["message"] == "Unknown curation list", name
+
+
+class TestEffectiveSelfLoopOnWrite(AppTestCase):
+    SOURCE, TARGET = "Q999990021", "Q999990022"
+
+    def _post(self, **body):
+        return self.api_client.post(path=reverse("curation-edges"), data=body, format="json")
+
+    def test_classification_onto_a_merge_target_then_400_and_nothing_stored(self):
+        CurationEntry.objects.upsert(
+            "genre_merges",
+            {
+                "source_item_id": self.SOURCE,
+                "target_item_id": self.TARGET,
+                "decision_id": "merge-source",
+                "decision_source": "gold",
+                "reason": "r",
+            },
+        )
+
+        response = self._post(relation="classification", itemId=self.SOURCE, targetItemId=self.TARGET, action="assert")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        assert not GenreEdgeRule.objects.filter(item_id=self.SOURCE).exists()
