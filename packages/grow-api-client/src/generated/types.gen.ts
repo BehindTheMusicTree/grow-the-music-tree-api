@@ -1244,6 +1244,7 @@ export type GraphImportInput = {
                 source: string;
                 rationale: string;
             };
+            operation?: 'replace' | 'merge';
         };
     };
     expectedRevision: string | null;
@@ -1259,6 +1260,7 @@ export type GraphRestoreInput = {
                 source: string;
                 rationale: string;
             };
+            operation?: 'replace' | 'merge';
         };
     };
     expectedRevision: string;
@@ -2614,6 +2616,7 @@ export type CurationExport = {
     genre_merges: Array<{
         source_item_id: string;
         target_item_id: string;
+        operation: 'replace' | 'merge';
         decision_id: string;
         decision_source: string;
         reason: string;
@@ -3736,6 +3739,7 @@ export type GrowResponseCurationExport = {
     genre_merges: Array<{
         source_item_id: string;
         target_item_id: string;
+        operation: string;
         decision_id: string;
         decision_source: string;
         reason: string;

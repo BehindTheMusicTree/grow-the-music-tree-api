@@ -60,6 +60,7 @@ export const zCurationExport = z.object({
     genre_merges: z.array(z.object({
         source_item_id: z.string().regex(/^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$/),
         target_item_id: z.string().regex(/^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$/),
+        operation: z.enum(['replace', 'merge']),
         decision_id: z.string().min(1),
         decision_source: z.string().min(1),
         reason: z.string().min(1)
