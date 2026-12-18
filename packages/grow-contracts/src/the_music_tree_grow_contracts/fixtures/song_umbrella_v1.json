@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Song assignments to umbrella genres. Each case starts from `graph` and applies `steps` in order; `expected` is the observable outcome after each step. Compare identities and relations, never UUIDs, timestamps or array order.",
+  "description": "Song assignments to umbrella genres. Each case starts from `graph` and applies `steps` in order; `expected` is the observable outcome after each step. A node's `parent` is a classification edge (child, parent), as in contract 8. Compare identities and relations, never UUIDs, timestamps or array order.",
   "graph": {
     "nodes": [
       {"id": "Q205049", "kind": "world"},
@@ -22,7 +22,7 @@
       "id": "first-child-then-assignment",
       "song": "c32a232c-e1a7-54ba-a293-6b4584845d22",
       "steps": [
-        {"op": "addChild", "child": {"id": "Q41", "kind": "genre", "parent": "LOCAL:region-q30"}, "expected": {"target": "LOCAL:region-q30", "umbrella": true}},
+        {"op": "addChild", "child": {"id": "Q41", "kind": "genre", "parent": "LOCAL:region-q30"}, "expected": {"target": null, "umbrella": true}},
         {"op": "assign", "target": "LOCAL:region-q30", "expected": {"target": "LOCAL:region-q30", "warning": "umbrella", "toRefine": true}}
       ]
     },

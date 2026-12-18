@@ -12,10 +12,11 @@ def test_vectors_are_versioned_and_cases_are_unique() -> None:
     assert len(ids) == len(set(ids)) and ids
 
 
-def test_steps_reference_existing_nodes_and_expect_consistent_umbrella_status() -> None:
+def test_steps_reference_existing_nodes_and_expect_consistent_outcomes() -> None:
     vectors = load_song_umbrella_vectors()
     for case in vectors["cases"]:
         graph = {node["id"]: dict(node) for node in vectors["graph"]["nodes"]}
+        assigned = None
         for step in case["steps"]:
             if step["op"] == "addChild":
                 child = step["child"]
@@ -23,12 +24,18 @@ def test_steps_reference_existing_nodes_and_expect_consistent_umbrella_status() 
                 assert child["id"] not in graph, (case["id"], child["id"])
                 graph[child["id"]] = child
                 umbrella = _targets_umbrella(graph, child["parent"])
-                assert step["expected"]["umbrella"] is umbrella, (case["id"], child["parent"])
+                expected = step["expected"]
+                assert expected["umbrella"] is umbrella, (case["id"], child["parent"])
+                assert expected["target"] == assigned, (case["id"], "first child must not reassign the song")
+                if "toRefine" in expected:
+                    assert expected["toRefine"] is (umbrella and assigned is not None), (case["id"], child["parent"])
             elif step["op"] == "assign":
                 target = step["target"]
                 assert target in graph, (case["id"], target)
+                assigned = target
                 umbrella = _targets_umbrella(graph, target)
                 expected = step["expected"]
+                assert expected["target"] == target, (case["id"], target)
                 assert expected["warning"] == ("umbrella" if umbrella else None), (case["id"], target)
                 assert expected["toRefine"] is umbrella, (case["id"], target)
             else:
