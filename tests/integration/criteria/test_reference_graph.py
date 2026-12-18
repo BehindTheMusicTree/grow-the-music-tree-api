@@ -204,6 +204,37 @@ def test_admin_rename_to_a_label_another_node_shows_is_refused(payload):
     assert not CurationEntry.objects.filter(list_name="label_overrides", key="LOCAL:jamaica").exists()
 
 
+def test_conflict_group_swap_of_overview_labels_is_accepted(payload):
+    import_graph(_homonyms(payload))
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    france = Genre.objects.get(genre_graph_id="LOCAL:france")
+    jamaica = Genre.objects.get(genre_graph_id="LOCAL:jamaica")
+    Genre.objects.update_instance(france, actor=actor, name="Ancient A")
+    Genre.objects.update_instance(jamaica, actor=actor, name="Ancient B")
+    Genre.objects.validate_name_conflict_group(
+        user=None, names={france.uuid: "Ancient B", jamaica.uuid: "Ancient A"}, actor=actor
+    )
+    france.refresh_from_db()
+    jamaica.refresh_from_db()
+    assert (france.name, jamaica.name) == ("Ancient B", "Ancient A")
+    labels = dict(CurationEntry.objects.filter(list_name="label_overrides").values_list("key", "values__display_label"))
+    assert labels == {"LOCAL:france": "Ancient B", "LOCAL:jamaica": "Ancient A"}
+
+
+def test_conflict_group_refuses_a_label_another_node_shows(payload):
+    import_graph(_homonyms(payload))
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    CurationEntry.objects.upsert(
+        "label_overrides", {"item_id": "LOCAL:france", "display_label": "Ancient Mesopotamia", "reason": "reviewed"}
+    )
+    jamaica = Genre.objects.get(genre_graph_id="LOCAL:jamaica")
+    with pytest.raises(AppValidationException):
+        Genre.objects.validate_name_conflict_group(user=None, names={jamaica.uuid: "Ancient Mesopotamia"}, actor=actor)
+    assert not CurationEntry.objects.filter(list_name="label_overrides", key="LOCAL:jamaica").exists()
+
+
 def test_admin_rename_of_bound_local_overview_survives_publication(payload):
     original = import_graph(_homonyms(payload))
     actor = User.objects.create_user(username="curator")

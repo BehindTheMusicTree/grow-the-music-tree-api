@@ -1,4 +1,7 @@
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
@@ -11,6 +14,37 @@ from grow.model.history.HistoryEntry import HistoryEntry
 
 if TYPE_CHECKING:
     from .CurationEntry import CurationEntry
+
+# Key -> last label written in the open `deferred_overview_labels` block. A batch passes through states where a name
+# is still held by a node about to move, so only the final label of each key is judged.
+_DEFERRED_OVERVIEW_LABELS: ContextVar[dict[str, str] | None] = ContextVar("deferred_overview_labels", default=None)
+
+
+def _refuse_label_clash(key: str, label: str, previous_key: str | None = None) -> None:
+    from grow.genre_graph.service import overview_label_conflict
+
+    if holder := overview_label_conflict(key, label, previous_key=previous_key):
+        # Refused, not qualified: the curator chose this text, and every write path must keep the same rule.
+        raise InvalidRow({"display_label": f'"{label}" is already shown by {holder}'})
+
+
+@contextmanager
+def deferred_overview_labels() -> Iterator[None]:
+    """Judges the overview labels written inside the block against its final state, once the block has run.
+
+    Nothing is judged if the block raises. A nested block leaves the check to the outer one.
+    """
+    if _DEFERRED_OVERVIEW_LABELS.get() is not None:
+        yield
+        return
+    pending: dict[str, str] = {}
+    token = _DEFERRED_OVERVIEW_LABELS.set(pending)
+    try:
+        yield
+    finally:
+        _DEFERRED_OVERVIEW_LABELS.reset(token)
+    for key, label in pending.items():
+        _refuse_label_clash(key, label)
 
 
 class CurationEntryManager(StandardResourceManager):
@@ -42,12 +76,11 @@ class CurationEntryManager(StandardResourceManager):
 
     @staticmethod
     def _check_overview_label(previous_key: str | None, key: str, values: dict[str, Any]) -> None:
-        from grow.genre_graph.service import overview_label_conflict
-
         label = values["display_label"]
-        if holder := overview_label_conflict(key, label, previous_key=previous_key):
-            # Refused, not qualified: the curator chose this text, and every write path must keep the same rule.
-            raise InvalidRow({"display_label": f'"{label}" is already shown by {holder}'})
+        if (pending := _DEFERRED_OVERVIEW_LABELS.get()) is not None:
+            pending[key] = label
+            return
+        _refuse_label_clash(key, label, previous_key=previous_key)
 
     @transaction.atomic
     def create(self, actor: Any = None, **kwargs) -> CurationEntry:

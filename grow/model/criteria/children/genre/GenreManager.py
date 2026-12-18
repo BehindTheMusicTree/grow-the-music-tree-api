@@ -25,6 +25,7 @@ from grow.curation.rule_set import known_kinds
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
+from grow.model.curation.CurationEntryManager import deferred_overview_labels
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
@@ -563,18 +564,25 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             taken.add(name.lower())
         # Park renamed rows on their uuid first, so names can be swapped within the group without
         # tripping the unique-name constraint mid-loop.
-        for uuid, name in names.items():
-            if name != genres[uuid].name:
-                self.filter(pk=genres[uuid].pk).update(_name=str(uuid))
-        for uuid, name in names.items():
-            genre = genres[uuid]
-            if name != genre.name:
-                self.update_instance(genre, actor=actor, name=name)
-            elif genre.has_name_conflict:
-                genre.has_name_conflict = False
-                genre.save(update_fields=["has_name_conflict"])
-                self._lock(genre)
-                HistoryEntry.objects.record(genre, action=HistoryAction.NAME_CONFLICT_RESOLVED, actor=actor)
+        # The labels are judged once the batch is final: a swap passes through intermediate states that clash.
+        try:
+            with deferred_overview_labels():
+                for uuid, name in names.items():
+                    if name != genres[uuid].name:
+                        self.filter(pk=genres[uuid].pk).update(_name=str(uuid))
+                for uuid, name in names.items():
+                    genre = genres[uuid]
+                    if name != genre.name:
+                        self.update_instance(genre, actor=actor, name=name)
+                    elif genre.has_name_conflict:
+                        genre.has_name_conflict = False
+                        genre.save(update_fields=["has_name_conflict"])
+                        self._lock(genre)
+                        HistoryEntry.objects.record(genre, action=HistoryAction.NAME_CONFLICT_RESOLVED, actor=actor)
+        except InvalidRow as e:
+            raise invalid(
+                "display_label", f"Can't record this edit in label_overrides: {e.errors['display_label']}"
+            ) from e
 
     def get_unaccepted_roots(self, user: Any) -> list[Genre]:
         return list(self.filter(user=user, is_unaccepted_root=True, is_excluded=False).order_by("_name"))
