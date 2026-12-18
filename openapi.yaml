@@ -9637,9 +9637,18 @@ components:
         undoToken:
           type: string
           format: uuid
+        warning:
+          description: |-
+            Set when the genre is an umbrella: accepted, not blocked.
+
+            * `umbrella` - umbrella
+          oneOf:
+          - $ref: '#/components/schemas/WarningEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - previous
       - undoToken
+      - warning
     SongAssignGenreUndo:
       type: object
       properties:
@@ -10413,6 +10422,11 @@ components:
         * `bronze_only` - bronze_only
         * `legacy_silver` - legacy_silver
         * `split_silver` - split_silver
+    WarningEnum:
+      enum:
+      - umbrella
+      type: string
+      description: '* `umbrella` - umbrella'
     WikidataItemsResult:
       type: object
       properties:

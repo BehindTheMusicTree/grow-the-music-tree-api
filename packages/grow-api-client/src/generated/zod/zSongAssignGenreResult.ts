@@ -2,9 +2,15 @@
 
 import * as z from 'zod';
 
+import { zNullEnum } from './zNullEnum.js';
 import { zSongPreviousGenre } from './zSongPreviousGenre.js';
+import { zWarningEnum } from './zWarningEnum.js';
 
 export const zSongAssignGenreResult = z.object({
     previous: z.array(zSongPreviousGenre),
-    undoToken: z.uuid()
+    undoToken: z.uuid(),
+    warning: z.union([
+        zWarningEnum,
+        zNullEnum
+    ])
 });

@@ -3,10 +3,13 @@ from importlib import import_module
 from django.apps import apps
 from django.urls import reverse
 from rest_framework import status
+from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 
 from grow.curation.rows import InvalidRow
+from grow.genre_graph.service import song_genre
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
+from grow.model.song.SongCurationManager import SongCurationManager
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_song_graph
 
@@ -21,8 +24,12 @@ class TestCase(AppTestCase):
     def _umbrella_row(self, wikidata_id: str) -> dict[str, str]:
         return {"item_id": wikidata_id, "reason": "r"}
 
-    def test_assign_umbrella_genre_then_400_and_nothing_written(self):
+    def test_assign_umbrella_genre_then_200_with_umbrella_warning(self):
         techno = self._genre("Techno", "Q9", is_umbrella=True)
+        detroit = self._genre("Detroit techno", "Q10", parent=techno)
+        install_song_graph(
+            {techno: [], detroit: []}, node_overrides={techno: {"isUmbrella": True}}, regional={detroit: techno}
+        )
         song = self.model_fixture_factory.create_song("Song", None, musicbrainz_recording_id=MB_ID)
 
         response = self.api_client.post(
@@ -31,10 +38,25 @@ class TestCase(AppTestCase):
             format="json",
         )
 
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert not CurationEntry.objects.filter(list_name="song_genre").exists()
-        song.refresh_from_db()
-        assert song.genre is None
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["warning"] == "umbrella"
+        assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": None, "undoable": False}]
+        assert CurationEntry.objects.get(list_name="song_genre", key=MB_ID).row["genre_item_id"] == "Q9"
+        assert song_genre(song) == techno
+
+    def test_assign_leaf_genre_then_no_warning(self):
+        leaf = self._genre("Brostep", "Q1")
+        install_song_graph({leaf: []})
+        song = self.model_fixture_factory.create_song("Song", None, musicbrainz_recording_id=MB_ID)
+
+        response = self.api_client.post(
+            path=reverse("song-assign-genre"),
+            data={"songs": [str(song.uuid)], "genre": str(leaf.uuid)},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["warning"] is None
 
     def test_umbrella_entry_for_leaf_then_invalid_row(self):
         self._genre("Brostep", "Q1")
@@ -138,3 +160,14 @@ class TestCase(AppTestCase):
         assert list(CurationEntry.objects.filter(list_name="genre_precedence").values_list("key", flat=True)) == [
             "Q3071\tQ11399"
         ]
+
+    def test_assign_genre_deleted_after_loading_then_validation_error(self):
+        techno = self._genre("Techno", "Q9", is_umbrella=True)
+        song = self.model_fixture_factory.create_song("Song", None, musicbrainz_recording_id=MB_ID)
+        techno.delete()
+
+        with self.assertRaises(AppValidationException) as raised:
+            SongCurationManager().assign_genre([song], techno, actor=None)
+
+        assert "was deleted" in str(raised.exception.detail)
+        assert not CurationEntry.objects.filter(list_name="song_genre").exists()
