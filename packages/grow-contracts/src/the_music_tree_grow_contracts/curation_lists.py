@@ -93,7 +93,11 @@ SHA256_PATTERN = r"[0-9a-f]{64}"
 """An ISO 3166-1 alpha-2 country code or an ISO 3166-2 subdivision code. Shape only: the code's existence is checked by the pipelines against the iso-codes inventory."""
 # `wikidata_id` is a tradition column elsewhere, so this list narrows it to a QID of its own: a stricter, optional one.
 LIST_OPTIONAL_COLUMNS: dict[str, frozenset[str]] = {ISO_3166_QIDS_LIST: frozenset({"wikidata_id"})}
-LIST_QID_COLUMNS: dict[str, frozenset[str]] = {ISO_3166_QIDS_LIST: frozenset({"wikidata_id"})}
+REGION_PARENT_LIST = "region_parent_overrides"
+LIST_QID_COLUMNS: dict[str, frozenset[str]] = {
+    ISO_3166_QIDS_LIST: frozenset({"wikidata_id"}),
+    REGION_PARENT_LIST: frozenset({"child_id", "parent_id"}),
+}
 
 
 def validate_location_aliases(pairs: Iterable[tuple[str, object]]) -> dict[str, str]:
@@ -372,6 +376,15 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("entity_id",),
         ("entity_id", "reason"),
         "Cultural entities dropped, with their membership and succession edges.",
+    ),
+    REGION_PARENT_LIST: CurationList(
+        "geohistory",
+        ("child_id", "parent_id"),
+        ("child_id", "parent_id", "start_year", "end_year"),
+        "Dated parent of a region on the region map, winning over Wikidata's P131/P361 links: the child lies under the "
+        "parent from `start_year` to `end_year`. A blank bound is open (the pipelines intersect the lifespans of child "
+        "and parent with the explicit bounds). A transfer is two rows for one child sharing the transition year; a row "
+        "with both bounds blank is an unbounded link.",
     ),
     "entity_lineage_overrides": CurationList(
         "geohistory",

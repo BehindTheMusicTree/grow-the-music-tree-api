@@ -14,7 +14,11 @@ from tests.utils.song_graph import install_graph_from_parents
 
 
 def _snapshot(*region_ids: str) -> RegionMapSnapshot:
-    body = json.dumps({"regions": [{"id": region_id} for region_id in region_ids]}).encode()
+    return _stored({"regions": [{"id": region_id} for region_id in region_ids]})
+
+
+def _stored(index: dict) -> RegionMapSnapshot:
+    body = json.dumps(index).encode()
     sha256 = hashlib.sha256(body).hexdigest()
     compressed = gzip.compress(body)
     RegionMapFile.objects.get_or_create(sha256=sha256, defaults={"body": compressed, "size": len(compressed)})
@@ -106,6 +110,15 @@ class TestCase(AppTestCase):
     def test_detail_then_origin_region_null_when_not_drawn(self):
         url = self._set_origin()
         _snapshot("Q1")
+
+        assert self.api_client.get(path=url).data["origin"]["region_id"] is None
+
+    def test_detail_then_origin_region_is_drawn_only_when_the_dated_node_has_a_drawing(self):
+        url = self._set_origin()
+        _stored({"schemaVersion": 2, "regions": [{"id": "Q23", "drawingId": "drawing-Q23"}]})
+        assert self.api_client.get(path=url).data["origin"]["region_id"] == "Q23"
+
+        _stored({"schemaVersion": 2, "regions": [{"id": "Q23", "drawingId": None}]})
 
         assert self.api_client.get(path=url).data["origin"]["region_id"] is None
 

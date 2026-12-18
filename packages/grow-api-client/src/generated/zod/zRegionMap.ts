@@ -18,5 +18,6 @@ export const zRegionMap = z.object({
         zRegionMapAdminUnit,
         zRegionMapCity,
         zRegionMapZone
-    ])).min(1)
+    ])).min(1),
+    schemaVersion: z.null().optional()
 });

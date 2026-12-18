@@ -35,6 +35,16 @@ export function prepareSpec(document: Document): Document {
   const prepared = structuredClone(document);
   const components = prepared.components.schemas;
 
+  // The generator drops boolean schemas, so the unversioned indexes (widened to accept extra fields) would accept a
+  // malformed version 2 document. Their zod branches allow only an absent (or null) `schemaVersion`; the committed spec
+  // keeps `false`.
+  for (const name of ["RegionMap", "LegacyRegionMap"]) {
+    const unversioned = components[name];
+    if (typeof unversioned === "object" && unversioned.properties) {
+      unversioned.properties.schemaVersion = { type: "null" };
+    }
+  }
+
   function responseSchema(schema: Schema, preserveMapFields = false): Schema {
     return mapSchema(schema, (object) => {
       if (object.$ref?.startsWith(componentPrefix)) {

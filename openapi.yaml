@@ -4598,6 +4598,7 @@ paths:
             application/json:
               schema:
                 anyOf:
+                - $ref: '#/components/schemas/RegionMapGraph'
                 - $ref: '#/components/schemas/RegionMap'
                 - $ref: '#/components/schemas/LegacyRegionMap'
           headers:
@@ -4708,28 +4709,50 @@ paths:
       security: []
       responses:
         '200':
-          description: Visible and hidden targets for tradition placement.
+          description: Visible and hidden targets for tradition placement, version
+            1 or version 2 (dated nodes).
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  type: object
-                  properties:
-                    id:
-                      type: string
-                    name:
-                      type: string
-                    kind:
-                      type: string
-                    hidden:
-                      type: boolean
-                  required:
-                  - id
-                  - name
-                  - kind
-                  - hidden
-                  additionalProperties: false
+                  oneOf:
+                  - type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      kind:
+                        type: string
+                      hidden:
+                        type: boolean
+                    required:
+                    - id
+                    - name
+                    - kind
+                    - hidden
+                    additionalProperties: false
+                  - type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      startYear:
+                        type:
+                        - integer
+                        - 'null'
+                      endYear:
+                        type:
+                        - integer
+                        - 'null'
+                    required:
+                    - id
+                    - name
+                    - startYear
+                    - endYear
+                    additionalProperties: false
         '404':
           description: No region map snapshot or file is available.
           content:
@@ -6390,6 +6413,7 @@ components:
       - genre_retirement_wave_approvals
       - location_aliases
       - entity_exclusions
+      - region_parent_overrides
       - entity_lineage_overrides
       - entity_succession_removals
       - historical_periods
@@ -6440,6 +6464,7 @@ components:
         * `genre_retirement_wave_approvals` - genre_retirement_wave_approvals
         * `location_aliases` - location_aliases
         * `entity_exclusions` - entity_exclusions
+        * `region_parent_overrides` - region_parent_overrides
         * `entity_lineage_overrides` - entity_lineage_overrides
         * `entity_succession_removals` - entity_succession_removals
         * `historical_periods` - historical_periods
@@ -11590,6 +11615,29 @@ components:
             - entity_id
             - reason
             additionalProperties: false
+        region_parent_overrides:
+          type: array
+          items:
+            type: object
+            properties:
+              child_id:
+                type: string
+                pattern: ^(?:Q[1-9][0-9]*(?![\s\S]))$
+              parent_id:
+                type: string
+                pattern: ^(?:Q[1-9][0-9]*(?![\s\S]))$
+              start_year:
+                type: string
+                pattern: ^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$
+              end_year:
+                type: string
+                pattern: ^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$
+            required:
+            - child_id
+            - parent_id
+            - start_year
+            - end_year
+            additionalProperties: false
         entity_lineage_overrides:
           type: array
           items:
@@ -11966,6 +12014,7 @@ components:
       - genre_retirement_wave_approvals
       - location_aliases
       - entity_exclusions
+      - region_parent_overrides
       - entity_lineage_overrides
       - entity_succession_removals
       - historical_periods
@@ -12681,6 +12730,229 @@ components:
           properties:
             centroid:
               type: array
+    RegionMapGraph:
+      title: 'Region map graph (import, dated): the whole temporal graph; no intrinsic
+        region kind, no reverse lists'
+      type: object
+      additionalProperties: false
+      required:
+      - buildYear
+      - genreHomes
+      - maxYear
+      - minYear
+      - regions
+      - schemaVersion
+      - tileset
+      properties:
+        schemaVersion:
+          const: 2
+        buildYear:
+          type: integer
+        minYear:
+          type: integer
+          description: Earliest selectable year, inclusive and finite (selector bounds
+            are not open-ended).
+        maxYear:
+          type: integer
+          description: Latest selectable year, inclusive and finite (selector bounds
+            are not open-ended).
+        tileset:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        genreHomes:
+          description: 'The regions selecting a genre selects, by genre itemId: a
+            global genre''s countries of origin, a regional genre''s own anchor places
+            (never those inherited from an ancestor). A genre without one is absent.'
+          type: object
+          propertyNames:
+            minLength: 1
+          additionalProperties:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items:
+              type: string
+              minLength: 1
+        regions:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/RegionMapGraph_region'
+    RegionMapGraph_box:
+      type: array
+      minItems: 4
+      maxItems: 4
+      prefixItems:
+      - type: number
+        minimum: -180
+        maximum: 180
+      - type: number
+        minimum: -90
+        maximum: 90
+      - type: number
+        minimum: -180
+        maximum: 360
+      - type: number
+        minimum: -90
+        maximum: 90
+      items: true
+    RegionMapGraph_genre:
+      type: object
+      additionalProperties: false
+      required:
+      - itemId
+      - relation
+      properties:
+        itemId:
+          type: string
+          minLength: 1
+        relation:
+          enum:
+          - global
+          - regional
+          - tradition
+    RegionMapGraph_parent:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - relation
+      - startYear
+      - endYear
+      properties:
+        id:
+          type: string
+          minLength: 1
+        relation:
+          type: string
+          enum:
+          - political
+          - cultural
+          - point
+        startYear:
+          type:
+          - integer
+          - 'null'
+        endYear:
+          type:
+          - integer
+          - 'null'
+    RegionMapGraph_region:
+      type: object
+      additionalProperties: false
+      required:
+      - bbox
+      - centroid
+      - drawingId
+      - endYear
+      - genreCount
+      - genres
+      - id
+      - inheritedOverviewItemId
+      - name
+      - overviewItemId
+      - parents
+      - songCount
+      - startYear
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        isoCode:
+          type: string
+          pattern: ^[A-Z]{2}$
+        startYear:
+          type:
+          - integer
+          - 'null'
+        endYear:
+          type:
+          - integer
+          - 'null'
+        parents:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegionMapGraph_parent'
+        periodIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+          description: Explicit historical period references, oldest first; metadata,
+            not navigation.
+        members:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/RegionMapGraph_lineageMember'
+        bbox:
+          anyOf:
+          - $ref: '#/components/schemas/RegionMapGraph_box'
+          - type: 'null'
+        mainBbox:
+          $ref: '#/components/schemas/RegionMapGraph_box'
+        centroid:
+          anyOf:
+          - type: array
+            items:
+              type: number
+            minItems: 2
+            maxItems: 2
+          - type: 'null'
+        overviewItemId:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+        inheritedOverviewItemId:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+        genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegionMapGraph_genre'
+        songCount:
+          type: integer
+          minimum: 0
+        genreCount:
+          type: integer
+          minimum: 0
+        drawingId:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          description: Tileset feature drawing this region; null when undrawn. Shared
+            drawings are allowed and imply no containment.
+    RegionMapGraph_lineageMember:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - startYear
+      - endYear
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        startYear:
+          type:
+          - integer
+          - 'null'
+        endYear:
+          type:
+          - integer
+          - 'null'
     SynthesizedOverviewAlerts:
       title: Synthesized overview alerts
       type: object
@@ -13243,8 +13515,22 @@ components:
             required:
             - id
             additionalProperties: true
+        schemaVersion: false
     RegionMapImportRow:
-      oneOf:
+      anyOf:
+      - type: object
+        properties:
+          path:
+            const: hidden_regions.json
+          sha256:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+          document:
+            $ref: '#/components/schemas/HiddenRegions'
+        required:
+        - path
+        - sha256
+        - document
       - type: object
         properties:
           path:
@@ -13261,12 +13547,12 @@ components:
       - type: object
         properties:
           path:
-            const: hidden_regions.json
+            const: index.json
           sha256:
             type: string
             pattern: ^[0-9a-f]{64}$
           document:
-            $ref: '#/components/schemas/HiddenRegions'
+            $ref: '#/components/schemas/RegionMapGraph'
         required:
         - path
         - sha256

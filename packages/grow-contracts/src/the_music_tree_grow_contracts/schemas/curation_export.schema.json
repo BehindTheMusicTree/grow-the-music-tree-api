@@ -987,6 +987,37 @@
         "additionalProperties": false
       }
     },
+    "region_parent_overrides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "child_id": {
+            "type": "string",
+            "pattern": "^(?:Q[1-9][0-9]*(?![\\s\\S]))$"
+          },
+          "parent_id": {
+            "type": "string",
+            "pattern": "^(?:Q[1-9][0-9]*(?![\\s\\S]))$"
+          },
+          "start_year": {
+            "type": "string",
+            "pattern": "^(?:\\s*(?:-?[1-9][0-9]*|0)\\s*)?$"
+          },
+          "end_year": {
+            "type": "string",
+            "pattern": "^(?:\\s*(?:-?[1-9][0-9]*|0)\\s*)?$"
+          }
+        },
+        "required": [
+          "child_id",
+          "parent_id",
+          "start_year",
+          "end_year"
+        ],
+        "additionalProperties": false
+      }
+    },
     "entity_lineage_overrides": {
       "type": "array",
       "items": {
@@ -1484,6 +1515,7 @@
     "genre_retirement_wave_approvals",
     "location_aliases",
     "entity_exclusions",
+    "region_parent_overrides",
     "entity_lineage_overrides",
     "entity_succession_removals",
     "historical_periods",
