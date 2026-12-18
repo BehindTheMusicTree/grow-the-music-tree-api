@@ -24,7 +24,7 @@ def _required_wire_names(serializer) -> set[str]:
 
 
 def test_schema_declares_this_package_as_its_id(schema):
-    assert "the-music-tree-genre-kit" in schema["$id"]
+    assert "grow-the-music-tree-api/packages/genre-kit" in schema["$id"]
 
 
 def test_required_fields_are_required_by_schema(schema):
