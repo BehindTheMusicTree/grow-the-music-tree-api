@@ -168,8 +168,9 @@ class CurationList:
     def has_reason(self) -> bool:
         return REASON_COLUMN in self.columns
 
-    def column_specs(self, list_name: str) -> tuple[dict[str, str | bool], ...]:
+    def column_specs(self, list_name: str) -> tuple[dict[str, str | bool | list[str]], ...]:
         qids = qid_columns(list_name)
+        choices = COLUMN_CHOICES.get(list_name, {})
         return tuple(
             {
                 "name": c,
@@ -187,6 +188,7 @@ class CurationList:
                 if c in BOOL_COLUMNS
                 else "text",
                 "optional": is_optional_column(c, list_name) and c not in self.key,
+                **({"choices": list(choices[c])} if c in choices else {}),
             }
             for c in self.columns
         )

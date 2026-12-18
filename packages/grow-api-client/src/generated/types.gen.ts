@@ -612,6 +612,7 @@ export type CurationColumnSpec = {
     name: string;
     kind: CurationColumnSpecKindEnum;
     optional: boolean;
+    choices?: Array<string>;
 };
 
 /**
@@ -4139,6 +4140,7 @@ export type GrowResponseCurationColumnSpec = {
     name: string;
     kind: GrowResponseCurationColumnSpecKindEnum;
     optional: boolean;
+    choices?: Array<string>;
 };
 
 /**
