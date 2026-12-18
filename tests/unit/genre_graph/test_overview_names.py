@@ -96,3 +96,15 @@ def test_label_holder_finds_the_node_a_curated_label_would_clash_with():
     assert label_holder(nodes, {}, "LOCAL:a", "music of Y") == "LOCAL:b"
     assert label_holder(nodes, {"LOCAL:b": "Ancient X"}, "LOCAL:a", "music of Y") is None
     assert label_holder(nodes, {}, "LOCAL:a", "music of X") is None
+
+
+def test_label_holder_compares_the_qualified_names_the_tree_shows():
+    nodes = [
+        {"id": "LOCAL:a", "name": "music of Mesopotamia", "isOverview": True, "place": {"kind": "country"}},
+        {"id": "LOCAL:b", "name": "music of Mesopotamia", "isOverview": True, "place": {"kind": "cultural_region"}},
+        {"id": "LOCAL:c", "name": "Other", "isOverview": True, "place": {}},
+    ]
+    assert label_holder(nodes, {}, "LOCAL:c", "music of Mesopotamia (country)") == "LOCAL:a"
+    # Uncurated homonyms keep their raw name taken, as the resolver reserves it.
+    assert label_holder(nodes, {}, "LOCAL:c", "music of Mesopotamia") == "LOCAL:a"
+    assert label_holder(nodes, {"LOCAL:a": "Ancient"}, "LOCAL:c", "music of Mesopotamia") == "LOCAL:b"

@@ -5,7 +5,7 @@ from django.db import transaction
 from the_music_tree_api_kit.public_standard_resource.StandardResourceManager import StandardResourceManager
 from the_music_tree_grow_contracts.curation_lists import GENRE_ALIAS_LIST
 
-from grow.curation.rows import UpsertResult, check_upsert, lock_writes
+from grow.curation.rows import InvalidRow, UpsertResult, check_upsert, lock_writes
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 
@@ -40,9 +40,20 @@ class CurationEntryManager(StandardResourceManager):
 
         refresh_overview_names()
 
+    @staticmethod
+    def _check_overview_label(pk: Any, key: str, values: dict[str, Any]) -> None:
+        from grow.genre_graph.service import overview_label_conflict
+
+        label = values["display_label"]
+        if holder := overview_label_conflict(key, label, exclude_pk=pk):
+            # Refused, not qualified: the curator chose this text, and every write path must keep the same rule.
+            raise InvalidRow({"display_label": f'"{label}" is already shown by {holder}'})
+
     @transaction.atomic
     def create(self, actor: Any = None, **kwargs) -> CurationEntry:
         refresh = self._lock_overview_names(kwargs["list_name"], kwargs.get("user_id", kwargs.get("user")))
+        if refresh:
+            self._check_overview_label(None, kwargs["key"], kwargs["values"])
         instance = super().create(**kwargs)
         if refresh:
             self._refresh_overview_names()
@@ -64,6 +75,10 @@ class CurationEntryManager(StandardResourceManager):
     def update_instance(self, instance: CurationEntry, actor: Any = None, **kwargs) -> CurationEntry:
         self._clear_alias_review(instance)
         refresh = self._lock_overview_names(instance.list_name, instance.user_id)
+        if refresh:
+            self._check_overview_label(
+                instance.pk, kwargs.get("key", instance.key), kwargs.get("values", instance.values)
+            )
         old_value = self._snapshot(instance)
         instance = super().update_instance(instance, **kwargs)
         if refresh:

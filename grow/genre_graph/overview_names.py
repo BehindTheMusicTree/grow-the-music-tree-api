@@ -109,12 +109,18 @@ def resolve_overview_names(
 
 
 def label_holder(nodes: Iterable[dict], curated: Mapping[str, str], identity: str, label: str) -> str | None:
-    """Id of another node already shown as `label` once `identity` takes it, or None when the label is free."""
+    """Id of another node already shown as `label` once `identity` takes it, or None when the label is free.
+
+    Compares the names the tree shows. An uncurated node also keeps its raw name taken, as the resolver reserves it."""
+    nodes = list(nodes)
+    shown, _ = resolve_overview_names(nodes, curated)
     target = _key(label)
     for node in nodes:
         if node["id"] == identity:
             continue
-        shown = curated.get(node["id"], node["name"]) if node["isOverview"] else node["name"]
-        if _key(shown) == target:
+        names = {shown.get(node["id"], node["name"])}
+        if node["id"] not in curated:
+            names.add(node["name"])
+        if target in {_key(name) for name in names}:
             return node["id"]
     return None

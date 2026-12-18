@@ -18,6 +18,7 @@ from django.urls import reverse
 from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
+from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
@@ -162,6 +163,45 @@ def test_curated_label_clashing_with_another_node_is_refused(payload):
     # The raw name of the uncurated homonym is taken too.
     assert client.patch(detail, {"row": {"display_label": "music of Mesopotamia"}}, format="json").status_code == 400
     assert client.patch(detail, {"row": {"display_label": "Ancient Mesopotamia"}}, format="json").status_code == 200
+
+
+def test_curated_label_clashing_with_the_qualified_name_another_node_shows_is_refused(payload):
+    import_graph(_homonyms(payload))
+    client = APIClient()
+    client.credentials(HTTP_X_API_KEY=settings.CURATION_API_KEY)
+    url = reverse("curation-entries", kwargs={"list_name": "label_overrides"})
+    # France is shown as "music of Mesopotamia (country)": the raw names alone don't hold it.
+    row = {"item_id": "LOCAL:jamaica", "display_label": "music of Mesopotamia (country)", "reason": "reviewed"}
+    clash = client.post(url, {"row": row}, format="json")
+    assert clash.status_code == 400, clash.content
+    assert "LOCAL:france" in clash.content.decode()
+
+
+def test_patch_moving_a_label_override_to_another_node_is_not_refused_by_its_old_node(payload):
+    import_graph(_homonyms(payload))
+    client = APIClient()
+    client.credentials(HTTP_X_API_KEY=settings.CURATION_API_KEY)
+    kwargs = {"list_name": "label_overrides"}
+    row = {"item_id": "LOCAL:france", "display_label": "Ancient Mesopotamia", "reason": "reviewed"}
+    assert client.post(reverse("curation-entries", kwargs=kwargs), {"row": row}, format="json").status_code == 201
+    entry = CurationEntry.objects.get(**kwargs, key="LOCAL:france")
+    detail = reverse("curation-entry", kwargs={**kwargs, "uuid": entry.pk})
+    moved = client.patch(detail, {"row": {"item_id": "LOCAL:jamaica"}}, format="json")
+    assert moved.status_code == 200, moved.content
+    assert CurationEntry.objects.get(**kwargs, key="LOCAL:jamaica").values["display_label"] == "Ancient Mesopotamia"
+
+
+def test_admin_rename_to_a_label_another_node_shows_is_refused(payload):
+    import_graph(_homonyms(payload))
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    CurationEntry.objects.upsert(
+        "label_overrides", {"item_id": "LOCAL:france", "display_label": "Ancient Mesopotamia", "reason": "reviewed"}
+    )
+    jamaica = Genre.objects.get(genre_graph_id="LOCAL:jamaica")
+    with pytest.raises(AppValidationException):
+        Genre.objects.update_instance(jamaica, actor=actor, name="Ancient Mesopotamia")
+    assert not CurationEntry.objects.filter(list_name="label_overrides", key="LOCAL:jamaica").exists()
 
 
 def test_admin_rename_of_bound_local_overview_survives_publication(payload):

@@ -51,7 +51,6 @@ from grow.curation.rows import (
     lock_writes,
 )
 from grow.curation.rule_set import Violation, find_stored_violations
-from grow.genre_graph.service import overview_label_conflict
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationExport import CurationExport
@@ -111,17 +110,11 @@ def _row(request: Request) -> dict[str, Any]:
 
 def _validate(list_name: str, row: dict[str, Any], exclude_pk: Any = None) -> ParsedRow:
     try:
-        parsed = check_edit(_entries(), list_name, row, exclude_pk)
+        return check_edit(_entries(), list_name, row, exclude_pk)
     except InvalidRow as e:
         raise ValidationError({"row": e.errors}) from e
     except RowConflict as e:
         raise ValidationError({"row": str(e)}) from e
-    if list_name == "label_overrides":
-        # A clash with another node is refused here, unlike an import clash, which is qualified: the curator chose this text.
-        label = parsed.values["display_label"]
-        if holder := overview_label_conflict(parsed.key, label):
-            raise ValidationError({"row": f'"{label}" is already shown by {holder}'})
-    return parsed
 
 
 def _apply_essential_songs(list_name: str, *item_ids: str | None, written_key: str | None = None) -> None:
@@ -238,14 +231,17 @@ class CurationEntriesView(CurationView):
         if list_name == GENRE_ALIAS_LIST:
             row = prepare_alias_write(row)
         parsed = _validate(list_name, row)
-        entry = CurationEntry.objects.create(
-            actor=request.user,
-            user=None,
-            list_name=list_name,
-            key=parsed.key,
-            values=parsed.values,
-            reason=parsed.reason,
-        )
+        try:
+            entry = CurationEntry.objects.create(
+                actor=request.user,
+                user=None,
+                list_name=list_name,
+                key=parsed.key,
+                values=parsed.values,
+                reason=parsed.reason,
+            )
+        except InvalidRow as e:
+            raise ValidationError({"row": e.errors}) from e
         _apply_essential_songs(list_name, entry.row.get("item_id"), written_key=entry.key)
         return Response(_serialize(entry), status=status.HTTP_201_CREATED)
 
@@ -273,9 +269,12 @@ class CurationEntryView(CurationView):
         row = _row(request)
         row = prepare_alias_write(row, entry) if list_name == GENRE_ALIAS_LIST else {**entry.row, **row}
         parsed = _validate(list_name, row, exclude_pk=entry.pk)
-        entry = CurationEntry.objects.update_instance(
-            entry, actor=request.user, key=parsed.key, values=parsed.values, reason=parsed.reason
-        )
+        try:
+            entry = CurationEntry.objects.update_instance(
+                entry, actor=request.user, key=parsed.key, values=parsed.values, reason=parsed.reason
+            )
+        except InvalidRow as e:
+            raise ValidationError({"row": e.errors}) from e
         _apply_essential_songs(list_name, old_item_id, entry.row.get("item_id"), written_key=entry.key)
         return Response(_serialize(entry))
 
