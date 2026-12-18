@@ -37,6 +37,7 @@ import * as z from 'zod';
  * * `genre_retirement_wave_approvals` - genre_retirement_wave_approvals
  * * `location_aliases` - location_aliases
  * * `entity_exclusions` - entity_exclusions
+ * * `region_parent_overrides` - region_parent_overrides
  * * `entity_lineage_overrides` - entity_lineage_overrides
  * * `entity_succession_removals` - entity_succession_removals
  * * `historical_periods` - historical_periods
@@ -87,6 +88,7 @@ export const zCurationListNameEnum = z.enum([
     'genre_retirement_wave_approvals',
     'location_aliases',
     'entity_exclusions',
+    'region_parent_overrides',
     'entity_lineage_overrides',
     'entity_succession_removals',
     'historical_periods',

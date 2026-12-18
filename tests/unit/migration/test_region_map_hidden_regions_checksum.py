@@ -5,8 +5,8 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
-BEFORE = "0205_genre_selection_adjustment_country_index"
-AFTER = "0206_drop_region_map_hidden_regions_checksum"
+BEFORE = "0206_artist_selection_counts"
+AFTER = "0207_drop_region_map_hidden_regions_checksum"
 INDEX_SHA = "a" * 64
 HIDDEN_SHA = "b" * 64
 

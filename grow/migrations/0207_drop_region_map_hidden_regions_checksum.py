@@ -37,7 +37,7 @@ def _restore_hidden_checksum(apps, schema_editor):
         if json.loads(gzip.decompress(bytes(index))).get("schemaVersion") == 2:
             raise RuntimeError(
                 "the latest region map is version 2, which the previous readers cannot serve: "
-                "re-import a version 1 region map before reversing 0206"
+                "re-import a version 1 region map before reversing 0207"
             )
         others = list(RegionMapFile.objects.exclude(sha256=snapshot.checksum).values_list("sha256", flat=True))
         if len(others) > 1:
@@ -50,7 +50,7 @@ def _restore_hidden_checksum(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("grow", "0205_genre_selection_adjustment_country_index"),
+        ("grow", "0206_artist_selection_counts"),
     ]
 
     operations = [
