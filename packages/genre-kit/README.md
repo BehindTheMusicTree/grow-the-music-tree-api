@@ -31,7 +31,7 @@ This package has no concrete, queryable `Criteria` model — only `AbstractCrite
 
 ## Gold genre-tree contract
 
-This package owns the JSON Schema of the Gold genre-tree export (`src/the_music_tree_genre_kit/schemas/genre_tree.schema.json`, loaded with `load_genre_tree_schema()`). Consumers read it from the installed package; the producer vendors a copy pinned to a release tag.
+This package owns the JSON Schema of the Gold genre-tree export (`src/the_music_tree_genre_kit/schemas/genre_tree.schema.json`, loaded with `load_genre_tree_schema()`). Gold no longer produces the tree export (pipelines #628), so the schema goes away with the legacy tree import (grow #802).
 
 The separate [semantic graph v2 contract](docs/genre-graph-v2.md) provides a strict
 schema and in-memory `GenreGraph` validation, global-root evaluation, node merging,
