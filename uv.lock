@@ -9,6 +9,8 @@ resolution-markers = [
 [manifest]
 members = [
     "grow-the-music-tree-api",
+    "the-music-tree-api-kit",
+    "the-music-tree-genre-kit",
     "the-music-tree-grow-contracts",
 ]
 constraints = [
@@ -585,6 +587,7 @@ dependencies = [
     { name = "jsonschema" },
     { name = "psycopg", extra = ["binary"] },
     { name = "redis" },
+    { name = "the-music-tree-api-kit" },
     { name = "the-music-tree-genre-kit" },
     { name = "the-music-tree-grow-contracts" },
 ]
@@ -627,7 +630,8 @@ requires-dist = [
     { name = "redis", specifier = "==8.1.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.15.9" },
     { name = "testcontainers", extras = ["postgres"], marker = "extra == 'dev'", specifier = "==4.15.0" },
-    { name = "the-music-tree-genre-kit", git = "https://github.com/BehindTheMusicTree/the-music-tree-genre-kit.git?rev=v0.82.0" },
+    { name = "the-music-tree-api-kit", editable = "packages/api-kit" },
+    { name = "the-music-tree-genre-kit", editable = "packages/genre-kit" },
     { name = "the-music-tree-grow-contracts", editable = "packages/grow-contracts" },
 ]
 provides-extras = ["dev"]
@@ -1200,7 +1204,7 @@ wheels = [
 [[package]]
 name = "the-music-tree-api-kit"
 version = "0.12.9"
-source = { git = "https://github.com/BehindTheMusicTree/the-music-tree-api-kit.git?rev=v0.12.9#836d296f16cdeb36e5294038b0a7daf6bd1add65" }
+source = { editable = "packages/api-kit" }
 dependencies = [
     { name = "django" },
     { name = "django-filter" },
@@ -1208,23 +1212,43 @@ dependencies = [
     { name = "djangorestframework-camel-case" },
 ]
 
+[package.metadata]
+requires-dist = [
+    { name = "django", specifier = ">=5.2.8,<5.3" },
+    { name = "django-filter", specifier = "==25.2" },
+    { name = "djangorestframework", specifier = ">=3.15.1,<4" },
+    { name = "djangorestframework-camel-case", specifier = "==1.4.2" },
+]
+
 [[package]]
 name = "the-music-tree-genre-graph"
 version = "0.11.0"
-source = { git = "https://github.com/BehindTheMusicTree/the-music-tree-genre-kit.git?subdirectory=packages%2Fgenre-graph&rev=v0.82.0#8157ec2110384bbb1ade8d774b46923c6ceb0841" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsonschema" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/58/a1/d3de52cb17d3cddf34a3ff309647f9661ee0ef7ce186f8658eb56554786f/the_music_tree_genre_graph-0.11.0.tar.gz", hash = "sha256:d95dfe39e09773ce757f6861e6d4929b5c9f99a4eec51a04fa1a3def4643e9e9", size = 13548, upload-time = "2026-12-10T14:28:19.723Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/bb/62/5a85c763fd0b386a0ec6647c41ca7b8c8c2fb4ebfb718591d422f7580c2c/the_music_tree_genre_graph-0.11.0-py3-none-any.whl", hash = "sha256:c9209d33eb8463ebb146a58e7dd1bb81c7a6ced0781f55a8c50379d3ec51d0ee", size = 14919, upload-time = "2026-12-10T14:28:18.589Z" },
 ]
 
 [[package]]
 name = "the-music-tree-genre-kit"
 version = "0.82.0"
-source = { git = "https://github.com/BehindTheMusicTree/the-music-tree-genre-kit.git?rev=v0.82.0#8157ec2110384bbb1ade8d774b46923c6ceb0841" }
+source = { editable = "packages/genre-kit" }
 dependencies = [
     { name = "django" },
     { name = "djangorestframework" },
     { name = "the-music-tree-api-kit" },
     { name = "the-music-tree-genre-graph" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "django", specifier = ">=5.2.8,<5.3" },
+    { name = "djangorestframework", specifier = ">=3.15.1,<4" },
+    { name = "the-music-tree-api-kit", editable = "packages/api-kit" },
+    { name = "the-music-tree-genre-graph", specifier = "~=0.11.0" },
 ]
 
 [[package]]

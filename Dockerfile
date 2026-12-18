@@ -30,11 +30,6 @@ WORKDIR $PROJECT_DIR
 # Also the local dev target (docker-compose.override.yml), which runs uv sync at startup.
 FROM base AS builder
 
-# uv clones the kits over git+https.
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends git && \
-    rm -rf /var/lib/apt/lists/*
-
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /uvx /bin/
 
 COPY . $PROJECT_DIR

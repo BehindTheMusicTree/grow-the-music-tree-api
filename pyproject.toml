@@ -15,7 +15,8 @@ dependencies = [
     "djangorestframework-camel-case==1.4.2",
     "django-q2==1.11.1",
     "redis==8.1.0",
-    "the-music-tree-genre-kit @ git+https://github.com/BehindTheMusicTree/the-music-tree-genre-kit.git@v0.82.0",
+    "the-music-tree-api-kit",
+    "the-music-tree-genre-kit",
     "google-auth[requests]==2.58.0",
     "cachecontrol==0.14.4",
     "jsonschema==4.26.0",
@@ -45,9 +46,11 @@ constraint-dependencies = [
 ]
 
 [tool.uv.workspace]
-members = ["packages/grow-contracts"]
+members = ["packages/api-kit", "packages/genre-kit", "packages/grow-contracts"]
 
 [tool.uv.sources]
+the-music-tree-api-kit = { workspace = true }
+the-music-tree-genre-kit = { workspace = true }
 the-music-tree-grow-contracts = { workspace = true }
 
 [tool.ruff]

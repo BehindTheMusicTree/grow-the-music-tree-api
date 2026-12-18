@@ -8,7 +8,9 @@ repos:
       - id: check-json
       - id: check-toml
       - id: check-merge-conflict
+      # Its bytes are frozen by sha256 in the genre kit's R19 inventory test: keep it as vendored.
       - id: end-of-file-fixer
+        exclude: ^packages/genre-kit/tests/fixtures/genre_graph/observed-additional-children\.json$
       - id: trailing-whitespace
 
   # Tool versions come from uv.lock; `python -m` never falls back to a globally installed binary.

@@ -24,3 +24,7 @@ bruno
 
 # The generated npm client is built and published separately.
 packages/grow-api-client
+
+# Kit test suites and docs are not needed at runtime.
+packages/*/tests
+packages/genre-kit/docs
