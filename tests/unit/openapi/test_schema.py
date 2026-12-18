@@ -462,7 +462,7 @@ def test_region_bbox_rejects_invalid_nested_types_and_tuple_positions(schema):
     for invalid in ([0, 91, 1, 1], [0, 0, 1], [False, 0, 1, 1], [0, 0, 1, 1, 2]):
         changed = deepcopy(sample)
         changed["regions"][0]["bbox"] = invalid
-        assert first_error("region_map", changed) is not None
+        assert first_error("region_map_graph", changed) is not None
         assert not validator.is_valid(changed)
 
 
