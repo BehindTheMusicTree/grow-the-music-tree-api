@@ -218,7 +218,11 @@ def test_conflict_group_swap_of_overview_labels_is_accepted(payload):
     france.refresh_from_db()
     jamaica.refresh_from_db()
     assert (france.name, jamaica.name) == ("Ancient B", "Ancient A")
-    labels = dict(CurationEntry.objects.filter(list_name="label_overrides").values_list("key", "values__display_label"))
+    labels = dict(
+        CurationEntry.objects.filter(list_name="label_overrides", key__startswith="LOCAL:").values_list(
+            "key", "values__display_label"
+        )
+    )
     assert labels == {"LOCAL:france": "Ancient B", "LOCAL:jamaica": "Ancient A"}
 
 
@@ -230,9 +234,50 @@ def test_conflict_group_refuses_a_label_another_node_shows(payload):
         "label_overrides", {"item_id": "LOCAL:france", "display_label": "Ancient Mesopotamia", "reason": "reviewed"}
     )
     jamaica = Genre.objects.get(genre_graph_id="LOCAL:jamaica")
-    with pytest.raises(AppValidationException):
+    with pytest.raises(AppValidationException) as error:
         Genre.objects.validate_name_conflict_group(user=None, names={jamaica.uuid: "Ancient Mesopotamia"}, actor=actor)
+    assert set(error.value.detail) == {str(jamaica.uuid)}
     assert not CurationEntry.objects.filter(list_name="label_overrides", key="LOCAL:jamaica").exists()
+
+
+def test_conflict_group_refuses_a_qualified_label_another_node_shows(payload):
+    import_graph(_homonyms(payload))
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    jamaica = Genre.objects.get(genre_graph_id="LOCAL:jamaica")
+    label = "music of Mesopotamia \uff08country\uff09"
+    # Full-width parentheses: the same label as France's qualified name, which the batch must not displace.
+    with pytest.raises(AppValidationException) as error:
+        Genre.objects.validate_name_conflict_group(user=None, names={jamaica.uuid: label}, actor=actor)
+    assert error.value.detail[str(jamaica.uuid)]["message"] == (
+        f'Can\'t record this edit in label_overrides: "{label}" is already shown by LOCAL:france'
+    )
+    assert Genre.objects.get(genre_graph_id="LOCAL:france").name == "music of Mesopotamia (country)"
+    assert not CurationEntry.objects.filter(list_name="label_overrides", key="LOCAL:jamaica").exists()
+
+
+def test_admin_rename_into_a_name_a_curated_wikidata_genre_left(payload):
+    changed = deepcopy(payload)
+    for identity, name in (("Q900001", "Steppers"), ("Q900002", "Ska")):
+        changed["nodes"].append({"id": identity, "name": name, "isOverview": False, "isUmbrella": False})
+        changed["globalRoots"].append(_global_root(identity))
+    # A null mapping only binds a node to a legacy genre carrying its wikidata_id, so the QIDs need one.
+    factory = ModelFixtureFactory(None)
+    steppers = factory.create_genre("Steppers", wikidata_id="Q900001")
+    ska = factory.create_genre("Ska", wikidata_id="Q900002")
+    import_graph(_with_own_export(changed))
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    steppers.refresh_from_db()
+    ska.refresh_from_db()
+    Genre.objects.update_instance(steppers, actor=actor, name="Steppers style")
+    Genre.objects.update_instance(ska, actor=actor, name="Steppers")
+    labels = dict(
+        CurationEntry.objects.filter(list_name="label_overrides", key__startswith="Q9000").values_list(
+            "key", "values__display_label"
+        )
+    )
+    assert labels == {"Q900001": "Steppers style", "Q900002": "Steppers"}
 
 
 def test_admin_rename_of_bound_local_overview_survives_publication(payload):

@@ -1,7 +1,7 @@
 """Project display labels without mutating graph identities, raw labels or relationships."""
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from itertools import combinations
 from unicodedata import normalize
@@ -108,26 +108,42 @@ def resolve_overview_names(
     return names, [findings[key] for key in sorted(findings)]
 
 
+def label_holders(
+    nodes: Iterable[dict], curated: Mapping[str, str], labels: Mapping[str, str], vacated: Collection[str] = ()
+) -> dict[str, str]:
+    """Refused keys of a batch that writes `labels` (key -> label), mapped to the id of the node already shown as the label.
+
+    Judged on `curated`, the state before the batch: a state reached mid-batch passes through clashes that the final
+    state does not have. `vacated` keys move away from their entry and show their raw name afterwards. A curated node
+    shows its curated label, an uncurated one also keeps its raw name taken, as the resolver reserves it. Written keys
+    occupy only their new label, so they can clash with each other."""
+    nodes = list(nodes)
+    shown, _ = resolve_overview_names(nodes, curated)
+    occupied: dict[str, set[str]] = {}
+    for node in nodes:
+        identity, raw = node["id"], node["name"]
+        if identity in labels:
+            names = {labels[identity]}
+        elif identity in vacated:
+            names = {raw}
+        elif identity in curated:
+            names = {curated[identity]}
+        else:
+            names = {shown.get(identity, raw), raw}
+        occupied[identity] = {_key(name) for name in names}
+    for identity, label in labels.items():
+        occupied.setdefault(identity, {_key(label)})
+    holders = {}
+    for identity, label in labels.items():
+        target = _key(label)
+        holder = next((other for other, keys in occupied.items() if other != identity and target in keys), None)
+        if holder is not None:
+            holders[identity] = holder
+    return holders
+
+
 def label_holder(
     nodes: Iterable[dict], curated: Mapping[str, str], identity: str, label: str, vacated: str | None = None
 ) -> str | None:
-    """Id of another node already shown as `label` once `identity` takes it, or None when the label is free.
-
-    `curated` is the state before the write, so the names are the ones shown now: removing the entry first would
-    reshuffle the qualifications of other nodes. `vacated` is the key this write moves away from: it shows its raw name
-    afterwards. An uncurated node also keeps its raw name taken, as the resolver reserves it."""
-    nodes = list(nodes)
-    shown, _ = resolve_overview_names(nodes, curated)
-    target = _key(label)
-    for node in nodes:
-        if node["id"] == identity:
-            continue
-        if node["id"] == vacated:
-            names = {node["name"]}
-        else:
-            names = {shown.get(node["id"], node["name"])}
-            if node["id"] not in curated:
-                names.add(node["name"])
-        if target in {_key(name) for name in names}:
-            return node["id"]
-    return None
+    """Id of another node already shown as `label` once `identity` takes it, or None when the label is free."""
+    return label_holders(nodes, curated, {identity: label}, () if vacated is None else (vacated,)).get(identity)

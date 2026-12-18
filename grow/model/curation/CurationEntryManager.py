@@ -2,6 +2,7 @@ import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
@@ -15,9 +16,25 @@ from grow.model.history.HistoryEntry import HistoryEntry
 if TYPE_CHECKING:
     from .CurationEntry import CurationEntry
 
-# Key -> last label written in the open `deferred_overview_labels` block. A batch passes through states where a name
-# is still held by a node about to move, so only the final label of each key is judged.
-_DEFERRED_OVERVIEW_LABELS: ContextVar[dict[str, str] | None] = ContextVar("deferred_overview_labels", default=None)
+
+@dataclass
+class _Batch:
+    """Overview labels written inside a `deferred_overview_labels` block, judged against the state it started from."""
+
+    state: tuple[list[dict], dict[str, str]] | None
+    labels: dict[str, str] = field(default_factory=dict)
+    vacated: set[str] = field(default_factory=set)
+
+
+_DEFERRED_OVERVIEW_LABELS: ContextVar[_Batch | None] = ContextVar("deferred_overview_labels", default=None)
+
+
+class OverviewLabelClash(InvalidRow):
+    """A curated label that another node already shows: `key` is the entry that cannot take it."""
+
+    def __init__(self, key: str, label: str, holder: str):
+        super().__init__({"display_label": f'"{label}" is already shown by {holder}'})
+        self.key = key
 
 
 def _refuse_label_clash(key: str, label: str, previous_key: str | None = None) -> None:
@@ -25,26 +42,34 @@ def _refuse_label_clash(key: str, label: str, previous_key: str | None = None) -
 
     if holder := overview_label_conflict(key, label, previous_key=previous_key):
         # Refused, not qualified: the curator chose this text, and every write path must keep the same rule.
-        raise InvalidRow({"display_label": f'"{label}" is already shown by {holder}'})
+        raise OverviewLabelClash(key, label, holder)
 
 
 @contextmanager
 def deferred_overview_labels() -> Iterator[None]:
-    """Judges the overview labels written inside the block against its final state, once the block has run.
+    """Judges the overview labels written inside the block as one write, against the names shown before it.
 
-    Nothing is judged if the block raises. A nested block leaves the check to the outer one.
+    The overview locks are taken first, so the snapshot is the state the writes start from. Nothing is judged if the
+    block raises. A nested block leaves the check to the outer one.
     """
     if _DEFERRED_OVERVIEW_LABELS.get() is not None:
         yield
         return
-    pending: dict[str, str] = {}
-    token = _DEFERRED_OVERVIEW_LABELS.set(pending)
+    from grow.genre_graph.service import overview_label_conflicts, overview_label_state
+
+    from .CurationEntry import CurationEntry
+
+    lock_writes(CurationEntry.objects.filter(user=None), projects_names=True)
+    batch = _Batch(state=overview_label_state())
+    token = _DEFERRED_OVERVIEW_LABELS.set(batch)
     try:
         yield
     finally:
         _DEFERRED_OVERVIEW_LABELS.reset(token)
-    for key, label in pending.items():
-        _refuse_label_clash(key, label)
+    holders = overview_label_conflicts(batch.state, batch.labels, tuple(batch.vacated))
+    if holders:
+        key = min(holders)
+        raise OverviewLabelClash(key, batch.labels[key], holders[key])
 
 
 class CurationEntryManager(StandardResourceManager):
@@ -77,8 +102,10 @@ class CurationEntryManager(StandardResourceManager):
     @staticmethod
     def _check_overview_label(previous_key: str | None, key: str, values: dict[str, Any]) -> None:
         label = values["display_label"]
-        if (pending := _DEFERRED_OVERVIEW_LABELS.get()) is not None:
-            pending[key] = label
+        if (batch := _DEFERRED_OVERVIEW_LABELS.get()) is not None:
+            batch.labels[key] = label
+            if previous_key is not None and previous_key != key:
+                batch.vacated.add(previous_key)
             return
         _refuse_label_clash(key, label, previous_key=previous_key)
 

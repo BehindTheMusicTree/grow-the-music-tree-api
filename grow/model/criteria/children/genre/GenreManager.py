@@ -25,7 +25,7 @@ from grow.curation.rule_set import known_kinds
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
-from grow.model.curation.CurationEntryManager import deferred_overview_labels
+from grow.model.curation.CurationEntryManager import OverviewLabelClash, deferred_overview_labels
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
@@ -580,9 +580,17 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                         self._lock(genre)
                         HistoryEntry.objects.record(genre, action=HistoryAction.NAME_CONFLICT_RESOLVED, actor=actor)
         except InvalidRow as e:
-            raise invalid(
-                "display_label", f"Can't record this edit in label_overrides: {e.errors['display_label']}"
-            ) from e
+            message = f"Can't record this edit in label_overrides: {e.errors['display_label']}"
+            if isinstance(e, OverviewLabelClash):
+                # The refused entry is a genre of this group: its row is the one the admin must change.
+                owner = next((g for g in genres.values() if e.key in (g.genre_graph_id, g.wikidata_id)), None)
+                if owner is not None:
+                    raise AppValidationException(
+                        field_name=str(owner.uuid),
+                        message=message,
+                        field_validation_error_code=FieldValidationErrorCode.NAME_DUPLICATE,
+                    ) from e
+            raise invalid("display_label", message) from e
 
     def get_unaccepted_roots(self, user: Any) -> list[Genre]:
         return list(self.filter(user=user, is_unaccepted_root=True, is_excluded=False).order_by("_name"))

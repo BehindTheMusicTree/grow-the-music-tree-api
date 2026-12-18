@@ -37,7 +37,7 @@ from grow.genre_graph.cardinality import find_cardinality_violations
 from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.curation_export import load_curation_export, parse_curation_exported_on
 from grow.genre_graph.models import GenreGraphImport
-from grow.genre_graph.overview_names import label_holder, resolve_overview_names
+from grow.genre_graph.overview_names import label_holders, resolve_overview_names
 from grow.genre_graph.overview_transfers import (
     OVERVIEW_REPLACEMENT_PREFIX,
     OVERVIEW_REPLACEMENT_RATIONALE,
@@ -407,16 +407,32 @@ def _project_overview_names(nodes: list[dict]) -> dict[str, str]:
     return names
 
 
-def overview_label_conflict(key: str, label: str, previous_key: str | None = None) -> str | None:
-    """Id of the node already shown as `label` if `key` takes it, else None, read from the live graph. `previous_key`
-    is the key of the entry this write moves, if any."""
+def overview_label_state() -> tuple[list[dict], dict[str, str]] | None:
+    """Nodes and curated label overrides the overview labels are judged on, read from the live graph; None without one."""
     if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
         return None
     nodes = current_payload(reference_dataset())["nodes"]
     curated = dict(
         CurationEntry.objects.filter(user=None, list_name="label_overrides").values_list("key", "values__display_label")
     )
-    return label_holder(nodes, curated, key, label, vacated=previous_key)
+    return nodes, curated
+
+
+def overview_label_conflicts(
+    state: tuple[list[dict], dict[str, str]] | None, labels: dict[str, str], vacated: tuple[str, ...] = ()
+) -> dict[str, str]:
+    """Refused keys of a write batch (key -> holder id) judged on `state`, as `overview_label_state` read it."""
+    if state is None:
+        return {}
+    nodes, curated = state
+    return label_holders(nodes, curated, labels, vacated)
+
+
+def overview_label_conflict(key: str, label: str, previous_key: str | None = None) -> str | None:
+    """Id of the node already shown as `label` if `key` takes it, else None, read from the live graph. `previous_key`
+    is the key of the entry this write moves, if any."""
+    vacated = () if previous_key is None else (previous_key,)
+    return overview_label_conflicts(overview_label_state(), {key: label}, vacated).get(key)
 
 
 def refresh_overview_names() -> None:

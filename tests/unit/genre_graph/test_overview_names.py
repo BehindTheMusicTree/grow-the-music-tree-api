@@ -3,7 +3,7 @@ from itertools import permutations
 
 import pytest
 
-from grow.genre_graph.overview_names import NameFinding, label_holder, resolve_overview_names
+from grow.genre_graph.overview_names import NameFinding, label_holder, label_holders, resolve_overview_names
 
 
 def overview(identity, name="music of Georgia", **place):
@@ -121,3 +121,43 @@ def test_label_holder_reads_the_names_shown_before_the_write():
     # Moving A's override to C frees its label, and A shows its raw name afterwards.
     assert label_holder(nodes, {"LOCAL:a": "Z"}, "LOCAL:c", "Z") == "LOCAL:a"
     assert label_holder(nodes, {"LOCAL:a": "Z"}, "LOCAL:c", "Z", vacated="LOCAL:a") is None
+
+
+def test_label_holders_judges_a_batch_on_the_names_shown_before_it():
+    nodes = [
+        {"id": "LOCAL:a", "name": "music of Mesopotamia", "isOverview": True, "place": {"kind": "country"}},
+        {"id": "LOCAL:b", "name": "music of Mesopotamia", "isOverview": True, "place": {"kind": "cultural_region"}},
+        {"id": "LOCAL:c", "name": "Other", "isOverview": True, "place": {}},
+    ]
+    # Full-width parentheses normalize to the qualified name France shows.
+    assert label_holders(nodes, {}, {"LOCAL:c": "music of Mesopotamia \uff08country\uff09"}) == {"LOCAL:c": "LOCAL:a"}
+    nodes = [
+        {"id": "LOCAL:a", "name": "music of X", "isOverview": True, "place": {}},
+        {"id": "LOCAL:b", "name": "music of Y", "isOverview": True, "place": {}},
+    ]
+    curated = {"LOCAL:a": "Ancient A", "LOCAL:b": "Ancient B"}
+    assert label_holders(nodes, curated, {"LOCAL:a": "Ancient B", "LOCAL:b": "Ancient A"}) == {}
+    assert label_holders(nodes, {}, {"LOCAL:a": "Ancient X", "LOCAL:b": "Ancient \uff38"}) == {
+        "LOCAL:a": "LOCAL:b",
+        "LOCAL:b": "LOCAL:a",
+    }
+
+
+def test_label_holders_frees_the_labels_a_batch_vacates():
+    nodes = [
+        {"id": "LOCAL:a", "name": "X", "isOverview": True, "place": {}},
+        {"id": "LOCAL:b", "name": "X", "isOverview": True, "place": {"kind": "country"}},
+        {"id": "LOCAL:c", "name": "X", "isOverview": True, "place": {"kind": "city"}},
+    ]
+    assert label_holders(nodes, {"LOCAL:a": "Z"}, {"LOCAL:c": "Z"}) == {"LOCAL:c": "LOCAL:a"}
+    assert label_holders(nodes, {"LOCAL:a": "Z"}, {"LOCAL:c": "Z"}, vacated=("LOCAL:a",)) == {}
+
+
+def test_curated_non_overview_node_frees_its_payload_name():
+    nodes = [
+        {"id": "Q1", "name": "Y", "isOverview": False},
+        {"id": "Q2", "name": "Z", "isOverview": False},
+    ]
+    # Q1 shows its curated label, so its payload name "Y" is free for Q2.
+    assert label_holder(nodes, {"Q1": "W"}, "Q2", "Y") is None
+    assert label_holders(nodes, {"Q1": "W"}, {"Q2": "Y"}) == {}
