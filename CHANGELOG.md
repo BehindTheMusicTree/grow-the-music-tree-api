@@ -82,6 +82,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- The API Kit (`the-music-tree-api-kit` 0.12.9) and the Genre Kit (`the-music-tree-genre-kit` 0.82.0) are absorbed into the uv workspace as `packages/api-kit` and `packages/genre-kit`, replacing the git dependency on the genre kit. No behavior change: both kit suites run in `scripts/check.sh test`, the genre kit against a throwaway PostgreSQL (#876).
 - Gunicorn access logs now append `duration_seconds` to distinguish server request time from client latency.
 - `GET /v1/genres/selection-counts/` without `artist` (scalar counts for one genre or Genreless) reads the projection too, so a large genre such as Jazz no longer times out in `query_timeout` (#844). Until the projection is built and ready, or while its fingerprint differs, it answers 503 `genre_selection_counts_unavailable` rather than zeros; the response shape is unchanged, and the artist-scoped path is unchanged.
 - `GET /v1/genres/selection-counts/grouped/` without `artist` reads the exact counts maintained in the projection instead of grouping the song tables on every request, so its cost no longer grows with the catalogue (#827). Until the projection is built and ready, or while its definition fingerprint differs from the deployed code, it answers 503 `genre_selection_counts_unavailable` rather than zeros. Grouped counts with `artist` are unchanged, and the response shape is unchanged.

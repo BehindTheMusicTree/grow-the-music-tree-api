@@ -15,7 +15,31 @@ if [ "$target" != test ]; then
   uv run --frozen python -c 'import pre_commit' || { echo 'check failed: if the error above is ModuleNotFoundError, add pre-commit to [dependency-groups] dev' >&2; exit 1; }
   uv run --frozen python -m pre_commit run --all-files
 fi
+# genre-kit reads its database from POSTGRES_TEST_* instead of testcontainers,
+# so this starts a throwaway PostgreSQL 16 and removes it on exit.
+run_genre_kit_tests() {
+  local cid port i
+  cid=$(docker run -d --rm -e POSTGRES_USER=graph_test -e POSTGRES_PASSWORD=graph_test -e POSTGRES_DB=graph_test -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1::5432 postgres:16-alpine)
+  trap "docker rm -f '$cid' >/dev/null 2>&1 || true" EXIT
+  for i in $(seq 1 60); do
+    docker exec "$cid" pg_isready -h 127.0.0.1 -U graph_test >/dev/null 2>&1 && break
+    sleep 1
+  done
+  port=$(docker port "$cid" 5432 | awk -F: 'NR==1 {print $NF}')
+  (
+    cd packages/genre-kit
+    POSTGRES_TEST_DATABASE=graph_test POSTGRES_TEST_USER=graph_test POSTGRES_TEST_HOST=127.0.0.1 POSTGRES_TEST_PORT="$port" \
+      uv run --frozen python -P -m pytest -q -p no:cacheprovider --no-cov --import-mode=importlib -o django_find_project=false
+  )
+}
+
 if [ "$target" != lint ]; then
   # -P keeps the working directory off sys.path, so a broken install is not hidden.
   uv run --frozen python -P -m pytest
+  # Each kit's `tests` package would collide with Grow's, so each suite gets its own process.
+  (
+    cd packages/api-kit
+    uv run --frozen python -P -m pytest -q -p no:cacheprovider --no-cov -o django_find_project=false
+  )
+  run_genre_kit_tests
 fi
