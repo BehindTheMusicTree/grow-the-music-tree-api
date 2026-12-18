@@ -51,7 +51,7 @@ def test_c02_state_and_edge_kinds(payload):
     assert graph.regions(ref("breton-rock")) == {ref("brittany"), ref("france")}
     assert graph.edge_kind(ref("dub"), ref("reggae")) == "restricted"
     assert graph.edge_kind(ref("bluegrass"), ref("country")) == "restricted"
-    assert graph.edge_kind(ref("french-country"), ref("country")) == "expression"
+    assert graph.parents(ref("french-country"), "expression") == {ref("country")}
     assert graph.edge_kind(ref("french-reggae-child"), ref("french-reggae")) == "restricted"
     assert graph.expression_parents(ref("jamaican-dub")) == {ref("dub")}
     assert graph.expression_parents(ref("french-reggae-child")) == frozenset()
@@ -69,16 +69,22 @@ def test_c01_listing_the_root_makes_it_global(payload):
     assert GenreGraph(payload).state(ref("orphan")) == "global"
 
 
-def test_c03_non_localized_genre_under_global_and_regional_parents_is_regional(payload):
+def test_c03_global_and_regional_classification_parents_are_rejected(payload):
     payload["nodes"].append(genre("hybrid"))
     payload["relations"].extend([relation("hybrid", "reggae"), relation("hybrid", "french-reggae")])
+    with pytest.raises(GraphValidationError, match="Invalid classification scope") as caught:
+        GenreGraph(payload)
+    assert caught.value.paths == ((ref("hybrid"), ref("reggae")),)
+
+
+def test_c03_regional_classification_parents_in_one_region_stay_regional(payload):
+    payload["nodes"].append(genre("hybrid"))
+    payload["relations"].extend([relation("hybrid", "french-reggae"), relation("hybrid", "french-dub")])
     graph = GenreGraph(payload)
     assert graph.state(ref("hybrid")) == "regional"
     assert graph.regions(ref("hybrid")) == {ref("france")}
-    assert graph.edge_kind(ref("hybrid"), ref("reggae")) == "expression"
     assert graph.edge_kind(ref("hybrid"), ref("french-reggae")) == "restricted"
-    assert ref("hybrid") not in graph.selected_nodes(ref("reggae"), scope="restricted")
-    assert ref("hybrid") in graph.selected_nodes(ref("reggae"), scope="expressions")
+    assert graph.edge_kind(ref("hybrid"), ref("french-dub")) == "restricted"
 
 
 def test_c03_child_broader_than_its_parent_is_rejected(payload):
@@ -137,7 +143,7 @@ def test_c04_listed_root_cannot_be_a_regional_member(payload):
 def test_c05_explicit_empty_roots_is_valid():
     graph = GenreGraph(
         {
-            "contractVersion": 8,
+            "contractVersion": 9,
             "curationExportedOn": "2026-11-14T00:00:00Z",
             "globalRoots": [],
             "relations": [],
@@ -260,11 +266,11 @@ def test_regional_selection_respects_child_localization(payload):
 
 
 def access_ancestors(graph, start):
-    """Independent walk: lineage ancestors via every edge, plus the node's own regions and their ancestors."""
+    """Independent walk: lineage and explicit expression ancestors, plus the node's own regions and their ancestors."""
     found, pending = set(), [start]
     while pending:
         current = pending.pop()
-        for parent in graph.parents(current, "lineage"):
+        for parent in graph.parents(current, "lineage") | graph.parents(current, "expression"):
             if parent not in found:
                 found.add(parent)
                 pending.append(parent)
@@ -411,15 +417,78 @@ def test_r16_cycle_through_additional_parent_is_rejected(payload):
         ("french-dub", "french-reggae", "expression_style", "Invalid graph contract"),
         ("reggae", "france", "classification", "Global root cannot be a regional member"),
         ("dub", "reggae", "classification", "Duplicate classification relation"),
-        ("dub", "french-reggae", "classification", None),
+        ("dub", "french-reggae", "classification", "Invalid classification scope"),
+        ("french-dub", "dub", "classification", "Invalid classification scope"),
+        ("jamaican-dub", "unknown", "expression", "Missing expression reference"),
+        ("dub", "reggae", "expression", "Invalid expression scope"),
+        ("reggae", "dub", "expression", "Invalid expression scope"),
+        ("french-reggae-child", "french-reggae", "expression", "Expression duplicates classification"),
+        ("dub", "dub", "expression", "Invalid expression scope"),
+        ("french-dub", "france", "expression", "Invalid expression scope"),
+        ("france", "reggae", "expression", "Invalid expression scope"),
+        ("jamaican-dub", "dub", "expression", "Duplicate expression relation"),
+        ("french-reggae-child", "french-reggae", "derivation", "Derivation duplicates classification"),
     ],
 )
 def test_e02_invalid_scopes_and_references(payload, child, parent, kind, message):
     payload["relations"].append(relation(child, parent, kind))
-    if message is None:
-        GenreGraph(payload)
-        return
     with pytest.raises(GraphValidationError, match=message):
+        GenreGraph(payload)
+
+
+def contract_9_example(payload):
+    """Global root G, overview O, copy C of G placed in O, and regional subtype D of C."""
+    payload["nodes"].extend([genre("source"), overview("copy-region", umbrella=True), genre("copy"), genre("copy-sub")])
+    payload["globalRoots"].append({"nodeId": ref("source"), "provenance": provenance("source-root")})
+    payload["relations"].extend(
+        [
+            relation("copy", "copy-region"),
+            relation("copy", "source", "expression"),
+            relation("copy-sub", "copy"),
+        ]
+    )
+    return payload
+
+
+def test_contract_9_example_separates_identity_from_lineage(payload):
+    graph = GenreGraph(contract_9_example(payload))
+
+    assert graph.state(ref("source")) == "global"
+    assert graph.regions(ref("source")) == frozenset()
+    assert graph.regions(ref("copy")) == {ref("copy-region")}
+    assert graph.regions(ref("copy-sub")) == {ref("copy-region")}
+    assert graph.parents(ref("copy"), "lineage") == frozenset()
+    assert graph.expression_parents(ref("copy")) == {ref("source")}
+    assert graph.selected_nodes(ref("source"), scope="restricted") == {ref("source")}
+    assert graph.selected_nodes(ref("source"), scope="expressions") == {ref("copy"), ref("copy-sub")}
+    assert graph.selected_nodes(ref("source"), scope="extended") == {ref("source"), ref("copy"), ref("copy-sub")}
+    assert graph.normalize_attributions(map(ref, ["copy", "source"])) == {ref("copy")}
+
+
+def test_contract_9_example_is_independent_of_relation_order(payload):
+    contract_9_example(payload)
+    reversed_payload = {**payload, "relations": list(reversed(payload["relations"]))}
+    forward, backward = GenreGraph(payload), GenreGraph(reversed_payload)
+    for key in forward.node_ids:
+        for scope in ("restricted", "extended", "expressions"):
+            assert forward.selected_nodes(key, scope=scope) == backward.selected_nodes(key, scope=scope)
+        assert forward.expression_parents(key) == backward.expression_parents(key)
+
+
+def test_contract_9_copy_without_placement_is_rejected(payload):
+    contract_9_example(payload)
+    payload["relations"] = [
+        edge for edge in payload["relations"] if edge["type"] != "classification" or edge["childId"] != ref("copy")
+    ]
+    with pytest.raises(GraphValidationError, match="Genre without region or global root: LOCAL:copy"):
+        GenreGraph(payload)
+
+
+def test_contract_9_copy_as_classification_is_rejected(payload):
+    contract_9_example(payload)
+    payload["relations"] = [edge for edge in payload["relations"] if edge["type"] != "expression"]
+    payload["relations"].append(relation("copy", "source"))
+    with pytest.raises(GraphValidationError, match="Invalid classification scope: LOCAL:copy -> LOCAL:source"):
         GenreGraph(payload)
 
 
@@ -432,9 +501,10 @@ def test_e03_graph_roundtrip_and_snapshot_isolation(payload):
     returned = graph.node(ref("dub"))
     returned["name"] = "mutated"
     assert graph.node(ref("dub"))["name"] == "Dub"
-    children = graph.children(ref("dub"), "lineage")
+    children = graph.children(ref("dub"), "expression")
     assert children == set(map(ref, ["jamaican-dub", "french-dub", "british-dub"]))
-    assert {graph.edge_kind(child, ref("dub")) for child in children} == {"expression"}
+    assert graph.children(ref("dub"), "lineage") == frozenset()
+    assert graph.children(ref("dub"), "expression") == children
 
 
 def test_e07_direct_coverage_and_scope_rules(payload):
@@ -451,11 +521,13 @@ def test_e07_direct_coverage_and_scope_rules(payload):
 
 def test_m01_e07_expression_descendants_share_only_the_scoped_population(payload):
     payload["nodes"].append(genre("local-dub-child"))
-    payload["relations"].extend([relation("local-dub-child", "french-dub"), relation("local-dub-child", "dub")])
+    payload["relations"].extend(
+        [relation("local-dub-child", "french-dub"), relation("local-dub-child", "dub", "expression")]
+    )
     graph = GenreGraph(payload)
     assert graph.state(ref("local-dub-child")) == "regional"
     assert graph.edge_kind(ref("local-dub-child"), ref("french-dub")) == "restricted"
-    assert graph.edge_kind(ref("local-dub-child"), ref("dub")) == "expression"
+    assert graph.parents(ref("local-dub-child"), "expression") == {ref("dub")}
     for parent in ("french-dub", "france", "world"):
         assert ref("local-dub-child") in graph.selected_nodes(ref(parent), scope="restricted")
     assert ref("local-dub-child") in graph.selected_nodes(ref("dub"))
@@ -494,7 +566,7 @@ def test_hip_hop_chain_widens_then_narrows_regions(payload):
             relation("france", "europe"),
             relation("marseille", "france"),
             relation("european-hip-hop", "europe"),
-            relation("european-hip-hop", "hip-hop"),
+            relation("european-hip-hop", "hip-hop", "expression"),
             relation("french-rap", "france"),
             relation("french-rap", "european-hip-hop"),
             relation("rap-marseillais", "marseille"),
@@ -502,7 +574,7 @@ def test_hip_hop_chain_widens_then_narrows_regions(payload):
         ]
     )
     graph = GenreGraph(payload)
-    assert graph.edge_kind(ref("european-hip-hop"), ref("hip-hop")) == "expression"
+    assert graph.parents(ref("european-hip-hop"), "expression") == {ref("hip-hop")}
     assert graph.edge_kind(ref("french-rap"), ref("european-hip-hop")) == "restricted"
     assert graph.edge_kind(ref("rap-marseillais"), ref("french-rap")) == "restricted"
     chain = set(map(ref, ["european-hip-hop", "french-rap", "rap-marseillais"]))
@@ -521,7 +593,7 @@ def test_drill_expression_reaches_its_parent_but_not_the_parents_region(payload)
     payload["relations"].extend(
         [
             relation("uk-drill", "britain"),
-            relation("uk-drill", "drill"),
+            relation("uk-drill", "drill", "expression"),
             relation("french-drill", "france"),
             relation("french-drill", "uk-drill"),
         ]
@@ -546,9 +618,9 @@ def test_expression_with_regional_population_selected_via_regional_root(payload)
 
 
 def test_classified_regional_genre_is_an_expression_of_a_global_parent(payload):
-    payload["relations"].append(relation("breton-rock", "country"))
+    payload["relations"].append(relation("breton-rock", "country", "expression"))
     graph = GenreGraph(payload)
-    assert graph.edge_kind(ref("breton-rock"), ref("country")) == "expression"
+    assert graph.parents(ref("breton-rock"), "expression") == {ref("country")}
     assert graph.expression_parents(ref("breton-rock")) == {ref("country")}
     assert ref("breton-rock") in graph.selected_nodes(ref("country"), scope="expressions")
 
@@ -666,7 +738,7 @@ def test_merged_moves_relations_and_removes_the_source(payload):
     graph = GenreGraph(payload)
     merged = graph.merged(ref("roots"), ref("dub"), merge_provenance())
     assert ref("roots") not in merged.node_ids
-    assert merged.parents(ref("jamaican-roots"), "lineage") == {ref("dub")}
+    assert merged.parents(ref("jamaican-roots"), "expression") == {ref("dub")}
     assert merged.parents(ref("dub"), "classification") == {ref("reggae")}
     assert merged.state(ref("dub")) == "global"
     assert graph.node_ids >= {ref("roots")}
@@ -678,7 +750,7 @@ def test_merged_is_idempotent_and_ignores_a_missing_source(payload):
 
 
 def test_merged_root_into_its_global_descendant_passes_rootship_on(payload):
-    merged = GenreGraph(payload).merged(ref("reggae"), ref("dub"), merge_provenance())
+    merged = GenreGraph(payload).merged(ref("reggae"), ref("dub"), merge_provenance(), operation="replace")
     assert {root["nodeId"] for root in merged.to_payload()["globalRoots"]} == {ref("dub"), ref("country")}
     assert merged.parents(ref("roots"), "classification") == {ref("dub")}
     assert merged.parents(ref("dub"), "classification") == frozenset()
@@ -686,16 +758,19 @@ def test_merged_root_into_its_global_descendant_passes_rootship_on(payload):
 
 
 def test_merged_rejects_a_root_that_would_become_a_regional_member(payload):
-    with pytest.raises(GraphValidationError, match="Global root cannot be a regional member"):
-        GenreGraph(payload).merged(ref("reggae"), ref("french-reggae"), merge_provenance())
+    with pytest.raises(GraphValidationError, match="changes the state of"):
+        GenreGraph(payload).merged(ref("reggae"), ref("french-reggae"), merge_provenance(), operation="replace")
 
 
-def test_merged_rejects_a_merge_that_changes_the_state_of_another_node(payload):
-    payload["nodes"].append(genre("sub-fusion"))
-    payload["relations"].append(relation("sub-fusion", "reggae-fusion"))
-    with pytest.raises(GraphValidationError, match="changes the state of") as caught:
-        GenreGraph(payload).merged(ref("reggae-fusion"), ref("french-reggae"), merge_provenance())
-    assert caught.value.paths == ((ref("sub-fusion"),),)
+def test_merge_into_a_regional_target_moves_expressions_to_it(payload):
+    merged = GenreGraph(payload).merged(ref("reggae-fusion"), ref("french-reggae"), merge_provenance())
+    assert merged.state(ref("french-reggae")) == "regional"
+    assert merged.parents(ref("french-reggae-fusion"), "expression") == {ref("french-reggae")}
+
+
+def test_replace_hands_a_global_original_to_a_regional_target_and_is_refused(payload):
+    with pytest.raises(GraphValidationError, match="Invalid expression scope"):
+        GenreGraph(payload).merged(ref("reggae-fusion"), ref("french-reggae"), merge_provenance(), operation="replace")
 
 
 def test_merged_overview_recomputes_umbrella(payload):
@@ -734,6 +809,9 @@ def test_with_derived_umbrellas_derives_overviews_and_keeps_genres(payload):
 
 
 def test_merged_keeps_the_target_genre_umbrella_flag(payload):
+    # Regional children of dub are expressions, not subtypes: a same-scope child keeps it an umbrella.
+    payload["nodes"].extend([genre("dub-sub"), genre("roots-sub")])
+    payload["relations"].extend([relation("dub-sub", "dub"), relation("roots-sub", "roots")])
     node(payload, "dub")["isUmbrella"] = True
     merged = GenreGraph(payload).merged(ref("roots"), ref("dub"), merge_provenance())
     assert merged.node(ref("dub"))["isUmbrella"] is True
@@ -764,17 +842,20 @@ def test_merged_rejects_cycles_kinds_and_unknown_target(payload):
 def test_d01_derivation_and_influence_are_inert(payload):
     before = GenreGraph(payload)
     payload["relations"].extend(
-        [relation("dub", "french-reggae", "derivation"), relation("french-dub", "jamaican-dub", "influence")]
+        [
+            relation("jamaican-dub", "french-reggae", "derivation"),
+            relation("french-dub", "jamaican-dub", "influence"),
+        ]
     )
     graph = GenreGraph(payload)
-    assert graph.parents(ref("dub"), "derivation") == {ref("french-reggae")}
-    assert graph.children(ref("french-reggae"), "derivation") == {ref("dub")}
+    assert graph.parents(ref("jamaican-dub"), "derivation") == {ref("french-reggae")}
+    assert graph.children(ref("french-reggae"), "derivation") == {ref("jamaican-dub")}
     assert graph.parents(ref("french-dub"), "influence") == {ref("jamaican-dub")}
     for key in graph.node_ids:
         assert graph.state(key) == before.state(key)
         for scope in ("restricted", "extended", "expressions"):
             assert graph.selected_nodes(key, scope=scope) == before.selected_nodes(key, scope=scope)
-    for child, parent in [("dub", "french-reggae"), ("french-dub", "jamaican-dub")]:
+    for child, parent in [("jamaican-dub", "french-reggae"), ("french-dub", "jamaican-dub")]:
         attributions = {ref(child), ref(parent)}
         assert graph.normalize_attributions(attributions) == attributions
     assert GenreGraph(graph.to_payload()).to_payload() == payload
@@ -796,45 +877,65 @@ def test_d02_invalid_descriptive_scope(payload, kind, child, parent):
 
 
 @pytest.mark.parametrize(
-    ("child", "parent", "edge_kind"),
-    [("drill", "trap", "restricted"), ("french-reggae", "reggae", "expression")],
+    ("child", "parent", "kind", "message"),
+    [
+        ("french-reggae-child", "french-reggae", "derivation", "Derivation duplicates classification"),
+        ("french-reggae", "reggae", "derivation", "Expression duplicates derivation"),
+        ("french-reggae", "reggae", "influence", "Expression duplicates influence"),
+        ("french-reggae", "roots", "expression", "Expression has several originals"),
+    ],
 )
-def test_d02_classification_and_derivation_can_coexist(payload, child, parent, edge_kind):
-    if child == "drill":
-        payload["nodes"].extend([genre("drill"), genre("trap")])
-        payload["globalRoots"].append({"nodeId": ref("trap"), "provenance": provenance("trap-root")})
-        payload["relations"].append(relation(child, parent))
+def test_d02_derivation_and_expression_rejections(payload, child, parent, kind, message):
+    payload["relations"].append(relation(child, parent, kind))
+    with pytest.raises(GraphValidationError, match=message):
+        GenreGraph(payload)
+
+
+@pytest.mark.parametrize("kind", ["derivation", "influence"])
+@pytest.mark.parametrize(
+    ("child", "parent"),
+    [("roots", "dub"), ("dub", "french-reggae"), ("french-reggae", "dub"), ("french-dub", "french-reggae")],
+    ids=["global-global", "global-regional", "regional-global", "regional-regional"],
+)
+def test_d02_history_and_influence_are_accepted_in_every_scope(payload, kind, child, parent):
+    before = GenreGraph(payload)
+    payload["relations"].append(relation(child, parent, kind))
+    graph = GenreGraph(payload)
+    assert graph.parents(ref(child), kind) == {ref(parent)}
+    for key in graph.node_ids:
+        assert graph.state(key) == before.state(key)
+        for scope in ("restricted", "extended", "expressions"):
+            assert graph.selected_nodes(key, scope=scope) == before.selected_nodes(key, scope=scope)
+
+
+@pytest.mark.parametrize("original", ["reggae", "french-reggae"])
+def test_d02_expression_of_a_regional_genre_accepts_a_global_or_regional_original(payload, original):
+    payload["relations"].append(relation("breton-rock", original, "expression"))
+    graph = GenreGraph(payload)
+    assert graph.state(ref("breton-rock")) == "regional"
+    assert graph.expression_parents(ref("breton-rock")) == {ref(original)}
+    assert ref(original) in graph.ancestors(ref("breton-rock"), "expression")
+
+
+def test_d02_derivation_and_classification_on_different_parents_coexist(payload):
+    child, parent = "jamaican-dub", "reggae"
     before = GenreGraph(payload)
     payload["relations"].append(relation(child, parent, "derivation"))
     graph = GenreGraph(payload)
 
-    assert graph.parents(ref(child), "lineage") == {ref(parent)}
+    assert graph.parents(ref(child), "membership") == {ref("jamaica")}
     assert graph.parents(ref(child), "derivation") == {ref(parent)}
     assert graph.parents(ref(child), "influence") == frozenset()
-    assert graph.edge_kind(ref(child), ref(parent)) == edge_kind
-    assert ref(child) in graph.selected_nodes(ref(parent), scope="extended")
-    assert (ref(child) in graph.selected_nodes(ref(parent), scope="restricted")) == (edge_kind == "restricted")
-    assert (ref(child) in graph.selected_nodes(ref(parent), scope="expressions")) == (edge_kind == "expression")
+    assert graph.children(ref(parent), "derivation") == {ref(child)}
     for scope in ("restricted", "extended", "expressions"):
         assert graph.selected_nodes(ref(parent), scope=scope) == before.selected_nodes(ref(parent), scope=scope)
     assert graph.to_payload() == payload
 
 
-@pytest.mark.parametrize("child", ["dub", "french-reggae"], ids=["restricted", "expression"])
-@pytest.mark.parametrize(
-    "kinds",
-    [*permutations(("derivation", "influence")), *permutations(("classification", "derivation", "influence"))],
-)
-def test_d02_influence_doubling_a_derivation_is_rejected_in_any_edge_order(payload, child, kinds):
-    parent = "reggae"
-    classification = next(
-        edge
-        for edge in payload["relations"]
-        if (edge["childId"], edge["parentId"], edge["type"]) == (ref(child), ref(parent), "classification")
-    )
-    payload["relations"].remove(classification)
-    if "classification" not in kinds and child == "dub":
-        payload["globalRoots"].append({"nodeId": ref(child), "provenance": provenance("dub-root")})
+@pytest.mark.parametrize("child", ["jamaican-dub"])
+@pytest.mark.parametrize("parent", ["reggae", "french-reggae"])
+@pytest.mark.parametrize("kinds", list(permutations(("derivation", "influence"))))
+def test_d02_influence_doubling_a_derivation_is_rejected_in_any_edge_order(payload, child, parent, kinds):
     payload["relations"].extend(relation(child, parent, kind) for kind in kinds)
 
     with pytest.raises(GraphValidationError, match="Influence is already implied by derivation") as caught:
@@ -842,13 +943,13 @@ def test_d02_influence_doubling_a_derivation_is_rejected_in_any_edge_order(paylo
     assert caught.value.paths == ((ref(child), ref(parent)),)
 
 
-@pytest.mark.parametrize("child", ["dub", "french-reggae"], ids=["restricted", "expression"])
-def test_d02_influence_can_double_a_classification(payload, child):
-    payload["relations"].append(relation(child, "reggae", "influence"))
+@pytest.mark.parametrize(("child", "parent"), [("dub", "reggae"), ("french-reggae-child", "french-reggae")])
+def test_d02_influence_can_double_a_classification(payload, child, parent):
+    payload["relations"].append(relation(child, parent, "influence"))
     graph = GenreGraph(payload)
 
-    assert graph.parents(ref(child), "influence") == {ref("reggae")}
-    assert ref("reggae") in graph.parents(ref(child), "lineage")
+    assert graph.parents(ref(child), "influence") == {ref(parent)}
+    assert ref(parent) in graph.parents(ref(child), "lineage")
 
 
 def test_roots_reggae_classification_with_reverse_influence(payload):
@@ -863,9 +964,10 @@ def test_roots_reggae_classification_with_reverse_influence(payload):
 def test_classification_splits_into_lineage_and_membership_views(payload):
     graph = GenreGraph(payload)
 
-    assert graph.parents(ref("french-dub"), "lineage") == {ref("dub")}
+    assert graph.parents(ref("french-dub"), "lineage") == frozenset()
+    assert graph.parents(ref("french-dub"), "expression") == {ref("dub")}
     assert graph.parents(ref("french-dub"), "membership") == {ref("france")}
-    assert graph.parents(ref("french-dub"), "classification") == {ref("dub"), ref("france")}
+    assert graph.parents(ref("french-dub"), "classification") == {ref("france")}
     assert ref("french-dub") in graph.children(ref("france"), "classification")
     assert ref("brittany") in graph.children(ref("france"), "membership")
     assert graph.children(ref("france"), "lineage") == frozenset()
@@ -889,37 +991,51 @@ def test_ancestry_subgraph_keeps_classification_edges_to_overviews(payload):
 
 
 @pytest.mark.parametrize(
-    ("kind", "message"),
-    [("classification", None), ("derivation", "Influence is already implied by derivation")],
+    ("child", "kind", "message"),
+    [
+        ("dub", "classification", None),
+        ("jamaican-dub", "derivation", "Influence is already implied by derivation"),
+    ],
 )
-def test_merged_collision_with_an_influence(payload, kind, message):
+def test_merged_collision_with_an_influence(payload, child, kind, message):
     payload["nodes"].extend([genre("old"), genre("new")])
     payload["globalRoots"].extend(
         {"nodeId": ref(key), "provenance": provenance(f"{key}-root")} for key in ("old", "new")
     )
-    payload["relations"].extend([relation("dub", "old", "influence"), relation("dub", "new", kind)])
+    payload["relations"].extend([relation(child, "old", "influence"), relation(child, "new", kind)])
     graph = GenreGraph(payload)
     if message:
         with pytest.raises(GraphValidationError, match=message):
             graph.merged(ref("old"), ref("new"), merge_provenance())
         return
     merged = graph.merged(ref("old"), ref("new"), merge_provenance())
-    assert merged.parents(ref("dub"), "influence") == {ref("new")}
-    assert ref("new") in merged.parents(ref("dub"), "lineage")
+    assert merged.parents(ref(child), "influence") == {ref("new")}
+    assert ref("new") in merged.parents(ref(child), "lineage")
 
 
-def test_d02_reverse_influence_is_valid_on_a_classified_and_derived_pair(payload):
-    payload["relations"].extend([relation("dub", "reggae", "derivation"), relation("reggae", "dub", "influence")])
+def test_d02_reverse_influence_is_valid_on_a_derived_pair(payload):
+    payload["relations"].extend(
+        [relation("jamaican-dub", "reggae", "derivation"), relation("reggae", "jamaican-dub", "influence")]
+    )
     graph = GenreGraph(payload)
 
-    assert graph.parents(ref("reggae"), "influence") == {ref("dub")}
-    assert ref("reggae") not in graph.selected_nodes(ref("dub"))
+    assert graph.parents(ref("reggae"), "influence") == {ref("jamaican-dub")}
+    assert ref("reggae") not in graph.selected_nodes(ref("jamaican-dub"))
 
 
 @pytest.mark.parametrize("kind", ["derivation", "influence"])
 def test_d03_descriptive_cycle_is_rejected(payload, kind):
     payload["relations"] += [relation("dub", "french-dub", kind), relation("french-dub", "dub", kind)]
     with pytest.raises(GraphValidationError, match=f"Cycle in {kind}"):
+        GenreGraph(payload)
+
+
+def test_mutual_regional_expressions_are_a_cycle(payload):
+    payload["relations"] += [
+        relation("breton-rock", "french-reggae-child", "expression"),
+        relation("french-reggae-child", "breton-rock", "expression"),
+    ]
+    with pytest.raises(GraphValidationError, match="Cycle in access"):
         GenreGraph(payload)
 
 
@@ -961,7 +1077,7 @@ def test_state_rejects_an_unknown_identity(payload):
 def succession_payload(extra_nodes=(), extra_relations=(), succession_kind="succession"):
     """R (Russia, current), U (USSR, historical), E under U, RE a Russian expression of E."""
     return {
-        "contractVersion": 8,
+        "contractVersion": 9,
         "curationExportedOn": "2026-11-14T00:00:00Z",
         "nodes": [
             overview("r", umbrella=True),

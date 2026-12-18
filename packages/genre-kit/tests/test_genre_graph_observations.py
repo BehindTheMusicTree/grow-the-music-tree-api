@@ -56,7 +56,7 @@ def test_r19_all_observed_additional_children_drive_umbrella_validation(case):
             for destination in (parent, other)
         )
     payload = {
-        "contractVersion": 8,
+        "contractVersion": 9,
         "curationExportedOn": "2026-11-14T00:00:00Z",
         "nodes": nodes,
         "relations": edges,
@@ -93,10 +93,10 @@ def test_r03_all_four_child_roles_and_display_positions(child_kind, additional):
     if child_kind == "expression":
         nodes.append({"id": style, "name": "Style", "isOverview": False})
         roots.append({"nodeId": style, "provenance": provenance()})
-        edges.append({"childId": child, "parentId": style, "type": "classification", "provenance": provenance()})
+        edges.append({"childId": child, "parentId": style, "type": "expression", "provenance": provenance()})
     graph = GenreGraph(
         {
-            "contractVersion": 8,
+            "contractVersion": 9,
             "curationExportedOn": "2026-11-14T00:00:00Z",
             "nodes": nodes,
             "relations": edges,
