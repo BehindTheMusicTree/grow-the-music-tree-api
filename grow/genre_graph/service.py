@@ -393,8 +393,15 @@ def _project_overview_names(nodes: list[dict]) -> dict[str, str]:
     names, findings = resolve_overview_names(nodes, curated)
     reason = CurationReviewItem.Reason.OVERVIEW_NAME_AMBIGUOUS
     CurationReviewItem.objects.filter(reason=reason).delete()
+    # The item names an overview still waiting for a curated label; regular genres sharing the label stay in the evidence only.
+    undecided = {node["id"] for node in nodes if node["isOverview"] and node["id"] not in curated}
     CurationReviewItem.objects.bulk_create(
-        CurationReviewItem(column="item_id", item_id=finding.members[0], reason=reason, evidence=asdict(finding))
+        CurationReviewItem(
+            column="item_id",
+            item_id=next(member for member in finding.members if member in undecided),
+            reason=reason,
+            evidence=asdict(finding),
+        )
         for finding in findings
     )
     return names

@@ -167,6 +167,17 @@ def test_merge_removes_unneeded_qualifier(payload):
     assert target.name == "music of Mesopotamia"
 
 
+def test_overview_finding_anchors_on_an_undecided_overview():
+    nodes = [
+        {"id": "LOCAL:a-regular", "name": "music of X", "isOverview": False},
+        {"id": "LOCAL:b-overview", "name": "music of X", "isOverview": True, "place": {}},
+    ]
+    service._project_overview_names(nodes)
+    finding = CurationReviewItem.objects.get(reason="overview_name_ambiguous")
+    assert finding.item_id == "LOCAL:b-overview"
+    assert finding.evidence["members"] == ["LOCAL:a-regular", "LOCAL:b-overview"]
+
+
 def test_overview_finding_replaced_atomically(payload, monkeypatch):
     changed = deepcopy(_homonyms(payload))
     for node in payload["nodes"]:
