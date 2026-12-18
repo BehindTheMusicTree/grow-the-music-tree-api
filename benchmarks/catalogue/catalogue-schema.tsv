@@ -368,7 +368,6 @@ grow_region_map_snapshot|id|bigint|NO
 grow_region_map_snapshot|created_on|timestamp with time zone|NO
 grow_region_map_snapshot|checksum|character varying|NO
 grow_region_map_snapshot|import_run_id|bigint|YES
-grow_region_map_snapshot|hidden_regions_checksum|character varying|YES
 grow_song|track_id|uuid|NO
 grow_song|youtube_video_id|character varying|YES
 grow_song|is_manually_edited|boolean|NO

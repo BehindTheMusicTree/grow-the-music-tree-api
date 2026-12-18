@@ -78,6 +78,30 @@ test("an archived index retains its world, region, genre and hidden-region field
   assert.deepEqual(zRegionMapIndexResponse.parse(map), map);
 });
 
+function graphFixture() {
+  return JSON.parse(
+    readFileSync(new URL("../../grow-contracts/tests/fixtures/region_map/transfer_1713.graph.json", import.meta.url)),
+  );
+}
+
+test("the dated graph parses losslessly as the index response", () => {
+  const graph = graphFixture();
+  assert.deepEqual(zRegionMapIndexResponse.parse(graph), graph);
+});
+
+test("a malformed or unsupported version never parses as the index response", () => {
+  const graph = graphFixture();
+  const invalid = [
+    { ...graph, tileset: "nope" },
+    { ...graph, schemaVersion: "2" },
+    { ...graph, schemaVersion: 3 },
+    { ...fixture("region-map"), schemaVersion: 2 },
+  ];
+  for (const document of invalid) {
+    assert.equal(zRegionMapIndexResponse.safeParse(document).success, false, JSON.stringify(document).slice(0, 80));
+  }
+});
+
 test("the region map lexicon keys genres by itemId only", () => {
   const response = [{
     itemId: "LOCAL:region-q10690",

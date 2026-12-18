@@ -18,5 +18,6 @@ export const zGrowResponseRegionMap = z.looseObject({
         zGrowResponseRegionMapAdminUnit,
         zGrowResponseRegionMapCity,
         zGrowResponseRegionMapZone
-    ])).min(1)
+    ])).min(1),
+    schemaVersion: z.null().optional()
 });

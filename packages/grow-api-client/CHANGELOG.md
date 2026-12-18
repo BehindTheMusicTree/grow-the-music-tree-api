@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add the dated region map graph types (`RegionMapGraph`, with its `RegionMapGraphRegion`, `RegionMapGraphParent`, `RegionMapGraphLineageMember`, `RegionMapGraphGenre` and `RegionMapGraphBox` parts) for `schemaVersion: 2` documents, and `LegacyRegionMap` for version 1. The unversioned `RegionMap` accepts only an absent or null `schemaVersion`.
 - Add the required `genre_retirement_wave_approvals` array to the `curation_export` response (empty when no rules exist), with the `genre_retirement_wave_approvals` list name. Responses from earlier servers lack it.
 - Add the required `iso_3166_qids` array to the `curation_export` response (empty when no rules exist), with the `iso_3166_qids` list name. Responses from earlier servers lack it.
 - Add the required `location_aliases` array to the `curation_export` response (empty when no rules exist), with the `location_aliases` list name and the `qid` column kind. Responses from earlier servers do not carry the field.

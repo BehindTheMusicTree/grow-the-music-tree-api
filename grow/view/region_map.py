@@ -134,11 +134,21 @@ class RegionMapGenresView(View):
         return JsonResponse(payload, safe=False, headers=headers)
 
 
-def _file_bodies(checksum: str, hidden_checksum: str | None) -> tuple[bytes, bytes | None] | None:
-    bodies = dict(RegionMapFile.objects.filter(pk__in=[checksum, hidden_checksum]).values_list("pk", "body"))
-    if checksum not in bodies or (hidden_checksum is not None and hidden_checksum not in bodies):
+def _published_files(checksum: str) -> tuple[str, str | None] | None:
+    """The index's sha256 and the version 1 hidden regions file, if any. Only the latest snapshot's files are stored, so
+    the one other file is that document."""
+    shas = list(RegionMapFile.objects.values_list("pk", flat=True))
+    if checksum not in shas:
         return None
-    return bytes(bodies[checksum]), bytes(bodies[hidden_checksum]) if hidden_checksum is not None else None
+    others = [sha for sha in shas if sha != checksum]
+    if len(others) > 1:
+        raise RuntimeError(f"region map snapshot {checksum} has {len(others)} extra files")
+    return checksum, others[0] if others else None
+
+
+def _file_body(sha256: str) -> bytes | None:
+    body = RegionMapFile.objects.filter(pk=sha256).values_list("body", flat=True).first()
+    return None if body is None else gzip.decompress(bytes(body))
 
 
 class RegionMapAttachableView(View):
@@ -152,24 +162,42 @@ class RegionMapAttachableView(View):
             snapshot = RegionMapSnapshot.objects.first()
             if snapshot is None:
                 break
-            key = f"region-map-attachable:{snapshot.checksum}:{snapshot.hidden_regions_checksum}"
+            files = _published_files(snapshot.checksum)
+            if files is None:
+                continue
+            index_sha, hidden_sha = files
+            key = f"region-map-attachable:files:{index_sha}:{hidden_sha or ''}"
             targets = cache.get(key)
             if targets is None:
-                bodies = _file_bodies(snapshot.checksum, snapshot.hidden_regions_checksum)
-                if bodies is None:
+                index_body = _file_body(index_sha)
+                if index_body is None:
                     continue
-                index_body, hidden_body = bodies
-                index = json.loads(gzip.decompress(index_body))
-                hidden_regions = (
-                    json.loads(gzip.decompress(hidden_body))["regions"]
-                    if hidden_body is not None
-                    else index.get("hiddenRegions", [])
-                )
-                targets = [
-                    {"id": region["id"], "name": region["name"], "kind": region["kind"], "hidden": hidden}
-                    for hidden, regions in ((False, index["regions"]), (True, hidden_regions))
-                    for region in regions
-                ]
+                index = json.loads(index_body)
+                if index.get("schemaVersion") == 2:
+                    # The dated graph lists every node, drawn or not, with its own period.
+                    targets = [
+                        {
+                            "id": region["id"],
+                            "name": region["name"],
+                            "startYear": region["startYear"],
+                            "endYear": region["endYear"],
+                        }
+                        for region in index["regions"]
+                    ]
+                else:
+                    hidden_body = None if hidden_sha is None else _file_body(hidden_sha)
+                    if hidden_sha is not None and hidden_body is None:
+                        continue
+                    hidden_regions = (
+                        json.loads(hidden_body)["regions"]
+                        if hidden_body is not None
+                        else index.get("hiddenRegions", [])
+                    )
+                    targets = [
+                        {"id": region["id"], "name": region["name"], "kind": region["kind"], "hidden": hidden}
+                        for hidden, regions in ((False, index["regions"]), (True, hidden_regions))
+                        for region in regions
+                    ]
                 cache.set(key, targets, LEXICON_TTL_SECONDS)
             return JsonResponse(targets, safe=False)
         return JsonResponse({"detail": "No region map snapshot has been imported yet."}, status=404)

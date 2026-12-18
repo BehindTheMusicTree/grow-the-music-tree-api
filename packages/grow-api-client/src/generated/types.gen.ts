@@ -739,6 +739,7 @@ export type CurationList = {
  * * `genre_retirement_wave_approvals` - genre_retirement_wave_approvals
  * * `location_aliases` - location_aliases
  * * `entity_exclusions` - entity_exclusions
+ * * `region_parent_overrides` - region_parent_overrides
  * * `entity_lineage_overrides` - entity_lineage_overrides
  * * `entity_succession_removals` - entity_succession_removals
  * * `historical_periods` - historical_periods
@@ -754,7 +755,7 @@ export type CurationList = {
  * * `tradition_link_overrides` - tradition_link_overrides
  * * `genre_edges` - genre_edges
  */
-export type CurationListNameEnum = 'genre_additions' | 'capitalized_words' | 'duplicate_genres' | 'indigenous_to_exclusions' | 'label_overrides' | 'forced_global_genres' | 'out_of_scope_genres' | 'overview_reclassifications' | 'global_roots' | 'regional_anchorings' | 'genre_merges' | 'regional_overview_types' | 'synthetic_overview_resolutions' | 'technique_genres' | 'theme_genres' | 'umbrella_non_stylistic_genres' | 'umbrella_stylistic_genres' | 'global_genre_scene' | 'accepted_non_genre_tags' | 'musicbrainz_free_genre_tags' | 'global_genre_pop_side' | 'genre_alias' | 'genre_disambiguation' | 'genre_disambiguation_context' | 'song_genre' | 'recording_youtube_video' | 'essential_songs' | 'summary_overrides' | 'genre_precedence' | 'entity_additions' | 'iso_3166_qids' | 'genre_retirement_wave_approvals' | 'location_aliases' | 'entity_exclusions' | 'entity_lineage_overrides' | 'entity_succession_removals' | 'historical_periods' | 'entity_period_splits' | 'federated_state_overrides' | 'entity_time_span_overrides' | 'region_overrides' | 'tradition_additions' | 'tradition_exclusions' | 'cultural_place_overrides' | 'tradition_placement_overrides' | 'tradition_extra_places' | 'tradition_link_overrides' | 'genre_edges';
+export type CurationListNameEnum = 'genre_additions' | 'capitalized_words' | 'duplicate_genres' | 'indigenous_to_exclusions' | 'label_overrides' | 'forced_global_genres' | 'out_of_scope_genres' | 'overview_reclassifications' | 'global_roots' | 'regional_anchorings' | 'genre_merges' | 'regional_overview_types' | 'synthetic_overview_resolutions' | 'technique_genres' | 'theme_genres' | 'umbrella_non_stylistic_genres' | 'umbrella_stylistic_genres' | 'global_genre_scene' | 'accepted_non_genre_tags' | 'musicbrainz_free_genre_tags' | 'global_genre_pop_side' | 'genre_alias' | 'genre_disambiguation' | 'genre_disambiguation_context' | 'song_genre' | 'recording_youtube_video' | 'essential_songs' | 'summary_overrides' | 'genre_precedence' | 'entity_additions' | 'iso_3166_qids' | 'genre_retirement_wave_approvals' | 'location_aliases' | 'entity_exclusions' | 'region_parent_overrides' | 'entity_lineage_overrides' | 'entity_succession_removals' | 'historical_periods' | 'entity_period_splits' | 'federated_state_overrides' | 'entity_time_span_overrides' | 'region_overrides' | 'tradition_additions' | 'tradition_exclusions' | 'cultural_place_overrides' | 'tradition_placement_overrides' | 'tradition_extra_places' | 'tradition_link_overrides' | 'genre_edges';
 
 /**
  * A curation entry or an edge rule: `row` keeps the list's snake_case columns (the camelCase renderer skips it).
@@ -2739,6 +2740,12 @@ export type CurationExport = {
         entity_id: string;
         reason: string;
     }>;
+    region_parent_overrides: Array<{
+        child_id: string;
+        parent_id: string;
+        start_year: string;
+        end_year: string;
+    }>;
     entity_lineage_overrides: Array<{
         member_entity_id: string;
         head_entity_id: string;
@@ -2893,6 +2900,7 @@ export type RegionMap = {
     worldChildIds: RegionMapIds;
     worldZoneIds: RegionMapIds;
     regions: Array<RegionMapCountry | RegionMapAdminUnit | RegionMapCity | RegionMapZone>;
+    schemaVersion?: null;
 };
 
 export type RegionMapBox = [
@@ -3010,6 +3018,85 @@ export type RegionMapZone = unknown & {
     genres: Array<RegionMapGenre>;
     songCount: number;
     genreCount: number;
+};
+
+/**
+ * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
+ */
+export type RegionMapGraph = {
+    schemaVersion: 2;
+    buildYear: number;
+    /**
+     * Earliest selectable year, inclusive and finite (selector bounds are not open-ended).
+     */
+    minYear: number;
+    /**
+     * Latest selectable year, inclusive and finite (selector bounds are not open-ended).
+     */
+    maxYear: number;
+    tileset: string;
+    /**
+     * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
+     */
+    genreHomes: {
+        [key: string]: Array<string>;
+    };
+    regions: Array<RegionMapGraphRegion>;
+};
+
+export type RegionMapGraphBox = [
+    number,
+    number,
+    number,
+    number
+];
+
+export type RegionMapGraphGenre = {
+    itemId: string;
+    relation: 'global' | 'regional' | 'tradition';
+};
+
+export type RegionMapGraphParent = {
+    id: string;
+    relation: 'political' | 'cultural' | 'point';
+    startYear: number | null;
+    endYear: number | null;
+};
+
+export type RegionMapGraphRegion = {
+    id: string;
+    name: string;
+    isoCode?: string;
+    startYear: number | null;
+    endYear: number | null;
+    parents: Array<RegionMapGraphParent>;
+    /**
+     * Explicit historical period references, oldest first; metadata, not navigation.
+     */
+    periodIds?: Array<string>;
+    members?: Array<RegionMapGraphLineageMember>;
+    bbox: RegionMapGraphBox | null;
+    mainBbox?: RegionMapGraphBox;
+    centroid: [
+        number,
+        number
+    ] | null;
+    overviewItemId: string | null;
+    inheritedOverviewItemId: string | null;
+    genres: Array<RegionMapGraphGenre>;
+    songCount: number;
+    genreCount: number;
+    /**
+     * Tileset feature drawing this region; null when undrawn. Shared drawings are allowed and imply no containment.
+     */
+    drawingId: string | null;
+};
+
+export type RegionMapGraphLineageMember = {
+    id: string;
+    name: string;
+    startYear: number | null;
+    endYear: number | null;
 };
 
 /**
@@ -3181,17 +3268,22 @@ export type LegacyRegionMap = {
         id: string;
         [key: string]: unknown;
     }>;
+    schemaVersion?: null;
     [key: string]: unknown;
 };
 
 export type RegionMapImportRow = {
+    path: 'hidden_regions.json';
+    sha256: string;
+    document: HiddenRegions;
+} | {
     path: 'index.json';
     sha256: string;
     document: RegionMap;
 } | {
-    path: 'hidden_regions.json';
+    path: 'index.json';
     sha256: string;
-    document: HiddenRegions;
+    document: RegionMapGraph;
 } | {
     path: 'synthesized_overview_alerts.json';
     sha256: string;
@@ -3861,6 +3953,12 @@ export type GrowResponseCurationExport = {
     entity_exclusions: Array<{
         entity_id: string;
         reason: string;
+    }>;
+    region_parent_overrides: Array<{
+        child_id: string;
+        parent_id: string;
+        start_year: string;
+        end_year: string;
     }>;
     entity_lineage_overrides: Array<{
         member_entity_id: string;
@@ -5447,6 +5545,85 @@ export type GrowResponseCriteriaDetailed = {
     updatedOn: string | null;
 };
 
+/**
+ * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
+ */
+export type GrowResponseRegionMapGraph = {
+    schemaVersion: 2;
+    buildYear: number;
+    /**
+     * Earliest selectable year, inclusive and finite (selector bounds are not open-ended).
+     */
+    minYear: number;
+    /**
+     * Latest selectable year, inclusive and finite (selector bounds are not open-ended).
+     */
+    maxYear: number;
+    tileset: string;
+    /**
+     * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
+     */
+    genreHomes: {
+        [key: string]: Array<string>;
+    };
+    regions: Array<GrowResponseRegionMapGraphRegion>;
+};
+
+export type GrowResponseRegionMapGraphRegion = {
+    id: string;
+    name: string;
+    isoCode?: string;
+    startYear: number | null;
+    endYear: number | null;
+    parents: Array<GrowResponseRegionMapGraphParent>;
+    /**
+     * Explicit historical period references, oldest first; metadata, not navigation.
+     */
+    periodIds?: Array<string>;
+    members?: Array<GrowResponseRegionMapGraphLineageMember>;
+    bbox: GrowResponseRegionMapGraphBox | null;
+    mainBbox?: GrowResponseRegionMapGraphBox;
+    centroid: [
+        number,
+        number
+    ] | null;
+    overviewItemId: string | null;
+    inheritedOverviewItemId: string | null;
+    genres: Array<GrowResponseRegionMapGraphGenre>;
+    songCount: number;
+    genreCount: number;
+    /**
+     * Tileset feature drawing this region; null when undrawn. Shared drawings are allowed and imply no containment.
+     */
+    drawingId: string | null;
+};
+
+export type GrowResponseRegionMapGraphParent = {
+    id: string;
+    relation: string;
+    startYear: number | null;
+    endYear: number | null;
+};
+
+export type GrowResponseRegionMapGraphLineageMember = {
+    id: string;
+    name: string;
+    startYear: number | null;
+    endYear: number | null;
+};
+
+export type GrowResponseRegionMapGraphBox = [
+    number,
+    number,
+    number,
+    number
+];
+
+export type GrowResponseRegionMapGraphGenre = {
+    itemId: string;
+    relation: string;
+};
+
 export type GrowResponseRegionMap = {
     /**
      * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
@@ -5458,6 +5635,7 @@ export type GrowResponseRegionMap = {
     worldChildIds: GrowResponseRegionMapIds;
     worldZoneIds: GrowResponseRegionMapIds;
     regions: Array<GrowResponseRegionMapCountry | GrowResponseRegionMapAdminUnit | GrowResponseRegionMapCity | GrowResponseRegionMapZone>;
+    schemaVersion?: null;
     [key: string]: unknown;
 };
 
@@ -5594,6 +5772,7 @@ export type GrowResponseLegacyRegionMap = {
         id: string;
         [key: string]: unknown;
     }>;
+    schemaVersion?: null;
     [key: string]: unknown;
 };
 
@@ -5943,6 +6122,7 @@ export type CurationHistoryPageWritable = {
  * * `genre_retirement_wave_approvals` - genre_retirement_wave_approvals
  * * `location_aliases` - location_aliases
  * * `entity_exclusions` - entity_exclusions
+ * * `region_parent_overrides` - region_parent_overrides
  * * `entity_lineage_overrides` - entity_lineage_overrides
  * * `entity_succession_removals` - entity_succession_removals
  * * `historical_periods` - historical_periods
@@ -5958,7 +6138,7 @@ export type CurationHistoryPageWritable = {
  * * `tradition_link_overrides` - tradition_link_overrides
  * * `genre_edges` - genre_edges
  */
-export type CurationListNameEnumWritable = 'genre_additions' | 'capitalized_words' | 'duplicate_genres' | 'indigenous_to_exclusions' | 'label_overrides' | 'forced_global_genres' | 'out_of_scope_genres' | 'overview_reclassifications' | 'global_roots' | 'regional_anchorings' | 'genre_merges' | 'regional_overview_types' | 'synthetic_overview_resolutions' | 'technique_genres' | 'theme_genres' | 'umbrella_non_stylistic_genres' | 'umbrella_stylistic_genres' | 'global_genre_scene' | 'accepted_non_genre_tags' | 'musicbrainz_free_genre_tags' | 'global_genre_pop_side' | 'genre_alias' | 'genre_disambiguation' | 'genre_disambiguation_context' | 'song_genre' | 'recording_youtube_video' | 'essential_songs' | 'summary_overrides' | 'genre_precedence' | 'entity_additions' | 'iso_3166_qids' | 'genre_retirement_wave_approvals' | 'location_aliases' | 'entity_exclusions' | 'entity_lineage_overrides' | 'entity_succession_removals' | 'historical_periods' | 'entity_period_splits' | 'federated_state_overrides' | 'entity_time_span_overrides' | 'region_overrides' | 'tradition_additions' | 'tradition_exclusions' | 'cultural_place_overrides' | 'tradition_placement_overrides' | 'tradition_extra_places' | 'tradition_link_overrides' | 'genre_edges';
+export type CurationListNameEnumWritable = 'genre_additions' | 'capitalized_words' | 'duplicate_genres' | 'indigenous_to_exclusions' | 'label_overrides' | 'forced_global_genres' | 'out_of_scope_genres' | 'overview_reclassifications' | 'global_roots' | 'regional_anchorings' | 'genre_merges' | 'regional_overview_types' | 'synthetic_overview_resolutions' | 'technique_genres' | 'theme_genres' | 'umbrella_non_stylistic_genres' | 'umbrella_stylistic_genres' | 'global_genre_scene' | 'accepted_non_genre_tags' | 'musicbrainz_free_genre_tags' | 'global_genre_pop_side' | 'genre_alias' | 'genre_disambiguation' | 'genre_disambiguation_context' | 'song_genre' | 'recording_youtube_video' | 'essential_songs' | 'summary_overrides' | 'genre_precedence' | 'entity_additions' | 'iso_3166_qids' | 'genre_retirement_wave_approvals' | 'location_aliases' | 'entity_exclusions' | 'region_parent_overrides' | 'entity_lineage_overrides' | 'entity_succession_removals' | 'historical_periods' | 'entity_period_splits' | 'federated_state_overrides' | 'entity_time_span_overrides' | 'region_overrides' | 'tradition_additions' | 'tradition_exclusions' | 'cultural_place_overrides' | 'tradition_placement_overrides' | 'tradition_extra_places' | 'tradition_link_overrides' | 'genre_edges';
 
 /**
  * * `fetching_rules` - fetching_rules
@@ -6743,6 +6923,13 @@ export type RegionMapBoxWritable = [
 ];
 
 export type RegionMapIdsWritable = Array<string>;
+
+export type RegionMapGraphBoxWritable = [
+    number,
+    number,
+    number,
+    number
+];
 
 export type GenreTreeParentRefsWritable = Array<string>;
 
@@ -7712,6 +7899,13 @@ export type GrowResponseCriteriaDetailedWritable = {
     tracksCount: number;
     updatedOn: string | null;
 };
+
+export type GrowResponseRegionMapGraphBoxWritable = [
+    number,
+    number,
+    number,
+    number
+];
 
 export type GrowResponseRegionMapIdsWritable = Array<string>;
 
@@ -10293,7 +10487,7 @@ export type RegionMapIndexResponses = {
     /**
      * Latest region map. The ETag is specific to the encoding.
      */
-    200: GrowResponseRegionMap | GrowResponseLegacyRegionMap;
+    200: GrowResponseRegionMapGraph | GrowResponseRegionMap | GrowResponseLegacyRegionMap;
 };
 
 export type RegionMapIndexResponse = RegionMapIndexResponses[keyof RegionMapIndexResponses];
@@ -10359,13 +10553,18 @@ export type RegionMapAttachableError = RegionMapAttachableErrors[keyof RegionMap
 
 export type RegionMapAttachableResponses = {
     /**
-     * Visible and hidden targets for tradition placement.
+     * Visible and hidden targets for tradition placement, version 1 or version 2 (dated nodes).
      */
     200: Array<{
         id: string;
         name: string;
         kind: string;
         hidden: boolean;
+    } | {
+        id: string;
+        name: string;
+        startYear: number | null;
+        endYear: number | null;
     }>;
 };
 
