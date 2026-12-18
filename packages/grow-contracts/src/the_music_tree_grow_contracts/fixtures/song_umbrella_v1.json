@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "description": "Song assignments to umbrella genres. Each case starts from `graph` and applies `steps` in order; `expected` is the observable outcome after each step. Compare identities and relations, never UUIDs, timestamps or array order.",
+  "graph": {
+    "nodes": [
+      {"id": "Q205049", "kind": "world"},
+      {"id": "Q10", "kind": "country", "parent": "Q205049"},
+      {"id": "LOCAL:region-q20", "kind": "region", "parent": "Q10", "overview": true},
+      {"id": "LOCAL:region-q30", "kind": "city", "parent": "LOCAL:region-q20", "overview": true}
+    ]
+  },
+  "cases": [
+    {
+      "id": "assignment-then-first-child",
+      "song": "b0f14669-f29a-59a1-94b7-059e97077292",
+      "steps": [
+        {"op": "assign", "target": "LOCAL:region-q30", "expected": {"target": "LOCAL:region-q30", "warning": null, "toRefine": false}},
+        {"op": "addChild", "child": {"id": "Q41", "kind": "genre", "parent": "LOCAL:region-q30"}, "expected": {"target": "LOCAL:region-q30", "umbrella": true, "toRefine": true}}
+      ]
+    },
+    {
+      "id": "first-child-then-assignment",
+      "song": "c32a232c-e1a7-54ba-a293-6b4584845d22",
+      "steps": [
+        {"op": "addChild", "child": {"id": "Q41", "kind": "genre", "parent": "LOCAL:region-q30"}, "expected": {"target": "LOCAL:region-q30", "umbrella": true}},
+        {"op": "assign", "target": "LOCAL:region-q30", "expected": {"target": "LOCAL:region-q30", "warning": "umbrella", "toRefine": true}}
+      ]
+    },
+    {
+      "id": "subchild-refinement",
+      "song": "d1e2f3a4-b5c6-4d7e-8f90-a1b2c3d4e5f6",
+      "steps": [
+        {"op": "addChild", "child": {"id": "Q41", "kind": "genre", "parent": "LOCAL:region-q30"}, "expected": {"target": "LOCAL:region-q30", "umbrella": true}},
+        {"op": "assign", "target": "LOCAL:region-q30", "expected": {"target": "LOCAL:region-q30", "warning": "umbrella", "toRefine": true}},
+        {"op": "assign", "target": "Q41", "expected": {"target": "Q41", "warning": null, "toRefine": false}}
+      ]
+    },
+    {
+      "id": "subdivision-first-child",
+      "song": "e7f8a9b0-c1d2-4e3f-8a4b-5c6d7e8f9a0b",
+      "steps": [
+        {"op": "assign", "target": "LOCAL:region-q30", "expected": {"target": "LOCAL:region-q30", "warning": null, "toRefine": false}},
+        {"op": "addChild", "child": {"id": "LOCAL:region-q40", "kind": "region", "parent": "LOCAL:region-q30", "overview": true}, "expected": {"target": "LOCAL:region-q30", "umbrella": true, "toRefine": true}}
+      ]
+    }
+  ]
+}
