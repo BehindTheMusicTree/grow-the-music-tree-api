@@ -26,12 +26,12 @@ from the_music_tree_genre_kit.genre_graph.storage import (
     replace_graph,
     replace_track_attributions,
 )
-from the_music_tree_grow_contracts.curation_lists import QID_PATTERN
+from the_music_tree_grow_contracts.curation_lists import COLUMN_CHOICES, QID_PATTERN
 
 from grow.bulk_import.progress import report_step
 from grow.curation.essential_songs import apply_essential_songs
 from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
-from grow.curation.rows import lock_writes
+from grow.curation.rows import KEY_SEPARATOR, lock_writes
 from grow.genre_graph.cardinality import find_cardinality_violations
 from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.curation_export import load_curation_export, parse_curation_exported_on
@@ -58,6 +58,7 @@ from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlayl
 from grow.model.song.Song import Song
 
 DATASET_KEY = "grow"
+MERGE_OPERATIONS = COLUMN_CHOICES["genre_merges"]["operation"]
 _NO_REFERENCE_DATASET = "Import the reference graph with an explicit identity mapping first"
 
 
@@ -214,11 +215,38 @@ def _validate_overview_replacement(identity: str, decision: dict, graph: GenreGr
         raise GraphValidationError(f"Overview replacement must be decided as {expected!r} by gold: {identity}")
 
 
+def _stored_merges() -> dict[str, dict]:
+    """The stored genre_merges rows by key, with their reason, for checking a curated retirement against its rule."""
+    rows = CurationEntry.objects.filter(user=None, list_name="genre_merges").values_list("key", "values", "reason")
+    return {key: {**values, "reason": reason} for key, values, reason in rows}
+
+
+def _validate_curated_retirement(identity: str, decision: dict, merges: dict[str, dict]) -> None:
+    """A curated retirement names the operation of a stored merge rule with the same source, target and provenance."""
+    provenance = decision["provenance"]
+    rule = merges.get(f"{identity}{KEY_SEPARATOR}{decision['target']}")
+    if (
+        decision["operation"] not in MERGE_OPERATIONS
+        or decision["target"] is None
+        or rule is None
+        or rule.get("operation") != decision["operation"]
+        or rule.get("decision_id") != provenance["decisionId"]
+        or rule.get("decision_source") != provenance["source"]
+        or rule.get("reason") != provenance["rationale"]
+    ):
+        raise GraphValidationError(f"Curated retirement must match its genre_merges rule: {identity}")
+
+
 def _validate_retirements(decisions, retired: set, graph: GenreGraph) -> None:
     if not isinstance(decisions, dict) or set(decisions) != retired:
         raise GraphValidationError("Retirements must name every removed identity exactly once")
+    merges = _stored_merges()
+    merged_sources = {key.split(KEY_SEPARATOR, 1)[0] for key in merges}
     for identity, decision in decisions.items():
-        if not isinstance(decision, dict) or set(decision) != {"target", "provenance"}:
+        if not isinstance(decision, dict) or set(decision) not in (
+            {"target", "provenance"},
+            {"target", "provenance", "operation"},
+        ):
             raise GraphValidationError(
                 f"Retirement requires an explicit target (identity or null) and provenance: {identity}"
             )
@@ -228,7 +256,18 @@ def _validate_retirements(decisions, retired: set, graph: GenreGraph) -> None:
             raise GraphValidationError(f"Retirement target must be a retained semantic identity: {identity}")
         _validate_provenance(decision["provenance"])
         if decision["provenance"]["decisionId"].startswith(OVERVIEW_REPLACEMENT_PREFIX):
+            if "operation" in decision:
+                raise GraphValidationError(f"Overview replacement takes no merge operation: {identity}")
             _validate_overview_replacement(identity, decision, graph)
+        elif "operation" in decision:
+            _validate_curated_retirement(identity, decision, merges)
+        elif identity in merged_sources:
+            raise GraphValidationError(f"A curated merge source is retired with its operation only: {identity}")
+
+
+def _kit_retirements(decisions: dict) -> dict:
+    """The kit's storage keeps a target and its provenance only; the operation is grow's and stays in the receipt."""
+    return {identity: {"target": d["target"], "provenance": d["provenance"]} for identity, d in decisions.items()}
 
 
 def _project_display_tree(graph, bindings: dict) -> dict:
@@ -530,7 +569,7 @@ def import_reference_graph(
                 key=DATASET_KEY,
                 payload=graph.to_payload(),
                 expected_revision=expected_revision,
-                retirements=retirements,
+                retirements=_kit_retirements(retirements),
             )
         _publish_revision(
             dataset=dataset,
@@ -591,7 +630,9 @@ def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) ->
             ).values_list("genre_graph_id", "pk")
             if identity in graph.node_ids
         }
-        retirements = {source.genre_graph_id: {"target": target.genre_graph_id, "provenance": provenance}}
+        retirements = {
+            source.genre_graph_id: {"target": target.genre_graph_id, "operation": "merge", "provenance": provenance}
+        }
         # A merge is not a new export: the curation provenance stays the one of the last import, or of the graph itself
         # when it was installed without one.
         exported_on = state.applied_export_on or dataset.curation_exported_on

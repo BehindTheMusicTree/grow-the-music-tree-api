@@ -458,6 +458,25 @@ def find_graph_violations(rows: list[GraphRow], additions: set[str]) -> list[Vio
         *_find_duplicate_decisions(rows),
         *_find_undeclared_graph_locals(rows, kinds, additions),
         *_find_local_kind_violations(rows, kinds),
+        *_find_replacement_donors(rows),
+    ]
+
+
+def _find_replacement_donors(rows: list[GraphRow]) -> list[Violation]:
+    """A replacement hands the target the stable id of one donor: a second donor for the same target has no id to take."""
+    donors: dict[str, list[str]] = {}
+    for list_name, key, values in rows:
+        if list_name == MERGE_LIST and values.get("operation") == "replace":
+            source, target = key.split(KEY_SEPARATOR, 1)
+            donors.setdefault(target, []).append(source)
+    return [
+        Violation(
+            "merge_replacement_donors",
+            f"genre_merges replacements of {target} have several donors ({', '.join(sorted(sources))})",
+            frozenset({target, *sources}),
+        )
+        for target, sources in sorted(donors.items())
+        if len(sources) > 1
     ]
 
 

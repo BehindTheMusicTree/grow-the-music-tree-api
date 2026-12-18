@@ -60,6 +60,7 @@ COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
     "global_genre_scene": {"scene": ("commercial", "underground")},
     "synthetic_overview_resolutions": {"action": ("replace", "remove")},
     "regional_overview_types": {"overview_type": ("current", "historical")},
+    "genre_merges": {"operation": ("replace", "merge")},
     "region_overrides": {"region_id": ("americas", "europe", "africa", "asia", "oceania", "religions")},
     "entity_additions": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
     "entity_period_splits": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
@@ -236,9 +237,11 @@ CURATION_LISTS: dict[str, CurationList] = {
     ),
     "genre_merges": _graph_list(
         ("source_item_id", "target_item_id"),
-        (),
+        ("operation",),
         "A node merged into another through the graph: the source's relations, display children and attributions "
-        "move to the target and the source is retired.",
+        "move to the target and the source is retired. `operation` is `replace` (the target takes the source's "
+        "stable id and the target's previous id redirects to it) or `merge` (the target keeps its id and the source's "
+        "id redirects to it).",
     ),
     "regional_overview_types": _graph_list(
         ("item_id",),

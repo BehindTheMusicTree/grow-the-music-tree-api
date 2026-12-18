@@ -81,7 +81,10 @@ def assign_tmt_ids(
         absorptions[source.pk] = target.pk
         if source.tmt_id is None:
             continue
-        carried = _carries_id(source_identity, target_identity, target.pk in unbound, absorbed_by[target_identity])
+        if "operation" in decision:
+            carried = decision["operation"] == "replace"
+        else:
+            carried = _carries_id(source_identity, target_identity, target.pk in unbound, absorbed_by[target_identity])
         released.append(source)
         if carried:
             if target.tmt_id is not None:
