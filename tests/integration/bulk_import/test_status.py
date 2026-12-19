@@ -1,5 +1,5 @@
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.urls import reverse
 from django.utils import timezone
@@ -10,6 +10,7 @@ from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.lifecycle import queue_attempt
 from grow.bulk_import.status import reconcile
+from grow.workload.consumer import _execute
 from grow.workload.WorkerJob import WorkerJob
 from tests.utils.AppTestCase import AppTestCase
 
@@ -71,9 +72,24 @@ class TestProgressStatus(AppTestCase):
         assert response.json()["taskId"] == self.attempt.task_id
         self.run.refresh_from_db()
         assert self.run.committed_on is not None
+        assert self.run.actor_id == self.api_client.admin.pk
         attempt = ImportAttempt.objects.filter(run_id=self.run.pk).latest("attempt")
+        assert attempt.actor_id == self.api_client.admin.pk
         assert attempt.state == ImportAttempt.State.QUEUED
         assert WorkerJob.objects.get(import_attempt=attempt).state == WorkerJob.State.PENDING
+
+    def test_admin_commit_dispatches_without_catalogue_owner(self):
+        with (
+            self.settings(GROW_BACKGROUND_BACKEND="postgres"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_committable_run"),
+            patch("grow.view.viewset.mixin.BulkImportRunMixin.require_reviewed_contract"),
+        ):
+            assert self.api_client.post(f"{PREFIX}import-runs/{self.run.pk}/commit/").status_code == 202
+        job = WorkerJob.objects.get(import_attempt__run_id=self.run.pk)
+        handler = MagicMock(return_value={})
+        with patch("grow.workload.consumer.import_handlers", return_value={"songs": handler}):
+            _execute(job)
+        handler.assert_called_once_with(self.run.pk, None, False, attempt_id=job.import_attempt_id)
 
     def test_postgres_acceptance_rolls_back_if_job_cannot_be_saved(self):
         with (

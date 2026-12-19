@@ -33,7 +33,7 @@ def _latest_attempts():
     newer = ImportAttempt.objects.filter(run_id=OuterRef("run_id"), attempt__gt=OuterRef("attempt"))
     receipt = ImportReceipt.objects.filter(run_id=OuterRef("run_id"))
     return (
-        ImportAttempt.objects.filter(kind__in=(SONGS, ARTISTS), user_id=None)
+        ImportAttempt.objects.filter(kind__in=(SONGS, ARTISTS))
         .filter(~Exists(newer))
         .annotate(receipt_at=Subquery(receipt.values("applied_at")[:1]))
     )

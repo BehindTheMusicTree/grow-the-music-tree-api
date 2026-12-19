@@ -101,7 +101,6 @@ def _active_import(run: PipelineRunRequest) -> dict[str, Any] | None:
             ImportAttempt.objects.filter(
                 Q(pipeline_run_request_id=run.source_run_id) | Q(pipeline_run_request__source_run_id=run.source_run_id),
                 kind="artists",
-                user_id=None,
             )
             .order_by("-run_id", "-attempt")
             .first()

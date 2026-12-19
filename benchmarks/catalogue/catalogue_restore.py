@@ -244,7 +244,7 @@ def data_policy(tsv: str, schema_sql: bytes) -> Policy:
             "tables": {
                 name: {
                     "columns": [entry[0] for entry in tables[name]],
-                    "null_columns": [entry[0] for entry in tables[name] if entry[0] in {"user_id"}],
+                    "null_columns": [entry[0] for entry in tables[name] if entry[0] in {"user_id", "actor_id"}],
                     # An emptied projection must not pass: `--if-stale` would trust its state row and skip the rebuild.
                     "minimum_rows": 30_000_000
                     if name in {TRACK, "grow_song", "grow_song_search"}
