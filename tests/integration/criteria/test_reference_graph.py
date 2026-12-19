@@ -736,9 +736,11 @@ def _relation(child, parent, kind):
 )
 def test_historical_derivation_shares_a_style_pair_and_survives_replay(payload, child, parent, style):
     genre = ModelFixtureFactory(None).create_genre("Test genre", wikidata_id=child)
-    ModelFixtureFactory(None).create_song("Derivation scope", genre)
+    song = ModelFixtureFactory(None).create_song("Derivation scope", genre)
     initial = import_graph(payload)
+    move_song_genre(song, genre)
     parent_tracks = set(select_tracks(Song.objects.all(), node=_node(parent)).values_list("pk", flat=True))
+    assert song.pk in parent_tracks
     payload["relations"].append(_relation(child, parent, "derivation"))
     dataset = import_graph(payload, revision=initial.revision)
     assert set(select_tracks(Song.objects.all(), node=_node(parent)).values_list("pk", flat=True)) == parent_tracks
