@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from django.conf import settings
 from django.db import models
@@ -44,7 +44,12 @@ class Criteria(AbstractCriteria, TrackMixin):
 
     @property
     def tracks(self) -> models.QuerySet[Track]:
-        return getattr(self, Fields.TRACKS_RELATED_NAME)
+        # The songs attributed to this criteria through membership (`grow_song.genre_id`), the only genre authority
+        # since migration 0034. Imported lazily to avoid a load-time cycle with the song models. Keyed by pk: the
+        # membership targets `Genre`, so a tag (no genre row) matches none.
+        from grow.model.song.Song import Song
+
+        return cast("models.QuerySet[Track]", Song.objects.filter(membership_genre_id=self.pk))
 
     class Meta:
         db_table = "grow_criteria"

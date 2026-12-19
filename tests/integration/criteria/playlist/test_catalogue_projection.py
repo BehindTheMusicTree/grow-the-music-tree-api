@@ -106,21 +106,6 @@ class TestCatalogueProjection(AppTestCase):
         reports = verify_catalogue_counts()
         assert reports["catalogue"].valid
 
-    def test_raw_genre_change_preserves_catalogue_counts(self):
-        a, b = [self.model_fixture_factory.create_genre(name) for name in ("A", "B")]
-        song = self.model_fixture_factory.create_song("Song", genre=a)
-
-        def encode(pk):
-            return pk
-
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "UPDATE the_music_tree_genre_kit_track SET genre_id = %s WHERE uuid = %s",
-                [encode(b.pk), encode(song.pk)],
-            )
-        reports = verify_catalogue_counts()
-        assert reports["catalogue"].valid
-
     def test_child_relink_and_deferred_parent_delete_order(self):
         a, b = self.model_fixture_factory.create_genre("A"), self.model_fixture_factory.create_genre("B")
         one = self.model_fixture_factory.create_song("One", genre=a)
@@ -149,9 +134,7 @@ class TestCatalogueProjection(AppTestCase):
 
     def test_read_only_report_and_explicit_verified_repair(self):
         genre = self.model_fixture_factory.create_genre("Genre")
-        song = self.model_fixture_factory.create_song("Song", genre=genre)
-        song.genre = None
-        song.save(update_fields=["genre"])
+        self.model_fixture_factory.create_song("Song", genre=genre)
         report = verify_catalogue_counts()
         assert report["catalogue"].valid
         GenreCatalogueCount.objects.filter(genre_id=None).update(tracks_count=99)
@@ -211,22 +194,6 @@ class TestCatalogueProjection(AppTestCase):
         ):
             verify_catalogue_counts(repair=True)
         assert stored_catalogue_bucket_counts() == {genre.pk: 99}
-
-    def test_trigger_reversal_and_backfill(self):
-        genre = self.model_fixture_factory.create_genre("Genre")
-        song = self.model_fixture_factory.create_song("Song", genre=genre)
-        install_graph_from_parents()
-        migration = import_module("grow.migrations.0115_maintain_genre_catalogue_counts")
-        editor = connection.schema_editor()
-        semantic = import_module("grow.migrations.0141_semantic_catalogue_projection")
-        semantic.backwards(apps, editor)
-        migration.drop(apps, editor)
-        # With the triggers reversed the stored counts go stale against the live membership.
-        assert stored_catalogue_bucket_counts() != catalogue_bucket_counts()
-        GenreCatalogueCount.objects.all().delete()
-        migration.create(apps, editor)
-        semantic.forwards(apps, editor)
-        self.assert_projection()
 
     def test_graph_genre_delete_is_refused_and_preserves_source_counts(self):
         parent = self.model_fixture_factory.create_genre("Parent", wikidata_id="Q1")

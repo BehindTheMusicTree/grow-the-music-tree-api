@@ -48,7 +48,7 @@ apply the diff, then classify any new table as RETAIN, EMPTY, REBUILD or DERIVED
 Staging tables are UNLOGGED and `pg_dump` skips their data, so
 `relation_inventory_sql()` tolerates UNLOGGED only for EMPTY tables. The
 restore does not re-implement the derivation of `grow_song.genre_id` (from
-`Track.genre_id` or the graph attribution); the executor verifies it after
+the graph attribution); the executor verifies it after
 restore with `grow/genre_music/catalogue_verification.py`.
 
 DERIVED tables (`grow_song_search`, `grow_artist_song` and their state rows) are

@@ -42,14 +42,6 @@ class Track(TrackablePlayCount):
         blank=True,
         validators=[MinValueValidator(1), MaxValueValidator(settings.TRACK_TRACK_NUMBER_MAX)],
     )
-    genre = PrivateForeignKey(
-        settings.CRITERIA_MODEL,
-        on_delete=models.DO_NOTHING,
-        db_index=False,
-        null=True,
-        blank=True,
-        related_name=Fields.TRACKS_OF_CRITERIA_RELATED_NAME,
-    )
     rating = models.IntegerField(
         null=True,
         blank=True,
@@ -71,9 +63,7 @@ class Track(TrackablePlayCount):
     class Meta:
         app_label = "the_music_tree_genre_kit"
         indexes = [
-            models.Index(fields=["user", Fields.GENRE]),
             models.Index(fields=["user", Fields.ALBUM]),
-            models.Index(fields=[Fields.GENRE, "uuid"], name="track_genre_uuid_idx"),
         ]
 
     def __str__(self) -> str:

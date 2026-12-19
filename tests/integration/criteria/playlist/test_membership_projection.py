@@ -18,6 +18,7 @@ from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.playlist.GenreMembershipCount import GenreMembershipCount
+from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_graph_from_parents, move_song_genre
 
@@ -69,10 +70,10 @@ class TestMembershipProjection(AppTestCase):
         TrackPlaylistRel.objects.bulk_create([TrackPlaylistRel(playlist=playlist, track=song, user=None)])
         self.assert_projection()
         quote = connection.ops.quote_name
-        table = quote(Track._meta.db_table)
+        table = quote(Song._meta.db_table)
         with connection.cursor() as cursor:
             cursor.execute(
-                f"UPDATE {table} SET genre_id = NULL WHERE uuid = %s",
+                f"UPDATE {table} SET genre_id = NULL WHERE track_id = %s",
                 [song.pk],
             )
         self.assert_projection()
@@ -145,13 +146,3 @@ class TestMembershipProjection(AppTestCase):
             transaction.set_rollback(True)
         assert summary()["catalogue"]["genre_and_subgenres_tracks_count"]["all"] == 1
         assert summary()["tracks_count"] == 1
-
-    def test_trigger_migration_can_be_reversed_and_replayed(self):
-        genre = self.model_fixture_factory.create_genre("Genre")
-        self.model_fixture_factory.create_song("Song", genre=genre)
-        migration = import_module("grow.migrations.0142_semantic_playlist_projection")
-        editor = connection.schema_editor()
-        migration.backwards(apps, editor)
-        self.assert_projection()
-        migration.forwards(apps, editor)
-        self.assert_projection()

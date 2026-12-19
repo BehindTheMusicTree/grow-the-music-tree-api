@@ -215,8 +215,8 @@ STEPS = [
     # Key order fills the pkey/track_id btrees sequentially instead of evicting a random index page per row.
     (
         "insert_tracks",
-        """INSERT INTO the_music_tree_genre_kit_track (uuid, created_on, play_count, title, genre_id, user_id)
-    SELECT track_id, now(), 0, title, NULL, %(user)s FROM changed_song WHERE is_new
+        """INSERT INTO the_music_tree_genre_kit_track (uuid, created_on, play_count, title, user_id)
+    SELECT track_id, now(), 0, title, %(user)s FROM changed_song WHERE is_new
     ORDER BY track_id""",
     ),
     (

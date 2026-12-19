@@ -4,8 +4,8 @@ from the_music_tree_genre_kit.criteria.playlist.AbstractCriteriaPlaylist import 
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 from the_music_tree_genre_kit.playlist.Fields import Fields as PlayListFields
 from the_music_tree_genre_kit.playlist.Playlist import Playlist as KitPlaylist
-from the_music_tree_genre_kit.track.Track import Track
 
+from grow.model.song.Song import Song
 from grow.model.track.TrackManager import TrackManager
 
 from .CriteriaPlaylistManager import CriteriaPlaylistManager
@@ -40,5 +40,5 @@ class CriteriaPlaylist(AbstractCriteriaPlaylist, KitPlaylist):  # type: ignore[d
 
 
 CriteriaPlaylistManager.track_playlist_rel_model = TrackPlaylistRel
-CriteriaPlaylistManager.track_model = Track
+CriteriaPlaylistManager.track_model = Song
 TrackManager.criteria_playlist_model = CriteriaPlaylist

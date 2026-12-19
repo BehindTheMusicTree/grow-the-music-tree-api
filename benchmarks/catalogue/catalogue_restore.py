@@ -176,9 +176,8 @@ REFERENCES = (
     ("grow_criteria", "type_id", TYPES, "id"),
     ("grow_criteria_playlist", "type_id", TYPES, "id"),
     (TRACK, "album_id", "grow_album", "uuid"),
-    (TRACK, "genre_id", "grow_criteria", "uuid"),
-    # Derived from Track.genre_id or the graph attribution (migration 0140). Its
-    # derivation is verified after restore, not re-implemented here.
+    # Derived from the graph attribution (migration 0140). Its derivation is
+    # verified after restore, not re-implemented here.
     ("grow_song", "genre_id", "grow_genre", "criteria_ptr_id"),
     (f"{TRACK}_playlist_rel", "genre_id", "grow_criteria", "uuid"),
 )

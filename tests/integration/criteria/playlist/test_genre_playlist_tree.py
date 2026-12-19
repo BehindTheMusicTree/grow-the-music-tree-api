@@ -181,34 +181,6 @@ class TestCase(AppTestCase):
         self._assert_bumps(add)
         self._assert_bumps(lambda: track.delete())  # noqa: PLW0108 -- track is bound only after add() runs
 
-    def test_track_genre_update_invalidates_cached_tree_without_membership_changes(self):
-        track = self.model_fixture_factory.create_song(title="Song", genre=self.rock)
-        punk = Genre.objects.get(name="Punk")
-        first = self.api_client.get(TREE_PATH, {"tree_name": "global"})
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "UPDATE the_music_tree_genre_kit_track SET genre_id = %s WHERE uuid = %s",
-                [punk.pk.hex, track.pk.hex],
-            )
-
-        second = self.api_client.get(TREE_PATH, {"tree_name": "global"}, HTTP_IF_NONE_MATCH=first["ETag"])
-        assert second.status_code == status.HTTP_200_OK
-        assert second["ETag"] != first["ETag"]
-
-    def test_track_genre_update_rollback_restores_tree_token(self):
-        track = self.model_fixture_factory.create_song(title="Song", genre=self.rock)
-        punk = Genre.objects.get(name="Punk")
-        before = GenreTreeVersion.current_token()
-        with transaction.atomic():
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    "UPDATE the_music_tree_genre_kit_track SET genre_id = %s WHERE uuid = %s",
-                    [punk.pk.hex, track.pk.hex],
-                )
-            assert GenreTreeVersion.current_token() != before
-            transaction.set_rollback(True)
-        assert GenreTreeVersion.current_token() == before
-
     def test_token_bumps_on_playlist_update(self):
         self._assert_bumps(
             lambda: GenrePlaylist.objects.filter(criteria=self.rock).update(updated_on=self.rock.updated_on)

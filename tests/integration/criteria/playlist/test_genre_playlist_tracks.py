@@ -249,8 +249,6 @@ class TestCase(AppTestCase):
         jazz = factory.create_genre("Jazz")
         song = factory.create_song(title="Punk song", genre=punk)
         install_graph_from_parents()
-        # A song imported before #792 keeps its import-time kit column, which grow no longer reads.
-        Track._base_manager.filter(pk=song.pk).update(genre=rock)
         rock_playlist = GenrePlaylist.objects.get(criteria=rock)
         assert TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()
 
@@ -285,7 +283,6 @@ class TestCase(AppTestCase):
         jazz = factory.create_genre("Jazz")
         song = factory.create_song(title="Hardcore song", genre=hardcore)
         install_graph_from_parents()
-        Track._base_manager.filter(pk=song.pk).update(genre=rock)
         rock_playlist = GenrePlaylist.objects.get(criteria=rock)
         assert TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()
 
@@ -303,7 +300,6 @@ class TestCase(AppTestCase):
         jazz = factory.create_genre("Jazz")
         song = factory.create_song(title="Punk song", genre=punk)
         install_graph_from_parents()
-        Track._base_manager.filter(pk=song.pk).update(genre=rock)
         Song._base_manager.filter(pk=song.pk).update(membership_genre=None)
         rock_playlist = GenrePlaylist.objects.get(criteria=rock)
         assert TrackPlaylistRel.objects.filter(playlist__uuid=rock_playlist.uuid, track=song).exists()

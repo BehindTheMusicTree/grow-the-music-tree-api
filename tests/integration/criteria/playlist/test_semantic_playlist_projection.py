@@ -53,12 +53,6 @@ class TestSemanticPlaylistProjection(AppTestCase):
         assert self.rel_genres(self.song) == {self.rock.pk}
         self.assert_projection()
 
-    def test_column_edits_do_not_move_relations_under_a_dataset(self):
-        install_song_graph({self.legacy: [], self.rock: [self.song], self.jazz: []})
-        Song.objects.filter(pk=self.song.pk).update(genre=self.jazz)
-        assert self.rel_genres(self.song) == {self.rock.pk}
-        self.assert_projection()
-
     def test_record_semantic_genre_change_moves_playlist_membership(self):
         install_song_graph({self.legacy: [], self.rock: [], self.jazz: [self.song]})
         song = Song.objects.get(pk=self.song.pk)
