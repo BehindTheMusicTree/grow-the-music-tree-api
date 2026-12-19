@@ -1,13 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { readReleasePlan, stablePattern } from "./plan.mjs";
 
 const packageName = "@behindthemusictree/grow-api";
 const registry = "https://registry.npmjs.org";
 const packageUrl = `${registry}/@behindthemusictree%2fgrow-api`;
-const stablePattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const nextPattern = new RegExp(stablePattern.source.slice(0, -1) + "-next\\.(0|[1-9]\\d*)$");
 const shaPattern = /^[a-f0-9]{40}$/;
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -34,7 +34,7 @@ function compare(left, right) {
   return 0;
 }
 
-export function validateDispatch({ GITHUB_REF, GITHUB_SHA, VERSION, PUBLISH, EXPECTED_SHA, EXPECTED_INTEGRITY }, stable) {
+export function validateDispatch({ GITHUB_REF, GITHUB_SHA, VERSION, PUBLISH, EXPECTED_SHA, EXPECTED_INTEGRITY }, plan) {
   if (GITHUB_REF !== "refs/heads/develop") throw new Error(`Unexpected workflow ref: ${GITHUB_REF}`);
   if (PUBLISH === "true" || EXPECTED_SHA) {
     if (!/^[a-f0-9]{40}$/.test(EXPECTED_SHA) || EXPECTED_SHA !== GITHUB_SHA) {
@@ -47,8 +47,26 @@ export function validateDispatch({ GITHUB_REF, GITHUB_SHA, VERSION, PUBLISH, EXP
     }
   }
   const requested = parse(VERSION, nextPattern);
-  if (compare(requested.slice(0, 3), parse(stable, stablePattern)) <= 0) {
-    throw new Error(`Prerelease ${VERSION} must target a version above stable ${stable}`);
+  if (compare(requested.slice(0, 3), parse(plan.apiVersion, stablePattern)) !== 0) {
+    throw new Error(`Prerelease ${VERSION} must target the planned API version ${plan.apiVersion}`);
+  }
+}
+
+export function assertAboveStable(apiVersion, metadata) {
+  const stables = Object.keys(metadata?.versions ?? {})
+    .filter((version) => stablePattern.test(version))
+    .map((version) => parse(version, stablePattern));
+  if (!stables.length) return;
+  const latest = stables.reduce((max, version) => (compare(version, max) > 0 ? version : max));
+  if (compare(parse(apiVersion, stablePattern), latest) <= 0) {
+    throw new Error(`Planned API version ${apiVersion} must be above the published stable ${latest.join(".")}`);
+  }
+}
+
+// A prerelease must never move the stable line: `latest` is reserved for stable releases.
+export function assertLatestUnchanged(before, after) {
+  if (before?.latest !== after?.latest) {
+    throw new Error(`The latest tag moved from ${before?.latest ?? "(missing)"} to ${after?.latest ?? "(missing)"} during a prerelease publication`);
   }
 }
 
@@ -72,22 +90,34 @@ export function publicationDecision({ version, integrity, metadata, tags }) {
   return "verify";
 }
 
-export function selectVersion(metadata, stable) {
-  const tracked = parse(stable, stablePattern);
-  const next = metadata["dist-tags"].next;
-  const current = parse(next, nextPattern);
-  const versions = Object.entries(metadata.versions);
-
-  const core = compare(current.slice(0, 3), tracked) > 0
-    ? current.slice(0, 3)
-    : [tracked[0], tracked[1] + 1, 0];
-  const last = versions
-    .filter(([version]) => nextPattern.test(version))
-    .map(([version]) => parse(version, nextPattern))
+export function selectVersion(metadata, plan) {
+  const core = parse(plan.apiVersion, stablePattern);
+  const last = Object.keys(metadata.versions)
+    .filter((version) => nextPattern.test(version))
+    .map((version) => parse(version, nextPattern))
     .reduce((suffix, version) => compare(version.slice(0, 3), core) === 0 ? Math.max(suffix, version[3]) : suffix, -1);
-  const version = `${core.join(".")}-next.${last + 1}`;
+  const version = `${plan.apiVersion}-next.${last + 1}`;
   parse(version, nextPattern);
   return version;
+}
+
+// The package records the API version and contract version it was built for; a change to either retargets next.
+function sameTarget(next, plan) {
+  const growApi = next.entry.growApi;
+  return growApi?.apiVersion === plan.apiVersion && growApi?.contractVersion === plan.contractVersion;
+}
+
+export function stampManifest(manifest, { version, sourceSha, plan }) {
+  const core = parse(version, nextPattern).slice(0, 3).join(".");
+  if (core !== plan.apiVersion) {
+    throw new Error(`Prerelease ${version} does not match the planned API version ${plan.apiVersion}`);
+  }
+  return {
+    ...manifest,
+    version,
+    growApiSource: sourceSha,
+    growApi: { apiVersion: plan.apiVersion, contractVersion: plan.contractVersion, provisional: true },
+  };
 }
 
 function currentNext(metadata) {
@@ -136,7 +166,8 @@ export function requirePublishableSource(sourceSha, next, directory = root) {
   }
 }
 
-export function decideBuild(metadata, stable, sourceSha, { directory = root, retry = false } = {}) {
+export function decideBuild(metadata, plan, sourceSha, { directory = root, retry = false } = {}) {
+  assertAboveStable(plan.apiVersion, metadata);
   const next = currentNext(metadata);
   const order = sourceOrder(sourceSha, next, directory);
   if (retry) {
@@ -146,12 +177,12 @@ export function decideBuild(metadata, stable, sourceSha, { directory = root, ret
     if (existing.length) return { action: "verify", version: existing[0][0] };
   }
   if (order < 0) return { action: "skip", reason: "A newer develop commit is already on npm next" };
-  if (order === 0 || gitStatus(directory, [
+  if (sameTarget(next, plan) && (order === 0 || gitStatus(directory, [
     "diff", "--no-ext-diff", "--quiet", nextSource(next), sourceSha, "--", ...inputs,
-  ], [0, 1]) === 0) {
+  ], [0, 1]) === 0)) {
     return { action: "skip", reason: "Package inputs match npm next" };
   }
-  return { action: "publish", version: selectVersion(metadata, stable) };
+  return { action: "publish", version: selectVersion(metadata, plan) };
 }
 
 async function readRegistry(url, request = fetch) {
@@ -254,6 +285,7 @@ async function publish(tarball, version, integrity) {
     const { metadata, tags } = await waitForPublication(version, integrity, {
       verify: () => verifyRegistryInstall(consumer, { version, integrity, sourceSha: process.env.GITHUB_SHA }),
     });
+    assertLatestUnchanged(current.tags, tags);
     process.stdout.write(`Verified ${packageName}@${version} (${integrity}), next=${tags.next}, provenance=${metadata.dist.attestations.url}\n`);
   } finally {
     rmSync(consumer, { recursive: true, force: true });
@@ -276,22 +308,24 @@ function verifyRegistryInstall(consumer, expected) {
 }
 
 if (import.meta.main) {
-  const [command, tarball] = process.argv.slice(2);
-  if (command === "prepare" || command === "version") {
-    const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-    if (command === "version") {
-      const metadata = await readRegistry(packageUrl);
-      const decision = decideBuild(metadata, manifest.version, process.env.GITHUB_SHA, {
-        retry: Number(process.env.GITHUB_RUN_ATTEMPT) > 1,
-      });
-      if (decision.action === "skip") process.stderr.write(`${decision.reason}\n`);
-      else process.stdout.write(`${decision.version}\n`);
-    } else {
-      validateDispatch(process.env, manifest.version);
-    }
-  } else if (command === "publish" && tarball) {
-    await publish(tarball, process.env.VERSION, process.env.EXPECTED_INTEGRITY);
+  const [command, argument] = process.argv.slice(2);
+  const manifestPath = new URL("../package.json", import.meta.url);
+  if (command === "version") {
+    const metadata = await readRegistry(packageUrl);
+    const decision = decideBuild(metadata, readReleasePlan(), process.env.GITHUB_SHA, {
+      retry: Number(process.env.GITHUB_RUN_ATTEMPT) > 1,
+    });
+    if (decision.action === "skip") process.stderr.write(`${decision.reason}\n`);
+    else process.stdout.write(`${decision.version}\n`);
+  } else if (command === "prepare") {
+    validateDispatch(process.env, readReleasePlan());
+  } else if (command === "stamp" && argument) {
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const stamped = stampManifest(manifest, { version: argument, sourceSha: process.env.GITHUB_SHA, plan: readReleasePlan() });
+    writeFileSync(manifestPath, `${JSON.stringify(stamped, null, 2)}\n`);
+  } else if (command === "publish" && argument) {
+    await publish(argument, process.env.VERSION, process.env.EXPECTED_INTEGRITY);
   } else {
-    throw new Error("Usage: next.mjs version | prepare | publish <tarball>");
+    throw new Error("Usage: next.mjs version | prepare | stamp <version> | publish <tarball>");
   }
 }

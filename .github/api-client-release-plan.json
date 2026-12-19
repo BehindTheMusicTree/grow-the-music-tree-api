@@ -1,0 +1,5 @@
+{
+  "apiVersion": "19.0.0",
+  "contractVersion": 9,
+  "reason": "Breaking API changes under [Unreleased] (legacy tree routes removed, graph import requires contract 9); major over 18.0.1. To confirm before merge."
+}

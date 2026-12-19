@@ -66,7 +66,7 @@ jobs:
             export VERSION
           fi
           node release/next.mjs prepare
-          npm pkg set "version=$VERSION" "growApiSource=$GITHUB_SHA"
+          node release/next.mjs stamp "$VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v4
         if: steps.prepare.outputs.version != ''
