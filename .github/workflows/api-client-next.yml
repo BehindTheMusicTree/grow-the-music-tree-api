@@ -66,7 +66,6 @@ jobs:
             export VERSION
           fi
           node release/next.mjs prepare
-          npm pkg set "version=$VERSION" "growApiSource=$GITHUB_SHA"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v4
         if: steps.prepare.outputs.version != ''
@@ -74,8 +73,12 @@ jobs:
           package_json_file: packages/grow-api-client/package.json
       - name: Build and test the client
         if: steps.prepare.outputs.version != ''
+        env:
+          VERSION: ${{ steps.prepare.outputs.version }}
         run: |
           pnpm install --frozen-lockfile
+          # The stamp reads the graph contract from openapi.yaml with the yaml devDependency.
+          node release/next.mjs stamp "$VERSION"
           pnpm generate
           test -z "$(git status --porcelain --untracked-files=all -- src/generated)"
           pnpm build
