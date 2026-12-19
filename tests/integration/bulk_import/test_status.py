@@ -71,7 +71,9 @@ class TestProgressStatus(AppTestCase):
         assert response.json()["taskId"] == self.attempt.task_id
         self.run.refresh_from_db()
         assert self.run.committed_on is not None
+        assert self.run.actor_id == self.api_client.admin.pk
         attempt = ImportAttempt.objects.filter(run_id=self.run.pk).latest("attempt")
+        assert attempt.actor_id == self.api_client.admin.pk
         assert attempt.state == ImportAttempt.State.QUEUED
         assert WorkerJob.objects.get(import_attempt=attempt).state == WorkerJob.State.PENDING
 

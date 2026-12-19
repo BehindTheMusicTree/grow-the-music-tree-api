@@ -54,7 +54,7 @@ def queue_attempt(run: BulkImportRun) -> ImportAttempt:
         task_id=f"import-run-{run.pk}",
         kind=run.kind,
         mode=run.mode,
-        user_id=run.user_id,
+        actor_id=run.actor_id,
         attempt=number,
         pipeline_run_request_id=run.pipeline_run_request_id,
     )

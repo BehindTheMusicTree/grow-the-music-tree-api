@@ -19,7 +19,6 @@ from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ParseError, PermissionDenied, ValidationError
 from rest_framework.response import Response
-from the_music_tree_api_kit.private.get_request_owner import get_request_owner
 
 from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
 from grow.bulk_import.BulkImportRun import BulkImportRun
@@ -140,7 +139,7 @@ def spooled_body(request) -> IO[bytes]:
 
 def enqueue_merge(merge: Callable[..., dict[str, int]], run: BulkImportRun, attempt: ImportAttempt) -> None:
     try:
-        async_task(merge, run.pk, run.user_id, run.record, group=attempt.task_id, attempt_id=attempt.pk)
+        async_task(merge, run.pk, run.actor_id, run.record, group=attempt.task_id, attempt_id=attempt.pk)
     except Exception:
         ImportAttempt.objects.filter(pk=attempt.pk, state=ImportAttempt.State.QUEUED).update(
             state=ImportAttempt.State.FAILED,
@@ -160,7 +159,7 @@ def import_run_status_action(
 
     def import_run_status(self, request, task_id=None):
         privileged = request.auth is not None and request.auth.role in {"admin", "pipeline"}
-        attempt = ImportAttempt.objects.filter(task_id=task_id, kind=kind, user_id=None).order_by("-attempt").first()
+        attempt = ImportAttempt.objects.filter(task_id=task_id, kind=kind).order_by("-attempt").first()
         if attempt is not None:
             if not privileged:
                 if attempt.state == ImportAttempt.State.SUCCEEDED:
@@ -177,9 +176,7 @@ def import_run_status_action(
                 run = BulkImportRun.objects.get(pk=retry.run_id)
                 enqueue_merge(merge, run, retry)
                 return Response({"status": "pending", "progress": progress_payload(retry)})
-            attempt = (
-                ImportAttempt.objects.filter(task_id=task_id, kind=kind, user_id=None).order_by("-attempt").first()
-            )
+            attempt = ImportAttempt.objects.filter(task_id=task_id, kind=kind).order_by("-attempt").first()
             payload = {"status": "pending", "progress": progress_payload(attempt)}
             if attempt.state == ImportAttempt.State.SUCCEEDED:
                 payload.update(status="success", result=attempt.result)
@@ -399,8 +396,8 @@ def bulk_import_run_actions(
         permission_classes=[IsPipelineOrAdmin],
     )
     def commit_import_run(self, request, run_id: str):
-        owner = get_request_owner(request)
-        user_id, record = owner and owner.pk, request.auth.role == "pipeline"
+        actor_id = None if request.auth.role == "pipeline" else request.user.pk
+        record = request.auth.role == "pipeline"
         with transaction.atomic():
             if kind == SONGS:
                 lock_catalogue_sources()
@@ -437,12 +434,12 @@ def bulk_import_run_actions(
                 )
             if not BulkImportRun.objects.filter(pk=run.pk, committed_on__isnull=True).update(
                 committed_on=timezone.now(),
-                user_id=user_id,
+                actor_id=actor_id,
                 record=record,
                 pipeline_run_request_id=run.pipeline_run_request_id,
             ):
                 raise ValidationError("import run is already committed")
-            run.user_id, run.record = user_id, record
+            run.actor_id, run.record = actor_id, record
             attempt = accept_attempt(run)
         if settings.GROW_BACKGROUND_BACKEND == "legacy":
             enqueue_merge(merge, run, attempt)

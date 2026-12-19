@@ -148,7 +148,7 @@ def test_maintenance_successor_survives_abandoned_dispatch(kind):
 )
 def test_registered_import_receives_only_persisted_metadata(kind, handler):
     with transaction.atomic():
-        run = BulkImportRun.objects.create(kind=kind, user_id=456, record=True, committed_on=timezone.now())
+        run = BulkImportRun.objects.create(kind=kind, actor_id=456, record=True, committed_on=timezone.now())
         attempt = accept_attempt(run)
 
     def apply(*args, **kwargs):

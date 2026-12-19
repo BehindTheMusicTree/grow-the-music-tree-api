@@ -70,7 +70,7 @@ def _execute(job: WorkerJob) -> Any:
         attempt = job.import_attempt
         run = BulkImportRun.objects.get(pk=attempt.run_id, kind=attempt.kind, committed_on__isnull=False)
         handler = import_handlers()[run.kind]
-        return handler(run.pk, run.user_id, run.record, attempt_id=attempt.pk)
+        return handler(run.pk, run.actor_id, run.record, attempt_id=attempt.pk)
     if job.kind == WorkerJob.Kind.SONG_SEARCH:
         return rebuild_song_search(only_if_not_ready=True)
     if job.kind == WorkerJob.Kind.ARTIST_SONG:

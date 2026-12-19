@@ -11,7 +11,6 @@ from rest_framework.permissions import AllowAny
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from the_music_tree_api_kit.private.get_request_owner import get_request_owner
 from the_music_tree_genre_graph import GenreGraph, GraphValidationError
 from the_music_tree_genre_kit.genre_graph.assignments import assignment_snapshot
 from the_music_tree_genre_kit.genre_graph.models import (
@@ -202,7 +201,7 @@ class ReferenceGraphImportRunsView(GraphView):
             payload=data["graph"], expected_revision=expected, retirements=data.get("retirements")
         ):
             raise GraphRevisionConflict("Reference graph revision changed; reload before importing")
-        owner = get_request_owner(request)
+        actor_id = None if request.auth.role == "pipeline" else request.user.pk
         pipeline_run = linked_pipeline_run(request)
         body = {
             "graph": data["graph"],
@@ -239,7 +238,7 @@ class ReferenceGraphImportRunsView(GraphView):
             run = BulkImportRun.objects.create(
                 kind=GENRE_GRAPH_KIND,
                 committed_on=timezone.now(),
-                user_id=owner and owner.pk,
+                actor_id=actor_id,
                 record=request.auth.role == "pipeline",
                 pipeline_run_request=pipeline_run,
             )

@@ -17,7 +17,7 @@ class ImportAttempt(models.Model):
     task_id = models.TextField(db_index=True)
     kind = models.TextField()
     mode = models.TextField()
-    user_id = models.IntegerField(null=True)
+    actor_id = models.IntegerField(null=True)
     attempt = models.PositiveIntegerField()
     state = models.TextField(choices=State.choices, default=State.QUEUED)
     queued_at = models.DateTimeField(auto_now_add=True)

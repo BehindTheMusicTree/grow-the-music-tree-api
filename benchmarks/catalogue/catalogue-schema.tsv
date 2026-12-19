@@ -151,7 +151,7 @@ grow_bulk_import_run|kind|text|NO
 grow_bulk_import_run|mode|text|NO
 grow_bulk_import_run|record|boolean|NO
 grow_bulk_import_run|started_on|timestamp with time zone|YES
-grow_bulk_import_run|user_id|integer|YES
+grow_bulk_import_run|actor_id|integer|YES
 grow_bulk_import_run|expected_parts|jsonb|YES
 grow_bulk_import_run|graph_revision|uuid|YES
 grow_bulk_import_run|membership_revision|uuid|YES
@@ -291,7 +291,7 @@ grow_import_attempt|run_id|bigint|NO
 grow_import_attempt|task_id|text|NO
 grow_import_attempt|kind|text|NO
 grow_import_attempt|mode|text|NO
-grow_import_attempt|user_id|integer|YES
+grow_import_attempt|actor_id|integer|YES
 grow_import_attempt|attempt|integer|NO
 grow_import_attempt|state|text|NO
 grow_import_attempt|queued_at|timestamp with time zone|NO

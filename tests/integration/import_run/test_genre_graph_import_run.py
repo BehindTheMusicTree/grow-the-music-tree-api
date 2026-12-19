@@ -293,7 +293,7 @@ def test_revision_changed_between_post_and_merge_then_failed_with_conflict_and_c
     run, attempt = enqueue.call_args.args[1:]
 
     with pytest.raises(Exception, match="revision changed"):
-        enqueue.call_args.args[0](run.pk, run.user_id, run.record, attempt_id=attempt.pk)
+        enqueue.call_args.args[0](run.pk, run.actor_id, run.record, attempt_id=attempt.pk)
 
     failed = status_of(api, queued.json()["taskId"])
     assert failed["status"] == "failed"
@@ -311,7 +311,7 @@ def test_unmapped_existing_genre_then_kept_with_alert(payload):
     run = BulkImportRun.objects.get()
     attempt = ImportAttempt.objects.get()
 
-    merge_reference_graph_import_run(run.pk, run.user_id, run.record, attempt_id=attempt.pk)
+    merge_reference_graph_import_run(run.pk, run.actor_id, run.record, attempt_id=attempt.pk)
 
     assert status_of(api, response.json()["taskId"])["status"] != "failed"
     orphan.refresh_from_db()
@@ -331,7 +331,7 @@ def test_unlisted_merge_error_then_failed_with_the_generic_message(payload):
         patch("grow.genre_graph.bulk_import.merge._merge", side_effect=RuntimeError("SELECT secret")),
         pytest.raises(RuntimeError),
     ):
-        merge_reference_graph_import_run(run.pk, run.user_id, run.record, attempt_id=attempt.pk)
+        merge_reference_graph_import_run(run.pk, run.actor_id, run.record, attempt_id=attempt.pk)
 
     failed = status_of(api, response.json()["taskId"])
     assert failed["status"] == "failed"
@@ -363,7 +363,7 @@ def test_tables_written_by_the_import_are_all_analyzed(payload):
         }
         attempt = ImportAttempt.objects.get(run_id=run.pk)
         with CaptureQueriesContext(connection) as queries:
-            result = merge_reference_graph_import_run(run.pk, run.user_id, run.record, attempt_id=attempt.pk)
+            result = merge_reference_graph_import_run(run.pk, run.actor_id, run.record, attempt_id=attempt.pk)
         attempt.refresh_from_db()
         assert ImportReceipt.objects.get(pk=run.pk).result == result
         return result, {step["label"]: step for step in attempt.completed_steps}, [q["sql"] for q in queries]
@@ -438,7 +438,7 @@ def test_committed_graph_run_retries_cleanup_without_republication(payload):
         patch("grow.bulk_import.lifecycle._finalize", side_effect=RuntimeError("cleanup interrupted")),
         pytest.raises(RuntimeError, match="cleanup interrupted"),
     ):
-        merge_reference_graph_import_run(run.pk, run.user_id, run.record, attempt_id=attempt.pk)
+        merge_reference_graph_import_run(run.pk, run.actor_id, run.record, attempt_id=attempt.pk)
 
     receipt = ImportReceipt.objects.get(pk=run.pk)
     assert receipt.result["revision"] == str(GenreGraphDataset.objects.get().revision)
@@ -447,7 +447,7 @@ def test_committed_graph_run_retries_cleanup_without_republication(payload):
     assert attempt.data_applied
     retry = queue_attempt(run)
     with patch("grow.genre_graph.bulk_import.merge._merge") as merge:
-        result = merge_reference_graph_import_run(run.pk, run.user_id, run.record, attempt_id=retry.pk)
+        result = merge_reference_graph_import_run(run.pk, run.actor_id, run.record, attempt_id=retry.pk)
     merge.assert_not_called()
     assert result == receipt.result
     assert GenreGraphImport.objects.count() == 1
