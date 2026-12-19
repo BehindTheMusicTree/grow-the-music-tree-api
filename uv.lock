@@ -1222,14 +1222,14 @@ requires-dist = [
 
 [[package]]
 name = "the-music-tree-genre-graph"
-version = "0.14.0"
+version = "0.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsonschema" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4b/ae/a1cef975df04c1fd963615e5923fb27a77f4629bca302802fe676b07e4f6/the_music_tree_genre_graph-0.14.0.tar.gz", hash = "sha256:3450a172f3401e650286f7854f04bce317759e5a144bf933214098256d6253f6", size = 14519, upload-time = "2026-12-18T20:15:00.074Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/93/bd/677712cdc6b8ddb418d358c8750a3f8365c78d19bc977c30ce8746dd1f2d/the_music_tree_genre_graph-0.15.0.tar.gz", hash = "sha256:92c8c444bb484cc6bf0568d3248a061a366e68d82f1ba9e1c702e0041ebfc268", size = 14509, upload-time = "2026-12-19T16:38:33.212Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7c/6d/fc613002dd462673b589be0a2a1063799b798fe338cdc125a7c640f12f0c/the_music_tree_genre_graph-0.14.0-py3-none-any.whl", hash = "sha256:4986308be0c8e67aba8d1108cbfcc0c72aa3ea873941b4e0532521b22d603862", size = 15870, upload-time = "2026-12-18T20:14:58.898Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/c6/eef227ff41ea252819ab0bbb17e3d507f5f480ae69f4913767cc40097da7/the_music_tree_genre_graph-0.15.0-py3-none-any.whl", hash = "sha256:0c08079456a4a1b5dca66ae196da233b8cfee673417bf4885e2400e923899624", size = 15856, upload-time = "2026-12-19T16:38:31.859Z" },
 ]
 
 [[package]]
@@ -1248,7 +1248,7 @@ requires-dist = [
     { name = "django", specifier = ">=5.2.8,<5.3" },
     { name = "djangorestframework", specifier = ">=3.15.1,<4" },
     { name = "the-music-tree-api-kit", editable = "packages/api-kit" },
-    { name = "the-music-tree-genre-graph", specifier = "~=0.14.0" },
+    { name = "the-music-tree-genre-graph", specifier = "~=0.15.0" },
 ]
 
 [[package]]

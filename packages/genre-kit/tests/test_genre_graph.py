@@ -427,7 +427,6 @@ def test_r16_cycle_through_additional_parent_is_rejected(payload):
         ("french-dub", "france", "expression", "Invalid expression scope"),
         ("france", "reggae", "expression", "Invalid expression scope"),
         ("jamaican-dub", "dub", "expression", "Duplicate expression relation"),
-        ("french-reggae-child", "french-reggae", "derivation", "Derivation duplicates classification"),
     ],
 )
 def test_e02_invalid_scopes_and_references(payload, child, parent, kind, message):
@@ -879,8 +878,6 @@ def test_d02_invalid_descriptive_scope(payload, kind, child, parent):
 @pytest.mark.parametrize(
     ("child", "parent", "kind", "message"),
     [
-        ("french-reggae-child", "french-reggae", "derivation", "Derivation duplicates classification"),
-        ("french-reggae", "reggae", "derivation", "Expression duplicates derivation"),
         ("french-reggae", "reggae", "influence", "Expression duplicates influence"),
         ("french-reggae", "roots", "expression", "Expression has several originals"),
     ],
@@ -889,6 +886,29 @@ def test_d02_derivation_and_expression_rejections(payload, child, parent, kind, 
     payload["relations"].append(relation(child, parent, kind))
     with pytest.raises(GraphValidationError, match=message):
         GenreGraph(payload)
+
+
+@pytest.mark.parametrize(
+    ("child", "parent", "style"),
+    [
+        ("french-reggae-child", "french-reggae", "classification"),
+        ("french-reggae", "reggae", "expression"),
+    ],
+)
+@pytest.mark.parametrize("reverse", [False, True])
+def test_d03_historical_derivation_coexists_with_style_on_the_same_pair(payload, child, parent, style, reverse):
+    before = GenreGraph(payload)
+    origin, developed = (parent, child) if reverse else (child, parent)
+    payload["relations"].append(relation(origin, developed, "derivation"))
+    graph = GenreGraph(payload)
+
+    assert graph.parents(ref(origin), "derivation") == {ref(developed)}
+    assert graph.children(ref(developed), "derivation") == {ref(origin)}
+    assert graph.parents(ref(child), style) == before.parents(ref(child), style) == {ref(parent)}
+    assert graph.parents(ref(child), "influence") == before.parents(ref(child), "influence")
+    for node in (ref(child), ref(parent)):
+        for scope in ("restricted", "extended", "expressions"):
+            assert graph.selected_nodes(node, scope=scope) == before.selected_nodes(node, scope=scope)
 
 
 @pytest.mark.parametrize("kind", ["derivation", "influence"])

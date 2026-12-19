@@ -728,6 +728,26 @@ def _relation(child, parent, kind):
 
 
 @pytest.mark.parametrize(
+    "child,parent,style",
+    [
+        ("LOCAL:french-reggae-child", "LOCAL:french-reggae", "classification"),
+        ("LOCAL:french-reggae", "LOCAL:reggae", "expression"),
+    ],
+)
+def test_historical_derivation_shares_a_style_pair_and_survives_replay(payload, child, parent, style):
+    payload["relations"].append(_relation(child, parent, "derivation"))
+    dataset = import_graph(payload)
+    url = reverse("reference-graph")
+    loaded = APIClient().get(url).json()
+    assert {
+        relation["type"]
+        for relation in loaded["graph"]["relations"]
+        if (relation["childId"], relation["parentId"]) == (child, parent)
+    } == {style, "derivation"}
+    assert import_graph(payload, revision=dataset.revision).revision == dataset.revision
+
+
+@pytest.mark.parametrize(
     "child,kind,expected",
     [
         ("LOCAL:french-reggae", "expression", {"expression"}),
