@@ -14,6 +14,7 @@ class TestCase(AppTestCase):
                 assert tree_import.status_code == status.HTTP_404_NOT_FOUND
 
         assert self.api_client.get("/v1/tags/tree/").status_code == status.HTTP_404_NOT_FOUND
+        assert self.api_client.get("/v1/tags/tree.json").status_code == status.HTTP_404_NOT_FOUND
 
     def test_genre_tree_serves_the_reference_graph(self):
         # GET genres/tree/ is the genre tree now; without a published reference graph it is a client error, not a 404.

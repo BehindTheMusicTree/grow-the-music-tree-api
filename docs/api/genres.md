@@ -56,9 +56,9 @@ Detaches a global genre from its parent so it becomes a root. For a Wikidata-bac
 
 #### Tree
 
-`GET {base}tree/?treeName=global|regional`
+`GET {base}tree/`
 
-`treeName` is required; a missing or unknown value returns 400.
+Returns the published reference genre graph. It takes no parameters.
 
 #### History
 
