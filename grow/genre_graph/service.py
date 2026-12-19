@@ -702,11 +702,16 @@ def import_reference_graph(
 
 
 @transaction.atomic
-def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) -> GenreGraphDataset:
+def merge_reference_genres(
+    *, source: Genre, target: Genre, provenance: dict, operation: str = "merge"
+) -> GenreGraphDataset:
     """Absorb a concept into another as one graph revision: the kit moves relations and attributions through the
-    retirement and the source's node turns inactive, so no genre binding is ever deleted."""
+    retirement and the source's node turns inactive, so no genre binding is ever deleted. `replace` also hands the
+    source's placement to the target."""
     if source.genre_graph_id is None or target.genre_graph_id is None:
         raise GraphValidationError("Both genres must be bound to a reference graph node to be merged")
+    if operation not in MERGE_OPERATIONS:
+        raise GraphValidationError(f"Unknown merge operation: {operation!r}")
     _validate_provenance(provenance)
     with report_step("lock_graph_sources"):
         lock_catalogue_sources()
@@ -727,6 +732,7 @@ def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) ->
                 target=target.genre_graph_id,
                 provenance=provenance,
                 expected_revision=current.revision,
+                operation=operation,
             )
         if dataset.revision == current.revision:
             materialization.discard()
@@ -741,7 +747,7 @@ def merge_reference_genres(*, source: Genre, target: Genre, provenance: dict) ->
             if identity in graph.node_ids
         }
         retirements = {
-            source.genre_graph_id: {"target": target.genre_graph_id, "operation": "merge", "provenance": provenance}
+            source.genre_graph_id: {"target": target.genre_graph_id, "operation": operation, "provenance": provenance}
         }
         # A merge is not a new export: the curation provenance stays the one of the last import, or of the graph itself
         # when it was installed without one.

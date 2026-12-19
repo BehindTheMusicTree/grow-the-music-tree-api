@@ -726,7 +726,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         if source.genre_graph_id is not None:
             # The identity belongs to the graph: one revision moves relations and attributions, and the source's
             # row stays bound to its now inactive node.
-            merge_reference_genres(source=source, target=target, provenance=provenance)
+            merge_reference_genres(source=source, target=target, provenance=provenance, operation="merge")
             upsert_admin_rule(
                 "genre_merges",
                 {

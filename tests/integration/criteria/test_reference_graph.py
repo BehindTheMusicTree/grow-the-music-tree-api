@@ -19,7 +19,7 @@ from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
-from the_music_tree_genre_graph import GraphValidationError
+from the_music_tree_genre_graph import GenreGraph, GraphValidationError
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
@@ -334,6 +334,41 @@ def test_merge_removes_unneeded_qualifier(payload):
     service.merge_reference_genres(source=source, target=target, provenance=_retirement(None)["provenance"])
     target.refresh_from_db()
     assert target.name == "music of Mesopotamia"
+
+
+def test_replace_hands_the_source_placement_to_the_target(payload):
+    import_graph(_homonyms(payload))
+    source = Genre.objects.get(genre_graph_id="LOCAL:jamaica")
+    target = Genre.objects.get(genre_graph_id="LOCAL:france")
+    before = GenreGraph(current_payload(service.reference_dataset()))
+    source_parents = before.parents("LOCAL:jamaica", "classification")
+    assert source_parents
+    service.merge_reference_genres(
+        source=source,
+        target=target,
+        provenance=_retirement(None)["provenance"],
+        operation="replace",
+    )
+    after = GenreGraph(current_payload(service.reference_dataset()))
+    assert "LOCAL:jamaica" not in after.node_ids
+    assert after.parents("LOCAL:france", "classification") == source_parents
+
+
+def test_merge_rejects_an_unknown_operation_without_writing(payload):
+    import_graph(_homonyms(payload))
+    source = Genre.objects.get(genre_graph_id="LOCAL:jamaica")
+    target = Genre.objects.get(genre_graph_id="LOCAL:france")
+    revision = service.reference_dataset().revision
+    with pytest.raises(GraphValidationError, match="Unknown merge operation"):
+        service.merge_reference_genres(
+            source=source,
+            target=target,
+            provenance=_retirement(None)["provenance"],
+            operation="absorb",
+        )
+    assert service.reference_dataset().revision == revision
+    source.refresh_from_db()
+    assert source.genre_graph_id == "LOCAL:jamaica"
 
 
 def test_overview_finding_anchors_on_an_undecided_overview():
