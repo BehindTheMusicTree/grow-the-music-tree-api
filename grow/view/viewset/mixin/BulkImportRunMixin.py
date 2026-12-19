@@ -139,7 +139,8 @@ def spooled_body(request) -> IO[bytes]:
 
 def enqueue_merge(merge: Callable[..., dict[str, int]], run: BulkImportRun, attempt: ImportAttempt) -> None:
     try:
-        async_task(merge, run.pk, run.actor_id, run.record, group=attempt.task_id, attempt_id=attempt.pk)
+        # Catalogue owner is None for canonical imports (#898); the actor is audit only.
+        async_task(merge, run.pk, None, run.record, group=attempt.task_id, attempt_id=attempt.pk)
     except Exception:
         ImportAttempt.objects.filter(pk=attempt.pk, state=ImportAttempt.State.QUEUED).update(
             state=ImportAttempt.State.FAILED,

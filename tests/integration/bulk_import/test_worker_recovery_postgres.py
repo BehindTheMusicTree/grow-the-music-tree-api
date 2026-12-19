@@ -156,7 +156,8 @@ def test_registered_import_receives_only_persisted_metadata(kind, handler):
 
     with patch(handler, side_effect=apply) as execute:
         assert cycle()
-    execute.assert_called_once_with(run.pk, 456, True, attempt_id=attempt.pk)
+    # The actor stays on the run for attribution; the catalogue owner passed to the handler is always None (#898).
+    execute.assert_called_once_with(run.pk, None, True, attempt_id=attempt.pk)
     assert WorkerJob.objects.get(import_attempt=attempt).state == WorkerJob.State.SUCCEEDED
 
 

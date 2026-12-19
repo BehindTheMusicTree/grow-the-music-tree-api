@@ -21,7 +21,7 @@ class BulkImportRun(models.Model):
     # Merge start, set under the run's advisory lock; null until a worker picks the merge up. Together with the
     # committer's `actor_id`/`record` it lets a merge lost to a worker restart be enqueued again.
     started_on = models.DateTimeField(null=True)
-    actor_id = models.IntegerField(null=True)
+    actor_id = models.IntegerField(null=True, db_column="user_id")
     record = models.BooleanField(default=False)
     # Null tokens identify the legacy transport. Semantic runs require both reviewed tokens
     # and an explicit number of parts per stream, including an empty delta's zero parts.
