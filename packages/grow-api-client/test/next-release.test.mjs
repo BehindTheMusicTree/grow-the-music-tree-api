@@ -368,7 +368,9 @@ test("a planned version cannot reuse a published stable version", (t) => {
     versions: { "19.0.0": {}, "19.0.0-next.0": entry("19.0.0-next.0", a, "19.0.0", 9) },
   };
   assert.throws(() => assertAboveStable(plan.apiVersion, metadata), /must be above the published stable 19.0.0/);
-  assert.throws(() => decideBuild(metadata, plan, a, { directory }), /must be above the published stable 19.0.0/);
+  assert.deepEqual(decideBuild(metadata, plan, a, { directory }), { action: "skip", reason: "Package inputs match npm next" });
+  const b = commit(client, "second");
+  assert.throws(() => decideBuild(metadata, plan, b, { directory }), /must be above the published stable 19.0.0/);
 });
 
 test("a prerelease publication leaves the latest tag where it was", () => {

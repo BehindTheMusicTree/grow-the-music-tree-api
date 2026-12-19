@@ -167,7 +167,6 @@ export function requirePublishableSource(sourceSha, next, directory = root) {
 }
 
 export function decideBuild(metadata, plan, sourceSha, { directory = root, retry = false } = {}) {
-  assertAboveStable(plan.apiVersion, metadata);
   const next = currentNext(metadata);
   const order = sourceOrder(sourceSha, next, directory);
   if (retry) {
@@ -182,6 +181,8 @@ export function decideBuild(metadata, plan, sourceSha, { directory = root, retry
   ], [0, 1]) === 0)) {
     return { action: "skip", reason: "Package inputs match npm next" };
   }
+  // A stale plan after a stable release is refused only when a publication would follow.
+  assertAboveStable(plan.apiVersion, metadata);
   return { action: "publish", version: selectVersion(metadata, plan) };
 }
 
@@ -276,6 +277,7 @@ export function checkVerifiedProvenance(audit, { version, integrity, sourceSha }
 async function publish(tarball, version, integrity) {
   const current = await readPublication(version);
   if (publicationDecision({ version, integrity, ...current }) === "publish") {
+    assertAboveStable(version.split("-")[0], await readRegistry(packageUrl));
     requirePublishableSource(process.env.GITHUB_SHA, current.next);
     npm("publish", tarball, "--access", "public", "--tag", "next", "--provenance");
   }
