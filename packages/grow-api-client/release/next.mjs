@@ -101,13 +101,13 @@ export function selectVersion(metadata, plan) {
   return version;
 }
 
-// The package records the API version and contract version it was built for; a change to either retargets next.
+// A new planned API version retargets next. A graph contract change needs no check here:
+// it changes openapi.yaml, one of the package inputs.
 function sameTarget(next, plan) {
-  const growApi = next.entry.growApi;
-  return growApi?.apiVersion === plan.apiVersion && growApi?.contractVersion === plan.contractVersion;
+  return next.entry.growApi?.apiVersion === plan.apiVersion;
 }
 
-export function stampManifest(manifest, { version, sourceSha, plan }) {
+export function stampManifest(manifest, { version, sourceSha, plan, graphContractVersion }) {
   const core = parse(version, nextPattern).slice(0, 3).join(".");
   if (core !== plan.apiVersion) {
     throw new Error(`Prerelease ${version} does not match the planned API version ${plan.apiVersion}`);
@@ -116,7 +116,7 @@ export function stampManifest(manifest, { version, sourceSha, plan }) {
     ...manifest,
     version,
     growApiSource: sourceSha,
-    growApi: { apiVersion: plan.apiVersion, contractVersion: plan.contractVersion, provisional: true },
+    growApi: { apiVersion: plan.apiVersion, graphContractVersion, provisional: true },
   };
 }
 
@@ -321,7 +321,14 @@ if (import.meta.main) {
     validateDispatch(process.env, readReleasePlan());
   } else if (command === "stamp" && argument) {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    const stamped = stampManifest(manifest, { version: argument, sourceSha: process.env.GITHUB_SHA, plan: readReleasePlan() });
+    // Imported here: the other commands run before the package dependencies are installed.
+    const { readGraphContractVersion } = await import("./graph-contract.mjs");
+    const stamped = stampManifest(manifest, {
+      version: argument,
+      sourceSha: process.env.GITHUB_SHA,
+      plan: readReleasePlan(),
+      graphContractVersion: readGraphContractVersion(),
+    });
     writeFileSync(manifestPath, `${JSON.stringify(stamped, null, 2)}\n`);
   } else if (command === "publish" && argument) {
     await publish(argument, process.env.VERSION, process.env.EXPECTED_INTEGRITY);

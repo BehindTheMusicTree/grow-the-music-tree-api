@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { readGraphContractVersion } from "./graph-contract.mjs";
 import { planPath, readReleasePlan, stablePattern } from "./plan.mjs";
 
 const tagPrefix = "api-client-v";
@@ -24,7 +25,7 @@ function compare(left, right) {
 
 // Lists the develop commits a stable release brings in, so a consumer can tell which
 // contract changes a given API version carries (read by the frontend contract check, #807).
-export function buildContractMap({ directory = root, tag, plan }) {
+export function buildContractMap({ directory = root, tag, plan, graphContractVersion }) {
   if (!tag.startsWith(tagPrefix)) throw new Error(`Unexpected stable tag: ${tag}`);
   const version = tag.slice(tagPrefix.length);
   if (version !== plan.apiVersion) {
@@ -48,7 +49,7 @@ export function buildContractMap({ directory = root, tag, plan }) {
   const sources = git(directory, "rev-list", "--reverse", `${base}..${tag}`).split("\n").filter(Boolean);
   return {
     apiVersion: plan.apiVersion,
-    contractVersion: plan.contractVersion,
+    graphContractVersion,
     plannedFrom: git(directory, "rev-parse", `${tag}:${planPath}`),
     baseTag: previous?.name ?? null,
     base,
@@ -59,6 +60,6 @@ export function buildContractMap({ directory = root, tag, plan }) {
 if (import.meta.main) {
   const tag = process.argv[2];
   if (!tag) throw new Error("Usage: contract-map.mjs api-client-vX.Y.Z");
-  const map = buildContractMap({ tag, plan: readReleasePlan() });
+  const map = buildContractMap({ tag, plan: readReleasePlan(), graphContractVersion: readGraphContractVersion() });
   process.stdout.write(`${JSON.stringify(map, null, 2)}\n`);
 }

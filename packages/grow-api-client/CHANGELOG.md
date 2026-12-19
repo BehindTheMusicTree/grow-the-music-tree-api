@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Client prereleases are numbered after the planned API version (`.github/api-client-release-plan.json`), not the `0.1.x` line; stable releases carry `dist/contract-map.json` listing the develop commits they include.
+- Client prereleases are numbered after the planned API version (`.github/api-client-release-plan.json`), not the `0.1.x` line; the manifest `growApi` field records that version and `graphContractVersion`, read from `openapi.yaml`; stable releases carry `dist/contract-map.json` listing the develop commits they include.
 - Graph writes require contract 9 (`expression` relations and optional overview `place`). The reference graph response also accepts `LegacyGenreGraph` while a stored contract 8 graph awaits replacement (#869).
 
 - Add the dated region map graph types (`RegionMapGraph`, with its `RegionMapGraphRegion`, `RegionMapGraphParent`, `RegionMapGraphLineageMember`, `RegionMapGraphGenre` and `RegionMapGraphBox` parts) for `schemaVersion: 2` documents, and `LegacyRegionMap` for version 1. The unversioned `RegionMap` accepts only an absent or null `schemaVersion`.

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { buildContractMap } from "../release/contract-map.mjs";
 
 const planFile = ".github/api-client-release-plan.json";
-const plan = { apiVersion: "19.0.0", contractVersion: 9, reason: "Breaking graph contract" };
+const plan = { apiVersion: "19.0.0", reason: "Breaking graph contract" };
 
 function repository(t) {
   const directory = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), "contract-map-"));
@@ -38,10 +38,10 @@ test("the stable contract map lists the sources since the previous stable tag an
   const planBlob = git("rev-parse", `${planned}:${planFile}`);
   git("tag", "api-client-v19.0.0", planned);
 
-  const map = buildContractMap({ directory, tag: "api-client-v19.0.0", plan });
+  const map = buildContractMap({ directory, tag: "api-client-v19.0.0", plan, graphContractVersion: 9 });
   assert.deepEqual(map, {
     apiVersion: "19.0.0",
-    contractVersion: 9,
+    graphContractVersion: 9,
     plannedFrom: planBlob,
     baseTag: "api-client-v18.0.1",
     base: previous,

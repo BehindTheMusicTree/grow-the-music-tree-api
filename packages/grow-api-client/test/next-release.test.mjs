@@ -40,7 +40,7 @@ function history(t) {
   return { directory, git, client, commit };
 }
 
-const growApi = { apiVersion: "19.0.0", contractVersion: 9, provisional: true };
+const growApi = { apiVersion: "19.0.0", graphContractVersion: 9, provisional: true };
 
 test("a pushed SHA whose run is missing publishes the pending client changes once", (t) => {
   const { directory, git, client, commit } = history(t);
@@ -72,7 +72,7 @@ test("a pushed SHA whose run is missing publishes the pending client changes onc
 const version = "0.1.0-next.10";
 const integrity = `sha512-${"A".repeat(86)}==`;
 const sha = "a".repeat(40);
-const plan = { apiVersion: "19.0.0", contractVersion: 9, reason: "Breaking graph contract" };
+const plan = { apiVersion: "19.0.0", reason: "Breaking graph contract" };
 const dispatch = { GITHUB_REF: "refs/heads/develop", GITHUB_SHA: sha, VERSION: "19.0.0-next.10" };
 const approved = { PUBLISH: "true", EXPECTED_SHA: sha, EXPECTED_INTEGRITY: integrity };
 const metadata = { dist: { integrity } };
@@ -278,24 +278,23 @@ test("manual publishing rejects older and divergent SHAs and unavailable objects
   assert.doesNotThrow(() => requirePublishableSource(b, next, directory));
 });
 
-function entry(version, growApiSource, apiVersion, contractVersion) {
-  return { version, growApiSource, growApi: { apiVersion, contractVersion, provisional: true } };
+function entry(version, growApiSource, apiVersion, graphContractVersion) {
+  return { version, growApiSource, growApi: { apiVersion, graphContractVersion, provisional: true } };
 }
 
-test("a release plan names the API version and contract version and nothing else", () => {
-  const valid = { apiVersion: "19.0.0", contractVersion: 9, reason: "Breaking graph contract" };
+test("a release plan names the API version and nothing else", () => {
+  const valid = { apiVersion: "19.0.0", reason: "Breaking graph contract" };
   assert.deepEqual(parseReleasePlan(JSON.stringify(valid)), valid);
   for (const patch of [
     { apiVersion: "19.0" },
     { apiVersion: "19.0.0-next.1" },
-    { contractVersion: "9" },
-    { contractVersion: 0 },
+    { contractVersion: 9 },
     { reason: "" },
     { extra: true },
   ]) {
     assert.throws(() => parseReleasePlan(JSON.stringify({ ...valid, ...patch })), /Invalid release plan/);
   }
-  assert.throws(() => parseReleasePlan(JSON.stringify({ contractVersion: 9, reason: "x" })), /Invalid release plan/);
+  assert.throws(() => parseReleasePlan(JSON.stringify({ reason: "x" })), /Invalid release plan/);
 });
 
 test("a missing release plan refuses publication instead of guessing a version", (t) => {
@@ -338,7 +337,7 @@ test("a retried run verifies the prerelease already built from its source", (t) 
   });
 });
 
-test("retargeting the planned API or contract version publishes even without source changes", (t) => {
+test("retargeting the planned API version publishes even without source changes", (t) => {
   const { directory, client, commit } = history(t);
   const a = commit(client, "first");
   const metadata = {
@@ -348,10 +347,6 @@ test("retargeting the planned API or contract version publishes even without sou
   assert.deepEqual(decideBuild(metadata, { ...plan, apiVersion: "19.1.0" }, a, { directory }), {
     action: "publish",
     version: "19.1.0-next.0",
-  });
-  assert.deepEqual(decideBuild(metadata, { ...plan, contractVersion: 10 }, a, { directory }), {
-    action: "publish",
-    version: "19.0.0-next.1",
   });
 });
 
@@ -384,16 +379,16 @@ test("a prerelease publication leaves the latest tag where it was", () => {
   );
 });
 
-test("the prerelease manifest records the planned API version and contract version", () => {
+test("the prerelease manifest records the planned API version and the graph contract version", () => {
   const manifest = stampManifest(
     { name: "@behindthemusictree/grow-api", version: "0.0.0" },
-    { version: "19.0.0-next.1", sourceSha: sha, plan },
+    { version: "19.0.0-next.1", sourceSha: sha, plan, graphContractVersion: 9 },
   );
   assert.deepEqual(manifest, {
     name: "@behindthemusictree/grow-api",
     version: "19.0.0-next.1",
     growApiSource: sha,
-    growApi: { apiVersion: "19.0.0", contractVersion: 9, provisional: true },
+    growApi: { apiVersion: "19.0.0", graphContractVersion: 9, provisional: true },
   });
   assert.throws(
     () => stampManifest({ version: "0.0.0" }, { version: "19.1.0-next.0", sourceSha: sha, plan }),

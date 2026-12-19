@@ -5,10 +5,10 @@ import { fileURLToPath } from "node:url";
 export const stablePattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 export const planPath = ".github/api-client-release-plan.json";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const keys = ["apiVersion", "contractVersion", "reason"];
+const keys = ["apiVersion", "reason"];
 
 // The plan is the only source of the client version: it names the API release the
-// client tracks, and the contract version it was built against.
+// client tracks. It holds decisions only; the graph contract is read from openapi.yaml.
 export function parseReleasePlan(text) {
   let plan;
   try {
@@ -22,13 +22,10 @@ export function parseReleasePlan(text) {
   if (typeof plan.apiVersion !== "string" || !stablePattern.test(plan.apiVersion)) {
     throw new Error(`Invalid release plan: apiVersion must be MAJOR.MINOR.PATCH, got ${JSON.stringify(plan.apiVersion)}`);
   }
-  if (!Number.isSafeInteger(plan.contractVersion) || plan.contractVersion < 1) {
-    throw new Error(`Invalid release plan: contractVersion must be a positive integer, got ${JSON.stringify(plan.contractVersion)}`);
-  }
   if (typeof plan.reason !== "string" || plan.reason.trim() === "") {
     throw new Error("Invalid release plan: reason must be a non-empty string");
   }
-  return { apiVersion: plan.apiVersion, contractVersion: plan.contractVersion, reason: plan.reason };
+  return { apiVersion: plan.apiVersion, reason: plan.reason };
 }
 
 export function readReleasePlan(directory = root) {
