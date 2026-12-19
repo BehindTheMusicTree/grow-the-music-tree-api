@@ -20,8 +20,6 @@ from the_music_tree_api_kit.private.get_request_owner import get_request_owner
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
 from the_music_tree_genre_kit.playlist.Playlist import Playlist
-from the_music_tree_genre_kit.serializer.model.criteria.input.tree_import.Fields import Fields
-from the_music_tree_genre_kit.serializer.model.criteria.input.tree_import.serializer import CriteriaTreeImportSerializer
 
 from grow.artist_selection_counts.reader import projected_artist_exact_counts
 from grow.bulk_import.analyze import analyze

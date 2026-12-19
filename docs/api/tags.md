@@ -32,13 +32,3 @@ single-tenant service — this is the canonical reference dataset, not scoped pe
 #### Delete
 
 `DELETE {base}{id}/`
-
-#### Tree
-
-`GET {base}tree/?treeName=global|regional`
-
-#### Import Tree
-
-`POST {base}tree/import/`
-
-Body: `{"treeName": "global"|"regional", "tree": [...]}`.

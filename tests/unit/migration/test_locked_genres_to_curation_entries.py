@@ -1,13 +1,11 @@
 from importlib import import_module
 
-from django.db import connection
-from django.db.migrations.loader import MigrationLoader
-
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.historical_apps import historical_apps
 
 migration_module = import_module("grow.migrations.0036_locked_genres_to_curation_entries")
 REASON = "migrated grow admin lock"
@@ -17,7 +15,7 @@ LEGACY_EDGE_LISTS = {"canonical_parent", "accepted_canonical_roots"}
 class TestCase(AppTestCase):
     def setUp(self):
         super().setUp()
-        self.apps = MigrationLoader(connection).project_state(("grow", "0036_locked_genres_to_curation_entries")).apps
+        self.apps = historical_apps(("grow", "0036_locked_genres_to_curation_entries"))
         self.rock = self.model_fixture_factory.create_genre("Rock", wikidata_id="Q8880001")
         self._as_canonical(self.rock)
 

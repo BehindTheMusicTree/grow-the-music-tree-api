@@ -56,9 +56,9 @@ Detaches a global genre from its parent so it becomes a root. For a Wikidata-bac
 
 #### Tree
 
-`GET {base}tree/?treeName=global|regional`
+`GET {base}tree/`
 
-`treeName` is required; a missing or unknown value returns 400.
+Returns the published reference genre graph. It takes no parameters.
 
 #### History
 
@@ -86,20 +86,3 @@ Public. The genre's modification log, newest first:
 a curation node. `side_changed` carries `core`/`pop` in `oldValue`/`newValue`. `actorPseudo` is the admin's public pseudo, or `null`
 when the pipeline import made the change. No email is ever exposed. Pseudos are set server-side
 with `manage.py set_user_pseudo <email> <pseudo>`.
-
-#### Import Tree
-
-`POST {base}tree/import/`
-
-Body: `{"treeName": "global"|"regional", "tree": [...]}`. `treeName` is required. Only
-`regional` nodes may carry several `primaryParents`.
-
-An `X-API-Key` import also requires `curationExportedOn` (ISO 8601): the curation export's
-`exported_on` the tree was built from. It becomes the applied export, so curation edits made after
-it stay pending. 400 if missing, unparseable, or later than the last curation export. Admin imports
-must not send it.
-
-Each node may carry an optional `id` (a Wikidata QID, e.g. `"Q9778"`). Nodes with an `id` are
-matched against existing genres by `id` and updated in place; nodes without one are always
-created as new genres. Existing genres with no `id` are never touched by import. `id` is not
-exposed on any read endpoint (List/Retrieve/Tree) — it's import-only.

@@ -65,7 +65,6 @@ EMPTY = frozenset(
         "grow_song_genre_undo",
         "grow_song_import_staging",
         "grow_user_profile",
-        "the_music_tree_genre_kit_importrun",
         f"{GRAPH}access",
         f"{GRAPH}assignmentstate",
         f"{GRAPH}attribution",
@@ -246,7 +245,7 @@ def data_policy(tsv: str, schema_sql: bytes) -> Policy:
             "tables": {
                 name: {
                     "columns": [entry[0] for entry in tables[name]],
-                    "null_columns": [entry[0] for entry in tables[name] if entry[0] in {"user_id", "last_seen_run_id"}],
+                    "null_columns": [entry[0] for entry in tables[name] if entry[0] in {"user_id"}],
                     # An emptied projection must not pass: `--if-stale` would trust its state row and skip the rebuild.
                     "minimum_rows": 30_000_000
                     if name in {TRACK, "grow_song", "grow_song_search"}
@@ -331,9 +330,6 @@ def projection_sql(tsv: str) -> str:
     )
     rel = f"{TRACK}_playlist_rel"
     statements.append(f'DELETE FROM "public"."{rel}" AS candidate WHERE {missing_reference("playlist_id", PLAYLIST)};')
-    # This is an operational import reference, not catalogue content. Its
-    # target table is intentionally absent from restored data.
-    statements.append('UPDATE "public"."grow_genre" SET "last_seen_run_id" = NULL;')
     checks = [
         _require_empty(table, f'"{column}" IS NOT NULL AND {missing_reference(column, target, key)}')
         for table, column, target, key in REFERENCES

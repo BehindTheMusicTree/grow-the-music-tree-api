@@ -209,7 +209,6 @@ grow_genre|side|character varying|YES
 grow_genre|wikidata_id|character varying|YES
 grow_genre|is_excluded|boolean|NO
 grow_genre|is_manually_edited|boolean|NO
-grow_genre|last_seen_run_id|bigint|YES
 grow_genre|source|character varying|NO
 grow_genre|has_name_conflict|boolean|NO
 grow_genre|is_unaccepted_root|boolean|NO
@@ -474,14 +473,6 @@ the_music_tree_genre_kit_genregraphrevision|payload|jsonb|NO
 the_music_tree_genre_kit_genregraphrevision|created_at|timestamp with time zone|NO
 the_music_tree_genre_kit_genregraphrevision|dataset_id|character varying|NO
 the_music_tree_genre_kit_genregraphrevision|retirements|jsonb|NO
-the_music_tree_genre_kit_importrun|id|bigint|NO
-the_music_tree_genre_kit_importrun|started_at|timestamp with time zone|NO
-the_music_tree_genre_kit_importrun|finished_at|timestamp with time zone|YES
-the_music_tree_genre_kit_importrun|status|character varying|NO
-the_music_tree_genre_kit_importrun|created_count|integer|NO
-the_music_tree_genre_kit_importrun|updated_count|integer|NO
-the_music_tree_genre_kit_importrun|deleted_count|integer|NO
-the_music_tree_genre_kit_importrun|user_id|integer|YES
 the_music_tree_genre_kit_playlist|uuid|uuid|NO
 the_music_tree_genre_kit_playlist|created_on|timestamp with time zone|NO
 the_music_tree_genre_kit_playlist|updated_on|timestamp with time zone|YES

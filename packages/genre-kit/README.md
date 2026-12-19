@@ -29,9 +29,9 @@ This package has no concrete, queryable `Criteria` model — only `AbstractCrite
 
 `CriteriaCoverageCounts` validates a prepared pair. `CriteriaCoverageCountsSerializer` projects that pair, and `build_criteria_playlist_summary_serializer()` adds it to a playlist identity using `genre_only_tracks_count` and `genre_and_subgenres_tracks_count` attributes supplied by consumer annotations or prepared projections. These serializers never count per instance. The minimum playlist serializer remains identity-only. Consumers decide the catalogue and playlist populations, calculate counts before pagination or anchors, and apply selection to the playlist action's `get_track_playlist_rel_queryset()` hook before region eligibility, anchoring and pagination. The existing paginated response total after a `from` anchor describes the remaining rows, not the full selected population.
 
-## Gold genre-tree contract
+## Gold genre graph contract
 
-This package owns the JSON Schema of the Gold genre-tree export (`src/the_music_tree_genre_kit/schemas/genre_tree.schema.json`, loaded with `load_genre_tree_schema()`). Gold no longer produces the tree export (pipelines #628), so the schema goes away with the legacy tree import (grow #802).
+The legacy Gold genre-tree export schema (`genre_tree.schema.json`, `load_genre_tree_schema()`) was removed with the legacy tree import (grow #802): Gold no longer produces that export (pipelines #628).
 
 The separate [semantic graph v2 contract](docs/genre-graph-v2.md) provides a strict
 schema and in-memory `GenreGraph` validation, global-root evaluation, node merging,
@@ -68,5 +68,4 @@ restoration requires both reviewed tokens, an existing ownerless track, and acti
 Direct SQL mutations invalidate assignment and membership tokens. Audit and evidence rows reject
 updates and deletes. The evidence migration preserves historical decisions and fails on conflicting
 legacy evidence; populated evidence storage cannot be downgraded to singular provenance.
-API import endpoints and catalogue migrations are still being adapted; the legacy tree
-contract remains separate. See the contract for concurrency and restoration requirements.
+API import endpoints and catalogue migrations are still being adapted. See the contract for concurrency and restoration requirements.

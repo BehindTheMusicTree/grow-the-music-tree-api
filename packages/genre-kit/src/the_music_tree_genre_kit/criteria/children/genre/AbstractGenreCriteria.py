@@ -10,7 +10,6 @@ from the_music_tree_api_kit.field.AppCharField import AppCharField
 
 from ...CriteriaSide import CriteriaSide
 from ...Fields import Fields
-from ...import_run.ImportRun import ImportRun
 from .CriteriaScene import CriteriaScene
 from .CriteriaSource import CriteriaSource
 from .validators import HTTP_URL_VALIDATOR
@@ -59,8 +58,7 @@ class AbstractGenreCriteria(CommonsImage, models.Model):
     wikidata_id = AppCharField(max_length=32, null=True, blank=True, db_column=Fields.WIKIDATA_ID)
     """
     Stable key identifying this genre across imports: a wikidata QID (e.g. "Q9759")
-    or a synthetic key (e.g. "LOCAL:reggae-dub"). `import_criteria_tree` requires one
-    on every node and matches existing rows by it only. No DB-level uniqueness is
+    or a synthetic key (e.g. "LOCAL:reggae-dub"). Every node carries one. No DB-level uniqueness is
     enforced here -- this abstract mixin has no `Meta.constraints` of its own -- so a
     consumer's concrete Genre model must add its own
     `UniqueConstraint(fields=["wikidata_id", "user"], condition=Q(wikidata_id__isnull=False),
@@ -69,13 +67,10 @@ class AbstractGenreCriteria(CommonsImage, models.Model):
 
     source = AppCharField(max_length=8, choices=CriteriaSource.choices, default=CriteriaSource.APP)
 
-    last_seen_run = models.ForeignKey(ImportRun, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
-
     is_manually_edited = models.BooleanField(default=False)
     """
     Set once an admin edits this row's `parent`/`_name`/`side` (or a track's `genre`
-    pointing at it) directly through CRUD, rather than through
-    `AbstractCriteriaManager.import_criteria_tree`. From then on, import skips
+    pointing at it) directly through CRUD. From then on, the graph import skips
     overwriting those fields on this row -- the admin's edit always wins over the
     next pipeline sync -- while the row still participates in tree structure
     (matched by `wikidata_id`, its children still import normally).
@@ -92,10 +87,8 @@ class AbstractGenreCriteria(CommonsImage, models.Model):
 
     has_name_conflict = models.BooleanField(default=False)
     """
-    Set by `import_criteria_tree` when this row's imported name (case-insensitively) was
-    already taken by another criteria: the row is stored as `"<name> (<wikidata_id>)"`
-    instead of failing the whole import, and waits for an admin rename (which locks it via
-    `is_manually_edited`). Recomputed on every import of an unlocked row.
+    Legacy: the tree import that set this flag on a name collision was removed, so Grow no
+    longer sets it. Kept for the graph contract until a follow-up decides its fate (#802).
     """
 
     is_unaccepted_root = models.BooleanField(default=False)
@@ -156,8 +149,8 @@ class AbstractGenreCriteria(CommonsImage, models.Model):
             raise self.second_pop_child_exception()
 
     def _validate_side_placement(self) -> None:
-        """Import calls this alone per node: the DB holds the pre-import tree, so uniqueness is
-        checked over the whole planned tree instead (`AbstractCriteriaManager._validate_single_pop_child_per_root`).
+        """Checks against the stored rows only: a caller that plans a whole tree in bulk must
+        validate the planned tree itself, since the DB holds the pre-write state.
         """
         if self.side != CriteriaSide.POP:
             return

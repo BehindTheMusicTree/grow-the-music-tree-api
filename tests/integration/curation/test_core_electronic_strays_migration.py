@@ -1,11 +1,9 @@
 import importlib
 
-from django.db import connection
-from django.db.migrations.loader import MigrationLoader
-
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from tests.integration.criteria.GenreTestCase import GenreTestCase
+from tests.utils.historical_apps import historical_apps
 
 MIGRATION = "0088_core_electronic_strays"
 migration = importlib.import_module(f"grow.migrations.{MIGRATION}")
@@ -14,7 +12,7 @@ migration = importlib.import_module(f"grow.migrations.{MIGRATION}")
 class TestCase(GenreTestCase):
     def setUp(self):
         super().setUp()
-        self.apps = MigrationLoader(connection).project_state(("grow", MIGRATION)).apps
+        self.apps = historical_apps(("grow", MIGRATION))
         factory = self.model_fixture_factory
         self.core = factory.create_genre("Core electronic", wikidata_id=migration.CORE)
         self.edm = factory.create_genre("EDM", wikidata_id=migration.EDM, parent=self.core)
