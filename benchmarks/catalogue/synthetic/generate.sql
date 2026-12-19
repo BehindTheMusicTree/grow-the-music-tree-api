@@ -85,9 +85,9 @@ SELECT i, CASE WHEN u1 < 0.49 THEN NULL
                ELSE (SELECT r FROM synthetic_quota WHERE cdf >= u2 ORDER BY cdf LIMIT 1) END AS genre
 FROM (SELECT i, random() AS u1, random() AS u2 FROM generate_series(1, :songs) AS i) AS d;
 
-INSERT INTO the_music_tree_genre_kit_track (uuid, title, created_on, play_count, album_id, track_number, genre_id)
+INSERT INTO the_music_tree_genre_kit_track (uuid, title, created_on, play_count, album_id, track_number)
 SELECT md5('t' || i)::uuid, 'Song title ' || md5('title' || i), now(), 0, md5('al' || (1 + i % :albums))::uuid,
-       1 + i % 15, CASE WHEN genre IS NOT NULL THEN md5('g' || genre)::uuid END
+       1 + i % 15
 FROM synthetic_track_genre;
 
 INSERT INTO grow_song (track_id, is_manually_edited, musicbrainz_recording_id, first_release_year, recording_count,

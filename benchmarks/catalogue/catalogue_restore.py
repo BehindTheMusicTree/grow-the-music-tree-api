@@ -337,7 +337,7 @@ def projection_sql(tsv: str) -> str:
     checks.append(_require_empty("grow_criteria", '"graph_node_id" IS NOT NULL'))
     checks.append(
         f'IF (SELECT count(*) FROM "public"."{rel}" AS candidate '
-        f'JOIN "public"."{TRACK}" AS retained ON retained."uuid"=candidate."track_id" '
+        f'JOIN "public"."grow_song" AS retained ON retained."track_id"=candidate."track_id" '
         'WHERE candidate."genre_id" IS DISTINCT FROM retained."genre_id") > 0 THEN '
         f"RAISE EXCEPTION 'catalogue verification failed: {rel}'; END IF;"
     )
