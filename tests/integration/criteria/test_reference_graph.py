@@ -728,6 +728,33 @@ def _relation(child, parent, kind):
 
 
 @pytest.mark.parametrize(
+    "child,parent,style",
+    [
+        ("LOCAL:french-reggae-child", "LOCAL:french-reggae", "classification"),
+        ("LOCAL:french-reggae", "LOCAL:reggae", "expression"),
+    ],
+)
+def test_historical_derivation_shares_a_style_pair_and_survives_replay(payload, child, parent, style):
+    genre = ModelFixtureFactory(None).create_genre("Test genre", wikidata_id=child)
+    song = ModelFixtureFactory(None).create_song("Derivation scope", genre)
+    initial = import_graph(payload)
+    move_song_genre(song, genre)
+    parent_tracks = set(select_tracks(Song.objects.all(), node=_node(parent)).values_list("pk", flat=True))
+    assert song.pk in parent_tracks
+    payload["relations"].append(_relation(child, parent, "derivation"))
+    dataset = import_graph(payload, revision=initial.revision)
+    assert set(select_tracks(Song.objects.all(), node=_node(parent)).values_list("pk", flat=True)) == parent_tracks
+    url = reverse("reference-graph")
+    loaded = APIClient().get(url).json()
+    assert {
+        relation["type"]
+        for relation in loaded["graph"]["relations"]
+        if (relation["childId"], relation["parentId"]) == (child, parent)
+    } == {style, "derivation"}
+    assert import_graph(payload, revision=dataset.revision).revision == dataset.revision
+
+
+@pytest.mark.parametrize(
     "child,kind,expected",
     [
         ("LOCAL:french-reggae", "expression", {"expression"}),
