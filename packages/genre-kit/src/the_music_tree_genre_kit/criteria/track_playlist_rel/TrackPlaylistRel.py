@@ -12,7 +12,7 @@ class TrackPlaylistRel(AbstractTrackPlaylistRel):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="%(class)ss", null=True, blank=True
     )
 
-    # Denormalised copy of `track.genre`, kept by the consuming app. It lets a playlist's membership be filtered by
+    # Denormalised copy of the track's genre (its `TrackManager.genre_field`), kept by the consuming app. It lets a playlist's membership be filtered by
     # genre from this table alone, instead of probing the 30M-row track table once per member.
     genre = PrivateForeignKey(
         settings.CRITERIA_MODEL,

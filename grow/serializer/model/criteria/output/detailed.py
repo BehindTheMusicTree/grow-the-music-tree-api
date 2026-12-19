@@ -4,11 +4,11 @@ from the_music_tree_api_kit.serializer.AppInputSerializer import AppInputSeriali
 from the_music_tree_api_kit.serializer.EagerLoadingMixin import EagerLoadingMixin
 from the_music_tree_api_kit.serializer.field.AppCharField import AppCharField
 from the_music_tree_genre_kit.serializer.model.criteria.output.side import CriteriaSideSerializerMixin
-from the_music_tree_genre_kit.track.Fields import Fields as TrackFields
 
 from grow.genre_graph.lineage import criteria_ascendants
 from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.Fields import Fields as ModelFields
+from grow.model.track.Fields import Fields as TrackFields
 from grow.serializer.model.criteria.output.ascendant import CriteriaAscendantSerializer
 from grow.serializer.model.criteria.output.minimum import CriteriaMinimumSerializer
 from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer

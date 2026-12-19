@@ -39,7 +39,7 @@ class AlbumManager(StandardResourceManager):
 
 
 class TrackManager(AbstractTrackManager):
-    pass
+    genre_field = "genre"
 
 
 class CriteriaPlaylistManager(AbstractCriteriaPlaylistManager):

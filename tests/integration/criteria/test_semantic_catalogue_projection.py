@@ -34,8 +34,6 @@ def test_catalogue_follows_raw_assignment_and_clear_without_legacy_fallback():
     assignment.node = dataset.nodes.get(identity=f"LOCAL:{second.pk}")
     assignment.save(update_fields=["node"])
     assert_counts({second.pk: 1, None: 1})
-    # An obsolete legacy write cannot change effective membership.
-    type(song).objects.filter(pk=song.pk).update(genre=first)
     assert_counts({second.pk: 1, None: 1})
     assignment.delete()
     assert_counts({None: 2})
@@ -94,23 +92,6 @@ def test_unrelated_dataset_and_empty_transitions_preserve_counts_and_version():
     GenreGraphAttribution.objects.filter(pk=-1).update(track_id=uuid4())
     assert_counts({None: 1})
     assert GenreTreeVersion.current_token() == token
-
-
-def test_catalogue_projection_reversal_and_reinstallation_recount_each_authority():
-    factory = ModelFixtureFactory(None)
-    legacy = factory.create_genre("Legacy")
-    semantic = factory.create_genre("Semantic")
-    song = factory.create_song("Song", legacy)
-    install_song_graph({legacy: [], semantic: [song]})
-    migration = import_module("grow.migrations.0141_semantic_catalogue_projection")
-    editor = connection.schema_editor()
-    assert_counts({semantic.pk: 1})
-    # Reverting 0141 recounts from the legacy column, which the fixtures no longer write.
-    type(song).objects.filter(pk=song.pk).update(genre=legacy)
-    migration.backwards(apps, editor)
-    assert stored_catalogue_bucket_counts() == {legacy.pk: 1}
-    migration.forwards(apps, editor)
-    assert_counts({semantic.pk: 1})
 
 
 @pytest.mark.parametrize(

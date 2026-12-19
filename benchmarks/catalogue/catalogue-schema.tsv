@@ -487,7 +487,6 @@ the_music_tree_genre_kit_track|track_number|integer|YES
 the_music_tree_genre_kit_track|rating|integer|YES
 the_music_tree_genre_kit_track|language|character varying|YES
 the_music_tree_genre_kit_track|album_id|uuid|YES
-the_music_tree_genre_kit_track|genre_id|uuid|YES
 the_music_tree_genre_kit_track|user_id|integer|YES
 the_music_tree_genre_kit_track_artists|id|bigint|NO
 the_music_tree_genre_kit_track_artists|track_id|uuid|NO

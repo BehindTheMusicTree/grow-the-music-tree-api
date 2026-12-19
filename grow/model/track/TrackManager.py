@@ -17,12 +17,17 @@ if TYPE_CHECKING:
 T = TypeVar("T", bound="Track")
 
 
+_GENRE_KWARGS = frozenset({"genre", "genre_id", "membership_genre", "membership_genre_id"})
+
+
 def _refuse_genre_kwarg(kwargs: dict[str, Any]) -> None:
-    if "genre" in kwargs:
+    if _GENRE_KWARGS.intersection(kwargs):
         raise TypeError("A song's genre is written through set_song_genre")
 
 
 class TrackManager(AbstractTrackManager[T]):
+    genre_field = "membership_genre"
+
     def _is_playable(self, instance: T) -> bool:
         # Mirrored by PLAYABLE in grow/model/song/playable.py, grow/track/bulk_import/merge.py and migration 0051:
         # keep the four in sync.
@@ -65,7 +70,6 @@ class TrackManager(AbstractTrackManager[T]):
         return {playlist.pk: playlist for playlist in playlists}
 
     def sync_genre_playlists(self, instance: T) -> None:
-        # The kit reads the legacy `Track.genre` column, which grow no longer writes: the effective genre comes from song_genre.
         from grow.genre_graph.service import song_genre
 
         if not self._is_playable(instance):
@@ -76,7 +80,7 @@ class TrackManager(AbstractTrackManager[T]):
     def _add_to_genre_playlists(self, instance: T) -> None:
         self.sync_genre_playlists(instance)
 
-    def _remove_from_playlists(self, instance: T, playlists: dict[Any, Any], old_genre) -> None:
+    def _remove_from_playlists(self, instance: T, playlists: dict[Any, Any]) -> None:
         # The kit calls this when a track stops being playable.
         self.sync_genre_playlists(instance)
 

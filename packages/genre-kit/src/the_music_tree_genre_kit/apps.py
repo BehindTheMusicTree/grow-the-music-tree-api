@@ -8,6 +8,7 @@ class TheMusicTreeGenreKitConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
 
     def ready(self) -> None:
-        from .checks import check_swappable_model_settings
+        from .checks import check_swappable_model_settings, check_track_genre_field
 
         register(check_swappable_model_settings)
+        register(check_track_genre_field)

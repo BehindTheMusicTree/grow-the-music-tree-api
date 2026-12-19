@@ -1,7 +1,6 @@
 import re
 import unicodedata
 from collections.abc import Iterable
-from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from django.contrib.contenttypes.models import ContentType
@@ -39,9 +38,6 @@ if TYPE_CHECKING:
 # Extension point: add future required root labels here (see ARCHITECTURE.md).
 REQUIRED_ROOT_GENRE_NAMES: frozenset[str] = frozenset({"Mainstream Pop"})
 
-# Songs a batch delete left genreless, handed from `_on_tracks_genre_moved` to `_on_before_delete_many`.
-_genreless_song_pks: ContextVar[list | None] = ContextVar("genreless_song_pks", default=None)
-
 
 class GenreManager(AbstractGenreManager, CriteriaManager):
     model: Genre
@@ -49,36 +45,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     def _get_direct_tracks(self, instance: Genre) -> QuerySet:
         from grow.model.song.Song import Song
 
-        # The kit's `Track.genre` column is no longer an authority: the grow membership decides.
         return Song.objects.filter(membership_genre=instance)
-
-    def _move_tracks_after_primary_parents_changed(self, instance: Genre, old_ascendants: dict[Any, Genre]) -> None:
-        # The kit keeps a song under a lost ascendant when its legacy `Track.genre` reaches it, a column grow no longer
-        # writes (#792). The effective genre (`membership_genre`) decides instead, read once the new parent is written:
-        # the moved genre then leaves the lost ascendant's `parent` subtree. Replaced by genre-kit #393's generic hook.
-        from grow.genre_graph.lineage import criteria_subtree_query
-        from grow.model.song.Song import Song
-
-        new_ascendants = self._primary_ascendants_by_pk(instance)
-        gained_ids = new_ascendants.keys() - old_ascendants.keys()
-        lost_ids = old_ascendants.keys() - new_ascendants.keys()
-        if not gained_ids and not lost_ids:
-            return
-
-        playlist_manager = type(instance.criteria_playlist).objects
-        tracks = list(playlist_manager.get_direct_tracks(instance.criteria_playlist))
-
-        for ascendant_id in gained_ids:
-            playlist_manager._bulk_prepend_track_rels(
-                user=instance.user, playlist=new_ascendants[ascendant_id].criteria_playlist, tracks=tracks
-            )
-
-        track_pks = [track.pk for track in tracks]
-        for lost in (old_ascendants[pk] for pk in lost_ids):
-            dropped = Song.objects.filter(pk__in=track_pks).exclude(
-                membership_genre__in=criteria_subtree_query(lost.pk, using=self.db)
-            )
-            playlist_manager._delete_track_rels_and_fill_positions(instance=lost.criteria_playlist, tracks=dropped)
 
     def _is_required_root(self, instance: Genre) -> bool:
         return instance.parent_id is None and instance.name in REQUIRED_ROOT_GENRE_NAMES
@@ -470,24 +437,13 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         for user in required_root_owners.values():
             self.assert_required_roots_present(user)
 
-    def _on_tracks_genre_moved(self, moves: dict[Any, Any], *, actor: Any = None) -> None:
-        from grow.model.song.Song import Song
-
-        super()._on_tracks_genre_moved(moves, actor=actor)
-        # Songs left genreless change their search rank. They are re-derived once the tracks are updated, in
-        # `_on_before_delete_many`, so remember them while they still point at the deleted genres.
-        orphaned = [pk for pk, target in moves.items() if target is None]
-        _genreless_song_pks.set(
-            list(self._songs_of_genres(orphaned).order_by().values_list("pk", flat=True)) if orphaned else []
-        )
-
-    def _on_before_delete_many(self, instances: list[Genre], *, actor: Any = None) -> None:
-        from grow.model.song_search.SongSearch import SongSearch
-
-        super()._on_before_delete_many(instances, actor=actor)
-        genreless = _genreless_song_pks.get() or []
-        _genreless_song_pks.set(None)
-        SongSearch.objects.refresh(genreless)
+    def _repoint_tracks(self, source_pks: set[Any], target_pk: Any | None) -> None:
+        # A song is attributed only through `set_song_genre`, which needs an active graph node, and `_refuse_graph_genres`
+        # already refused the graph-bound genres being deleted. A song still attributed to one here means the attribution
+        # and the graph disagree: fail, so the delete rolls back instead of moving the song.
+        attributed = self._songs_of_genres(source_pks).count()
+        if attributed:
+            raise RuntimeError(f"{attributed} song(s) still attributed to the genres being deleted")
 
     @transaction.atomic
     def exclude_instance(self, instance: Genre, category: str, actor: Any = None) -> Genre:

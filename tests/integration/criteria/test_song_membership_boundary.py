@@ -37,7 +37,6 @@ def test_semantic_membership_ignores_legacy_genre_and_display_parent():
     display = factory.create_genre("Display")
     semantic = factory.create_genre("Semantic")
     song = factory.create_song("Song", display)
-    Track.objects.filter(pk=song.pk).update(genre=display)  # The legacy column, which membership must ignore.
     empty = factory.create_song("Unassigned", display)
     install_song_graph({display: [], semantic: [song]})
     assert dict(Song.objects.values_list("track_id", "membership_genre_id")) == {
@@ -47,8 +46,6 @@ def test_semantic_membership_ignores_legacy_genre_and_display_parent():
     selected = Song.objects.filter(membership_genre=semantic).select_related("membership_genre")
     assert selected.get().membership_genre == semantic
     assert catalogue_bucket_counts() == {semantic.pk: 1, None: 1}
-    song.refresh_from_db()
-    assert song.genre_id == display.pk
 
 
 def test_assignment_evidence_does_not_duplicate_membership_and_clear_never_falls_back():
@@ -167,12 +164,10 @@ def test_retired_assignment_never_reuses_legacy_genre():
     legacy = factory.create_genre("Legacy")
     semantic = factory.create_genre("Semantic")
     song = factory.create_song("Song", legacy)
-    Track.objects.filter(pk=song.pk).update(genre=legacy)
     dataset = install_song_graph({legacy: [], semantic: [song]})
     GenreGraphAttribution.objects.filter(track_id=song.pk).delete()
     dataset.nodes.filter(identity=f"LOCAL:{semantic.pk}").update(is_active=False)
     assert Song.objects.get(pk=song.pk).membership_genre_id is None
-    assert Song.objects.get(pk=song.pk).genre_id == legacy.pk
 
 
 @contextmanager
@@ -263,75 +258,12 @@ def test_song_genre_trigger_migration_reverses_to_the_boundary_bodies():
     assert definition() == fixed
 
 
-def test_boundary_reversal_and_reinstallation_preserve_sources():
-    factory = ModelFixtureFactory(None)
-    legacy = factory.create_genre("Legacy")
-    semantic = factory.create_genre("Semantic")
-    song = factory.create_song("Song", legacy)
-    Track.objects.filter(pk=song.pk).update(genre=legacy)
-    install_song_graph({legacy: [], semantic: [song]})
-    migration = import_module("grow.migrations.0140_song_membership_boundary")
-    editor = connection.schema_editor()
-    before = list(GenreGraphAttribution.objects.values_list("pk", "track_id", "node_id"))
-    catalogue = import_module("grow.migrations.0141_semantic_catalogue_projection")
-    playlists = import_module("grow.migrations.0142_semantic_playlist_projection")
-    evidence = import_module("grow.migrations.0159_gate_graph_evidence_links")
-    for statement in selection_counts.uninstall():
-        editor.execute(statement)
-    evidence.uninstall(apps, editor)
-    playlists.backwards(apps, editor)
-    catalogue.backwards(apps, editor)
-    migration.drop_boundary(apps, editor)
-    assert list(GenreGraphAttribution.objects.values_list("pk", "track_id", "node_id")) == before
-    assert Song.objects.get(pk=song.pk).genre_id == legacy.pk
-    migration.create_boundary(apps, editor)
-    catalogue.forwards(apps, editor)
-    playlists.forwards(apps, editor)
-    evidence.install(apps, editor)
-    for statement in selection_counts.install():
-        editor.execute(statement)
-    assert Song.objects.get(pk=song.pk).membership_genre_id == semantic.pk
-
-
-@pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
-def test_drop_legacy_song_genre_reverses_and_reapplies_the_boundary_triggers():
-    migration = import_module("grow.migrations.0199_drop_legacy_song_genre")
-    refresh = import_module("grow.migrations.0191_song_genre_trigger_empty_scope")
-    boundary = import_module("grow.migrations.0140_song_membership_boundary")
-    refresh_trigger = refresh.function_name(boundary.TRACK, "UPDATE")
-    dataset_trigger = "grow_song_genre_dataset_insert"
-    editor = connection.schema_editor()
-
-    def effective_definition():
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_get_functiondef('grow_effective_genre'::regproc)")
-            return cursor.fetchone()[0]
-
-    def trigger_exists(name):
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = %s)", [name])
-            return cursor.fetchone()[0]
-
-    fixed = effective_definition()
-    assert not trigger_exists(refresh_trigger)
-    assert not trigger_exists(dataset_trigger)
-    migration.backward(apps, editor)
-    assert effective_definition() != fixed
-    assert trigger_exists(refresh_trigger)
-    assert trigger_exists(dataset_trigger)
-    migration.forward(apps, editor)
-    assert effective_definition() == fixed
-    assert not trigger_exists(refresh_trigger)
-    assert not trigger_exists(dataset_trigger)
-
-
 @pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
 def test_drop_legacy_song_genre_refuses_legacy_genres_without_a_dataset():
     migration = import_module("grow.migrations.0199_drop_legacy_song_genre")
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Legacy")
     song = factory.create_song("Song", None)
-    Track.objects.filter(pk=song.pk).update(genre=genre)
     # Legacy-state setup: the materialised membership without a dataset. Only maintenance writes may set it (the
     # guard in migration 0140 refuses it otherwise), so the merge's transaction-local maintenance switch is used.
     with connection.cursor() as cursor:
@@ -340,33 +272,6 @@ def test_drop_legacy_song_genre_refuses_legacy_genres_without_a_dataset():
 
     with pytest.raises(RuntimeError, match="Import the reference graph"):
         migration.forward(apps, connection.schema_editor())
-
-
-def test_boundary_ddl_and_assignments_roll_back_together():
-    factory = ModelFixtureFactory(None)
-    genre = factory.create_genre("Direct")
-    song = factory.create_song("Song", genre)
-    install_song_graph({genre: [song]})
-    migration = import_module("grow.migrations.0140_song_membership_boundary")
-
-    def reverse_and_abort():
-        with transaction.atomic():
-            for statement in selection_counts.uninstall():
-                connection.schema_editor().execute(statement)
-            import_module("grow.migrations.0142_semantic_playlist_projection").backwards(
-                apps, connection.schema_editor()
-            )
-            import_module("grow.migrations.0141_semantic_catalogue_projection").backwards(
-                apps, connection.schema_editor()
-            )
-            import_module("grow.migrations.0159_gate_graph_evidence_links").uninstall(apps, connection.schema_editor())
-            migration.drop_boundary(apps, connection.schema_editor())
-            GenreGraphAttribution.objects.filter(track_id=song.pk).delete()
-            raise RuntimeError("abort migration")
-
-    with pytest.raises(RuntimeError, match="abort migration"):
-        reverse_and_abort()
-    assert Song.objects.get(pk=song.pk).membership_genre_id == genre.pk
 
 
 @pytest.mark.django_db(transaction=True)

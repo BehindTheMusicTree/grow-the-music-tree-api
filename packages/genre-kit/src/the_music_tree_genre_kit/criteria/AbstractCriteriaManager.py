@@ -2,8 +2,11 @@ from collections import defaultdict
 from collections.abc import Iterable
 from typing import Any, TypeVar
 
-from django.db import models, transaction
+from django.apps import apps
+from django.conf import settings
+from django.db import connections, models, transaction
 from django.db.models import QuerySet
+from django.db.models.expressions import RawSQL
 from django.db.models.functions import Now
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -11,11 +14,31 @@ from the_music_tree_api_kit.exception.validation.app.AppValidationException impo
 from the_music_tree_api_kit.exception.validation.FieldValidationErrorCode import FieldValidationErrorCode
 from the_music_tree_api_kit.public_standard_resource.StandardResourceManager import StandardResourceManager
 
-from the_music_tree_genre_kit.track.Fields import Fields as TrackFields
-
 from .AbstractCriteria import AbstractCriteria
 from .Fields import Fields
 from .type.CriteriaType import CriteriaType
+
+# Bounds the recursive walk along `parent`, as in grow (a tree deeper than this is a data error).
+MAX_TREE_DEPTH = 64
+
+
+def _subtree_uuids(criteria, *, using: str) -> RawSQL:
+    """The criteria and its descendants along `parent`, as a subquery of pks of the base criteria table."""
+    criteria_model = apps.get_model(settings.CRITERIA_MODEL)
+    connection = connections[using]
+    table = connection.ops.quote_name(criteria_model._meta.db_table)
+    pk = connection.ops.quote_name(criteria_model._meta.pk.column)
+    parent = connection.ops.quote_name(criteria_model._meta.get_field("parent").column)
+    sql = f"""
+        WITH RECURSIVE down (pk, degree) AS (
+            SELECT {pk}, 0 FROM {table} WHERE {pk} = %s
+            UNION ALL SELECT c.{pk}, down.degree + 1
+            FROM down JOIN {table} c ON c.{parent} = down.pk WHERE down.degree < %s
+        )
+        SELECT pk FROM down
+    """
+    return RawSQL(sql, [criteria.pk, MAX_TREE_DEPTH], output_field=criteria_model._meta.pk)
+
 
 T = TypeVar("T", bound=AbstractCriteria)
 
@@ -94,26 +117,24 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
             return
 
         playlist_manager = type(instance.criteria_playlist).objects
-        tracks = list(playlist_manager.get_direct_tracks(instance.criteria_playlist).select_related("genre"))
+        track_model = playlist_manager.track_model
+        tracks = list(playlist_manager.get_direct_tracks(instance.criteria_playlist))
+        track_pks = [track.pk for track in tracks]
 
         for ascendant_id in gained_ids:
             playlist_manager._bulk_prepend_track_rels(
                 user=instance.user, playlist=new_ascendants[ascendant_id].criteria_playlist, tracks=tracks
             )
 
-        if not lost_ids:
-            return
-        reached_ids_by_genre_id: dict[Any, set[Any]] = {}
-        if instance.type_id == int(CriteriaTypePks.GENRE):
-            for genre in {track.genre for track in tracks if track.genre_id}:
-                reached_ids_by_genre_id[genre.pk] = {genre.pk, *genre.primary_ascendants()}
+        # After the parent is written, a genre track is still reached by a lost ascendant when its genre lies in that
+        # ascendant's `parent` subtree. Non-genre criteria have no track link, so they always drop.
+        is_genre = instance.type_id == int(CriteriaTypePks.GENRE)
+        genre_field = self._track_genre_field(track_model)
         for lost in (old_ascendants[pk] for pk in lost_ids):
-            dropped_ids = [
-                track.pk for track in tracks if lost.pk not in reached_ids_by_genre_id.get(track.genre_id, set())
-            ]
-            playlist_manager._delete_track_rels_and_fill_positions(
-                instance=lost.criteria_playlist, tracks=playlist_manager.track_model.objects.filter(pk__in=dropped_ids)
-            )
+            dropped = track_model.objects.filter(pk__in=track_pks)
+            if is_genre:
+                dropped = dropped.exclude(**{f"{genre_field}__in": _subtree_uuids(lost, using=self.db)})
+            playlist_manager._delete_track_rels_and_fill_positions(instance=lost.criteria_playlist, tracks=dropped)
 
     def get_default_ordering(self) -> list[str]:
         return [Fields.NAME_INTERNAL]
@@ -152,6 +173,23 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
         Hook: react to `instances` about to be deleted by `delete_instances`. The surviving tree and the tracks and
         playlist rels are already reassigned, the rows themselves are still present. No-op by default.
         """
+
+    @staticmethod
+    def _track_genre_field(track_model: type[models.Model]) -> str:
+        return track_model.objects.genre_field  # type: ignore[attr-defined]
+
+    def _repoint_tracks(self, source_pks: set[Any], target_pk: Any | None) -> None:
+        """
+        Hook: point the tracks whose genre is one of `source_pks` (deleted criteria) at `target_pk`, their nearest
+        surviving ancestor, or `None` (genreless). Called once per target by `delete_instances`. Default: a
+        set-based update of the genre foreign key, which bypasses `save()`.
+        """
+        track_model = self.model._meta.get_field("criteria_playlist").related_model.objects.track_model
+        genre_field = self._track_genre_field(track_model)
+        field = track_model._meta.get_field(genre_field)
+        field.model._base_manager.filter(**{f"{genre_field}__in": source_pks}).update(
+            **{field.attname: target_pk, "updated_on": Now()}
+        )
 
     @transaction.atomic
     def create(self, actor: Any = None, **kwargs) -> T:
@@ -200,7 +238,7 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
         `parent` (or become genreless), and leave the playlists of the ancestors they no longer reach. The
         number of queries depends on the number of criteria, never on the number of tracks.
 
-        Non-tree side effects are left to `_on_tracks_genre_moved` and `_on_before_delete_many`.
+        Non-tree side effects are left to `_on_tracks_genre_moved`, `_repoint_tracks` and `_on_before_delete_many`.
         """
         by_user: dict[Any, dict[Any, T]] = defaultdict(dict)
         for instance in instances:
@@ -223,8 +261,10 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
         playlist_model = self.model._meta.get_field("criteria_playlist").related_model
         playlist_manager = playlist_model.objects
         track_model = playlist_manager.track_model
-        # `genre` lives on the shared base table: updating through a concrete child would first select every id.
-        base_track_model = track_model._meta.get_field(TrackFields.GENRE).model
+        genre_field = self._track_genre_field(track_model)
+        # The field may live on a parent table (MTI): filter and update the model that declares it, since updating
+        # through a concrete child would first select every id.
+        genre_model = track_model._meta.get_field(genre_field).model
 
         target_by_stale: dict[Any, Any] = {}
         stale_root_by_stale: dict[Any, Any] = {}
@@ -241,9 +281,9 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
                 current = parent_pk
 
         tagged = set(
-            base_track_model._base_manager.filter(genre__in=stale)
+            genre_model._base_manager.filter(**{f"{genre_field}__in": stale})
             .order_by()
-            .values_list(TrackFields.GENRE, flat=True)
+            .values_list(genre_field, flat=True)
             .distinct()
         )
 
@@ -274,7 +314,7 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
             rel_model = playlist_manager.track_playlist_rel_model
             for playlist in playlist_model.objects.filter(criteria_id__in=list(stales_by_lost)).select_related("user"):
                 removed = rel_model.objects.filter(
-                    playlist=playlist, track__genre__in=stales_by_lost[playlist.criteria_id]
+                    playlist=playlist, **{f"track__{genre_field}__in": stales_by_lost[playlist.criteria_id]}
                 ).delete()[0]
                 if removed and playlist.criteria_id not in stale:
                     rel_model.objects.update_positions_to_fill_deleted_ones(playlist)
@@ -284,7 +324,7 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
             moved_pks = [pk for pk, stale_root in stale_root_by_stale.items() if stale_root == root_pk]
             playlist_manager.transfer_direct_tracks_to_criterialess_playlist(
                 direct_tracks=track_model.objects.filter(
-                    models.Q(genre__in=moved_pks) | models.Q(pk__in=self._get_direct_tracks(root))
+                    models.Q(**{f"{genre_field}__in": moved_pks}) | models.Q(pk__in=self._get_direct_tracks(root))
                 ),
                 criteria_playlist=root.criteria_playlist,
             )
@@ -294,7 +334,7 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
         for pk in tagged:
             pks_by_target[target_by_stale[pk]].append(pk)
         for target, pks in pks_by_target.items():
-            base_track_model._base_manager.filter(genre__in=pks).update(genre_id=target, updated_on=Now())
+            self._repoint_tracks(set(pks), target)
 
         # Model-level tree state is updated before this hook runs: subclass hooks (e.g. playlist maintenance)
         # may re-derive fields from the criteria's current parent/root, so they need the post-reassignment state.

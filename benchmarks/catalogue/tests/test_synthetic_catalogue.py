@@ -16,15 +16,15 @@ ROOTS = "grow_artist, grow_album, grow_criteria, the_music_tree_genre_kit_playli
 FINGERPRINT_SQL = """
 SELECT md5(concat_ws('|',
   (SELECT string_agg(parent_id::text, ',' ORDER BY uuid) FROM grow_criteria),
-  (SELECT string_agg(genre_id::text, ',' ORDER BY uuid) FROM the_music_tree_genre_kit_track),
+  (SELECT string_agg(genre_id::text, ',' ORDER BY track_id) FROM grow_song),
   (SELECT string_agg(artist_id::text, ',' ORDER BY track_id, artist_id) FROM the_music_tree_genre_kit_track_artists)))
 """
 
 SHAPE_SQL = """
 SELECT json_build_object(
   'tracks', (SELECT count(*) FROM the_music_tree_genre_kit_track),
-  'untagged', (SELECT count(*) FROM the_music_tree_genre_kit_track WHERE genre_id IS NULL),
-  'top_genre', (SELECT max(c) FROM (SELECT count(*) c FROM the_music_tree_genre_kit_track
+  'untagged', (SELECT count(*) FROM grow_song WHERE genre_id IS NULL),
+  'top_genre', (SELECT max(c) FROM (SELECT count(*) c FROM grow_song
                                     WHERE genre_id IS NOT NULL GROUP BY genre_id) t),
   'top_artist', (SELECT max(c) FROM (SELECT count(*) c FROM the_music_tree_genre_kit_track_artists
                                      GROUP BY artist_id) t),

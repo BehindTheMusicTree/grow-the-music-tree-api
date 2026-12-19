@@ -26,13 +26,20 @@ class AbstractTrackManager(StandardResourceManager[T]):
     which has no dedicated swappable-model setting:
 
         class TrackManager(AbstractTrackManager):
-            pass
+            genre_field = "genre"
 
         TrackManager.criteria_playlist_model = CriteriaPlaylist
+
+    `genre_field` names the track's ForeignKey to `settings.CRITERIA_MODEL` that holds its genre. It is the only
+    source of the genre the playlists follow, and the app owns its semantics (a consumer may derive it elsewhere).
     """
 
     model: type[T]
     criteria_playlist_model: type[models.Model]
+    genre_field: str
+
+    def _genre_of(self, instance: T) -> Any:
+        return getattr(instance, self.genre_field)
 
     def _genre_playlists(self, instance: T, genre) -> dict[Any, Any]:
         """The playlists a track with `genre` belongs to: the genre's and every primary ascendant's, or the genreless one."""
@@ -47,7 +54,7 @@ class AbstractTrackManager(StandardResourceManager[T]):
         return {item.criteria_playlist.pk: item.criteria_playlist for item in genres}
 
     def _add_to_genre_playlists(self, instance: T):
-        for playlist in self._genre_playlists(instance, instance.genre).values():
+        for playlist in self._genre_playlists(instance, self._genre_of(instance)).values():
             TrackPlaylistRel.objects.create(user=instance.user, playlist=playlist, track=instance)
 
     def _decrease_position_of_next_tracks_in_old_track_playlists(self, user: User, playlists_with_old_position: list):
@@ -57,28 +64,19 @@ class AbstractTrackManager(StandardResourceManager[T]):
             )
             track_playlist_rels_to_update.update(position=F("position") - 1)
 
-    def _remove_from_playlists(self, instance: T, playlists: dict[Any, Any], old_genre) -> None:
-        for playlist_pk, playlist in playlists.items():
-            # Genreless tracks from before 0.29 may lack their genreless-playlist rel.
-            if (
-                old_genre is None
-                and not TrackPlaylistRel.objects.filter(
-                    user=instance.user, playlist_id=playlist_pk, track=instance
-                ).exists()
-            ):
-                continue
+    def _remove_from_playlists(self, instance: T, playlists: dict[Any, Any]) -> None:
+        for playlist in playlists.values():
             TrackPlaylistRel.objects.delete_instance(user=instance.user, playlist=playlist, track=instance)
 
     def _update_genre_playlists(self, instance: T, old_genre):
         old_playlists = self._genre_playlists(instance, old_genre)
-        new_playlists = self._genre_playlists(instance, instance.genre)
+        new_playlists = self._genre_playlists(instance, self._genre_of(instance))
 
         for playlist_pk in new_playlists.keys() - old_playlists.keys():
             TrackPlaylistRel.objects.create(user=instance.user, playlist=new_playlists[playlist_pk], track=instance)
         self._remove_from_playlists(
             instance,
             {pk: old_playlists[pk] for pk in old_playlists.keys() - new_playlists.keys()},
-            old_genre,
         )
 
     def _is_playable(self, instance: T) -> bool:
@@ -101,7 +99,7 @@ class AbstractTrackManager(StandardResourceManager[T]):
 
     def _on_track_genre_changed(self, instance: T, *, old_genre, actor: Any = None) -> None:
         """
-        Hook: called whenever `instance.genre` changes via `update_instance` -- distinct from
+        Hook: called whenever the genre field changes via `update_instance` -- distinct from
         `AbstractCriteriaManager._on_tracks_genre_moved`, which only fires when the
         track's genre criteria itself gets deleted. No-op by default; a concrete app
         overrides it to log history.
@@ -133,7 +131,7 @@ class AbstractTrackManager(StandardResourceManager[T]):
             else:
                 old_album = None
 
-            old_genre = old_instance.genre
+            old_genre = self._genre_of(old_instance)
             # Evaluated before the update: `old_instance` may be the object that gets mutated.
             was_playable = self._is_playable(old_instance)
             # list() makes a copy of the QuerySet before the deletion
@@ -141,7 +139,7 @@ class AbstractTrackManager(StandardResourceManager[T]):
 
             updated_instance: T = super().update_instance(old_instance, **kwargs)
 
-            genre_changed = old_genre != updated_instance.genre
+            genre_changed = old_genre != self._genre_of(updated_instance)
             is_playable = self._is_playable(updated_instance)
             if was_playable and is_playable:
                 if genre_changed:
@@ -149,9 +147,7 @@ class AbstractTrackManager(StandardResourceManager[T]):
             elif is_playable:
                 self._add_to_genre_playlists(updated_instance)
             elif was_playable:
-                self._remove_from_playlists(
-                    updated_instance, self._genre_playlists(updated_instance, old_genre), old_genre
-                )
+                self._remove_from_playlists(updated_instance, self._genre_playlists(updated_instance, old_genre))
             if genre_changed:
                 self._on_track_genre_changed(updated_instance, old_genre=old_genre, actor=actor)
 

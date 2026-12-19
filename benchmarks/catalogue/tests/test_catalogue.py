@@ -57,7 +57,7 @@ def insert(table, **values):
 class CataloguePolicyTest(unittest.TestCase):
     def test_inventory_and_dispositions_are_exhaustive(self):
         self.assertEqual(len(TABLES), 80)
-        self.assertEqual(sum(map(len, TABLES.values())), 502)
+        self.assertEqual(sum(map(len, TABLES.values())), 501)
         self.assertEqual(TABLES.keys(), catalogue.RETAIN | catalogue.DERIVED | catalogue.EMPTY | catalogue.REBUILD)
 
     def test_verifications_aggregate_instead_of_probing_for_a_first_row(self):
@@ -208,12 +208,11 @@ class CataloguePostgresFixture(unittest.TestCase):
                 insert(
                     TRACK,
                     uuid=uid(number),
-                    genre_id=uid(1) if number == 1 else None,
                     album_id=uid(1),
                     user_id=7 if number == 3 else None,
                 )
             )
-            statements.append(insert("grow_song", track_id=uid(number)))
+            statements.append(insert("grow_song", track_id=uid(number), genre_id=uid(1) if number == 1 else None))
         # Derived projections: a row per kind of dangling reference, and the state singletons.
         for track in (1, 2, 3, 99_999):
             statements.append(insert("grow_song_search", track_id=uid(track)))
@@ -306,7 +305,6 @@ class CataloguePostgresTest(CataloguePostgresFixture):
         for mutation in (
             f"UPDATE public.grow_criteria SET parent_id='{uid(4)}' WHERE uuid='{uid(2)}';",
             f"UPDATE public.\"{TRACK}\" SET album_id='{uid(3)}' WHERE uuid='{uid(1)}';",
-            f"UPDATE public.\"{TRACK}\" SET genre_id='{uid(4)}' WHERE uuid='{uid(1)}';",
             f"UPDATE public.grow_song SET genre_id='{uid(4)}' WHERE track_id='{uid(1)}';",
         ):
             with self.subTest(mutation=mutation):

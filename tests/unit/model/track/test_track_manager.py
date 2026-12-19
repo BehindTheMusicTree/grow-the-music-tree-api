@@ -102,16 +102,13 @@ class TestCase(AppTestCase):
         assert self._playlist_ids(track) == set()
         assert list(TrackPlaylistRel.objects.filter(track=older).values_list("position", flat=True)) == [None]
 
-    def test_playability_joins_the_graph_genre_and_ancestors_not_the_legacy_column(self):
+    def test_playability_joins_the_graph_genre_and_ancestors(self):
         rock = self.model_fixture_factory.create_genre(name="Rock")
         prog = self.model_fixture_factory.create_genre(name="Progressive Rock", parent=rock)
-        pop = self.model_fixture_factory.create_genre(name="Pop")
         track = self.model_fixture_factory.create_song(
             title="wech", genre=prog, youtube_video_id=None, musicbrainz_recording_id=uuid4()
         )
         install_graph_from_parents()
-        # Legacy column left stale on purpose: grow must not read it.
-        Song.objects.filter(pk=track.pk).update(genre=pop)
 
         with patch(FETCH, return_value=(None, {"mode": "allowed", "countries": ["FR"]})):
             SongCurationManager().update_youtube(track, {"youtube_video_id": "abc123defgh"}, actor=self.admin)

@@ -1,8 +1,10 @@
 from typing import TYPE_CHECKING
 
+from django.conf import settings
 from django.db import models
 from django.db.models.functions import Lower
 from the_music_tree_api_kit.commons_image.CommonsImage import commons_image_complete_constraint
+from the_music_tree_api_kit.field.foreign_key.PrivateForeignKey import PrivateForeignKey
 from the_music_tree_api_kit.field.foreign_key.PrivateManyToManyField import PrivateManyToManyField
 from the_music_tree_api_kit.field.foreign_key.PrivateOneToOneField import PrivateOneToOneField
 from the_music_tree_api_kit.private_unique_resource.PrivateUniqueResource import PrivateUniqueResource
@@ -83,6 +85,13 @@ class Album(PrivateUniqueResource):
 
 class Track(KitTrack):
     track = PrivateOneToOneField(KitTrack, on_delete=models.CASCADE, parent_link=True, related_name="fixture_track")
+    genre = PrivateForeignKey(
+        settings.CRITERIA_MODEL,
+        on_delete=models.DO_NOTHING,
+        null=True,
+        blank=True,
+        related_name="fixture_tracks_of_genre",
+    )
     youtube_video_id = models.CharField(max_length=32, blank=True, default="")
     musicbrainz_recording_id = models.UUIDField(null=True, unique=True)
     is_manually_edited = models.BooleanField(default=False)

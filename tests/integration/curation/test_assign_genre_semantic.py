@@ -26,7 +26,7 @@ class TestCase(AppTestCase):
         song = self.model_fixture_factory.create_song("Song", None, musicbrainz_recording_id=MB_ID)
         return rock, jazz, song
 
-    def test_with_dataset_then_attribution_written_and_legacy_column_untouched(self):
+    def test_with_dataset_then_attribution_written_and_membership_follows(self):
         rock, jazz, song = self._setup()
         install_song_graph({rock: [], jazz: []})
 
@@ -35,7 +35,7 @@ class TestCase(AppTestCase):
         assert response.status_code == status.HTTP_200_OK
         assert response.json()["previous"] == [{"uuid": str(song.uuid), "genre": None, "undoable": False}]
         assert song_genre(Song.objects.get(pk=song.pk)) == rock
-        assert Song.objects.get(pk=song.pk).genre_id is None
+        assert Song.objects.get(pk=song.pk).membership_genre_id == rock.pk
 
     def test_with_dataset_then_evidence_equals_the_rule_provenance(self):
         rock, jazz, song = self._setup()

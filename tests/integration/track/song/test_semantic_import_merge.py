@@ -73,7 +73,7 @@ class TestSemanticImportMerge(AppTestCase):
         task = self.api_client.get(path=reverse("song-list") + f"songs/import/{response.data['task_id']}/status/")
         return task.data
 
-    def test_new_changed_and_empty_songs_publish_assignments_and_leave_the_legacy_column(self):
+    def test_new_changed_and_empty_songs_publish_assignments(self):
         changed = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Old"}
         empty = {
             **NO_GENRE,
@@ -94,7 +94,6 @@ class TestSemanticImportMerge(AppTestCase):
         assert "publish_assignments" in [t["label"] for t in data["result"]["stepTimings"]]
 
         new = Song.objects.get(musicbrainz_recording_id=MBID)
-        assert new.genre_id is None  # the legacy column is never written by a reviewed run
         # Inserted with the fill trigger off: the materialisation step derives it from the published assignment.
         assert new.membership_genre_id == self.rock.pk
         assert set(assignment_snapshot(dataset=self.dataset, track_id=new.pk)) == {self._identity(self.rock)}
@@ -110,9 +109,6 @@ class TestSemanticImportMerge(AppTestCase):
             genreless.pk
         ]
         assert assignment_snapshot(dataset=self.dataset, track_id=Song.objects.get(title="Empty").pk) == {}
-        self.existing.refresh_from_db()
-        # grow no longer writes the legacy column: the import leaves it unset, the attribution is the only authority.
-        assert self.existing.genre_id is None
         assert GenreGraphAttributionRevision.objects.filter(track_id=self.existing.pk).count() >= 2
 
     def test_artist_selection_counts_stay_exact_across_changed_and_stale_songs(self):

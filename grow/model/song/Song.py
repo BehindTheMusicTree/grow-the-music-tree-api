@@ -65,7 +65,7 @@ class Song(KitTrack):
         from grow.genre_graph.service import song_genre
 
         genre = song_genre(self)
-        genre_str = f"{TrackFields.GENRE}: {genre}" if genre else f"{TrackFields.GENRE}: --"
+        genre_str = f"{Fields.GENRE}: {genre}" if genre else f"{Fields.GENRE}: --"
         rating_str = f"{TrackFields.RATING}: {self.rating}" if self.rating else f"{TrackFields.RATING}: --"
         language_str = f"{TrackFields.LANGUAGE}: {self.language}" if self.language else f"{TrackFields.LANGUAGE}: --"
 
