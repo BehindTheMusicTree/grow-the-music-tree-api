@@ -274,11 +274,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         self._lock_curation_writes(actor)
         self._ensure_pipeline_item(instance, actor)
 
-    def _on_bulk_created(self, instances: list[Genre], *, actor: Any = None) -> None:
-        super()._on_bulk_created(instances, actor=actor)
-        for instance in instances:
-            HistoryEntry.objects.record(instance, action=HistoryAction.CREATED, actor=actor)
-
     def _on_parent_changed(
         self, instance: Genre, *, old_parent: Genre | None, old_root: Genre, root_changed: bool, actor: Any = None
     ) -> None:

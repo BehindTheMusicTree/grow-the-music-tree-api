@@ -3123,44 +3123,6 @@ export type SynthesizedOverviewAlerts = {
 };
 
 /**
- * Genre tree export
- */
-export type GenreTree = {
-    treeName: 'global' | 'regional';
-    curationExportedOn: string;
-    tree: Array<GenreTreeNode>;
-    crossTreeSecondaryParents?: Array<{
-        id: string;
-        secondaryParents: GenreTreeParentRefs;
-    }>;
-};
-
-export type GenreTreeNode = {
-    id: string;
-    name: string;
-    side?: 'pop';
-    isUnacceptedRoot?: true;
-    isUmbrella?: true;
-    overviewType?: 'current' | 'historical';
-    scene?: 'commercial' | 'underground';
-    children: Array<GenreTreeNode>;
-    primaryParents?: GenreTreeParentRefs;
-    secondaryParents?: GenreTreeParentRefs;
-    summary?: string;
-    description?: string;
-    summarySourceUrl?: string;
-    image?: {
-        url: string;
-        pageUrl: string;
-        author: string | null;
-        license: string;
-        licenseUrl: string | null;
-    };
-};
-
-export type GenreTreeParentRefs = Array<string>;
-
-/**
  * Semantic genre graph, contract 9
  */
 export type GenreGraph = {
@@ -7087,8 +7049,6 @@ export type RegionMapGraphBoxWritable = [
     number,
     number
 ];
-
-export type GenreTreeParentRefsWritable = Array<string>;
 
 export type GenreGraphIdentityWritable = string;
 

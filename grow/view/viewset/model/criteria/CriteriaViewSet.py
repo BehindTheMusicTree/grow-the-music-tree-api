@@ -2,11 +2,8 @@ from django.db.models import prefetch_related_objects
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.request import Request
 from rest_framework.response import Response
-from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
-from the_music_tree_genre_kit.view.viewset.AbstractCriteriaViewSet import AbstractCriteriaViewSet
 
 from grow.model.criteria.Criteria import Criteria
 from grow.serializer.model.criteria.input.post import CriteriaPostSerializer
@@ -22,10 +19,8 @@ from grow.view.viewset.GrowModelViewSet import GrowModelViewSet
 @extend_schema_view(
     destroy=extend_schema(responses={status.HTTP_204_NO_CONTENT: None}),
     overview=extend_schema(responses=CriteriaOverviewSerializer),
-    tree=extend_schema(exclude=True),
-    import_tree=extend_schema(exclude=True),
 )
-class CriteriaViewSet(AbstractCriteriaViewSet[Criteria], GrowModelViewSet[Criteria]):
+class CriteriaViewSet(GrowModelViewSet[Criteria]):
     def __init__(
         self,
         model_class: type[Criteria],
@@ -51,15 +46,6 @@ class CriteriaViewSet(AbstractCriteriaViewSet[Criteria], GrowModelViewSet[Criter
             update_serializer_class=update_serializer_class,
             **kwargs,
         )
-
-    # The kit's tree export and import are parent-only; the reference graph replaced the tree routes.
-    @action(detail=False, methods=["get"], pagination_class=None)
-    def tree(self, request):
-        raise MethodNotAllowed(request.method)
-
-    @action(detail=False, methods=["post"], url_path="tree/import")
-    def import_tree(self, request):
-        raise MethodNotAllowed(request.method)
 
     def create(self, request, *args, **kwargs):
         return self._handle_post(request)

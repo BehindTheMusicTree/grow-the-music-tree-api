@@ -56,8 +56,8 @@ def insert(table, **values):
 
 class CataloguePolicyTest(unittest.TestCase):
     def test_inventory_and_dispositions_are_exhaustive(self):
-        self.assertEqual(len(TABLES), 81)
-        self.assertEqual(sum(map(len, TABLES.values())), 511)
+        self.assertEqual(len(TABLES), 80)
+        self.assertEqual(sum(map(len, TABLES.values())), 502)
         self.assertEqual(TABLES.keys(), catalogue.RETAIN | catalogue.DERIVED | catalogue.EMPTY | catalogue.REBUILD)
 
     def test_verifications_aggregate_instead_of_probing_for_a_first_row(self):
@@ -202,7 +202,7 @@ class CataloguePostgresFixture(unittest.TestCase):
                     tree_name=f"tree-{number}",
                 )
             )
-            statements.append(insert("grow_genre", criteria_ptr_id=uid(number), last_seen_run_id=42))
+            statements.append(insert("grow_genre", criteria_ptr_id=uid(number)))
         for number in (1, 2, 3):
             statements.append(
                 insert(
@@ -288,7 +288,6 @@ class CataloguePostgresTest(CataloguePostgresFixture):
             "grow_genre_tree_version": 1,
         }.items():
             self.assertEqual(self.count(table), expected, table)
-        self.assertEqual(self.sql("SELECT count(*) FROM public.grow_genre WHERE last_seen_run_id IS NOT NULL"), "0")
         for table in catalogue.EMPTY | catalogue.REBUILD:
             self.assertEqual(self.count(table), 0, table)
         self.sql(SQL)  # Idempotent projection.

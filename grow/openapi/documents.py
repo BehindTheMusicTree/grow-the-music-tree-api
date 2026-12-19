@@ -25,10 +25,6 @@ GROW_DOCUMENTS = {
 }
 
 
-def load_genre_tree_schema() -> dict[str, Any]:
-    return json.loads(files("the_music_tree_genre_kit").joinpath("schemas/genre_tree.schema.json").read_text())
-
-
 def load_legacy_graph_schema() -> dict[str, Any]:
     # Frozen from genre-kit v0.82.0. Remove after the last stored v8 dataset has been replaced.
     return json.loads(files("grow.openapi").joinpath("genre_graph_v8.schema.json").read_text())
@@ -36,7 +32,6 @@ def load_legacy_graph_schema() -> dict[str, Any]:
 
 DOCUMENTS: dict[str, Callable[[], dict[str, Any]]] = {
     **{component: partial(load_schema, name) for name, component in GROW_DOCUMENTS.items()},
-    "GenreTree": load_genre_tree_schema,
     "GenreGraph": load_genre_graph_schema,
     "LegacyGenreGraph": load_legacy_graph_schema,
 }

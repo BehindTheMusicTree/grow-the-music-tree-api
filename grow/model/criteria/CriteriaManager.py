@@ -17,8 +17,3 @@ class CriteriaManager(AbstractCriteriaManager[T]):
         from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 
         CriteriaPlaylist.objects.create(user=instance.user, criteria=instance, type=instance.type)
-
-    def _on_bulk_created(self, instances: list[T], *, actor: Any = None) -> None:
-        from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
-
-        CriteriaPlaylist.objects.bulk_create_for_criteria(instances)

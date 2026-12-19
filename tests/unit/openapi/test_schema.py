@@ -104,6 +104,7 @@ def test_genre_operations_have_typed_responses(schema):
         assert paths[path], path
     legacy = ("/v1/genres/tree/import/", "/v1/genres/selection-tree/", "/v1/tags/tree/", "/v1/tags/tree/import/")
     assert not set(legacy) & set(paths)
+    assert "GenreTree" not in schema["components"]["schemas"]
     assert _ok_body(schema, "/v1/genres/tree/")["$ref"].endswith("/SelectionTree")
     assert not [path for path in paths if "/trees/" in path or path.endswith("/secondary-parents/")]
     tree_params = {p["name"] for p in paths["/v1/genre-playlists/tree/"]["get"]["parameters"]}

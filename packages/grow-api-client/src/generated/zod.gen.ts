@@ -237,9 +237,6 @@ export { zRegionMapGraphLineageMember } from './zod/zRegionMapGraphLineageMember
 export { zRegionMapGraphRegion } from './zod/zRegionMapGraphRegion.js';
 export { zRegionMapGraph } from './zod/zRegionMapGraph.js';
 export { zSynthesizedOverviewAlerts } from './zod/zSynthesizedOverviewAlerts.js';
-export { zGenreTreeParentRefs } from './zod/zGenreTreeParentRefs.js';
-export { zGenreTreeNode } from './zod/zGenreTreeNode.js';
-export { zGenreTree } from './zod/zGenreTree.js';
 export { zGenreGraphIdentity } from './zod/zGenreGraphIdentity.js';
 export { zGenreGraphPlace } from './zod/zGenreGraphPlace.js';
 export { zGenreGraphProvenance } from './zod/zGenreGraphProvenance.js';
@@ -540,7 +537,6 @@ export { zArtistImportRowYearWritable } from './zod/zArtistImportRowYearWritable
 export { zRegionMapBoxWritable } from './zod/zRegionMapBoxWritable.js';
 export { zRegionMapIdsWritable } from './zod/zRegionMapIdsWritable.js';
 export { zRegionMapGraphBoxWritable } from './zod/zRegionMapGraphBoxWritable.js';
-export { zGenreTreeParentRefsWritable } from './zod/zGenreTreeParentRefsWritable.js';
 export { zGenreGraphIdentityWritable } from './zod/zGenreGraphIdentityWritable.js';
 export { zLegacyGenreGraphIdentityWritable } from './zod/zLegacyGenreGraphIdentityWritable.js';
 export { zGrowResponseHealthStatusEnumWritable } from './zod/zGrowResponseHealthStatusEnumWritable.js';

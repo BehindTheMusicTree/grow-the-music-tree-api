@@ -2,7 +2,6 @@ from django.conf import settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
-from the_music_tree_genre_kit.serializer.model.criteria.input.tree_import.Fields import Fields
 
 from grow.model.import_run.ImportRun import ImportRun
 from tests.utils.AppTestCase import AppTestCase
