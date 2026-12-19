@@ -3,9 +3,8 @@ from django.db import models
 
 class CriteriaSource(models.TextChoices):
     """
-    Who owns a genre row. Only `PIPELINE` rows are ever deleted by
-    `AbstractCriteriaManager.import_criteria_tree`'s stale pass; `APP` and `ADMIN`
-    rows survive any import.
+    Who owns a genre row: `PIPELINE` rows come from the pipeline import, while `APP`
+    and `ADMIN` rows are curated by hand.
     """
 
     PIPELINE = "pipeline"

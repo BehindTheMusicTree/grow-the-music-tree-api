@@ -3,11 +3,10 @@ from the_music_tree_api_kit.view.viewset.model.AppModelViewSet import AppModelVi
 
 from tests.fixture_app.models import Criteria, CriteriaPlaylist, Track, TrackPlaylistRel
 from the_music_tree_genre_kit.serializer.model.criteria.output.simple import build_criteria_simple_serializer
-from the_music_tree_genre_kit.view.viewset.AbstractCriteriaViewSet import AbstractCriteriaViewSet
 from the_music_tree_genre_kit.view.viewset.playlist.PlaylistTracksActionMixin import PlaylistTracksActionMixin
 
 
-class CriteriaViewSet(AbstractCriteriaViewSet[Criteria]):
+class CriteriaViewSet(AppModelViewSet[Criteria]):
     def __init__(self, **kwargs):
         super().__init__(
             model_class=Criteria,

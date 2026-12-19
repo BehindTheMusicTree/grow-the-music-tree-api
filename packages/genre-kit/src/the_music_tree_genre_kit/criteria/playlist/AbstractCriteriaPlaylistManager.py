@@ -1,17 +1,14 @@
-import uuid
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from django.db import models
 from django.db.models import F, QuerySet
 from the_music_tree_api_kit.public_standard_resource.StandardResourceManager import StandardResourceManager
 
-from the_music_tree_genre_kit.base.bulk_mti import bulk_create_mti
-
 from .AbstractCriteriaPlaylist import AbstractCriteriaPlaylist
 from .CriterialessPlaylistNames import CriterialessPlaylistNames
 
 if TYPE_CHECKING:
-    from the_music_tree_genre_kit.criteria.AbstractCriteria import AbstractCriteria
+    pass
 
 T = TypeVar("T", bound=AbstractCriteriaPlaylist)
 
@@ -34,27 +31,6 @@ class AbstractCriteriaPlaylistManager(StandardResourceManager[T]):
     model: type[T]
     track_playlist_rel_model: type[models.Model]
     track_model: type[models.Model]
-
-    def bulk_create_for_criteria(self, criteria_instances: list[AbstractCriteria]) -> None:
-        """
-        Bulk-creates one playlist per given criteria -- meant to be called
-        from a consumer's `_on_bulk_created` override.
-        """
-        if not criteria_instances:
-            return
-
-        playlists: list[T] = []
-
-        for criteria in criteria_instances:
-            playlist: T = self.model(user=criteria.user, criteria=criteria, type=criteria.type)
-
-            pk = uuid.uuid4()
-            playlist.uuid = pk
-            playlist.pk = pk
-
-            playlists.append(playlist)
-
-        bulk_create_mti(playlists, using=self.db)
 
     def get_direct_tracks(self, instance: T) -> QuerySet:
         track_ids = self.track_playlist_rel_model.objects.filter(playlist=instance).values_list("track_id", flat=True)
