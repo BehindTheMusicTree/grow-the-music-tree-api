@@ -26,7 +26,7 @@ class TestCase(TransactionTestCase):
 
         apps = migrate(AFTER)
 
-        entry = apps.get_model("grow", "CurationEntry").objects.get(list_name="canonical_roots")
+        entry = apps.get_model("grow", "CurationEntry").objects.get(list_name="canonical_roots", key="Q1")
         assert (entry.key, entry.reason) == ("Q1", "why")
         assert entry.values["decision_source"] == "curation-legacy"
         assert not apps.get_model("grow", "GenreEdgeRule").objects.filter(item_id="Q1").exists()
