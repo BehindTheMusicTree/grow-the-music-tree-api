@@ -388,7 +388,7 @@ the archived `revision` and the current `expectedRevision`.
 import run (it avoids the `query_timeout` 503 of the synchronous `PUT` at prod scale). Poll
 `GET /v1/genres/graph/import/<taskId>/status/`. `PUT /v1/genres/graph/` is deprecated and will be removed.
 
-The kit's lineage routes `GET /v1/{genres,tags}/tree/` and `POST /v1/{genres,tags}/tree/import/` answer 405, and the admin no longer writes parents through the legacy `parent` field: the graph is the only source. The lineage tables (`CriteriaLineageRel` and the additional/secondary parent links) were dropped in migration 0193.
+The legacy lineage routes `GET /v1/tags/tree/` and `POST /v1/{genres,tags}/tree/import/` answer 404 (`GET /v1/genres/tree/` serves the reference graph), and the admin no longer writes parents through the legacy `parent` field: the graph is the only source. The lineage tables (`CriteriaLineageRel` and the additional/secondary parent links) were dropped in migration 0193.
 
 Both graph import operations require `contractVersion: 9`. Deploy the reader before the v9 producer and coordinate the switch before the next import. Until replacement, the graph GET returns the stored v8 payload verbatim, and selection, tree reads and curation export use the existing projections. Supply that revision, UUID mapping and explicit retirements for the first v9 import. Failed publication rolls back to v8. The API does not infer v9 relationships from old archives: merges and restores require a v9 graph.
 
