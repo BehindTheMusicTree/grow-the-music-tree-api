@@ -36,7 +36,9 @@ CATALOGUE_OWNED = {
     ),
     "grow_play": ("grow_play_user_id_5e806d73_fk_auth_user_id", "grow_play_user_id_5e806d73"),
 }
-IMPORT_TABLES = ("grow_bulk_import_run", "grow_import_attempt")
+# Attempt before run: import finalization (grow/bulk_import/status.py reconcile) locks the attempt row, then updates the
+# run; the reverse order lets the LOCK TABLE below deadlock with it (#908).
+IMPORT_TABLES = ("grow_import_attempt", "grow_bulk_import_run")
 
 
 def _guard_sql(table: str) -> str:

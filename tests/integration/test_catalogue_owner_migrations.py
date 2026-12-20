@@ -108,3 +108,10 @@ def test_forward_locks_the_import_tables_before_the_owner_guards():
         assert table in forward[lock]
         guard = next(i for i, sql in enumerate(forward) if f"{table}.user_id holds a former owner" in sql)
         assert lock < guard
+
+
+def test_forward_locks_the_attempt_table_before_the_run_table():
+    # Same order as import finalization (attempt row, then run row): the reverse order deadlocks with it (#908).
+    forward = importlib.import_module("grow.migrations.0218_drop_catalogue_owner_columns").FORWARD
+    lock = next(sql for sql in forward if sql.startswith("LOCK TABLE"))
+    assert lock.index("grow_import_attempt") < lock.index("grow_bulk_import_run")
