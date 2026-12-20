@@ -2381,10 +2381,9 @@ export type UnresolvedGenreTagsReport = {
 
 /**
  * * `bronze_only` - bronze_only
- * * `legacy_silver` - legacy_silver
  * * `split_silver` - split_silver
  */
-export type VariantEnum = 'bronze_only' | 'legacy_silver' | 'split_silver';
+export type VariantEnum = 'bronze_only' | 'split_silver';
 
 /**
  * * `umbrella` - umbrella
@@ -2423,12 +2422,11 @@ export type WikidataStep = {
 /**
  * * `ingesting_geohistory` - ingesting_geohistory
  * * `ingesting_wikidata` - ingesting_wikidata
- * * `building_wikidata_silver` - building_wikidata_silver
  * * `building_geohistory_silver` - building_geohistory_silver
  * * `resolving_wikidata_silver` - resolving_wikidata_silver
  * * `anchoring_wikidata_silver` - anchoring_wikidata_silver
  */
-export type WikidataStepStageEnum = 'ingesting_geohistory' | 'ingesting_wikidata' | 'building_wikidata_silver' | 'building_geohistory_silver' | 'resolving_wikidata_silver' | 'anchoring_wikidata_silver';
+export type WikidataStepStageEnum = 'ingesting_geohistory' | 'ingesting_wikidata' | 'building_geohistory_silver' | 'resolving_wikidata_silver' | 'anchoring_wikidata_silver';
 
 /**
  * * `not_found` - Not Found
@@ -6984,10 +6982,9 @@ export type TypeEnumWritable = 'person' | 'group' | 'orchestra' | 'choir' | 'cha
 
 /**
  * * `bronze_only` - bronze_only
- * * `legacy_silver` - legacy_silver
  * * `split_silver` - split_silver
  */
-export type VariantEnumWritable = 'bronze_only' | 'legacy_silver' | 'split_silver';
+export type VariantEnumWritable = 'bronze_only' | 'split_silver';
 
 /**
  * * `umbrella` - umbrella
@@ -7004,12 +7001,11 @@ export type WikidataRetryReasonEnumWritable = 'http' | 'transport' | 'timeout';
 /**
  * * `ingesting_geohistory` - ingesting_geohistory
  * * `ingesting_wikidata` - ingesting_wikidata
- * * `building_wikidata_silver` - building_wikidata_silver
  * * `building_geohistory_silver` - building_geohistory_silver
  * * `resolving_wikidata_silver` - resolving_wikidata_silver
  * * `anchoring_wikidata_silver` - anchoring_wikidata_silver
  */
-export type WikidataStepStageEnumWritable = 'ingesting_geohistory' | 'ingesting_wikidata' | 'building_wikidata_silver' | 'building_geohistory_silver' | 'resolving_wikidata_silver' | 'anchoring_wikidata_silver';
+export type WikidataStepStageEnumWritable = 'ingesting_geohistory' | 'ingesting_wikidata' | 'building_geohistory_silver' | 'resolving_wikidata_silver' | 'anchoring_wikidata_silver';
 
 /**
  * * `not_found` - Not Found

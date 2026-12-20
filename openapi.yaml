@@ -10417,12 +10417,10 @@ components:
     VariantEnum:
       enum:
       - bronze_only
-      - legacy_silver
       - split_silver
       type: string
       description: |-
         * `bronze_only` - bronze_only
-        * `legacy_silver` - legacy_silver
         * `split_silver` - split_silver
     WarningEnum:
       enum:
@@ -10498,7 +10496,6 @@ components:
       enum:
       - ingesting_geohistory
       - ingesting_wikidata
-      - building_wikidata_silver
       - building_geohistory_silver
       - resolving_wikidata_silver
       - anchoring_wikidata_silver
@@ -10506,7 +10503,6 @@ components:
       description: |-
         * `ingesting_geohistory` - ingesting_geohistory
         * `ingesting_wikidata` - ingesting_wikidata
-        * `building_wikidata_silver` - building_wikidata_silver
         * `building_geohistory_silver` - building_geohistory_silver
         * `resolving_wikidata_silver` - resolving_wikidata_silver
         * `anchoring_wikidata_silver` - anchoring_wikidata_silver
