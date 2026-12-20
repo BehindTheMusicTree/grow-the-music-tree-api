@@ -13,8 +13,12 @@ from tests.utils.song_graph import install_graph_from_parents, link_extra_parent
 migration = import_module("grow.migrations.0178_genre_classification_parent")
 
 
+from tests.utils.historical_owner_columns import restore_owner_columns
+
+
 @pytest.mark.django_db
 def test_backfill_projects_the_published_payload_like_publication():
+    restore_owner_columns()
     factory = ModelFixtureFactory(default_user=None)
     root = factory.create_genre("Root")
     other_root = factory.create_genre("Other root")

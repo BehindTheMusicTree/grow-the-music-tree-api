@@ -10,8 +10,12 @@ migration_module = import_module(f"grow.migrations.{MIGRATION}")
 REGGAE = "Q9794"
 
 
+from tests.utils.historical_owner_columns import restore_owner_columns
+
+
 class TestCase(AppTestCase):
     def setUp(self):
+        restore_owner_columns()
         super().setUp()
         self.apps = MigrationLoader(connection).project_state(("grow", MIGRATION)).apps
         self.entries = self.apps.get_model("grow", "CurationEntry").objects

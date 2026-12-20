@@ -10,11 +10,15 @@ migration_module = import_module("grow.migrations.0169_genre_edge_relations")
 SEP = "\t"
 
 
+from tests.utils.historical_owner_columns import restore_owner_columns
+
+
 class TestCase(AppTestCase):
     """Runs the data step against the head schema: the former `GenreEdgeRule` rows can't be inserted into it (its
     check constraints reject the old relations), so only the folded curation lists are exercised here."""
 
     def setUp(self):
+        restore_owner_columns()
         super().setUp()
         self.apps = MigrationLoader(connection).project_state(("grow", "0169_genre_edge_relations")).apps
         self.Entry = self.apps.get_model("grow", "CurationEntry")

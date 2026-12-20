@@ -12,8 +12,12 @@ REASON = "migrated grow admin lock"
 LEGACY_EDGE_LISTS = {"canonical_parent", "accepted_canonical_roots"}
 
 
+from tests.utils.historical_owner_columns import restore_owner_columns
+
+
 class TestCase(AppTestCase):
     def setUp(self):
+        restore_owner_columns()
         super().setUp()
         self.apps = historical_apps(("grow", "0036_locked_genres_to_curation_entries"))
         self.rock = self.model_fixture_factory.create_genre("Rock", wikidata_id="Q8880001")

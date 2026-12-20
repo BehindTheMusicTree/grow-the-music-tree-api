@@ -9,7 +9,14 @@ from tests.utils.AppTestCase import AppTestCase
 migration_module = import_module("grow.migrations.0058_admin_curation_lists")
 
 
+from tests.utils.historical_owner_columns import restore_owner_columns
+
+
 class TestCase(AppTestCase):
+    def setUp(self):
+        super().setUp()
+        restore_owner_columns()
+
     def test_regional_secondary_parents_then_secondary_parents_add(self):
         apps = MigrationLoader(connection).project_state(("grow", "0057_curation_review_item")).apps
         values = {"item_label": "x", "parent_label": "Rock"}

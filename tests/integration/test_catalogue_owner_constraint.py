@@ -4,14 +4,8 @@ from django.db import IntegrityError, connection, transaction
 from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
 
-TABLES = (
-    "grow_album",
-    "grow_artist",
-    "grow_criteria",
-    "grow_curation_entry",
-    "grow_genre_edge_rule",
-    "grow_history_entry",
-    "grow_play",
+# Migration 0218 dropped the catalogue owner columns and their checks; only the kit tables keep theirs.
+KIT_TABLES = (
     "the_music_tree_genre_kit_track",
     "the_music_tree_genre_kit_playlist",
     "the_music_tree_genre_kit_track_playlist_rel",
@@ -19,15 +13,15 @@ TABLES = (
 
 
 class TestCase(AppTestCase):
-    def test_every_catalogue_table_has_validated_owner_check(self):
+    def test_every_kit_table_has_validated_owner_check(self):
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT conname, convalidated FROM pg_constraint WHERE conname = ANY(%s)",
-                [[f"{table}_no_catalogue_owner" for table in TABLES]],
+                [[f"{table}_no_catalogue_owner" for table in KIT_TABLES]],
             )
             rows = dict(cursor.fetchall())
 
-        assert set(rows) == {f"{table}_no_catalogue_owner" for table in TABLES}
+        assert set(rows) == {f"{table}_no_catalogue_owner" for table in KIT_TABLES}
         assert all(rows.values())
 
     def test_owned_song_row_is_rejected(self):

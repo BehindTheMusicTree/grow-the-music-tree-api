@@ -11,8 +11,12 @@ from tests.utils.AppTestCase import AppTestCase
 migration_module = import_module("grow.migrations.0032_historyentry_actor")
 
 
+from tests.utils.historical_owner_columns import restore_owner_columns
+
+
 class TestCase(AppTestCase):
     def setUp(self):
+        restore_owner_columns()
         super().setUp()
         # Recreates the mid-migration schema/state: `actor` added, `actor_email` not yet removed.
         with connection.cursor() as cursor:
