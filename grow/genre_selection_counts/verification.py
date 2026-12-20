@@ -19,7 +19,7 @@ CHECK = f"""WITH policies AS MATERIALIZED (
         count(*) AS n
     FROM {sql.TRACK} t JOIN {sql.SONG} s ON s.track_id = t.uuid
     LEFT JOIN {sql.ATTRIBUTION} a ON a.track_id = t.uuid AND a.dataset_id = 'grow'
-    WHERE t.user_id IS NULL GROUP BY 1, 2, 3, 4
+    GROUP BY 1, 2, 3, 4
 ), expected AS (
     SELECT s.node_id, NULL::text AS country, sum(n) AS catalogue,
         coalesce(sum(n) FILTER (WHERE {attemptable_sql(None)[0]}), 0) AS unknown_playable,

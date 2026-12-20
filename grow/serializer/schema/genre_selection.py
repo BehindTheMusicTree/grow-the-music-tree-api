@@ -54,7 +54,7 @@ class SelectionSongSerializer(SongWithoutPlaylistsSerializer):
         if not song.selection_attributions:
             return None
         criteria = getattr(song.selection_attributions[0].node, "grow_criteria", None)
-        if criteria is None or criteria.user_id is not None:
+        if criteria is None:
             return None
         return CriteriaMinimumSerializer(criteria, context=self.context).data
 

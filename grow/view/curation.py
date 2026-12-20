@@ -89,7 +89,7 @@ REDIRECT_SELF_EDGE_REASON = "redirect_self_edge"
 
 
 def _entries():
-    return CurationEntry.objects.filter(user=None)
+    return CurationEntry.objects.all()
 
 
 def _serialize(entry: CurationEntry) -> dict[str, Any]:
@@ -133,7 +133,7 @@ ORDERINGS = {"key": "key", "-updated_on": "-last_edited_on"}
 
 
 def _canonical_genres():
-    return Genre.objects.filter(user=None)
+    return Genre.objects.all()
 
 
 def _search(queryset, q: str):
@@ -234,7 +234,6 @@ class CurationEntriesView(CurationView):
         try:
             entry = CurationEntry.objects.create(
                 actor=request.user,
-                user=None,
                 list_name=list_name,
                 key=parsed.key,
                 values=parsed.values,
@@ -384,7 +383,7 @@ class CurationEdgesView(CurationView):
         serializer = _EdgeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            rule = GenreEdgeRule.objects.create(actor=request.user, user=None, **serializer.validated_data)
+            rule = GenreEdgeRule.objects.create(actor=request.user, **serializer.validated_data)
         except (DjangoValidationError, InvalidRow) as e:
             raise ValidationError(_edge_errors(e)) from e
         return Response(_serialize_edge(rule), status=status.HTTP_201_CREATED)
@@ -473,7 +472,7 @@ class CurationHistoryView(CurationView):
     def get(self, request: Request) -> Response:
         params = request.query_params
         content_types = ContentType.objects.get_for_models(CurationEntry, GenreEdgeRule).values()
-        queryset = HistoryEntry.objects.filter(user=None, content_type__in=content_types)
+        queryset = HistoryEntry.objects.filter(content_type__in=content_types)
         if "list" in params:
             list_name = params["list"]
             if list_name not in CURATION_LIST_NAMES:

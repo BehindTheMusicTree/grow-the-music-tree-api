@@ -68,7 +68,7 @@ def rebuild(*, if_stale: bool = False, lock_timeout_ms: int = 5000) -> str:
         rows = cursor.rowcount
         cursor.execute(f"""SELECT coalesce(sum(catalogue), 0), (
             SELECT count(*) FROM {sql.CREDIT} c JOIN {sql.SONG} s ON s.track_id = c.track_id
-            JOIN {sql.TRACK} t ON t.uuid = s.track_id WHERE t.user_id IS NULL
+            JOIN {sql.TRACK} t ON t.uuid = s.track_id
         ) FROM {NEW_ROWS}""")
         total, expected = cursor.fetchone()
         if total != expected:

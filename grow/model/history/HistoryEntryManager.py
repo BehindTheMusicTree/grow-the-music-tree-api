@@ -19,7 +19,6 @@ class HistoryEntryManager(StandardResourceManager):
         new_value: Any = None,
     ) -> None:
         self.create(
-            user=instance.user,
             **{Fields.CONTENT: instance},
             action=action,
             **{Fields.ACTOR: actor},

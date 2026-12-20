@@ -15,7 +15,7 @@ from grow.model.song.Song import Song
 def artist_exact_counts(artist_id: UUID) -> dict:
     """The artist's canonical songs per assigned genre, None for genreless songs."""
     return dict(
-        Song.objects.filter(user__isnull=True, artists=artist_id)
+        Song.objects.filter(artists=artist_id)
         .order_by()
         .values_list("membership_genre_id")
         .annotate(count=Count("pk", distinct=True))
@@ -47,9 +47,6 @@ def playlist_counts(
     playlist_ids=None,
 ) -> dict:
     queryset = TrackPlaylistRel.objects.filter(
-        user__isnull=True,
-        track__user__isnull=True,
-        playlist__user__isnull=True,
         playlist__criteria_playlist__type_id=int(CriteriaTypePks.GENRE),
     )
     if artist_id is not None:

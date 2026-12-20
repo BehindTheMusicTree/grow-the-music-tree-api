@@ -155,9 +155,7 @@ def genre_selections(token: object | None = None) -> GenreSelections:
     if cached is not None and cached[0] == token:
         return cached[1]
     genres = list(
-        Genre.objects.filter(user__isnull=True).values_list(
-            "pk", "tree_name", "graph_node_id", "criteria_playlist__uuid", "_name"
-        )
+        Genre.objects.all().values_list("pk", "tree_name", "graph_node_id", "criteria_playlist__uuid", "_name")
     )
     trees = {pk: tree for pk, tree, *_ in genres}
     by_node = {node: pk for pk, _, node, *_ in genres if node is not None}

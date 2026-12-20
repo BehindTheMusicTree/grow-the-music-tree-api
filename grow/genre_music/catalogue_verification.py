@@ -18,11 +18,7 @@ Bucket = UUID | None
 def catalogue_bucket_counts(*, using: str = "default") -> dict[Bucket, int]:
     """Independent aggregation of actual Song/Track joins, never stored counters."""
     return dict(
-        Song.objects.using(using)
-        .filter(user__isnull=True)
-        .order_by()
-        .values_list("membership_genre_id")
-        .annotate(count=Count("pk"))
+        Song.objects.using(using).all().order_by().values_list("membership_genre_id").annotate(count=Count("pk"))
     )
 
 
@@ -107,10 +103,10 @@ def _report(expected, actual, required, playlists):
 
 def _compare(using):
     expected = catalogue_bucket_counts(using=using)
-    required = set(Genre.objects.using(using).filter(user__isnull=True).values_list("pk", flat=True)) | {None}
+    required = set(Genre.objects.using(using).all().values_list("pk", flat=True)) | {None}
     playlists = set(
         CriteriaPlaylist.objects.using(using)
-        .filter(user__isnull=True, type_id=CriteriaTypePks.GENRE)
+        .filter(type_id=CriteriaTypePks.GENRE)
         .values_list("criteria_id", flat=True)
     )
     return {

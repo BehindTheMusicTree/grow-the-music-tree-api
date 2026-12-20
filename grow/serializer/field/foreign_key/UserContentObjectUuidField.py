@@ -51,10 +51,6 @@ class PrivateContentUuidField(PrivateUuidField):
             self._track_ct = ContentType.objects.get_for_model(Song)
         return self._track_ct
 
-    def get_queryset(self):
-        user = self.get_request_user()
-        return Playlist.objects.filter(user=user) | Song.objects.filter(user=user)
-
     def to_internal_value(self, data: Any) -> dict[str, Any]:
         if data is None:
             return {ContentObjectFields.CONTENT_TYPE: None, ContentObjectFields.CONTENT: None}
@@ -65,14 +61,11 @@ class PrivateContentUuidField(PrivateUuidField):
             self.fail("invalid")
             return {}  # Never reached due to fail()
 
-        user = self.get_request_user()
-
-        # Check both models for the UUID, ensuring user ownership and get the actual object
-        playlist = Playlist.objects.filter(user=user, uuid=uuid).first()
+        playlist = Playlist.objects.filter(uuid=uuid).first()
         if playlist:
             return {ContentObjectFields.CONTENT_TYPE: self._get_playlist_ct(), ContentObjectFields.CONTENT: playlist}
 
-        track = Song.objects.filter(user=user, uuid=uuid).first()
+        track = Song.objects.filter(uuid=uuid).first()
         if track:
             return {
                 ContentObjectFields.CONTENT_TYPE: self._get_track_ct(),

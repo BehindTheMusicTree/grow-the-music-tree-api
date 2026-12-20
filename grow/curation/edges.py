@@ -16,7 +16,7 @@ RULE_ITEM_COLUMNS = ("item_id", "target_item_id")
 
 
 def edge_rules() -> models.QuerySet[GenreEdgeRule]:
-    return GenreEdgeRule.objects.filter(user=None)
+    return GenreEdgeRule.objects.all()
 
 
 def classification_asserts() -> models.QuerySet[GenreEdgeRule]:
@@ -27,7 +27,7 @@ def global_parents(exclude_pk: Any = None) -> dict[str, str]:
     """Item -> its curated global parent."""
     from grow.curation.rule_set import global_parent_map
 
-    entries = CurationEntry.objects.filter(user=None)
+    entries = CurationEntry.objects.all()
     return global_parent_map(entries, classification_asserts().exclude(pk=exclude_pk))
 
 
@@ -35,9 +35,8 @@ def find_edge_scene_split_error(item_id: str, target_item_id: str, exclude_pk: A
     """Why placing `item_id` directly under `target_item_id` would break a scene split, if it would."""
     from grow.curation.rule_set import effective_items, resolved_merges, scene_map, scene_violations
 
-    entries = CurationEntry.objects.filter(user=None)
+    entries = CurationEntry.objects.all()
     candidate = GenreEdgeRule(
-        user=None,
         relation=Relation.CLASSIFICATION,
         item_id=item_id,
         target_item_id=target_item_id,
@@ -71,7 +70,7 @@ def find_edge_parent_rule(item_id: str) -> GenreEdgeRule | None:
     from grow.curation.rule_set import known_global_genres
 
     rules = list(classification_asserts().filter(item_id=item_id).order_by("target_item_id"))
-    global_ids = known_global_genres(CurationEntry.objects.filter(user=None), {r.target_item_id for r in rules})
+    global_ids = known_global_genres(CurationEntry.objects.all(), {r.target_item_id for r in rules})
     return next((r for r in rules if r.target_item_id in global_ids), None)
 
 
@@ -129,10 +128,8 @@ def find_edge_candidate_error(
         return "relation", "Unknown relation"
     if action not in EDGE_ACTIONS:
         return "action", "Unknown action"
-    candidate = GenreEdgeRule(
-        user=None, relation=relation, item_id=item_id, target_item_id=target_item_id, action=action
-    )
-    entries = CurationEntry.objects.filter(user=None)
+    candidate = GenreEdgeRule(relation=relation, item_id=item_id, target_item_id=target_item_id, action=action)
+    entries = CurationEntry.objects.all()
     others = edge_rules().exclude(pk=exclude_pk)
     items = {item_id, target_item_id}
     kinds = known_kinds(entries, items)

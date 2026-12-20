@@ -151,7 +151,7 @@ def _legacy_genres(identities) -> dict[str, UUID]:
     if not wanted:
         return {}
     found: dict[str, list[tuple[UUID, str | None]]] = {}
-    for pk, wikidata_id, genre_graph_id in Genre.objects.filter(user__isnull=True, wikidata_id__in=wanted).values_list(
+    for pk, wikidata_id, genre_graph_id in Genre.objects.filter(wikidata_id__in=wanted).values_list(
         "pk", "wikidata_id", "genre_graph_id"
     ):
         found.setdefault(wikidata_id, []).append((pk, genre_graph_id))
@@ -220,7 +220,7 @@ def _validate_overview_replacement(identity: str, decision: dict, graph: GenreGr
 
 def _stored_merges() -> dict[str, dict]:
     """The stored genre_merges rows by key, with their reason, for checking a curated retirement against its rule."""
-    rows = CurationEntry.objects.filter(user=None, list_name="genre_merges").values_list("key", "values", "reason")
+    rows = CurationEntry.objects.filter(list_name="genre_merges").values_list("key", "values", "reason")
     return {key: {**values, "reason": reason} for key, values, reason in rows}
 
 
@@ -388,7 +388,7 @@ def _report_cardinality_violations(graph: GenreGraph) -> None:
 
 def _project_overview_names(nodes: list[dict]) -> dict[str, str]:
     curated = dict(
-        CurationEntry.objects.filter(user=None, list_name="label_overrides").values_list("key", "values__display_label")
+        CurationEntry.objects.filter(list_name="label_overrides").values_list("key", "values__display_label")
     )
     names, findings = resolve_overview_names(nodes, curated)
     reason = CurationReviewItem.Reason.OVERVIEW_NAME_AMBIGUOUS
@@ -413,7 +413,7 @@ def overview_label_state() -> tuple[list[dict], dict[str, str]] | None:
         return None
     nodes = current_payload(reference_dataset())["nodes"]
     curated = dict(
-        CurationEntry.objects.filter(user=None, list_name="label_overrides").values_list("key", "values__display_label")
+        CurationEntry.objects.filter(list_name="label_overrides").values_list("key", "values__display_label")
     )
     return nodes, curated
 
@@ -426,9 +426,7 @@ def _live_local_names(nodes: list[dict], curated: dict[str, str]) -> dict[str, s
         for node in nodes
         if node["id"].startswith("LOCAL:") and not node["isOverview"] and node["id"] not in curated
     ]
-    return dict(
-        Genre.objects.filter(user__isnull=True, genre_graph_id__in=identities).values_list("genre_graph_id", "_name")
-    )
+    return dict(Genre.objects.filter(genre_graph_id__in=identities).values_list("genre_graph_id", "_name"))
 
 
 def overview_label_conflicts(
@@ -458,7 +456,7 @@ def refresh_overview_names() -> None:
         return
     names = _project_overview_names(current_payload(reference_dataset())["nodes"])
     changed = []
-    for genre in Genre.objects.filter(user=None, genre_graph_id__in=names).only("genre_graph_id", "_name"):
+    for genre in Genre.objects.filter(genre_graph_id__in=names).only("genre_graph_id", "_name"):
         name = names[genre.genre_graph_id]
         if genre._name != name:
             genre._name = name
@@ -518,7 +516,6 @@ def _publish_revision(
                     criteria_ptr_id=pk,
                     graph_node=nodes[identity],
                     genre_graph_id=identity,
-                    user=None,
                     _name=names.get(identity, data["name"]),
                     tree_name=tree_name,
                     is_umbrella=data.get("isUmbrella", False),
@@ -534,7 +531,7 @@ def _publish_revision(
                 metadata.append(genre)
             genres[pk] = genre
             if pk not in playlist_criteria:
-                CriteriaPlaylist.objects.create(criteria=genre, user=None, type_id=int(CriteriaTypePks.GENRE))
+                CriteriaPlaylist.objects.create(criteria=genre, type_id=int(CriteriaTypePks.GENRE))
         Genre.objects.bulk_update(metadata, ["_name", "tree_name", "is_umbrella"], batch_size=250)
         assign_tmt_ids(bindings=bindings, unbound=unbound, genres=genres, retirements=retirements)
         for pk, (parent_id, root_id) in _project_display_tree(graph, bindings).items():
@@ -556,7 +553,7 @@ def _publish_revision(
 
 def _validate_no_merged_source(graph) -> None:
     """`replace_graph` reactivates any inactive node the payload names, which would silently undo a merge."""
-    keys = CurationEntry.objects.filter(user=None, list_name="genre_merges").values_list("key", flat=True)
+    keys = CurationEntry.objects.filter(list_name="genre_merges").values_list("key", flat=True)
     revived = sorted(tuple(key.split("\t")) for key in keys if key.split("\t")[0] in graph.node_ids)
     if revived:
         pairs = ", ".join(f"{source} -> {target}" for source, target in revived)
@@ -616,7 +613,7 @@ def import_reference_graph(
     # Taken before the curation state, the order `apply_alias_report` uses, so no curation write can land between
     # the checks below and the publication.
     with report_step("lock_graph_curation_writes"):
-        lock_writes(CurationEntry.objects.filter(user=None))
+        lock_writes(CurationEntry.objects.all())
     _validate_no_merged_source(graph)
     with report_step("lock_graph_curation"):
         state = _curation_state()
@@ -628,9 +625,7 @@ def import_reference_graph(
         if parse_curation_exported_on(payload.get("curationExportedOn")) != exported_on:
             raise GraphValidationError("Curation provenance must match the graph's curationExportedOn")
         _check_global_roots(graph, export)
-    existing = dict(
-        Genre.objects.filter(user__isnull=True, genre_graph_id__isnull=False).values_list("genre_graph_id", "pk")
-    )
+    existing = dict(Genre.objects.filter(genre_graph_id__isnull=False).values_list("genre_graph_id", "pk"))
     bindings = _bindings(graph, mapping, existing)
     active = dict(
         Genre.objects.filter(graph_node__dataset_id=DATASET_KEY, graph_node__is_active=True).values_list(
@@ -641,7 +636,7 @@ def import_reference_graph(
     retirements = {} if retirements is None else retirements
     if not replay:
         _validate_retirements(retirements, retired, graph)
-    genres = dict(Genre.objects.filter(user__isnull=True).in_bulk())
+    genres = dict(Genre.objects.all().in_bulk())
     kept = frozenset({pk for pk, genre in genres.items() if genre.genre_graph_id is None} - set(bindings.values()))
     for identity, value in mapping.items():
         if value is not None and bindings[identity] not in genres:
@@ -719,7 +714,7 @@ def merge_reference_genres(
         current = GenreGraphDataset.objects.select_for_update().filter(pk=DATASET_KEY).first()
     if current is None:
         raise GraphValidationError(_NO_REFERENCE_DATASET)
-    lock_writes(CurationEntry.objects.filter(user=None))
+    lock_writes(CurationEntry.objects.all())
     with report_step("lock_graph_curation"):
         state = _curation_state()
     materialization = SongMaterialization(dataset_key=DATASET_KEY, initial=False)
@@ -738,11 +733,11 @@ def merge_reference_genres(
             materialization.discard()
             return dataset
         graph = _normalized_graph(current_payload(dataset))
-        genres = dict(Genre.objects.filter(user__isnull=True).in_bulk())
+        genres = dict(Genre.objects.all().in_bulk())
         bindings = {
             identity: pk
             for identity, pk in Genre.objects.filter(
-                graph_node__dataset_id=DATASET_KEY, graph_node__is_active=True, user__isnull=True
+                graph_node__dataset_id=DATASET_KEY, graph_node__is_active=True
             ).values_list("genre_graph_id", "pk")
             if identity in graph.node_ids
         }
@@ -811,7 +806,7 @@ def write_song_attributions(
     with graph_write_transaction(key=DATASET_KEY, expected_revision=expected_revision) as dataset:
         if dataset.membership_revision != expected_membership_revision:
             raise GraphRevisionConflict("Reference memberships changed; reload before assigning songs")
-        Song.objects.select_for_update().get(pk=song_id, user__isnull=True)
+        Song.objects.select_for_update().get(pk=song_id)
         replace_track_attributions(
             key=DATASET_KEY,
             track_id=song_id,
@@ -889,7 +884,7 @@ def restore_song_attributions(
     with graph_write_transaction(key=DATASET_KEY, expected_revision=expected_revision) as dataset:
         if dataset.membership_revision != expected_membership_revision:
             raise GraphRevisionConflict("Reference memberships changed; reload before restoring songs")
-        Song.objects.select_for_update().get(pk=song_id, user__isnull=True)
+        Song.objects.select_for_update().get(pk=song_id)
         archived = GenreGraphAttributionRevision.objects.get(dataset=dataset, track_id=song_id, revision=revision)
         validate_song_attributions(archived.attributions)
         replace_track_attributions(

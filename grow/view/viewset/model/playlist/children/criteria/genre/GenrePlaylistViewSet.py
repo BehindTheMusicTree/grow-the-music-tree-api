@@ -100,7 +100,7 @@ def _tree_rows(queryset, artist_id: UUID | None = None, *, closure_token: UUID |
         songs_counts = artist_catalogue_counts(artist_id, selections)
     else:
         all_genres = list(
-            GenrePlaylist.objects.filter(user__isnull=True)
+            GenrePlaylist.objects.all()
             .annotate(catalogue_count=catalogue_count_annotation())
             .values_list("criteria_id", "catalogue_count")
         )
@@ -261,7 +261,7 @@ class GenrePlaylistViewSet(CriteriaPlaylistViewSet):
                 artist_uuid = UUID(artist_id)
             except ValueError:
                 raise ValidationError({"artist": "Must be an artist UUID."}) from None
-            if not Artist.objects.filter(user__isnull=True, uuid=artist_uuid).exists():
+            if not Artist.objects.filter(uuid=artist_uuid).exists():
                 raise NotFound("Artist not found.")
             queryset = queryset.filter(track__artists=artist_uuid)
         return queryset
@@ -315,7 +315,7 @@ class GenrePlaylistViewSet(CriteriaPlaylistViewSet):
                 artist_id = UUID(artist)
             except ValueError:
                 raise ValidationError({"artist": "Must be an artist UUID."}) from None
-            if not Artist.objects.filter(user__isnull=True, uuid=artist_id).exists():
+            if not Artist.objects.filter(uuid=artist_id).exists():
                 raise NotFound("Artist not found.")
             queryset = CriteriaPlaylistFilterSet(queryset=self.get_queryset()).filter_tree_name(
                 self.get_queryset(), FilterFields.TREE_NAME, tree_name

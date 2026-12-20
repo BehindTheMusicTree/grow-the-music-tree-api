@@ -38,13 +38,9 @@ TERMINAL_ATTEMPT_STATES = (
     ImportAttempt.State.INTERRUPTED,
 )
 
-# Rows owned by a user: the reset refuses to drop them silently.
+# User data the reset refuses to drop silently. Catalogue tables carry no owner (CHECK user_id IS NULL, migration
+# 0214), so only the user-facing rows remain.
 USER_DATA_CHECKS = {
-    "tracks owned by a user": "SELECT EXISTS (SELECT 1 FROM the_music_tree_genre_kit_track WHERE user_id IS NOT NULL)",
-    "playlists owned by a user": "SELECT EXISTS (SELECT 1 FROM the_music_tree_genre_kit_playlist WHERE user_id IS NOT NULL)",
-    "criteria owned by a user": "SELECT EXISTS (SELECT 1 FROM grow_criteria WHERE user_id IS NOT NULL)",
-    "artists owned by a user": "SELECT EXISTS (SELECT 1 FROM grow_artist WHERE user_id IS NOT NULL)",
-    "albums owned by a user": "SELECT EXISTS (SELECT 1 FROM grow_album WHERE user_id IS NOT NULL)",
     "manual playlists": "SELECT EXISTS (SELECT 1 FROM grow_manual_playlist)",
     "plays": "SELECT EXISTS (SELECT 1 FROM grow_play)",
 }
@@ -71,9 +67,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--confirm", required=True, help="Name of the database to empty")
         parser.add_argument("--dry-run", action="store_true", help="List the tables and estimated rows, then exit")
-        parser.add_argument(
-            "--include-user-data", action="store_true", help="Also wipe tracks, playlists and plays owned by users"
-        )
+        parser.add_argument("--include-user-data", action="store_true", help="Also wipe plays and manual playlists")
 
     def handle(self, *args, confirm, dry_run, include_user_data, **options):
         name = connection.settings_dict["NAME"]

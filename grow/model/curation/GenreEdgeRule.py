@@ -1,7 +1,6 @@
 from typing import Any
 from uuid import uuid4
 
-from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 from the_music_tree_api_kit.private_unique_resource.PrivateUniqueResource import PrivateUniqueResource
@@ -32,9 +31,6 @@ class GenreEdgeRule(PrivateUniqueResource):
         ASSERT = "assert"
         PROHIBIT = "prohibit"
 
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="%(class)ss", null=True, blank=True
-    )
     decision_id = models.CharField(max_length=DECISION_ID_MAX_LENGTH, default=new_decision_id)
     """The decision's stable identity in the pipeline's provenance; rows folded from older lists keep theirs."""
     relation = models.CharField(max_length=32, choices=Relation.choices)
@@ -44,6 +40,8 @@ class GenreEdgeRule(PrivateUniqueResource):
     reason = models.TextField(blank=True, default="")
 
     objects: GenreEdgeRuleManager = GenreEdgeRuleManager()
+
+    user = None  # ownerless catalogue row, field inherited from PrivateModel (#898)
 
     class Meta:
         db_table = "grow_genre_edge_rule"

@@ -15,7 +15,7 @@ def curation_export_body() -> tuple[dict[str, Any], dict[str, list[str]]]:
     the revision of each genre alias by key. The caller holds the curation write lock when it compares the result."""
     export: dict[str, Any] = {name: [] for name in CURATION_LISTS}
     revisions: dict[str, list[str]] = {}
-    for entry in CurationEntry.objects.filter(user=None).order_by("list_name", "key"):
+    for entry in CurationEntry.objects.all().order_by("list_name", "key"):
         if entry.list_name == GENRE_ALIAS_LIST:
             revisions[entry.key] = alias_revision(entry)
         export[entry.list_name].append(entry.csv_row)

@@ -48,7 +48,7 @@ def _selection_size(scope: GraphScope, include_descendants: bool):
     """
     if not include_descendants and scope == GraphScope.EXPRESSIONS:
         return _zero()
-    genres = Genre.objects.filter(user__isnull=True, graph_node__is_active=True)
+    genres = Genre.objects.filter(graph_node__is_active=True)
     if include_descendants:
         genres = genres.filter(
             graph_node__inclusive_ancestors__dataset_id=DATASET_KEY,
@@ -147,7 +147,7 @@ def attributed_songs(songs: QuerySet) -> QuerySet:
 def _resolved_genre(genres: QuerySet, *, genre_id, coverage: CriteriaCoverage, subgenres):
     """The canonical genre, its node and selection parts; None when the genre selects nothing."""
     try:
-        genre = genres.get(pk=genre_id, user__isnull=True)
+        genre = genres.get(pk=genre_id)
     except Genre.DoesNotExist:
         return None
     node = genre.graph_node

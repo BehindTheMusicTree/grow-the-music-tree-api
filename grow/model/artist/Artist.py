@@ -51,10 +51,6 @@ class Artist(TrackMixin, CommonsImage):
         CHARACTER = "character"
         OTHER = "other"
 
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="%(class)ss", null=True, blank=True
-    )
-
     _name = AppCharField(max_length=settings.ARTIST_NAME_LEN_MAX, default=None, db_column=Fields.NAME_PUBLIC)
 
     # Folded name stored so the trigram index and search scoring don't recompute unaccent per row.
@@ -103,6 +99,8 @@ class Artist(TrackMixin, CommonsImage):
     @property
     def tracks(self) -> models.QuerySet[Track]:
         return getattr(self, Fields.TRACKS_RELATED_NAME)
+
+    user = None  # ownerless catalogue row, field inherited from PrivateModel (#898)
 
     class Meta:
         db_table = "grow_artist"
