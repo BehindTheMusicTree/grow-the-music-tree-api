@@ -8,7 +8,6 @@ from the_music_tree_genre_kit.serializer.model.criteria.output.side import Crite
 from grow.genre_graph.lineage import criteria_ascendants
 from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.Fields import Fields as ModelFields
-from grow.model.track.Fields import Fields as TrackFields
 from grow.serializer.model.criteria.output.ascendant import CriteriaAscendantSerializer
 from grow.serializer.model.criteria.output.minimum import CriteriaMinimumSerializer
 from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer
@@ -58,14 +57,14 @@ class CriteriaDetailedSerializer(
         queryset = queryset.select_related(
             f"{prefix}{ModelFields.PARENT}",
             f"{prefix}{ModelFields.ROOT}",
-            f"{prefix}{ModelFields.ROOT}__{TrackFields.GENRE}",
+            f"{prefix}{ModelFields.ROOT}__{ModelFields.GENRE_CHILD}",
         )
         queryset = CriteriaPlaylistMinimumSerializer.setup_queryset(
             queryset, prefix=f"{prefix}{ModelFields.CRITERIA_PLAYLIST}__"
         )
         return queryset.prefetch_related(
             *cls.children_prefetches(prefix),
-            essential_song_rows_prefetch(f"{prefix}{TrackFields.GENRE}"),
+            essential_song_rows_prefetch(f"{prefix}{ModelFields.GENRE_CHILD}"),
         )
 
     @classmethod
