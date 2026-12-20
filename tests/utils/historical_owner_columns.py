@@ -1,3 +1,4 @@
+import pytest
 from django.db import connection
 
 # Columns that migration 0218 dropped from the catalogue tables. Migration code written before 0218 still reads or
@@ -16,11 +17,25 @@ OWNER_TABLES = (
 
 
 def restore_owner_columns():
-    """Re-add the nullable owner columns for the current test.
+    """Re-add the nullable owner columns.
 
-    Call it only from a test that runs pre-0218 migration code. It adds no constraint or index, and the test's
-    transaction rollback removes the columns again, so the head schema seen by the other tests is unchanged.
+    Call it only from a test that runs pre-0218 migration code, in a non-transactional django_db test (its rollback
+    removes the columns again) or with the ``owner_columns`` fixture (transactional tests flush data but do not roll
+    back DDL, so the fixture drops them).
     """
     with connection.cursor() as cursor:
         for table in OWNER_TABLES:
             cursor.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS user_id integer NULL")
+
+
+def drop_owner_columns():
+    with connection.cursor() as cursor:
+        for table in OWNER_TABLES:
+            cursor.execute(f"ALTER TABLE {table} DROP COLUMN IF EXISTS user_id")
+
+
+@pytest.fixture
+def owner_columns():
+    restore_owner_columns()
+    yield
+    drop_owner_columns()
