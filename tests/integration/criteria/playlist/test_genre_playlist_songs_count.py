@@ -1,21 +1,16 @@
 from io import StringIO
 
-from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 from rest_framework import status
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
-from the_music_tree_genre_kit.criteria.playlist.bootstrap_criterialess_playlists_for_user import (
-    bootstrap_criterialess_playlists_for_user,
-)
 from the_music_tree_genre_kit.criteria.playlist.CriterialessPlaylistNames import CriterialessPlaylistNames
 
 from grow.genre_music.catalogue_verification import verify_catalogue_counts
 from grow.model.artist.Artist import Artist
 from grow.model.criteria.children.genre.Genre import Genre
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
@@ -38,9 +33,7 @@ class TestCase(AppTestCase):
         counts = dict(GenreCatalogueCount.objects.values_list("genre_id", "tracks_count"))
         return {
             name or CriterialessPlaylistNames.GENRE: counts.get(genre, 0)
-            for name, genre in GenrePlaylist.objects.filter(user__isnull=True).values_list(
-                "criteria___name", "criteria_id"
-            )
+            for name, genre in GenrePlaylist.objects.all().values_list("criteria___name", "criteria_id")
         }
 
     def assert_exact(self):
@@ -111,13 +104,6 @@ class TestCase(AppTestCase):
         self.factory.create_song(title="Song", genre=self.jazz)
 
         assert self.api_client.get(TREE_PATH, {"tree_name": "global"}, HTTP_IF_NONE_MATCH=etag).status_code == 200
-
-    def test_other_owner_songs_are_not_counted(self):
-        other_user = User.objects.create(username="other-user")
-        bootstrap_criterialess_playlists_for_user(user=other_user, criteria_playlist_model=CriteriaPlaylist)
-        self.factory.create_song(title="Private", genre=self.jazz, user=other_user)
-
-        assert self.stored()["Jazz"] == 0
 
     def test_create_assign_genre_and_delete_keep_counts_exact(self):
         song = self.factory.create_song(title="Song", genre=self.punk)

@@ -52,7 +52,7 @@ class TestListNamesMigration(AppTestCase):
         self.entries.all().delete()
 
     def _entry(self, list_name: str, key: str):
-        return self.entries.create(user=None, list_name=list_name, key=key, values={}, reason="r")
+        return self.entries.create(list_name=list_name, key=key, values={}, reason="r")
 
     def test_forward_then_lists_renamed_and_others_untouched(self):
         self._entry("canonical_roots", "Q1")

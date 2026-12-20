@@ -217,9 +217,7 @@ class TestCase(AppTestCase):
         # Stored directly: the validated paths refuse an edge into an excluded genre.
         GenreEdgeRule.objects.bulk_create(
             [
-                GenreEdgeRule(
-                    user=None, relation=relation, item_id=item, target_item_id="Q999999991", action="assert", reason="r"
-                )
+                GenreEdgeRule(relation=relation, item_id=item, target_item_id="Q999999991", action="assert", reason="r")
                 for relation, item in (("classification", "Q999999992"), ("influence", "Q999999993"))
             ]
         )
@@ -842,7 +840,6 @@ class TestCase(AppTestCase):
 
     def _addition(self) -> CurationEntry:
         return CurationEntry.objects.create(
-            user=None,
             list_name="genre_additions",
             key="LOCAL:x",
             values={
@@ -858,7 +855,6 @@ class TestCase(AppTestCase):
 
     def _merge_from_local(self) -> None:
         CurationEntry.objects.create(
-            user=None,
             list_name="genre_merges",
             key="LOCAL:x\tQ1",
             values={"operation": "merge", "decision_id": "d-1", "decision_source": "gold"},
@@ -866,7 +862,7 @@ class TestCase(AppTestCase):
         )
 
     def _held_local(self) -> CurationEntry:
-        ModelFixtureFactory(None).create_genre("X", wikidata_id="LOCAL:x", user=None)
+        ModelFixtureFactory(None).create_genre("X", wikidata_id="LOCAL:x")
         return self._addition()
 
     def test_delete_addition_of_held_local_genre_then_rejected_and_kept(self):
@@ -905,7 +901,6 @@ class TestCase(AppTestCase):
     def test_delete_root_placing_held_local_genre_then_rejected(self):
         self._held_local()
         root = CurationEntry.objects.create(
-            user=None,
             list_name="global_roots",
             key="LOCAL:x",
             values={"decision_id": "d-1", "decision_source": "gold"},
@@ -927,7 +922,7 @@ class TestCase(AppTestCase):
     def test_delete_edge_placing_held_local_genre_then_rejected(self):
         self._held_local()
         rule = GenreEdgeRule.objects.create(
-            user=None, relation="classification", item_id="LOCAL:x", target_item_id="Q1", action="assert"
+            relation="classification", item_id="LOCAL:x", target_item_id="Q1", action="assert"
         )
 
         response = self.api_client.delete(path=reverse("curation-edge", kwargs={"uuid": rule.uuid}))
@@ -938,7 +933,7 @@ class TestCase(AppTestCase):
     def test_unparent_edge_of_held_local_genre_then_rejected(self):
         self._held_local()
         rule = GenreEdgeRule.objects.create(
-            user=None, relation="classification", item_id="LOCAL:x", target_item_id="Q1", action="assert"
+            relation="classification", item_id="LOCAL:x", target_item_id="Q1", action="assert"
         )
 
         response = self.api_client.patch(
@@ -986,9 +981,7 @@ class TestCase(AppTestCase):
 
     def test_delete_addition_named_by_edge_then_rejected(self):
         addition = self._addition()
-        GenreEdgeRule.objects.create(
-            user=None, relation="classification", item_id="Q1", target_item_id="LOCAL:x", action="assert"
-        )
+        GenreEdgeRule.objects.create(relation="classification", item_id="Q1", target_item_id="LOCAL:x", action="assert")
 
         response = self.api_client.delete(path=self._entry_url(addition.uuid, "genre_additions"))
 
@@ -1043,7 +1036,7 @@ class TestCase(AppTestCase):
 
         for rejected in (prohibit, cycle, undeclared):
             assert rejected.status_code in (status.HTTP_400_BAD_REQUEST, status.HTTP_409_CONFLICT), rejected.content
-        assert GenreEdgeRule.objects.filter(user=None, item_id__in=["Q1", "Q2", "Q3"]).count() == 1
+        assert GenreEdgeRule.objects.filter(item_id__in=["Q1", "Q2", "Q3"]).count() == 1
 
     def test_tradition_link_override_then_kind_and_action_enumerated(self):
         row = {
@@ -1346,7 +1339,6 @@ class TestEssentialSongsApply(AppTestCase):
         stale_a, stale_b = (f"{n}{n}{n}{n}{n}{n}{n}{n}-4444-4444-8444-444444444444" for n in "56")
         for position, mbid in enumerate((stale_a, stale_b), start=1):
             CurationEntry.objects.create(
-                user=None,
                 list_name="essential_songs",
                 key=f"Q999999991\t{mbid}",
                 values={"position": str(position)},

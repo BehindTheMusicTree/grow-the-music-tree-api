@@ -1,15 +1,10 @@
-from importlib import import_module
 from uuid import uuid4
 
-from django.apps import apps
-from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection, transaction
 from django.urls import reverse
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
-from the_music_tree_genre_kit.playlist.Playlist import Playlist
-from the_music_tree_genre_kit.track.Track import Track
 
 from grow.genre_music.membership import membership_bucket_counts, stored_membership_bucket_counts
 from grow.genre_music.summary import genre_playlist_summaries
@@ -35,18 +30,12 @@ class TestMembershipProjection(AppTestCase):
         install_graph_from_parents()
         playlist = GenrePlaylist.objects.get(criteria=child)
         relation = TrackPlaylistRel.objects.get(playlist=playlist, track=song)
-        owner = User.objects.create(username="private")
         self.assert_projection()
         for genre in (parent, None, child):
             move_song_genre(song, genre)
             self.assert_projection()
-        # An owned track cannot carry a graph attribution, so the ownership flips start unattributed.
         move_song_genre(song, None)
         relation = TrackPlaylistRel.objects.get(track=song)
-        for model, pk in ((Track, song.pk), (Playlist, playlist.pk), (TrackPlaylistRel, relation.pk)):
-            for user in (owner, None):
-                model.objects.filter(pk=pk).update(user=user)
-                self.assert_projection()
         with transaction.atomic():
             move_song_genre(song, None)
             TrackPlaylistRel.objects.filter(pk=relation.pk).delete()
@@ -67,7 +56,7 @@ class TestMembershipProjection(AppTestCase):
         song = factory.create_song("Song", genre=genre)
         playlist = GenrePlaylist.objects.get(criteria=genre)
         TrackPlaylistRel.objects.filter(playlist=playlist, track=song).delete()
-        TrackPlaylistRel.objects.bulk_create([TrackPlaylistRel(playlist=playlist, track=song, user=None)])
+        TrackPlaylistRel.objects.bulk_create([TrackPlaylistRel(playlist=playlist, track=song)])
         self.assert_projection()
         quote = connection.ops.quote_name
         table = quote(Song._meta.db_table)

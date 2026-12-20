@@ -21,12 +21,11 @@ class ModelFixtureFactory:
     def __init__(self, default_user: User | None) -> None:
         self.default_user = default_user
 
-    def _create_criteria(self, name: str, model_class: type[Criteria], user: User | None = None, **kwargs) -> Criteria:
+    def _create_criteria(self, name: str, model_class: type[Criteria], **kwargs) -> Criteria:
         now = timezone.make_aware(datetime.now())
         model_fields = {
             CriteriaFields.CREATED_ON: kwargs.get(CriteriaFields.CREATED_ON, now),
             CriteriaFields.UPDATED_ON: kwargs.get(CriteriaFields.UPDATED_ON, now),
-            CriteriaFields.USER: user or self.default_user,
             CriteriaFields.NAME_PUBLIC: name,
             CriteriaFields.PARENT: None,
         }
@@ -39,8 +38,8 @@ class ModelFixtureFactory:
     def create_tag(self, name: str, **kwargs) -> Tag:
         return self._create_criteria(name=name, model_class=Tag, **kwargs)
 
-    def create_artist(self, name: str, user: User | None = None, **kwargs) -> Artist:
-        return Artist.objects.create(user=user or self.default_user, name=name, **kwargs)
+    def create_artist(self, name: str, **kwargs) -> Artist:
+        return Artist.objects.create(name=name, **kwargs)
 
     def create_artist_membership(self, group: Artist, member: Artist, **kwargs) -> ArtistMembership:
         return ArtistMembership.objects.create(group=group, member=member, **kwargs)
@@ -48,8 +47,8 @@ class ModelFixtureFactory:
     def create_artist_link(self, artist: Artist, kind: str, url: str) -> ArtistLink:
         return ArtistLink.objects.create(artist=artist, kind=kind, url=url)
 
-    def create_album(self, name: str, user: User | None = None, **kwargs) -> Album:
-        return Album.objects.create(user=user or self.default_user, name=name, **kwargs)
+    def create_album(self, name: str, **kwargs) -> Album:
+        return Album.objects.create(name=name, **kwargs)
 
     def create_song(self, title: str, genre: Genre, user: User | None = None, **kwargs) -> Song:
         kwargs.setdefault("youtube_video_id", "dQw4w9WgXcQ")

@@ -7,28 +7,22 @@ from tests.integration.criteria.TagTestCase import TagTestCase
 
 class TestCase(TagTestCase):
     def test_delete_root_criteria_with_children_then_direct_tracks_in_criterialess_playlist_in_first_positions(self):
-        tagless_playlist = TagPlaylist.objects.get(user=None, criteria=None)
+        tagless_playlist = TagPlaylist.objects.get(criteria=None)
 
         tagless_track_added_first = self.model_fixture_factory.create_song(title="tagless first", genre=None)
-        TrackPlaylistRel.objects.create(user=None, playlist=tagless_playlist, track=tagless_track_added_first)
+        TrackPlaylistRel.objects.create(playlist=tagless_playlist, track=tagless_track_added_first)
         tagless_track_added_second = self.model_fixture_factory.create_song(title="tagless second", genre=None)
-        TrackPlaylistRel.objects.create(user=None, playlist=tagless_playlist, track=tagless_track_added_second)
+        TrackPlaylistRel.objects.create(playlist=tagless_playlist, track=tagless_track_added_second)
 
         party_criteria = self.model_fixture_factory.create_tag(name="party")
         fiesta_criteria = self.model_fixture_factory.create_tag(name="fiesta", parent=party_criteria)
 
         party_track_added_third = self.model_fixture_factory.create_song(title="party third", genre=None)
-        TrackPlaylistRel.objects.create(
-            user=None, playlist=party_criteria.criteria_playlist, track=party_track_added_third
-        )
+        TrackPlaylistRel.objects.create(playlist=party_criteria.criteria_playlist, track=party_track_added_third)
         fiesta_track_added_fourth = self.model_fixture_factory.create_song(title="fiesta fourth", genre=None)
-        TrackPlaylistRel.objects.create(
-            user=None, playlist=fiesta_criteria.criteria_playlist, track=fiesta_track_added_fourth
-        )
+        TrackPlaylistRel.objects.create(playlist=fiesta_criteria.criteria_playlist, track=fiesta_track_added_fourth)
         party_track_added_fifth = self.model_fixture_factory.create_song(title="party fifth", genre=None)
-        TrackPlaylistRel.objects.create(
-            user=None, playlist=party_criteria.criteria_playlist, track=party_track_added_fifth
-        )
+        TrackPlaylistRel.objects.create(playlist=party_criteria.criteria_playlist, track=party_track_added_fifth)
 
         response = self._delete_tag(uuid=party_criteria.uuid)
 
@@ -39,7 +33,7 @@ class TestCase(TagTestCase):
         assert fiesta_playlist.is_root
         assert fiesta_playlist.tracks_dict_by_position[1].uuid == fiesta_track_added_fourth.uuid
 
-        tagless_playlist = TagPlaylist.objects.get(user=None, criteria=None)
+        tagless_playlist = TagPlaylist.objects.get(criteria=None)
         tracks_dict_by_position = tagless_playlist.tracks_dict_by_position
         assert len(tracks_dict_by_position) == 4
         assert tracks_dict_by_position[1].uuid == party_track_added_fifth.uuid

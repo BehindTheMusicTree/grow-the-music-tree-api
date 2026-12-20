@@ -49,10 +49,10 @@ class TestCase(AppTestCase):
     def test_manual_and_tag_playlist_entries_of_unplayable_songs_kept(self):
         blocked = self.model_fixture_factory.create_song(title="Blocked", genre=None)
         Song.objects.filter(pk=blocked.pk).update(youtube_unplayable_reason="not_embeddable")
-        manual = ManualPlaylist.objects.create(user=None, name="Mix")
-        tagless = TagPlaylist.objects.get(user=None, criteria=None)
+        manual = ManualPlaylist.objects.create(name="Mix")
+        tagless = TagPlaylist.objects.get(criteria=None)
         for playlist in (manual, tagless):
-            TrackPlaylistRel.objects.create(user=None, playlist=playlist, track=blocked)
+            TrackPlaylistRel.objects.create(playlist=playlist, track=blocked)
 
         migration_module.drop_unplayable_playlist_rels(None, SimpleNamespace(connection=_RenamedTableConnection()))
 

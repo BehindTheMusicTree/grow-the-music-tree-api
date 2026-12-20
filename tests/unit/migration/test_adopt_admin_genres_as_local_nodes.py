@@ -58,7 +58,7 @@ class TestCase(TransactionTestCase):
         assert Genre.objects.get(pk=mid.pk).is_manually_edited
         edges = dict(
             apps.get_model("grow", "GenreEdgeRule")
-            .objects.filter(user=None, item_id__in=["LOCAL:mid-rock", "LOCAL:leaf", "LOCAL:taken-2"])
+            .objects.filter(item_id__in=["LOCAL:mid-rock", "LOCAL:leaf", "LOCAL:taken-2"])
             .values_list("item_id", "parent_item_id")
         )
         assert edges == {"LOCAL:mid-rock": "Q1", "LOCAL:leaf": "LOCAL:mid-rock", "LOCAL:taken-2": "Q1"}

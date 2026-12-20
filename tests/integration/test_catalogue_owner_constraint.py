@@ -1,7 +1,7 @@
 from django.contrib.auth.models import User
 from django.db import IntegrityError, connection, transaction
 
-from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
 
 TABLES = (
@@ -30,8 +30,9 @@ class TestCase(AppTestCase):
         assert set(rows) == {f"{table}_no_catalogue_owner" for table in TABLES}
         assert all(rows.values())
 
-    def test_owned_genre_row_is_rejected(self):
+    def test_owned_song_row_is_rejected(self):
+        song = self.model_fixture_factory.create_song("Owned", self.model_fixture_factory.create_genre("Rock"))
         owner = User.objects.create(username="someone")
 
         with self.assertRaises(IntegrityError), transaction.atomic():
-            Genre.objects.create(name="Rock", user=owner)
+            Song.objects.filter(pk=song.pk).update(user=owner)

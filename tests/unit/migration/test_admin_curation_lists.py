@@ -14,7 +14,7 @@ class TestCase(AppTestCase):
         apps = MigrationLoader(connection).project_state(("grow", "0057_curation_review_item")).apps
         values = {"item_label": "x", "parent_label": "Rock"}
         apps.get_model("grow", "CurationEntry").objects.create(
-            user=None, list_name="regional_secondary_parents", key="Q1\tQ2", values=values, reason="r"
+            list_name="regional_secondary_parents", key="Q1\tQ2", values=values, reason="r"
         )
 
         migration_module.move_to_secondary_parents(apps, None)

@@ -21,7 +21,6 @@ class TestCase(AppTestCase):
 
     def _parent(self, item_id: str, parent_item_id: str) -> None:
         self.entries.create(
-            user=None,
             list_name="main_parent",
             key=item_id,
             values={"parent_item_id": parent_item_id, "exclude_other_parents": True},
@@ -53,7 +52,6 @@ class TestCase(AppTestCase):
 
     def test_overview_rule_then_keyed_by_item_and_overview(self):
         self.entries.create(
-            user=None,
             list_name="regional_overrides",
             key="Q888002",
             values={"overview_item_id": "Q888003", "exclude_other_parents": False},
@@ -69,7 +67,6 @@ class TestCase(AppTestCase):
     def test_review_items_then_follow_their_entry(self):
         self._parent(NASHEED, ISLAMIC_MUSIC)
         self.entries.create(
-            user=None,
             list_name="regional_overrides",
             key="Q888002",
             values={"overview_item_id": "Q888003", "exclude_other_parents": False},
@@ -89,7 +86,6 @@ class TestCase(AppTestCase):
     def test_reverse_then_old_lists_back(self):
         self._parent(NASHEED, ISLAMIC_MUSIC)
         self.entries.create(
-            user=None,
             list_name="regional_overrides",
             key="Q888002",
             values={"overview_item_id": "Q888003", "exclude_other_parents": False},

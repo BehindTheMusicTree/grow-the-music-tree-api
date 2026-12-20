@@ -36,7 +36,7 @@ EVIDENCE = {"decisionId": "import-test", "source": "fixture", "rationale": "Revi
 def population():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    GenrePlaylist.objects.get_or_create(user=None, criteria=None, type_id=0)
+    GenrePlaylist.objects.get_or_create(criteria=None, type_id=0)
     payload = json.loads((Path(__file__).parents[3] / "fixtures/genre_graph/regional-v6.json").read_text())
     dataset = import_graph(payload)
     factory = ModelFixtureFactory(None)

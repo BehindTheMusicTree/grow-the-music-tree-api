@@ -43,7 +43,7 @@ class TestCase(AppTestCase):
 
         self._assign([song], rock)
 
-        rule = CurationEntry.objects.get(list_name="song_genre", key=MB_ID, user=None)
+        rule = CurationEntry.objects.get(list_name="song_genre", key=MB_ID)
         evidence = GenreGraphEvidence.objects.get(decision_id=rule.values["decision_id"])
         assert (evidence.source, evidence.rationale) == (rule.values["decision_source"], rule.reason)
 
@@ -51,7 +51,7 @@ class TestCase(AppTestCase):
         rock, jazz, song = self._setup()
         install_song_graph({rock: [], jazz: []})
         self._assign([song], rock)
-        before = CurationEntry.objects.get(list_name="song_genre", key=MB_ID, user=None).row
+        before = CurationEntry.objects.get(list_name="song_genre", key=MB_ID).row
 
         undo = self.api_client.post(
             path=reverse("song-undo-assign-genre"),
@@ -60,7 +60,7 @@ class TestCase(AppTestCase):
         )
 
         assert undo.status_code == status.HTTP_204_NO_CONTENT
-        assert CurationEntry.objects.get(list_name="song_genre", key=MB_ID, user=None).row == before
+        assert CurationEntry.objects.get(list_name="song_genre", key=MB_ID).row == before
 
     def test_with_dataset_then_move_reports_previous_and_replaces_attribution(self):
         rock, jazz, song = self._setup()

@@ -178,8 +178,8 @@ def install_graph_from_parents():
     A regional genre with no regional parent joins one extra overview (canonical, so it appears in trees),
     so its links to canonical genres are expression edges, as in the real graph.
     """
-    overview = Genre.objects.filter(user__isnull=True, name=TEST_REGION).first()
-    genres = list(Genre.objects.filter(user__isnull=True).exclude(name=TEST_REGION))
+    overview = Genre.objects.filter(name=TEST_REGION).first()
+    genres = list(Genre.objects.all().exclude(name=TEST_REGION))
     by_pk = {genre.pk: genre for genre in genres}
     regional_pks = {genre.pk for genre in genres if genre.tree_name != "global"}
     classifications, expressions, tops = [], [], []
@@ -202,7 +202,7 @@ def install_graph_from_parents():
             assignments[by_pk[genre.pk]].append(song)
     overrides, regional = {}, {}
     if tops:
-        overview = overview or Genre.objects.create(name=TEST_REGION, user=None, tree_name="regional")
+        overview = overview or Genre.objects.create(name=TEST_REGION, tree_name="regional")
         assignments[overview] = []
         overrides[overview] = {"isOverview": True}
         regional = dict.fromkeys(tops, overview)

@@ -1,4 +1,3 @@
-from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.urls import reverse
 from rest_framework import status
@@ -59,7 +58,7 @@ class TestCase(AppTestCase):
         self.song("Orphan", None)
         self.song("Orphan without video", None, youtube_video_id=None)
 
-        playlist = GenrePlaylist.objects.get(criteria__isnull=True, user__isnull=True)
+        playlist = GenrePlaylist.objects.get(criteria__isnull=True)
         response = self.api_client.get(path=reverse("artist-genre-counts", kwargs={"pk": self.artist.uuid}))
 
         assert playlist.name == CriterialessPlaylistNames.GENRE
@@ -84,14 +83,6 @@ class TestCase(AppTestCase):
         )
 
         assert response.status_code == status.HTTP_404_NOT_FOUND
-
-    def test_only_canonical_rows_count(self):
-        user = User.objects.create(username="other-user")
-        private_genre = self.factory.create_genre("Private", user=user)
-        self.factory.create_song(title="Mine", genre=private_genre, artists=[self.artist], user=user)
-        self.song("Straight Edge", self.hardcore)
-
-        assert set(self.counts()) == {"Hardcore", "Punk", "Rock"}
 
     def test_malformed_uuid_then_404(self):
         response = self.api_client.get("/v1/artists/not-a-uuid/genre-counts/")

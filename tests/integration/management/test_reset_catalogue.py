@@ -18,6 +18,7 @@ from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
+from grow.model.play.Play import Play
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
@@ -117,9 +118,8 @@ class TestResetCatalogue(TransactionTestCase):
         self.reset()
         assert Song.objects.count() == 0
 
-    def test_user_data_then_refused_unless_included(self):
-        CriteriaPlaylist.objects.ensure_criterialess(self.admin)
-        ModelFixtureFactory(default_user=self.admin).create_song("Mine", None, user=self.admin)
+    def test_plays_then_refused_unless_included(self):
+        Play.objects.create(content=ModelFixtureFactory(None).create_song("Played", None))
         with pytest.raises(CommandError, match="user data"):
             self.reset()
         assert Song.objects.count() == 2

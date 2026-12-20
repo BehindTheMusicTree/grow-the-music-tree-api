@@ -64,7 +64,7 @@ def budget_configuration(db):
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
     for type_id in (0, 1):
         if not Playlist.objects.filter(criteria_playlist__criteria=None, criteria_playlist__type_id=type_id).exists():
-            CriteriaPlaylist.objects.create(user=None, criteria=None, type_id=type_id)
+            CriteriaPlaylist.objects.create(criteria=None, type_id=type_id)
 
 
 def _seed_genres(start: int, stop: int) -> None:
@@ -208,10 +208,10 @@ def _count_calibrated(queries) -> int:
 def test_genre_detail_query_count_ignores_graph_cache_and_writes():
     _seed_genres(0, 3)
     install_graph_from_parents()
-    genre = Genre.objects.filter(user__isnull=True).first()
+    genre = Genre.objects.all().first()
     song = factory.create_song(title="Detail song", genre=genre)
     move_song_genre(song, genre)
-    other = Genre.objects.filter(user__isnull=True).exclude(pk=genre.pk).first()
+    other = Genre.objects.all().exclude(pk=genre.pk).first()
     path = reverse("genre-detail", kwargs={"pk": genre.uuid})
 
     def count() -> int:

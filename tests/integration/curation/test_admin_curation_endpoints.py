@@ -28,9 +28,7 @@ class TestCase(AppTestCase):
         return self.model_fixture_factory.create_genre("Rock", wikidata_id="Q11399")
 
     def _rule(self, list_name: str) -> list[dict]:
-        return [
-            {**entry.values, "key": entry.key} for entry in CurationEntry.objects.filter(list_name=list_name, user=None)
-        ]
+        return [{**entry.values, "key": entry.key} for entry in CurationEntry.objects.filter(list_name=list_name)]
 
     def _song(self, title="Song", genre=None, mb_id=MB_ID) -> Song:
         return self.model_fixture_factory.create_song(title, genre, musicbrainz_recording_id=mb_id)
@@ -85,9 +83,9 @@ class TestCase(AppTestCase):
         install_graph_from_parents()
 
         self._assign([song], rock)
-        assigned = CurationEntry.objects.get(list_name="song_genre", key=MB_ID, user=None)
+        assigned = CurationEntry.objects.get(list_name="song_genre", key=MB_ID)
         self._assign([song], None)
-        unlinked = CurationEntry.objects.get(list_name="song_genre", key=MB_ID, user=None)
+        unlinked = CurationEntry.objects.get(list_name="song_genre", key=MB_ID)
 
         for entry in (assigned, unlinked):
             assert entry.values["decision_id"].startswith("admin-")

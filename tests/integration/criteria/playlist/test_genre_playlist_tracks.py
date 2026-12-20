@@ -170,7 +170,7 @@ class TestCase(AppTestCase):
         genreless = factory.create_song(title="Genreless", genre=None)
         factory.create_song(title="Genre", genre=factory.create_genre("Jazz"))
         install_graph_from_parents()
-        playlist = GenrePlaylist.objects.get(user__isnull=True, criteria__isnull=True)
+        playlist = GenrePlaylist.objects.get(criteria__isnull=True)
         path = reverse("genre-playlist-tracks", kwargs={"pk": playlist.uuid})
         response = self.api_client.get(path)
         assert response.status_code == 200

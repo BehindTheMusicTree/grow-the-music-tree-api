@@ -21,7 +21,6 @@ A, B, C = "Q999990001", "Q999990002", "Q999990003"
 
 def _rule(**kwargs) -> GenreEdgeRule:
     fields = {
-        "user": None,
         "relation": "classification",
         "item_id": A,
         "target_item_id": B,
@@ -68,9 +67,7 @@ class TestConstraints(AppTestCase):
 
     def test_manager_validates_before_writing(self):
         with self.assertRaises(ValidationError):
-            GenreEdgeRule.objects.create(
-                user=None, relation="classification", item_id=A, target_item_id=A, action="assert"
-            )
+            GenreEdgeRule.objects.create(relation="classification", item_id=A, target_item_id=A, action="assert")
 
 
 class TestManager(AppTestCase):
@@ -188,7 +185,6 @@ class TestEdgeKindRules(AppTestCase):
     def _global(self, *items: str) -> None:
         for item in items:
             CurationEntry.objects.create(
-                user=None,
                 list_name="global_roots",
                 key=item,
                 values={"decision_id": f"r-{item}", "decision_source": "gold"},
@@ -197,7 +193,6 @@ class TestEdgeKindRules(AppTestCase):
 
     def _overview(self, item: str) -> None:
         CurationEntry.objects.create(
-            user=None,
             list_name="regional_overview_types",
             key=item,
             values={"decision_id": f"o-{item}", "decision_source": "gold", "overview_type": "current"},

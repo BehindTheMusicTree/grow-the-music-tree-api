@@ -15,9 +15,7 @@ class TestCase(AppTestCase):
         self.entries = self.apps.get_model("grow", "CurationEntry").objects
 
     def _old(self, key: str, reason: str):
-        return self.entries.create(
-            user=None, list_name=migration.OLD, key=key, values={"status": "historical"}, reason=reason
-        )
+        return self.entries.create(list_name=migration.OLD, key=key, values={"status": "historical"}, reason=reason)
 
     def test_forwards_then_list_renamed_and_provenance_added(self):
         self._old("Q1", "kept")
