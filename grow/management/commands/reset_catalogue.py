@@ -38,8 +38,8 @@ TERMINAL_ATTEMPT_STATES = (
     ImportAttempt.State.INTERRUPTED,
 )
 
-# User data the reset refuses to drop silently. Catalogue tables carry no owner (CHECK user_id IS NULL, migration
-# 0214), so only the user-facing rows remain.
+# User data the reset refuses to drop silently. Catalogue tables carry no owner (their owner columns are dropped by
+# migration 0218), so only the user-facing rows remain.
 USER_DATA_CHECKS = {
     "manual playlists": "SELECT EXISTS (SELECT 1 FROM grow_manual_playlist)",
     "plays": "SELECT EXISTS (SELECT 1 FROM grow_play)",

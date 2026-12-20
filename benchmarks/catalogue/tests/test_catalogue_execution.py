@@ -127,7 +127,7 @@ class CatalogueExecutionTest(CataloguePostgresFixture):
         self.assertEqual(evidence["row_counts"]["auth_user"], 0)
         self.assertEqual(evidence["row_counts"]["grow_song_search"], 2)
         self.assertEqual(evidence["row_counts"]["grow_song"], 2)
-        self.assertEqual(self.query("SELECT nextval('public.fixture_alias_seq');"), "2")
+        self.assertEqual(self.query("SELECT nextval('public.fixture_alias_seq');"), "4")
         self.assertEqual(
             self.query("SELECT convalidated FROM pg_constraint WHERE conname='fixture_alias_artist_fk';"), "t"
         )

@@ -250,8 +250,8 @@ STEPS = [
     # Details come with the artists import; a song only brings its artist's name and MBID.
     (
         "insert_mbid_artists",
-        """INSERT INTO grow_artist (uuid, created_on, name, user_id, musicbrainz_artist_id, ended)
-    SELECT gen_random_uuid(), now(), n.artist, NULL, n.mbid, false FROM (
+        """INSERT INTO grow_artist (uuid, created_on, name, musicbrainz_artist_id, ended)
+    SELECT gen_random_uuid(), now(), n.artist, n.mbid, false FROM (
         SELECT DISTINCT ON (artist_mbid) artist_mbid AS mbid, artist FROM changed_song
         WHERE artist_mbid IS NOT NULL ORDER BY artist_mbid, artist
     ) n
@@ -259,8 +259,8 @@ STEPS = [
     ),
     (
         "insert_legacy_artists",
-        """INSERT INTO grow_artist (uuid, created_on, name, user_id, ended)
-    SELECT gen_random_uuid(), now(), n.artist, NULL, false
+        """INSERT INTO grow_artist (uuid, created_on, name, ended)
+    SELECT gen_random_uuid(), now(), n.artist, false
     FROM (SELECT DISTINCT artist FROM changed_song WHERE artist_mbid IS NULL) n
     WHERE NOT EXISTS (
         SELECT 1 FROM grow_artist a
@@ -440,8 +440,8 @@ AFTER_STALE_STEPS = [
     (
         "insert_history",
         f"""INSERT INTO grow_history_entry
-        (uuid, created_on, object_pk, action, old_value, new_value, content_type_id, user_id, actor_id)
-    SELECT {UUID7}, now(), c.track_id, %(genre_changed)s, o.name, n.name, %(content_type)s, NULL, NULL
+        (uuid, created_on, object_pk, action, old_value, new_value, content_type_id, actor_id)
+    SELECT {UUID7}, now(), c.track_id, %(genre_changed)s, o.name, n.name, %(content_type)s, NULL
     FROM track_change c
     LEFT JOIN grow_criteria o ON o.uuid = c.old_genre_id
     LEFT JOIN grow_criteria n ON n.uuid = c.new_genre_id

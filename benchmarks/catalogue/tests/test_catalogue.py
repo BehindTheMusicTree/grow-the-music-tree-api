@@ -57,7 +57,7 @@ def insert(table, **values):
 class CataloguePolicyTest(unittest.TestCase):
     def test_inventory_and_dispositions_are_exhaustive(self):
         self.assertEqual(len(TABLES), 80)
-        self.assertEqual(sum(map(len, TABLES.values())), 503)
+        self.assertEqual(sum(map(len, TABLES.values())), 494)
         self.assertEqual(TABLES.keys(), catalogue.RETAIN | catalogue.DERIVED | catalogue.EMPTY | catalogue.REBUILD)
 
     def test_verifications_aggregate_instead_of_probing_for_a_first_row(self):
@@ -188,8 +188,8 @@ class CataloguePostgresFixture(unittest.TestCase):
         for number, label in enumerate(("genre", "region", "tag"), 1):
             statements.append(insert(catalogue.TYPES, id=number, label=label))
         for number in (1, 2, 3):
-            statements.append(insert("grow_artist", uuid=uid(number), user_id=7 if number == 3 else None))
-            statements.append(insert("grow_album", uuid=uid(number), user_id=7 if number == 3 else None))
+            statements.append(insert("grow_artist", uuid=uid(number)))
+            statements.append(insert("grow_album", uuid=uid(number)))
         for number in (1, 2, 3, 4):
             statements.append(
                 insert(
@@ -198,7 +198,6 @@ class CataloguePostgresFixture(unittest.TestCase):
                     root_id=uid(1),
                     type_id=min(number, 3),
                     parent_id=uid(1) if number != 1 else None,
-                    user_id=7 if number == 4 else None,
                     tree_name=f"tree-{number}",
                 )
             )
@@ -268,20 +267,20 @@ class CataloguePostgresTest(CataloguePostgresFixture):
         for table, expected in {
             TRACK: 2,
             "grow_song": 2,
-            "grow_criteria": 3,
-            "grow_genre": 3,
-            PLAYLIST: 4,
-            "grow_criteria_playlist": 4,
-            REL: 4,
-            "grow_artist_alias": 1,
-            "grow_artist_link": 1,
-            "grow_album_album_artists": 1,
-            f"{TRACK}_artists": 1,
-            "grow_artist_membership": 1,
+            "grow_criteria": 4,
+            "grow_genre": 4,
+            PLAYLIST: 5,
+            "grow_criteria_playlist": 5,
+            REL: 5,
+            "grow_artist_alias": 2,
+            "grow_artist_link": 2,
+            "grow_album_album_artists": 2,
+            f"{TRACK}_artists": 2,
+            "grow_artist_membership": 2,
             "grow_genre_essential_songs": 1,
-            # Derived rows of user songs, private artists and missing songs are pruned, the state rows survive.
+            # Derived rows of user songs and missing songs are pruned, the state rows survive.
             "grow_song_search": 2,
-            "grow_artist_song": 1,
+            "grow_artist_song": 2,
             "grow_song_search_state": 1,
             "grow_artist_song_state": 1,
             "grow_genre_tree_version": 1,
@@ -300,18 +299,6 @@ class CataloguePostgresTest(CataloguePostgresFixture):
                 plan = self.sql("SET work_mem='64kB'; EXPLAIN (FORMAT JSON) " + query)
                 json.loads(plan)
                 self.assertNotIn("SubPlan", plan, "catalogue-scale pruning must use a spillable join")
-
-    def test_public_objects_pointing_to_private_roots_refused(self):
-        for mutation in (
-            f"UPDATE public.grow_criteria SET parent_id='{uid(4)}' WHERE uuid='{uid(2)}';",
-            f"UPDATE public.\"{TRACK}\" SET album_id='{uid(3)}' WHERE uuid='{uid(1)}';",
-            f"UPDATE public.grow_song SET genre_id='{uid(4)}' WHERE track_id='{uid(1)}';",
-        ):
-            with self.subTest(mutation=mutation):
-                self.sql(mutation)
-                self.assertIn("catalogue verification failed", self.sql(SQL, success=False))
-                self.assertEqual(self.count(TRACK), 4)
-                self.setUp()
 
     def test_forbidden_and_derived_data_refused(self):
         for table in sorted(catalogue.EMPTY | catalogue.REBUILD):
@@ -399,7 +386,7 @@ class CataloguePostgresTest(CataloguePostgresFixture):
         self.assertEqual(self.count(TRACK), 4)
 
     def test_retained_criteria_cannot_reference_the_graph(self):
-        self.sql("UPDATE public.grow_criteria SET graph_node_id = 1 WHERE user_id IS NULL;")
+        self.sql(f"UPDATE public.grow_criteria SET graph_node_id = 1 WHERE uuid='{uid(2)}';")
         self.assertIn("catalogue verification failed: grow_criteria", self.sql(SQL, success=False))
         self.assertEqual(self.count(TRACK), 4)
 

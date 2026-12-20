@@ -39,8 +39,8 @@ FROM generate_series(1, %(count)s) i
 """
 
 PRE_EXISTING = """
-INSERT INTO grow_artist (uuid, created_on, name, user_id, musicbrainz_artist_id, ended)
-SELECT gen_random_uuid(), now(), 'Stale ' || i, NULL, md5('stale' || %(run)s || '/' || i)::uuid, false
+INSERT INTO grow_artist (uuid, created_on, name, musicbrainz_artist_id, ended)
+SELECT gen_random_uuid(), now(), 'Stale ' || i, md5('stale' || %(run)s || '/' || i)::uuid, false
 FROM generate_series(1, %(count)s) i
 """
 
