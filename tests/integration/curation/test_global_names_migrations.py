@@ -10,8 +10,12 @@ tree_name = importlib.import_module("grow.migrations.0168_criteria_tree_name_glo
 list_names = importlib.import_module("grow.migrations.0170_curation_list_global_names")
 
 
+from tests.utils.historical_owner_columns import restore_owner_columns
+
+
 class TestTreeNameMigration(AppTestCase):
     def setUp(self):
+        restore_owner_columns()
         super().setUp()
         self.apps = MigrationLoader(connection).project_state(("grow", "0170_curation_list_global_names")).apps
         self.criteria = self.apps.get_model("grow", "Criteria").objects
@@ -46,6 +50,7 @@ class TestTreeNameMigration(AppTestCase):
 
 class TestListNamesMigration(AppTestCase):
     def setUp(self):
+        restore_owner_columns()
         super().setUp()
         self.apps = MigrationLoader(connection).project_state(("grow", "0170_curation_list_global_names")).apps
         self.entries = self.apps.get_model("grow", "CurationEntry").objects

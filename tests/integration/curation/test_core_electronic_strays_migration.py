@@ -9,8 +9,12 @@ MIGRATION = "0088_core_electronic_strays"
 migration = importlib.import_module(f"grow.migrations.{MIGRATION}")
 
 
+from tests.utils.historical_owner_columns import restore_owner_columns
+
+
 class TestCase(GenreTestCase):
     def setUp(self):
+        restore_owner_columns()
         super().setUp()
         self.apps = historical_apps(("grow", MIGRATION))
         factory = self.model_fixture_factory

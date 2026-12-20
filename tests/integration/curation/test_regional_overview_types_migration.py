@@ -8,8 +8,12 @@ from tests.utils.AppTestCase import AppTestCase
 migration = importlib.import_module("grow.migrations.0148_regional_overview_types_data")
 
 
+from tests.utils.historical_owner_columns import restore_owner_columns
+
+
 class TestCase(AppTestCase):
     def setUp(self):
+        restore_owner_columns()
         super().setUp()
         self.apps = MigrationLoader(connection).project_state(("grow", "0147_regional_graph_decision_lists")).apps
         self.entries = self.apps.get_model("grow", "CurationEntry").objects

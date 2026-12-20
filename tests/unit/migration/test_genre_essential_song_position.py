@@ -13,7 +13,14 @@ migration_module = import_module("grow.migrations.0124_genre_essential_song_posi
 MBIDS = [f"{n}{n}{n}{n}{n}{n}{n}{n}-1111-4111-8111-111111111111" for n in "123"]
 
 
+from tests.utils.historical_owner_columns import restore_owner_columns
+
+
 class TestCase(AppTestCase):
+    def setUp(self):
+        super().setUp()
+        restore_owner_columns()
+
     def test_backfill_then_rule_positions_first_and_unnamed_rows_last_by_pk(self):
         genre = self.model_fixture_factory.create_genre("Rock", wikidata_id="Q11399")
         songs = [

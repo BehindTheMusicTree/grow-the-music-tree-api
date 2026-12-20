@@ -111,9 +111,6 @@ def missing_reference(column: str, table: str, key: str = "uuid") -> str:
 # spillable anti joins even before post-data indexes exist. A negated IN below
 # IS NOT TRUE can fall back to rescanning a materialized 32-million-row subplan.
 ROOTS = {
-    "grow_album": ('"user_id" IS NOT NULL',),
-    "grow_artist": ('"user_id" IS NOT NULL',),
-    "grow_criteria": ('"user_id" IS NOT NULL',),
     TRACK: ('"user_id" IS NOT NULL', missing_reference("uuid", "grow_song", "track_id")),
     PLAYLIST: ('"user_id" IS NOT NULL', missing_reference("uuid", "grow_criteria_playlist", "playlist_id")),
 }
@@ -162,6 +159,8 @@ DEPENDENTS = {
 TREE_VERSION = "grow_genre_tree_version"
 RETAIN = (
     frozenset(ROOTS)
+    # Without an owner, these catalogue tables are public whole: they keep every row and have no deletion predicate.
+    | {"grow_album", "grow_artist", "grow_criteria"}
     | (frozenset(DEPENDENTS) - DERIVED)
     # The tree-version singleton is one token row without private data; migrate does not recreate it and the count
     # verifications refuse to.

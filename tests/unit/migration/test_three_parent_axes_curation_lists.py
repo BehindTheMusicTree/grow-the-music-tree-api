@@ -11,8 +11,12 @@ NASHEED = "Q783874"
 ISLAMIC_MUSIC = "Q1482325"
 
 
+from tests.utils.historical_owner_columns import restore_owner_columns
+
+
 class TestCase(AppTestCase):
     def setUp(self):
+        restore_owner_columns()
         super().setUp()
         self.apps = MigrationLoader(connection).project_state(("grow", MIGRATION)).apps
         self.entries = self.apps.get_model("grow", "CurationEntry").objects

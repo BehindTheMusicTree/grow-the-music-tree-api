@@ -67,7 +67,6 @@ grow_album|created_on|timestamp with time zone|NO
 grow_album|updated_on|timestamp with time zone|YES
 grow_album|name|character varying|NO
 grow_album|year|character varying|YES
-grow_album|user_id|integer|YES
 grow_album|musicbrainz_release_group_id|uuid|YES
 grow_album|primary_type|text|YES
 grow_album|secondary_types|jsonb|NO
@@ -78,7 +77,6 @@ grow_artist|uuid|uuid|NO
 grow_artist|created_on|timestamp with time zone|NO
 grow_artist|updated_on|timestamp with time zone|YES
 grow_artist|name|character varying|NO
-grow_artist|user_id|integer|YES
 grow_artist|begin_year|smallint|YES
 grow_artist|country|character varying|YES
 grow_artist|end_year|smallint|YES
@@ -151,7 +149,6 @@ grow_bulk_import_run|kind|text|NO
 grow_bulk_import_run|mode|text|NO
 grow_bulk_import_run|record|boolean|NO
 grow_bulk_import_run|started_on|timestamp with time zone|YES
-grow_bulk_import_run|user_id|integer|YES
 grow_bulk_import_run|expected_parts|jsonb|YES
 grow_bulk_import_run|graph_revision|uuid|YES
 grow_bulk_import_run|membership_revision|uuid|YES
@@ -164,7 +161,6 @@ grow_criteria|name|character varying|NO
 grow_criteria|parent_id|uuid|YES
 grow_criteria|root_id|uuid|NO
 grow_criteria|type_id|bigint|NO
-grow_criteria|user_id|integer|YES
 grow_criteria|summary|text|YES
 grow_criteria|tree_name|character varying|NO
 grow_criteria|folded_name|text|YES
@@ -182,7 +178,6 @@ grow_curation_entry|list_name|character varying|NO
 grow_curation_entry|key|character varying|NO
 grow_curation_entry|values|jsonb|NO
 grow_curation_entry|reason|text|NO
-grow_curation_entry|user_id|integer|YES
 grow_curation_export|id|bigint|NO
 grow_curation_export|exported_on|timestamp with time zone|NO
 grow_curation_export|snapshot|jsonb|YES
@@ -241,7 +236,6 @@ grow_genre_edge_rule|item_id|character varying|NO
 grow_genre_edge_rule|target_item_id|character varying|NO
 grow_genre_edge_rule|action|character varying|NO
 grow_genre_edge_rule|reason|text|NO
-grow_genre_edge_rule|user_id|integer|YES
 grow_genre_edge_rule|decision_id|character varying|NO
 grow_genre_essential_songs|id|bigint|NO
 grow_genre_essential_songs|genre_id|uuid|NO
@@ -285,14 +279,12 @@ grow_history_entry|action|character varying|NO
 grow_history_entry|old_value|text|YES
 grow_history_entry|new_value|text|YES
 grow_history_entry|content_type_id|integer|NO
-grow_history_entry|user_id|integer|YES
 grow_history_entry|actor_id|integer|YES
 grow_import_attempt|id|bigint|NO
 grow_import_attempt|run_id|bigint|NO
 grow_import_attempt|task_id|text|NO
 grow_import_attempt|kind|text|NO
 grow_import_attempt|mode|text|NO
-grow_import_attempt|user_id|integer|YES
 grow_import_attempt|attempt|integer|NO
 grow_import_attempt|state|text|NO
 grow_import_attempt|queued_at|timestamp with time zone|NO
@@ -355,7 +347,6 @@ grow_play|created_on|timestamp with time zone|NO
 grow_play|updated_on|timestamp with time zone|YES
 grow_play|object_pk|uuid|NO
 grow_play|content_type_id|integer|NO
-grow_play|user_id|integer|YES
 grow_region_map_file|sha256|character varying|NO
 grow_region_map_file|body|bytea|NO
 grow_region_map_file|size|integer|NO

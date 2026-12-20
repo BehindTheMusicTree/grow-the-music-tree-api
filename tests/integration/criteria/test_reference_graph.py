@@ -77,6 +77,9 @@ from tests.utils.song_graph import move_song_genre, reject_scalar_genre_projecti
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
+from tests.utils.historical_owner_columns import owner_columns
+
+
 @pytest.fixture(autouse=True)
 def reference_configuration(db):
     # Response snapshots must own their transaction; transaction tests flush migration seeds.
@@ -2258,7 +2261,7 @@ def test_absorbed_identity_redirects_to_the_target_that_keeps_its_id(payload):
     assert missing.status_code == 404
 
 
-def test_backfill_mints_live_identities_and_redirects_retired_ones(payload):
+def test_backfill_mints_live_identities_and_redirects_retired_ones(payload, owner_columns):
     renamed = _renamed(payload, {"LOCAL:french-dub": "Q111", "LOCAL:dub": "Q222"})
     first = import_graph(renamed)
     changed = _without_identity(renamed, "Q111")

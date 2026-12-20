@@ -141,10 +141,10 @@ RESOLVE_STEPS = [
     (
         "insert_artists",
         """INSERT INTO grow_artist
-        (uuid, created_on, name, user_id, musicbrainz_artist_id, type, country, begin_year, end_year, ended,
+        (uuid, created_on, name, musicbrainz_artist_id, type, country, begin_year, end_year, ended,
         disambiguation, image_url, image_page_url, image_author, image_license, image_license_url, origin_name,
         origin_kind, origin_source, origin_wikidata_id, origin_longitude, origin_latitude, origin_region_id)
-    SELECT gen_random_uuid(), now(), name, NULL, mbid, type, country, begin_year, end_year, ended, disambiguation,
+    SELECT gen_random_uuid(), now(), name, mbid, type, country, begin_year, end_year, ended, disambiguation,
         image_url, image_page_url, image_author, image_license, image_license_url, origin_name, origin_kind,
         origin_source, origin_wikidata_id, origin_longitude, origin_latitude, origin_region_id
     FROM artist_import i
@@ -181,8 +181,8 @@ RESOLVE_STEPS = [
     (
         "insert_albums",
         """INSERT INTO grow_album
-        (uuid, created_on, name, user_id, year, musicbrainz_release_group_id, primary_type, secondary_types)
-    SELECT gen_random_uuid(), now(), title, NULL, year, mbid, primary_type, secondary_types
+        (uuid, created_on, name, year, musicbrainz_release_group_id, primary_type, secondary_types)
+    SELECT gen_random_uuid(), now(), title, year, mbid, primary_type, secondary_types
     FROM release_group_import i
     WHERE NOT EXISTS (SELECT 1 FROM grow_album a WHERE a.musicbrainz_release_group_id = i.mbid)
     ORDER BY mbid""",
