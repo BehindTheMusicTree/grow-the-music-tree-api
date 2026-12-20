@@ -198,7 +198,7 @@ A [Bruno](https://www.usebruno.com/) collection for manual testing is at [`bruno
 
 - `--confirm <db>` is required and must match the database name.
 - `--dry-run` lists the tables and estimated row counts, then exits.
-- `--include-user-data` is required when user-owned tracks, playlists or plays exist; without it the command refuses.
+- `--include-user-data` is required when plays or manual playlists exist; without it the command refuses. Catalogue rows (songs, artists, genres, criteria playlists) have no owner and are always wiped.
 - It refuses while an import or a pipeline run is active (wait for `wait_for_import_drain`).
 - Back up the kept tables first, then run the genre graph import before the songs and artists imports.
 
