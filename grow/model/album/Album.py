@@ -21,10 +21,6 @@ if TYPE_CHECKING:
 
 
 class Album(TrackMixin):
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="%(class)ss", null=True, blank=True
-    )
-
     _name = AppCharField(max_length=settings.ALBUM_NAME_LEN_MAX, default=None, db_column=Fields.NAME_PUBLIC)
     year = AppCharField(max_length=4, default=None, null=True)
     musicbrainz_release_group_id = models.UUIDField(null=True, blank=True, unique=True)
@@ -49,6 +45,8 @@ class Album(TrackMixin):
         return self.tracks.annotate(null_position=Q(track_number__isnull=True)).order_by(
             "null_position", TrackFields.TRACK_NUMBER, TrackFields.TITLE
         )
+
+    user = None  # ownerless catalogue row, field inherited from PrivateModel (#898)
 
     class Meta:
         db_table = "grow_album"

@@ -1,19 +1,14 @@
-from importlib import import_module
-
-from django.apps import apps
 from django.urls import reverse
 from rest_framework import status
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 
 from grow.curation.rows import InvalidRow
 from grow.genre_graph.service import song_genre
-from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.song.SongCurationManager import SongCurationManager
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_song_graph
 
-migration = import_module("grow.migrations.0065_curation_list_renames_and_precedence_qids")
 MB_ID = "11111111-1111-4111-8111-111111111111"
 
 
@@ -114,52 +109,6 @@ class TestCase(AppTestCase):
         response = self.api_client.get(path=reverse("song-list"), data={"genre_is_umbrella": "true"})
 
         assert [r["uuid"] for r in response.json()["results"]] == [str(coarse.uuid)]
-
-    def test_precedence_migration_converts_names_to_qids_and_drops_lineage_pairs(self):
-        rock = self._genre("Rock", "Q11399")
-        pop = self._genre("Pop", "Q37073")
-        self._genre("Pop rock", "Q484641", parent=pop)
-        self._genre("Punk rock", "Q3071", parent=rock)
-        reason = "r"
-        CurationEntry.objects.create(
-            user=None,
-            list_name="genre_alias",
-            key="punk",
-            values={"wikidata_genre_name": "Punk rock", "target_item_id": "Q3071"},
-        )
-        for key in ("pop rock\tpop", "pop rock\trock", "punk\tpop", "punk\trock"):
-            CurationEntry.objects.create(user=None, list_name="genre_precedence", key=key, values={}, reason=reason)
-
-        Genre.objects.update(tree_name="canonical")  # migration 0065 predates the rename to `global`
-        migration.convert_precedence(apps, None)
-
-        keys = sorted(CurationEntry.objects.filter(list_name="genre_precedence").values_list("key", flat=True))
-        assert keys == ["Q3071\tQ37073", "Q484641\tQ11399"]
-
-    def test_precedence_migration_unresolvable_name_then_pair_dropped(self):
-        self._genre("Rock", "Q11399")
-        self._genre("Pop punk", "Q1", parent=self._genre("Punk rock", "Q3071"))
-        for key in ("nope\trock", "pop punk\tpunk rock"):
-            CurationEntry.objects.create(user=None, list_name="genre_precedence", key=key, values={}, reason="r")
-
-        Genre.objects.update(tree_name="canonical")  # migration 0065 predates the rename to `global`
-        migration.convert_precedence(apps, None)
-
-        assert list(CurationEntry.objects.filter(list_name="genre_precedence").values_list("key", flat=True)) == []
-
-    def test_precedence_migration_music_suffix_then_resolved(self):
-        self._genre("Rock music", "Q11399")
-        self._genre("Punk rock", "Q3071")
-        CurationEntry.objects.create(
-            user=None, list_name="genre_precedence", key="punk rock\trock", values={}, reason="r"
-        )
-
-        Genre.objects.update(tree_name="canonical")  # migration 0065 predates the rename to `global`
-        migration.convert_precedence(apps, None)
-
-        assert list(CurationEntry.objects.filter(list_name="genre_precedence").values_list("key", flat=True)) == [
-            "Q3071\tQ11399"
-        ]
 
     def test_assign_genre_deleted_after_loading_then_validation_error(self):
         techno = self._genre("Techno", "Q9", is_umbrella=True)

@@ -12,7 +12,7 @@ PRUNED, TREE, ADDED = "Q999999990", "Q999999991", "LOCAL:test-node"
 
 
 def _entry(list_name: str, key: str, **values) -> CurationEntry:
-    return CurationEntry.objects.create(user=None, list_name=list_name, key=key, values=values, reason="r")
+    return CurationEntry.objects.create(list_name=list_name, key=key, values=values, reason="r")
 
 
 class TestItemLabels(AppTestCase):

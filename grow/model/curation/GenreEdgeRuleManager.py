@@ -61,7 +61,6 @@ class GenreEdgeRuleManager(StandardResourceManager):
             kwargs.pop("decision_id", None)
         old_value = self._snapshot(instance)
         candidate = self.model(pk=instance.pk, **{f: getattr(instance, f) for f in EDGE_COLUMNS} | kwargs)
-        candidate.user_id = instance.user_id
         candidate._state.adding = False  # so unique constraints ignore the row being updated
         candidate.full_clean(exclude=AUTO_FIELDS, validate_unique=False)
         self._check_rule_set(
@@ -104,9 +103,9 @@ class GenreEdgeRuleManager(StandardResourceManager):
         if decision_id:
             fields["decision_id"] = decision_id
         triplet = {"relation": relation, "item_id": item_id, "target_item_id": target_item_id}
-        existing = self.filter(user=None, **triplet).first()
+        existing = self.filter(**triplet).first()
         if existing is None:
-            self.create(actor=actor, user=None, **triplet, **fields)
+            self.create(actor=actor, **triplet, **fields)
             return "created"
         if all(getattr(existing, k) == v for k, v in fields.items()):
             return "unchanged"

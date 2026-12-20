@@ -69,11 +69,11 @@ WITH staged AS (
     SELECT s.*, t.uuid AS track_id, CASE WHEN t.uuid IS NOT NULL THEN y.is_manually_edited END AS is_manually_edited
     FROM staged s
     LEFT JOIN grow_song y ON y.musicbrainz_recording_id = s.mbid
-    LEFT JOIN the_music_tree_genre_kit_track t ON t.uuid = y.track_id AND t.user_id IS NOT DISTINCT FROM %(user)s
+    LEFT JOIN the_music_tree_genre_kit_track t ON t.uuid = y.track_id
 ), legacy AS (
     SELECT DISTINCT ON (y.youtube_video_id) y.track_id, y.youtube_video_id, y.is_manually_edited
     FROM grow_song y JOIN the_music_tree_genre_kit_track t ON t.uuid = y.track_id
-    WHERE t.user_id IS NOT DISTINCT FROM %(user)s AND y.musicbrainz_recording_id IS NULL AND y.youtube_video_id IS NOT NULL
+    WHERE y.musicbrainz_recording_id IS NULL AND y.youtube_video_id IS NOT NULL
     ORDER BY y.youtube_video_id, y.track_id
 ), candidate AS (
     SELECT DISTINCT ON (youtube_video_id) mbid, youtube_video_id FROM matched
@@ -117,7 +117,7 @@ PLAYABLE = "{0}.youtube_video_id IS NOT NULL AND {0}.youtube_unplayable_reason I
 # A full run deletes every unlocked owner track missing from it; a delta run only the ones it lists.
 STALE_TRACKS = """CREATE TEMP TABLE stale AS
     SELECT y.track_id FROM grow_song y JOIN the_music_tree_genre_kit_track t ON t.uuid = y.track_id
-    WHERE t.user_id IS NOT DISTINCT FROM %(user)s AND NOT y.is_manually_edited
+    WHERE NOT y.is_manually_edited
         AND {missing}"""
 MISSING_FROM_FULL_RUN = "NOT EXISTS (SELECT 1 FROM song_import s WHERE s.track_id = y.track_id)"
 LISTED_IN_DELTA_RUN = """y.musicbrainz_recording_id IN (
@@ -216,7 +216,7 @@ STEPS = [
     (
         "insert_tracks",
         """INSERT INTO the_music_tree_genre_kit_track (uuid, created_on, play_count, title, user_id)
-    SELECT track_id, now(), 0, title, %(user)s FROM changed_song WHERE is_new
+    SELECT track_id, now(), 0, title, NULL FROM changed_song WHERE is_new
     ORDER BY track_id""",
     ),
     (
@@ -241,7 +241,7 @@ STEPS = [
         ) s
         JOIN (
             SELECT DISTINCT ON (name) uuid, name FROM grow_artist
-            WHERE musicbrainz_artist_id IS NULL AND user_id IS NOT DISTINCT FROM %(user)s ORDER BY name, created_on
+            WHERE musicbrainz_artist_id IS NULL ORDER BY name, created_on
         ) l ON l.name = s.artist
         WHERE NOT EXISTS (SELECT 1 FROM grow_artist x WHERE x.musicbrainz_artist_id = s.mbid)
         ORDER BY s.mbid, l.uuid
@@ -251,7 +251,7 @@ STEPS = [
     (
         "insert_mbid_artists",
         """INSERT INTO grow_artist (uuid, created_on, name, user_id, musicbrainz_artist_id, ended)
-    SELECT gen_random_uuid(), now(), n.artist, %(user)s, n.mbid, false FROM (
+    SELECT gen_random_uuid(), now(), n.artist, NULL, n.mbid, false FROM (
         SELECT DISTINCT ON (artist_mbid) artist_mbid AS mbid, artist FROM changed_song
         WHERE artist_mbid IS NOT NULL ORDER BY artist_mbid, artist
     ) n
@@ -260,11 +260,11 @@ STEPS = [
     (
         "insert_legacy_artists",
         """INSERT INTO grow_artist (uuid, created_on, name, user_id, ended)
-    SELECT gen_random_uuid(), now(), n.artist, %(user)s, false
+    SELECT gen_random_uuid(), now(), n.artist, NULL, false
     FROM (SELECT DISTINCT artist FROM changed_song WHERE artist_mbid IS NULL) n
     WHERE NOT EXISTS (
         SELECT 1 FROM grow_artist a
-        WHERE a.name = n.artist AND a.musicbrainz_artist_id IS NULL AND a.user_id IS NOT DISTINCT FROM %(user)s
+        WHERE a.name = n.artist AND a.musicbrainz_artist_id IS NULL
     )""",
     ),
     # Upstream artist corrections reach existing tracks: every flagged song's track artists are re-synced.
@@ -276,7 +276,7 @@ STEPS = [
     LEFT JOIN (
         -- An MBID-less song never borrows an MBID artist's name: a namesake would be credited.
         SELECT DISTINCT ON (name) uuid, name FROM grow_artist
-        WHERE musicbrainz_artist_id IS NULL AND user_id IS NOT DISTINCT FROM %(user)s ORDER BY name, created_on
+        WHERE musicbrainz_artist_id IS NULL ORDER BY name, created_on
     ) n ON s.artist_mbid IS NULL AND n.name = s.artist
     WHERE s.artist_changed""",
     ),
@@ -390,7 +390,7 @@ AFTER_STALE_STEPS = [
         "genreless_playlist",
         """CREATE TEMP TABLE genreless_playlist AS
     SELECT cp.playlist_id FROM grow_criteria_playlist cp JOIN the_music_tree_genre_kit_playlist p ON p.uuid = cp.playlist_id
-    WHERE cp.criteria_id IS NULL AND cp.type_id = %(genre_type)s AND p.user_id IS NOT DISTINCT FROM %(user)s""",
+    WHERE cp.criteria_id IS NULL AND cp.type_id = %(genre_type)s """,
     ),
     (
         "desired_rel",
@@ -420,7 +420,7 @@ AFTER_STALE_STEPS = [
         "insert_playlist_rels",
         """INSERT INTO the_music_tree_genre_kit_track_playlist_rel
             (created_on, playlist_id, track_id, user_id, position, genre_id)
-        SELECT now(), d.playlist_id, d.track_id, %(user)s, NULL::integer, d.genre_id
+        SELECT now(), d.playlist_id, d.track_id, NULL, NULL::integer, d.genre_id
         FROM desired_rel d
         WHERE NOT EXISTS (
             SELECT 1 FROM the_music_tree_genre_kit_track_playlist_rel r
@@ -441,7 +441,7 @@ AFTER_STALE_STEPS = [
         "insert_history",
         f"""INSERT INTO grow_history_entry
         (uuid, created_on, object_pk, action, old_value, new_value, content_type_id, user_id, actor_id)
-    SELECT {UUID7}, now(), c.track_id, %(genre_changed)s, o.name, n.name, %(content_type)s, %(user)s, NULL
+    SELECT {UUID7}, now(), c.track_id, %(genre_changed)s, o.name, n.name, %(content_type)s, NULL, NULL
     FROM track_change c
     LEFT JOIN grow_criteria o ON o.uuid = c.old_genre_id
     LEFT JOIN grow_criteria n ON n.uuid = c.new_genre_id
@@ -499,9 +499,11 @@ def merge_song_import_run(
     with no genre and counted as skipped. Reviewed assignments are published after the songs exist, in the same
     transaction. A run without review metadata is rejected.
     """
+    if user_id is not None:
+        # Catalogue rows have no owner: a non-null id comes from a producer that still scopes imports by user.
+        raise ValueError("song import runs are global; user_id must be None")
     params = {
         "run": run_id,
-        "user": user_id,
         "genre_changed": HistoryAction.GENRE_CHANGED.value,
         "genre_type": CriteriaTypePks.GENRE.value,
         "content_type": ContentType.objects.get_for_model(Song).pk,
@@ -543,9 +545,7 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         lock_catalogue_sources()
         with report_step("validate_parts"):
             require_complete_run(run)
-        if not CriteriaPlaylist.objects.filter(
-            user_id=params["user"], criteria__isnull=True, type_id=params["genre_type"]
-        ).exists():
+        if not CriteriaPlaylist.objects.filter(criteria__isnull=True, type_id=params["genre_type"]).exists():
             # Without it the song import files no genreless song in any playlist, and says nothing.
             raise ValueError("genre tree not imported: genreless playlist missing")
         dataset = stack.enter_context(

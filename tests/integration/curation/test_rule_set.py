@@ -19,7 +19,7 @@ A, B = "Q999991001", "Q999991002"
 
 
 def _exclude(list_name: str, item_id: str) -> None:
-    CurationEntry.objects.create(user=None, list_name=list_name, key=item_id, values={}, reason="r")
+    CurationEntry.objects.create(list_name=list_name, key=item_id, values={}, reason="r")
 
 
 def _root(item_id: str) -> None:
@@ -28,12 +28,12 @@ def _root(item_id: str) -> None:
 
 def _edge(relation: str, item_id: str, target_item_id: str, action: str = "assert") -> None:
     GenreEdgeRule.objects.bulk_create(
-        [GenreEdgeRule(user=None, relation=relation, item_id=item_id, target_item_id=target_item_id, action=action)]
+        [GenreEdgeRule(relation=relation, item_id=item_id, target_item_id=target_item_id, action=action)]
     )
 
 
 def _violations() -> list:
-    return find_rule_set_violations(CurationEntry.objects.filter(user=None), GenreEdgeRule.objects.filter(user=None))
+    return find_rule_set_violations(CurationEntry.objects.filter(), GenreEdgeRule.objects.filter())
 
 
 class TestLocationAliasViolations(AppTestCase):
@@ -45,7 +45,7 @@ class TestLocationAliasViolations(AppTestCase):
             CurationEntry.objects.upsert(name, {"alias_qid": B, "canonical_qid": c, "reason": "Same place"})
 
         CurationEntry.objects.bulk_create(
-            [CurationEntry(user=None, list_name=name, key=B, values={"canonical_qid": c}, reason="Same place")]
+            [CurationEntry(list_name=name, key=B, values={"canonical_qid": c}, reason="Same place")]
         )
         [violation] = _violations()
         assert violation.kind == name
@@ -62,7 +62,7 @@ class TestLocationAliasViolations(AppTestCase):
             with self.subTest(values=values, reason=reason):
                 CurationEntry.objects.filter(list_name="location_aliases").delete()
                 CurationEntry.objects.bulk_create(
-                    [CurationEntry(user=None, list_name="location_aliases", key=A, values=values, reason=reason)]
+                    [CurationEntry(list_name="location_aliases", key=A, values=values, reason=reason)]
                 )
                 response = self.api_client.get(path=reverse("curation-export"))
                 assert response.status_code == status.HTTP_409_CONFLICT
@@ -83,7 +83,7 @@ class TestRootRegionalConflict(AppTestCase):
 
         with self.assertRaises(RowConflict):
             check_edit(
-                CurationEntry.objects.filter(user=None),
+                CurationEntry.objects.filter(),
                 "global_roots",
                 {"item_id": A, "decision_id": "d", "decision_source": "gold", "reason": "r"},
             )
@@ -115,7 +115,7 @@ class TestExcludedEdgeConflict(AppTestCase):
         GenreEdgeRule.objects.upsert("classification", A, B, action="assert", reason="r")
 
         with self.assertRaises(RowConflict):
-            check_edit(CurationEntry.objects.filter(user=None), "theme_genres", {"item_id": A, "reason": "r"})
+            check_edit(CurationEntry.objects.filter(), "theme_genres", {"item_id": A, "reason": "r"})
 
     def test_unrelated_stored_violation_then_edit_still_allowed(self):
         _exclude("theme_genres", A)
@@ -148,7 +148,6 @@ class TestStoredViolationsDontBlockOthers(AppTestCase):
 
 def _graph(list_name: str, key: str, decision: str, **values: str | bool) -> None:
     CurationEntry.objects.create(
-        user=None,
         list_name=list_name,
         key=key,
         values={**values, "decision_id": decision, "decision_source": "gold"},
@@ -251,7 +250,6 @@ class TestMergeLocals(AppTestCase):
 
     def test_merge_local_declared_by_addition_list_then_no_violation(self):
         CurationEntry.objects.create(
-            user=None,
             list_name="genre_additions",
             key="LOCAL:x",
             values={
@@ -271,7 +269,6 @@ class TestMergeLocals(AppTestCase):
 
     def test_derivation_local_declared_by_addition_list_then_no_violation(self):
         CurationEntry.objects.create(
-            user=None,
             list_name="genre_additions",
             key="LOCAL:x",
             values={
@@ -306,7 +303,6 @@ class TestLocalGenreGuards(AppTestCase):
 
         ModelFixtureFactory(None).create_genre("X", wikidata_id=item_id)
         CurationEntry.objects.create(
-            user=None,
             list_name="genre_additions",
             key=item_id,
             values={
@@ -323,7 +319,6 @@ class TestLocalGenreGuards(AppTestCase):
 
     def test_unplaced_declared_local_then_violation(self):
         CurationEntry.objects.create(
-            user=None,
             list_name="genre_additions",
             key="LOCAL:x",
             values={
@@ -344,14 +339,14 @@ class TestLocalGenreGuards(AppTestCase):
         self._held()
         entry = CurationEntry.objects.get(list_name="genre_additions", key="LOCAL:x")
 
-        assert "LOCAL:x" in find_graph_removal_error(CurationEntry.objects.filter(user=None), entry)
+        assert "LOCAL:x" in find_graph_removal_error(CurationEntry.objects.filter(), entry)
 
     def test_deleting_root_of_held_genre_then_conflict(self):
 
         self._held()
         entry = CurationEntry.objects.get(list_name="global_roots", key="LOCAL:x")
 
-        assert "LOCAL:x" in find_graph_removal_error(CurationEntry.objects.filter(user=None), entry)
+        assert "LOCAL:x" in find_graph_removal_error(CurationEntry.objects.filter(), entry)
 
     def test_deleting_addition_without_genre_then_allowed(self):
 
@@ -361,7 +356,7 @@ class TestLocalGenreGuards(AppTestCase):
         CurationEntry.objects.filter(list_name="global_roots", key="LOCAL:x").delete()
         entry = CurationEntry.objects.get(list_name="genre_additions", key="LOCAL:x")
 
-        assert find_graph_removal_error(CurationEntry.objects.filter(user=None), entry) is None
+        assert find_graph_removal_error(CurationEntry.objects.filter(), entry) is None
 
 
 class TestGenreAdditionsKinds(AppTestCase):
@@ -369,7 +364,7 @@ class TestGenreAdditionsKinds(AppTestCase):
         _graph("genre_additions", "LOCAL:g", "d1", is_overview=False, label="G")
         _graph("genre_additions", "LOCAL:o", "d2", is_overview=True, label="O")
 
-        known = known_global_genres(CurationEntry.objects.filter(user=None), {"LOCAL:g", "LOCAL:o"})
+        known = known_global_genres(CurationEntry.objects.filter(), {"LOCAL:g", "LOCAL:o"})
 
         assert known == {"LOCAL:g"}
 
@@ -377,7 +372,7 @@ class TestGenreAdditionsKinds(AppTestCase):
         _graph("genre_additions", "LOCAL:g", "d1", is_overview=False, label="G")
         _graph("genre_additions", "LOCAL:o", "d2", is_overview=True, label="O")
 
-        kinds = known_kinds(CurationEntry.objects.filter(user=None), {"LOCAL:g", "LOCAL:o"})
+        kinds = known_kinds(CurationEntry.objects.filter(), {"LOCAL:g", "LOCAL:o"})
 
         assert (kinds["LOCAL:g"], kinds["LOCAL:o"]) == ("genre", "overview")
 
@@ -485,7 +480,7 @@ class TestIso3166QidViolations(AppTestCase):
             with self.subTest(values=values):
                 CurationEntry.objects.filter(list_name="iso_3166_qids").delete()
                 CurationEntry.objects.bulk_create(
-                    [CurationEntry(user=None, list_name="iso_3166_qids", key="IT-TO", values=values, reason="x")]
+                    [CurationEntry(list_name="iso_3166_qids", key="IT-TO", values=values, reason="x")]
                 )
                 response = self.api_client.get(path=reverse("curation-export"))
                 assert response.status_code == status.HTTP_409_CONFLICT

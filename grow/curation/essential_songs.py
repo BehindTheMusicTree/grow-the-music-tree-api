@@ -12,7 +12,7 @@ def _check_required(required_mbids: Iterable[str]) -> None:
     mbids = list(required_mbids)
     found = {
         str(m)
-        for m in Song.objects.filter(user=None, musicbrainz_recording_id__in=mbids).values_list(
+        for m in Song.objects.filter(musicbrainz_recording_id__in=mbids).values_list(
             "musicbrainz_recording_id", flat=True
         )
     }
@@ -34,18 +34,16 @@ def apply_essential_songs(item_ids: Iterable[str], required_mbids: Iterable[str]
         # The graph identity comes first: a Wikidata genre the graph import created carries its QID as
         # `genre_graph_id` only, so a `wikidata_id` lookup alone cannot find it (and would make its entries read-only).
         genre = (
-            Genre.objects.filter(user=None, genre_graph_id=item_id).first()
-            or Genre.objects.filter(user=None, wikidata_id=item_id).first()
+            Genre.objects.filter(genre_graph_id=item_id).first() or Genre.objects.filter(wikidata_id=item_id).first()
         )
         if genre is None:
             raise InvalidRow({"item_id": f"{item_id} is not a genre in grow"})
         entries = sorted(
-            CurationEntry.objects.filter(user=None, list_name=LIST_NAME, key__startswith=f"{item_id}{KEY_SEPARATOR}"),
+            CurationEntry.objects.filter(list_name=LIST_NAME, key__startswith=f"{item_id}{KEY_SEPARATOR}"),
             key=lambda entry: (int(entry.values["position"]), entry.key),
         )
         mbids = [entry.key.split(KEY_SEPARATOR)[1] for entry in entries]
         songs = {
-            str(song.musicbrainz_recording_id): song
-            for song in Song.objects.filter(user=None, musicbrainz_recording_id__in=mbids)
+            str(song.musicbrainz_recording_id): song for song in Song.objects.filter(musicbrainz_recording_id__in=mbids)
         }
         Genre.objects.set_essential_songs(genre, [songs[mbid] for mbid in mbids if mbid in songs])

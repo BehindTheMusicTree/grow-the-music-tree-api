@@ -1,6 +1,5 @@
 from typing import Any
 
-from django.conf import settings
 from django.db import models
 from the_music_tree_api_kit.private_unique_resource.PrivateUniqueResource import PrivateUniqueResource
 from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS, KEY_MAX_LENGTH
@@ -16,15 +15,14 @@ class CurationEntry(PrivateUniqueResource):
     columns tab-joined for a composite key; `values` holds the other non-reason columns.
     """
 
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="%(class)ss", null=True, blank=True
-    )
     list_name = models.CharField(max_length=64, choices=[(name, name) for name in CURATION_LISTS])
     key = models.CharField(max_length=KEY_MAX_LENGTH)
     values = models.JSONField(default=dict, blank=True)
     reason = models.TextField(blank=True, default="")
 
     objects: CurationEntryManager = CurationEntryManager()
+
+    user = None  # ownerless catalogue row, field inherited from PrivateModel (#898)
 
     class Meta:
         db_table = "grow_curation_entry"

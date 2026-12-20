@@ -75,7 +75,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         )
         slug = slug.strip("-") or "genre"
         taken = set(
-            CurationEntry.objects.filter(user=None, list_name__in=(*ADDITION_LISTS, GLOBAL_ROOTS_LIST)).values_list(
+            CurationEntry.objects.filter(list_name__in=(*ADDITION_LISTS, GLOBAL_ROOTS_LIST)).values_list(
                 "key", flat=True
             )
         )
@@ -163,9 +163,9 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     def _place_global_by_id(
         item_id: str, parent_item_id: str | None, actor: Any, *, former: frozenset[str] = frozenset()
     ) -> None:
-        roots = CurationEntry.objects.filter(user=None, list_name=GLOBAL_ROOTS_LIST, key=item_id)
+        roots = CurationEntry.objects.filter(list_name=GLOBAL_ROOTS_LIST, key=item_id)
         asserts = list(classification_asserts().filter(item_id=item_id))
-        kinds = known_kinds(CurationEntry.objects.filter(user=None), {rule.target_item_id for rule in asserts})
+        kinds = known_kinds(CurationEntry.objects.all(), {rule.target_item_id for rule in asserts})
         try:
             if parent_item_id is None:
                 # Memberships of overviews stay; a root has no classification under a genre.
@@ -280,7 +280,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
     @staticmethod
     def _relabel_addition(instance: Genre, actor: Any) -> None:
-        entry = CurationEntry.objects.filter(user=None, list_name="genre_additions", key=instance.wikidata_id).first()
+        entry = CurationEntry.objects.filter(list_name="genre_additions", key=instance.wikidata_id).first()
         # An overview keeps its "music of ..." label: the Silver step rejects any other.
         if entry is not None and not entry.values.get("is_overview"):
             upsert_admin_rule("genre_additions", {**entry.row, "label": instance.name}, actor)
@@ -301,9 +301,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             return parent
 
         # A regional child's classification under a deleted node is only dropped: it is not a global placement.
-        regional_items = set(
-            self.filter(user=None, tree_name=CriteriaTreeName.REGIONAL).values_list("wikidata_id", flat=True)
-        )
+        regional_items = set(self.filter(tree_name=CriteriaTreeName.REGIONAL).values_list("wikidata_id", flat=True))
         for item_id in sorted(gone):
             new_parent = survivor(item_id)
             for rule in list(find_edge_rules(item_id)):
@@ -317,7 +315,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 if places_child:
                     self._place_global_by_id(rule.item_id, new_parent, actor)
             for entry in list(
-                CurationEntry.objects.filter(user=None, key=item_id, list_name__in=[*ADDITION_LISTS, GLOBAL_ROOTS_LIST])
+                CurationEntry.objects.filter(key=item_id, list_name__in=[*ADDITION_LISTS, GLOBAL_ROOTS_LIST])
             ):
                 CurationEntry.objects.delete_instance(entry, actor=actor)
 
@@ -343,13 +341,13 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             upsert_admin_rule(POP_SIDE_LIST, row, actor)
             return
         entries = CurationEntry.objects.filter(
-            user=None, list_name=POP_SIDE_LIST, key=KEY_SEPARATOR.join((root_item_id, instance.wikidata_id))
+            list_name=POP_SIDE_LIST, key=KEY_SEPARATOR.join((root_item_id, instance.wikidata_id))
         )
         for entry in entries:
             CurationEntry.objects.delete_instance(entry, actor=actor)
 
-    def assert_required_roots_present(self, user: Any) -> None:
-        existing_root_names = set(self.get_roots(user).filter(is_excluded=False).values_list("_name", flat=True))
+    def assert_required_roots_present(self) -> None:
+        existing_root_names = set(self.filter(parent__isnull=True, is_excluded=False).values_list("_name", flat=True))
         missing_root_names = sorted(REQUIRED_ROOT_GENRE_NAMES - existing_root_names)
         if missing_root_names:
             names = ", ".join(f'"{name}"' for name in missing_root_names)
@@ -421,10 +419,9 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         self._lock_curation_writes(actor)
         self._release_local_items(instances, actor)
         content_type = ContentType.objects.get_for_model(self.model)
-        required_root_owners = {i.user_id: i.user for i in instances if self._is_required_root(i)}
+        root_required = any(self._is_required_root(i) for i in instances)
         HistoryEntry.objects.bulk_create(
             HistoryEntry(
-                user_id=instance.user_id,
                 content_type=content_type,
                 content_uuid=instance.pk,
                 action=HistoryAction.DELETED,
@@ -434,8 +431,8 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             for instance in instances
         )
         super().delete_instances(instances, actor=actor)
-        for user in required_root_owners.values():
-            self.assert_required_roots_present(user)
+        if root_required:
+            self.assert_required_roots_present()
 
     def _repoint_tracks(self, source_pks: set[Any], target_pk: Any | None) -> None:
         # A song is attributed only through `set_song_genre`, which needs an active graph node, and `_refuse_graph_genres`
@@ -464,14 +461,14 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 )
             self._upsert_rule(instance, EXCLUDED_GENRE_LISTS[category], actor)
         if was_required_root:
-            self.assert_required_roots_present(instance.user)
+            self.assert_required_roots_present()
         HistoryEntry.objects.record(instance, action=HistoryAction.EXCLUDED, actor=actor)
         return instance
 
-    def get_name_conflict_groups(self, user: Any) -> list[dict[str, Any]]:
+    def get_name_conflict_groups(self) -> list[dict[str, Any]]:
         """Groups each import-flagged genre (named `"<base> (<wikidata_id>)"`, see the genre kit's
         `_disambiguate_conflicting_names`) with every genre whose name is its base name."""
-        flagged = list(self.filter(user=user, has_name_conflict=True))
+        flagged = list(self.filter(has_name_conflict=True))
         base_names = {genre.pk: genre.name.removesuffix(f" ({genre.wikidata_id})") for genre in flagged}
         groups: dict[str, dict[str, Any]] = {}
         for genre in flagged:
@@ -479,17 +476,17 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             groups.setdefault(base_name.lower(), {"name": base_name, "genres": []})["genres"].append(genre)
         for group in groups.values():
             group["genres"] = [
-                *self.filter(user=user, _name__iexact=group["name"]).exclude(pk__in=base_names),
+                *self.filter(_name__iexact=group["name"]).exclude(pk__in=base_names),
                 *group["genres"],
             ]
         return sorted(groups.values(), key=lambda group: group["name"].lower())
 
     @transaction.atomic
-    def validate_name_conflict_group(self, user: Any, names: dict[Any, str], actor: Any = None) -> None:
+    def validate_name_conflict_group(self, names: dict[Any, str], actor: Any = None) -> None:
         """Applies the admin's final `names` (uuid -> name) to a conflict group and marks each of its
         flagged genres as reviewed: renamed ones via `_on_renamed`, unchanged ones here."""
         self._lock_curation_writes(actor)
-        genres = {genre.uuid: genre for genre in self.filter(user=user, uuid__in=names)}
+        genres = {genre.uuid: genre for genre in self.filter(uuid__in=names)}
         missing = [str(uuid) for uuid in names if uuid not in genres]
         if missing:
             raise AppValidationException(
@@ -501,7 +498,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         base_model = (self.model._meta.get_parent_list() or [self.model])[-1]
         taken = {
             name.lower()
-            for name in base_model._base_manager.filter(user=user)
+            for name in base_model._base_manager.all()
             .exclude(pk__in=[genre.pk for genre in genres.values()])
             .values_list("_name", flat=True)
         }
@@ -543,13 +540,13 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                     ) from e
             raise invalid("display_label", message) from e
 
-    def get_unaccepted_roots(self, user: Any) -> list[Genre]:
-        return list(self.filter(user=user, is_unaccepted_root=True, is_excluded=False).order_by("_name"))
+    def get_unaccepted_roots(self) -> list[Genre]:
+        return list(self.filter(is_unaccepted_root=True, is_excluded=False).order_by("_name"))
 
     @transaction.atomic
-    def accept_roots(self, user: Any, uuids: list[Any], actor: Any = None) -> None:
+    def accept_roots(self, uuids: list[Any], actor: Any = None) -> None:
         self._lock_curation_writes(actor)
-        genres = {genre.uuid: genre for genre in self.filter(user=user, uuid__in=uuids, is_unaccepted_root=True)}
+        genres = {genre.uuid: genre for genre in self.filter(uuid__in=uuids, is_unaccepted_root=True)}
         missing = [str(uuid) for uuid in uuids if uuid not in genres]
         if missing:
             raise AppValidationException(
@@ -591,7 +588,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             if summary_changed or essential_songs_changed:
                 self._lock(updated)
         if was_required_root:
-            self.assert_required_roots_present(updated.user)
+            self.assert_required_roots_present()
         return updated
 
     def _essential_track_pks(self, instance: Genre) -> list[Any]:
@@ -609,7 +606,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             )
         kept = {str(song.musicbrainz_recording_id) for song in songs}
         stale = CurationEntry.objects.filter(
-            user=None, list_name="essential_songs", key__startswith=f"{instance.wikidata_id}{KEY_SEPARATOR}"
+            list_name="essential_songs", key__startswith=f"{instance.wikidata_id}{KEY_SEPARATOR}"
         )
         for entry in stale:
             if entry.key.split(KEY_SEPARATOR)[1] not in kept:
@@ -704,7 +701,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
     def region_map_genres(self, item_ids: set[str]) -> QuerySet[Genre]:
         """Resolve published graph identities, with a fallback for genres that have never been graph-bound."""
-        canonical = self.filter(user__isnull=True)
+        canonical = self.all()
         graph_match = canonical.filter(genre_graph_id=OuterRef("wikidata_id"))
         active = Q(genre_graph_id__isnull=False, graph_node__is_active=True)
         # A retired or hidden graph identity still owns its key.
@@ -741,7 +738,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         with transaction.atomic(savepoint=False), connection.cursor() as cursor:
             folded_query = fold_query(cursor, query)
             queryset = (
-                self.filter(user__isnull=True, folded_name__trigram_word_similar=folded_query)
+                self.filter(folded_name__trigram_word_similar=folded_query)
                 .exclude(root__genre__is_unaccepted_root=True)
                 .exclude(genre_graph_id__isnull=False, graph_node__is_active=False)
             )

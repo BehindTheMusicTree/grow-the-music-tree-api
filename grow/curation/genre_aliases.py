@@ -53,7 +53,7 @@ def search_alias_targets(query: str, limit: int) -> dict[str, Any]:
 
 
 def prepare_alias_write(row: dict[str, Any], entry: CurationEntry | None = None) -> dict[str, Any]:
-    lock_writes(CurationEntry.objects.filter(user=None))
+    lock_writes(CurationEntry.objects.all())
     old = entry.row if entry else {}
     old_id = old.get("target_item_id", "")
     old_label = old.get("wikidata_genre_name", "")
@@ -76,7 +76,7 @@ def apply_alias_report(exported_on: datetime, report: dict[str, Any], count: int
     """Apply a report inside the transaction that records the ImportRun."""
     lock_catalogue_sources()
     dataset = GenreGraphDataset.objects.select_for_update().filter(pk=DATASET_KEY).first()
-    entries = CurationEntry.objects.filter(user=None, list_name=GENRE_ALIAS_LIST)
+    entries = CurationEntry.objects.filter(list_name=GENRE_ALIAS_LIST)
     lock_writes(entries)
     state = CurationSyncState.objects.select_for_update().get(pk=CurationSyncState.load().pk)
     current = state.genre_alias_publication

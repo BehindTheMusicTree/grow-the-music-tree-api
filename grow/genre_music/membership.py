@@ -17,9 +17,6 @@ def exact_membership_counts() -> dict[int, int]:
     rows = (
         TrackPlaylistRel.objects.filter(
             same_genre,
-            user__isnull=True,
-            track__user__isnull=True,
-            playlist__user__isnull=True,
             playlist__criteria_playlist__type_id=int(CriteriaTypePks.GENRE),
         )
         .order_by()
@@ -34,10 +31,7 @@ def membership_bucket_counts(*, using: str = "default") -> dict:
     rows = (
         TrackPlaylistRel.objects.using(using)
         .filter(
-            user__isnull=True,
-            track__user__isnull=True,
             track__song__isnull=False,
-            playlist__user__isnull=True,
             playlist__criteria_playlist__type_id=int(CriteriaTypePks.GENRE),
         )
         .order_by()

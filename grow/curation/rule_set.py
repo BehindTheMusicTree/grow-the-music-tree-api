@@ -93,7 +93,7 @@ def known_global_genres(entries: models.QuerySet, items: Iterable[str]) -> set[s
     from grow.model.criteria.children.genre.Genre import Genre
 
     items = set(items)
-    genres = Genre.objects.filter(user=None, tree_name=CriteriaTreeName.GLOBAL, wikidata_id__in=items)
+    genres = Genre.objects.filter(tree_name=CriteriaTreeName.GLOBAL, wikidata_id__in=items)
     listed = entries.filter(list_name__in=GLOBAL_GENRE_LISTS, key__in=items)
     return (
         set(genres.values_list("wikidata_id", flat=True))
@@ -676,4 +676,4 @@ def find_stored_violations() -> list[Violation]:
     from grow.curation.edges import edge_rules
     from grow.model.curation.CurationEntry import CurationEntry
 
-    return find_rule_set_violations(CurationEntry.objects.filter(user=None), edge_rules())
+    return find_rule_set_violations(CurationEntry.objects.all(), edge_rules())

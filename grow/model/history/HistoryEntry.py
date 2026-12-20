@@ -19,9 +19,6 @@ class HistoryEntry(PrivateUniqueResource):
 
     # Time-ordered, like the song merge's bulk inserts: new entries append to the pkey btree instead of a random page.
     uuid = models.UUIDField(primary_key=True, default=uuid7, editable=False, unique=True)
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="%(class)ss", null=True, blank=True
-    )
 
     content_type = AppForeignKey(ContentType, on_delete=models.CASCADE)
     content_uuid = models.UUIDField(db_column="object_pk")
@@ -36,6 +33,8 @@ class HistoryEntry(PrivateUniqueResource):
     new_value = models.TextField(null=True, blank=True)
 
     objects: HistoryEntryManager = HistoryEntryManager()
+
+    user = None  # ownerless catalogue row, field inherited from PrivateModel (#898)
 
     class Meta:
         db_table = "grow_history_entry"

@@ -13,12 +13,12 @@ REASON = "grow admin edit by admin"
 
 
 def _rows(list_name: str) -> list[dict]:
-    return [entry.row for entry in CurationEntry.objects.filter(user=None, list_name=list_name, key__startswith="Q888")]
+    return [entry.row for entry in CurationEntry.objects.filter(list_name=list_name, key__startswith="Q888")]
 
 
 def _edges(relation: str | None = None) -> list[tuple]:
     """`(item_id, target_item_id, action)` of the test genres' edge rules."""
-    rules = GenreEdgeRule.objects.filter(user=None, item_id__startswith="Q888").order_by("item_id", "target_item_id")
+    rules = GenreEdgeRule.objects.filter(item_id__startswith="Q888").order_by("item_id", "target_item_id")
     if relation:
         rules = rules.filter(relation=relation)
     return [(r.item_id, r.target_item_id, r.action) for r in rules]
@@ -26,7 +26,7 @@ def _edges(relation: str | None = None) -> list[tuple]:
 
 def _roots() -> list[str]:
     """The test genres' accepted canonical roots (the `global_roots` list)."""
-    keys = CurationEntry.objects.filter(user=None, list_name="global_roots", key__startswith="Q888")
+    keys = CurationEntry.objects.filter(list_name="global_roots", key__startswith="Q888")
     return sorted(keys.values_list("key", flat=True))
 
 
@@ -36,9 +36,7 @@ class TestCase(GenreTestCase):
         self.rock = self.model_fixture_factory.create_genre("Rock", wikidata_id="Q888001")
         self.punk = self.model_fixture_factory.create_genre("Punk", wikidata_id="Q888002")
         # The migrations seed curated `LOCAL:` nodes: the assertions only look at the ones a test adds.
-        self.seeded_locals = set(
-            CurationEntry.objects.filter(user=None, key__startswith="LOCAL:").values_list("key", flat=True)
-        )
+        self.seeded_locals = set(CurationEntry.objects.filter(key__startswith="LOCAL:").values_list("key", flat=True))
 
     def test_list_by_wikidata_id_then_genre_with_its_qid(self):
         self._list_genres(wikidata_id="Q888002")
@@ -161,11 +159,11 @@ class TestCase(GenreTestCase):
         return Genre.objects.get(name=name)
 
     def _additions(self) -> dict[str, str]:
-        entries = CurationEntry.objects.filter(user=None, list_name="genre_additions", key__startswith="LOCAL:")
+        entries = CurationEntry.objects.filter(list_name="genre_additions", key__startswith="LOCAL:")
         return {e.key: e.row["label"] for e in entries if e.key not in self.seeded_locals}
 
     def _local_edges(self) -> list[tuple]:
-        rules = GenreEdgeRule.objects.filter(user=None).order_by("item_id", "target_item_id")
+        rules = GenreEdgeRule.objects.filter().order_by("item_id", "target_item_id")
         return [
             (r.item_id, r.target_item_id)
             for r in rules
@@ -460,9 +458,9 @@ class TestAdminCreatedGenreAdoption(GenreTestCase):
         created = Genre.objects.get(uuid=response.json()["uuid"])
         assert created.wikidata_id == "LOCAL:lol-music"
         assert created.is_manually_edited is True
-        additions = CurationEntry.objects.get(user=None, list_name="genre_additions", key="LOCAL:lol-music")
+        additions = CurationEntry.objects.get(list_name="genre_additions", key="LOCAL:lol-music")
         assert additions.row["label"] == "Lol Music"
-        edge = GenreEdgeRule.objects.get(user=None, relation="classification", item_id="LOCAL:lol-music")
+        edge = GenreEdgeRule.objects.get(relation="classification", item_id="LOCAL:lol-music")
         assert edge.target_item_id == "Q888001"
 
     def test_create_under_app_created_parent_then_ancestors_adopted(self):
@@ -473,7 +471,7 @@ class TestAdminCreatedGenreAdoption(GenreTestCase):
         assert response.status_code == status.HTTP_201_CREATED
         edges = dict(
             GenreEdgeRule.objects.filter(
-                user=None, relation="classification", item_id__in=["LOCAL:mid", "LOCAL:leaf"]
+                relation="classification", item_id__in=["LOCAL:mid", "LOCAL:leaf"]
             ).values_list("item_id", "target_item_id")
         )
         assert edges == {"LOCAL:mid": "Q888001", "LOCAL:leaf": "LOCAL:mid"}
@@ -488,7 +486,6 @@ class TestAdminCreatedGenreAdoption(GenreTestCase):
     def test_create_with_slug_taken_by_existing_genre_or_seeded_list_then_suffixed(self):
         self.model_fixture_factory.create_genre("Squatter", wikidata_id="LOCAL:lol-music")
         CurationEntry.objects.create(
-            user=None,
             list_name="genre_additions",
             key="LOCAL:lol-music-2",
             values={"is_overview": False, "label": "X", "decision_id": "d", "decision_source": "s"},

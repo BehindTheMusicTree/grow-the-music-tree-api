@@ -108,7 +108,6 @@ JOIN {Criteria._meta.db_table} criteria ON criteria.{Criteria._meta.pk.column} =
 JOIN {GenreGraphNode._meta.db_table} node
     ON node.id = criteria.graph_node_id AND node.dataset_id = %(dataset)s AND node.is_active
 LEFT JOIN totals ON totals.ancestor_id = node.id
-WHERE criteria.user_id IS NULL
 ORDER BY genre.{Genre._meta.pk.column}
 """
 
@@ -137,7 +136,7 @@ def grouped_rollup(exact_counts):
 
 
 def genre_tree(revision):
-    genres = Genre.objects.filter(user__isnull=True, is_excluded=False).exclude(graph_node__is_active=False)
+    genres = Genre.objects.filter(is_excluded=False).exclude(graph_node__is_active=False)
     rows = (
         genres.annotate(views_count=Coalesce(F("criteria_playlist__views_count"), 0))
         .order_by("pk")

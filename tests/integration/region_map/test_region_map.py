@@ -314,8 +314,8 @@ class TestRegionMapGenres(AppTestCase):
         assert_response_matches_schema(response, self.URL)
 
     def test_lists_referenced_genres_only_and_skips_unknown_ids(self):
-        chanson = self.model_fixture_factory.create_genre("Chanson", user=None, wikidata_id="Q1")
-        self.model_fixture_factory.create_genre("Unreferenced", user=None, wikidata_id="Q2")
+        chanson = self.model_fixture_factory.create_genre("Chanson", wikidata_id="Q1")
+        self.model_fixture_factory.create_genre("Unreferenced", wikidata_id="Q2")
         self._index_with(genres=["Q1", "Q404"])
 
         response = self.public.get(self.URL)
@@ -334,7 +334,7 @@ class TestRegionMapGenres(AppTestCase):
         ]
 
     def test_overview_is_included(self):
-        self.model_fixture_factory.create_genre("Music of France", user=None, wikidata_id="Q9")
+        self.model_fixture_factory.create_genre("Music of France", wikidata_id="Q9")
         self._index_with(genres=[], overview="Q9")
 
         assert [row["itemId"] for row in self.public.get(self.URL).json()] == ["Q9"]
@@ -351,7 +351,7 @@ class TestRegionMapGenres(AppTestCase):
         assert [(row["itemId"], row["uuid"]) for row in self.public.get(self.URL).json()] == [("Q1", str(bound.uuid))]
 
     def test_conditional_response_skips_cached_payload_and_serialization(self):
-        self.model_fixture_factory.create_genre("Chanson", user=None, wikidata_id="Q1")
+        self.model_fixture_factory.create_genre("Chanson", wikidata_id="Q1")
         self._index_with(genres=["Q1"])
         initial = self.public.get(self.URL)
         cache.clear()
@@ -376,7 +376,7 @@ class TestRegionMapGenres(AppTestCase):
         assert response["ETag"] != initial["ETag"]
 
     def test_rename_invalidates_cached_lexicon(self):
-        genre = self.model_fixture_factory.create_genre("Chanson", user=None, wikidata_id="Q1")
+        genre = self.model_fixture_factory.create_genre("Chanson", wikidata_id="Q1")
         self._index_with(genres=["Q1"])
         initial = self.public.get(self.URL)
         assert initial.json()[0]["name"] == "Chanson"

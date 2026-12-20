@@ -19,7 +19,7 @@ class TestCase(AppTestCase):
         self.entries.filter(key=REGGAE).delete()
 
     def test_canonical_overrides_rules_and_reviews_then_forced_canonical_genres(self):
-        self.entries.create(user=None, list_name="canonical_overrides", key=REGGAE, values={}, reason="r")
+        self.entries.create(list_name="canonical_overrides", key=REGGAE, values={}, reason="r")
         self.reviews.create(
             list_name="canonical_overrides", key=REGGAE, column="item_id", item_id=REGGAE, reason="missing"
         )

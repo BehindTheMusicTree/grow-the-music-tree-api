@@ -30,7 +30,7 @@ CHECK = f"""WITH policies AS MATERIALIZED (
         count(*) AS n
     FROM {sql.CREDIT} c JOIN {sql.SONG} s ON s.track_id = c.track_id JOIN {sql.TRACK} t ON t.uuid = s.track_id
     LEFT JOIN {sql.ATTRIBUTION} a ON a.track_id = c.track_id AND a.dataset_id = 'grow'
-    WHERE t.user_id IS NULL GROUP BY 1, 2, 3, 4, 5
+    GROUP BY 1, 2, 3, 4, 5
 ), keys AS (
     SELECT artist_id, node_id FROM policies UNION SELECT artist_id, node_id FROM {sql.BASE}
 ), codes AS (

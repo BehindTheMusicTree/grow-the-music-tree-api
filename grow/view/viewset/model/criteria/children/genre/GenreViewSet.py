@@ -16,7 +16,6 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
-from the_music_tree_api_kit.private.get_request_owner import get_request_owner
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
 from the_music_tree_genre_kit.playlist.Playlist import Playlist
@@ -221,7 +220,7 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
 
     @staticmethod
     def _selection_count_songs(artist):
-        songs = Song.objects.filter(user__isnull=True)
+        songs = Song.objects.all()
         return songs if artist is None else songs.filter(artists=artist)
 
     @staticmethod
@@ -304,7 +303,7 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
 
     @action(detail=False, methods=["get"], url_path="name-conflicts", pagination_class=None)
     def name_conflicts(self, request: Request) -> Response:
-        groups = Genre.objects.get_name_conflict_groups(get_request_owner(request))
+        groups = Genre.objects.get_name_conflict_groups()
         return Response(data=GenreNameConflictGroupSerializer(groups, many=True).data)
 
     @action(detail=False, methods=["post"], url_path="name-conflicts/validate")
@@ -312,7 +311,6 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         serializer = GenreNameConflictValidateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         Genre.objects.validate_name_conflict_group(
-            get_request_owner(request),
             {genre["uuid"]: genre["name"] for genre in serializer.validated_data["genres"]},
             **self._get_manager_write_kwargs(request),
         )
@@ -320,7 +318,7 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
 
     @action(detail=False, methods=["get"], url_path="unaccepted-roots", pagination_class=None)
     def unaccepted_roots(self, request: Request) -> Response:
-        genres = Genre.objects.get_unaccepted_roots(get_request_owner(request))
+        genres = Genre.objects.get_unaccepted_roots()
         return Response(data=GenreSimpleSerializer(genres, many=True).data)
 
     @action(detail=False, methods=["post"], url_path="unaccepted-roots/accept")
@@ -328,7 +326,6 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         serializer = GenreUnacceptedRootAcceptSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         Genre.objects.accept_roots(
-            get_request_owner(request),
             [genre["uuid"] for genre in serializer.validated_data["genres"]],
             **self._get_manager_write_kwargs(request),
         )

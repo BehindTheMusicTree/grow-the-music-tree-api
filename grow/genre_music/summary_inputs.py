@@ -48,7 +48,7 @@ def summary_inputs(playlist_ids):
     closure_version = Subquery(GenreTreeVersion.objects.filter(pk=1).values("closure_token"))
     # Typed: as the first UNION branch, an untyped NULL would make Postgres type the column as text.
     null_uuid = Cast(Value(None), UUIDField())
-    graph = GenrePlaylist.objects.filter(user__isnull=True).annotate(
+    graph = GenrePlaylist.objects.all().annotate(
         input_kind=Value(0),
         input_version=version,
         catalogue_count=Value(0, output_field=IntegerField()),

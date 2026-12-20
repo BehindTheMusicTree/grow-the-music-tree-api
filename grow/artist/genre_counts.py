@@ -20,17 +20,13 @@ def artist_genre_counts(artist_id: str) -> list[dict]:
     selections = genre_selections()
     exact = artist_exact_counts(artist_uuid)
     if not exact:
-        if not Artist.objects.filter(user__isnull=True, uuid=artist_uuid).exists():
+        if not Artist.objects.filter(uuid=artist_uuid).exists():
             raise NotFound
         return []
     catalogue = artist_nonzero_catalogue_counts(exact, selections)
     playlists = {genre: selections.playlists.get(genre) for genre in catalogue if genre is not None}
     if exact.get(None):
-        playlists[None] = (
-            GenrePlaylist.objects.filter(user__isnull=True, criteria__isnull=True)
-            .values_list("uuid", flat=True)
-            .first()
-        )
+        playlists[None] = GenrePlaylist.objects.filter(criteria__isnull=True).values_list("uuid", flat=True).first()
     memberships = playlist_counts(artist_uuid, selections)
     result = []
     for genre, uuid in playlists.items():

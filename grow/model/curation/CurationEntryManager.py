@@ -59,7 +59,7 @@ def deferred_overview_labels() -> Iterator[None]:
 
     from .CurationEntry import CurationEntry
 
-    lock_writes(CurationEntry.objects.filter(user=None), projects_names=True)
+    lock_writes(CurationEntry.objects.all(), projects_names=True)
     batch = _Batch(state=overview_label_state())
     token = _DEFERRED_OVERVIEW_LABELS.set(batch)
     try:
@@ -87,10 +87,10 @@ class CurationEntryManager(StandardResourceManager):
         """Text of a history snapshot holding `column: value`, to filter history without parsing JSON."""
         return json.dumps({column: value})[1:-1]
 
-    def _lock_overview_names(self, list_name: str, user_id: Any) -> bool:
-        if list_name != "label_overrides" or user_id is not None:
+    def _lock_overview_names(self, list_name: str) -> bool:
+        if list_name != "label_overrides":
             return False
-        lock_writes(self.filter(user=None), projects_names=True)
+        lock_writes(self.all(), projects_names=True)
         return True
 
     @staticmethod
@@ -111,7 +111,7 @@ class CurationEntryManager(StandardResourceManager):
 
     @transaction.atomic
     def create(self, actor: Any = None, **kwargs) -> CurationEntry:
-        refresh = self._lock_overview_names(kwargs["list_name"], kwargs.get("user_id", kwargs.get("user")))
+        refresh = self._lock_overview_names(kwargs["list_name"])
         if refresh:
             self._check_overview_label(None, kwargs["key"], kwargs["values"])
         instance = super().create(**kwargs)
@@ -123,10 +123,10 @@ class CurationEntryManager(StandardResourceManager):
         return instance
 
     def _clear_alias_review(self, instance: CurationEntry) -> None:
-        if instance.list_name == GENRE_ALIAS_LIST and instance.user_id is None:
+        if instance.list_name == GENRE_ALIAS_LIST:
             from grow.model.curation.CurationReviewItem import CurationReviewItem
 
-            lock_writes(self.filter(user=None))
+            lock_writes(self.all())
             CurationReviewItem.objects.filter(
                 list_name=GENRE_ALIAS_LIST, key=instance.key, reason__in=CurationReviewItem.GENRE_ALIAS_REASONS
             ).delete()
@@ -134,7 +134,7 @@ class CurationEntryManager(StandardResourceManager):
     @transaction.atomic
     def update_instance(self, instance: CurationEntry, actor: Any = None, **kwargs) -> CurationEntry:
         self._clear_alias_review(instance)
-        refresh = self._lock_overview_names(instance.list_name, instance.user_id)
+        refresh = self._lock_overview_names(instance.list_name)
         if refresh:
             self._check_overview_label(
                 instance.key, kwargs.get("key", instance.key), kwargs.get("values", instance.values)
@@ -155,7 +155,7 @@ class CurationEntryManager(StandardResourceManager):
     @transaction.atomic
     def delete_instance(self, instance: CurationEntry, actor: Any = None) -> None:
         self._clear_alias_review(instance)
-        refresh = self._lock_overview_names(instance.list_name, instance.user_id)
+        refresh = self._lock_overview_names(instance.list_name)
         HistoryEntry.objects.record(
             instance, action=HistoryAction.DELETED, actor=actor, old_value=self._snapshot(instance)
         )
@@ -168,12 +168,10 @@ class CurationEntryManager(StandardResourceManager):
         self, list_name: str, row: dict[str, Any], actor: Any = None, *, defer_location_alias_check: bool = False
     ) -> UpsertResult:
         """Creates or updates the canonical entry with `row`'s key, recording history. Raises `InvalidRow`."""
-        parsed, entry = check_upsert(
-            self.filter(user=None), list_name, row, defer_location_alias_check=defer_location_alias_check
-        )
+        parsed, entry = check_upsert(self.all(), list_name, row, defer_location_alias_check=defer_location_alias_check)
         fields = {"values": parsed.values, "reason": parsed.reason}
         if entry is None:
-            self.create(actor=actor, user=None, list_name=list_name, key=parsed.key, **fields)
+            self.create(actor=actor, list_name=list_name, key=parsed.key, **fields)
             return "created"
         if all(getattr(entry, k) == v for k, v in fields.items()):
             return "unchanged"

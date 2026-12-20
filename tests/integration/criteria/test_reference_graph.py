@@ -82,8 +82,8 @@ def reference_configuration(db):
     # Response snapshots must own their transaction; transaction tests flush migration seeds.
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    if not GenrePlaylist.objects.filter(user=None, criteria=None).exists():
-        GenrePlaylist.objects.create(user=None, criteria=None, type_id=0)
+    if not GenrePlaylist.objects.filter(criteria=None).exists():
+        GenrePlaylist.objects.create(criteria=None, type_id=0)
 
 
 def assignment_revision(song_id):
@@ -212,9 +212,7 @@ def test_conflict_group_swap_of_overview_labels_is_accepted(payload):
     jamaica = Genre.objects.get(genre_graph_id="LOCAL:jamaica")
     Genre.objects.update_instance(france, actor=actor, name="Ancient A")
     Genre.objects.update_instance(jamaica, actor=actor, name="Ancient B")
-    Genre.objects.validate_name_conflict_group(
-        user=None, names={france.uuid: "Ancient B", jamaica.uuid: "Ancient A"}, actor=actor
-    )
+    Genre.objects.validate_name_conflict_group(names={france.uuid: "Ancient B", jamaica.uuid: "Ancient A"}, actor=actor)
     france.refresh_from_db()
     jamaica.refresh_from_db()
     assert (france.name, jamaica.name) == ("Ancient B", "Ancient A")
@@ -235,7 +233,7 @@ def test_conflict_group_refuses_a_label_another_node_shows(payload):
     )
     jamaica = Genre.objects.get(genre_graph_id="LOCAL:jamaica")
     with pytest.raises(AppValidationException) as error:
-        Genre.objects.validate_name_conflict_group(user=None, names={jamaica.uuid: "Ancient Mesopotamia"}, actor=actor)
+        Genre.objects.validate_name_conflict_group(names={jamaica.uuid: "Ancient Mesopotamia"}, actor=actor)
     assert set(error.value.detail) == {str(jamaica.uuid)}
     assert not CurationEntry.objects.filter(list_name="label_overrides", key="LOCAL:jamaica").exists()
 
@@ -248,7 +246,7 @@ def test_conflict_group_refuses_a_qualified_label_another_node_shows(payload):
     label = "music of Mesopotamia \uff08country\uff09"
     # Full-width parentheses: the same label as France's qualified name, which the batch must not displace.
     with pytest.raises(AppValidationException) as error:
-        Genre.objects.validate_name_conflict_group(user=None, names={jamaica.uuid: label}, actor=actor)
+        Genre.objects.validate_name_conflict_group(names={jamaica.uuid: label}, actor=actor)
     assert error.value.detail[str(jamaica.uuid)]["message"] == (
         f'Can\'t record this edit in label_overrides: "{label}" is already shown by LOCAL:france'
     )
@@ -308,7 +306,7 @@ def test_group_rename_frees_a_local_genre_name_for_a_wikidata_genre(payload):
     UserProfile.objects.create(user=actor, pseudo="curator")
     reggae = Genre.objects.get(genre_graph_id="LOCAL:reggae")
     Genre.objects.validate_name_conflict_group(
-        user=None, names={steppers.uuid: "Reggae", reggae.uuid: "Reggae roots"}, actor=actor
+        names={steppers.uuid: "Reggae", reggae.uuid: "Reggae roots"}, actor=actor
     )
     steppers.refresh_from_db()
     reggae.refresh_from_db()
@@ -1303,12 +1301,11 @@ def _replacement_case(
     nodes = {node["id"]: node for node in payload["nodes"]}
     # The migrations seed the live curation, whose roots the export would name instead of the graph's: each case
     # starts from an empty curation and writes only its own rows.
-    CurationEntry.objects.filter(user=None).delete()
-    GenreEdgeRule.objects.filter(user=None).delete()
+    CurationEntry.objects.filter().delete()
+    GenreEdgeRule.objects.filter().delete()
     # The fixture's global root is declared too, as an ordinary genre.
     for identity in dict.fromkeys(("LOCAL:reggae", target)):
         CurationEntry.objects.create(
-            user=None,
             list_name="genre_additions",
             key=identity,
             values={
@@ -1321,7 +1318,6 @@ def _replacement_case(
             reason="test",
         )
     CurationEntry.objects.create(
-        user=None,
         list_name="global_roots",
         key="LOCAL:reggae",
         values={"decision_id": "reggae-canonical-root", "decision_source": "fixture"},
@@ -1357,7 +1353,6 @@ def test_overview_replacement_refused_when_an_incident_edge_appears_after_the_ex
     def before():
         # An edge may name a LOCAL item only once genre_additions declares it.
         CurationEntry.objects.create(
-            user=None,
             list_name="genre_additions",
             key=SOURCE,
             values={
@@ -1385,7 +1380,7 @@ def test_overview_replacement_refused_when_an_incident_edge_appears_after_the_ex
 
 def test_overview_replacement_refused_when_a_source_rule_is_removed_after_the_export(payload):
     def before():
-        CurationEntry.objects.create(user=None, list_name="theme_genres", key=SOURCE, values={}, reason="test")
+        CurationEntry.objects.create(list_name="theme_genres", key=SOURCE, values={}, reason="test")
 
     case = _replacement_case(payload, before)
     CurationEntry.objects.filter(list_name="theme_genres", key=SOURCE).delete()
@@ -1397,9 +1392,7 @@ def test_overview_replacement_refused_when_the_target_position_changes_after_the
     key = f"{TARGET}\t00000000-0000-4000-8000-00000000000a"
 
     def before():
-        CurationEntry.objects.create(
-            user=None, list_name="essential_songs", key=key, values={"position": 1}, reason="test"
-        )
+        CurationEntry.objects.create(list_name="essential_songs", key=key, values={"position": 1}, reason="test")
 
     case = _replacement_case(payload, before)
     CurationEntry.objects.filter(list_name="essential_songs", key=key).update(values={"position": 2})
@@ -1410,7 +1403,6 @@ def test_overview_replacement_refused_when_the_target_position_changes_after_the
 def test_overview_replacement_refused_when_an_alias_is_recreated_with_the_same_content(payload):
     def alias():
         return CurationEntry(
-            user=None,
             list_name="genre_alias",
             key="French dub",
             values={"wikidata_genre_name": "French dub", "target_item_id": SOURCE},
@@ -1429,7 +1421,7 @@ def test_overview_replacement_refused_when_an_alias_is_recreated_with_the_same_c
 
 def test_overview_replacement_accepts_an_unrelated_edit_after_the_export(payload):
     case = _replacement_case(payload)
-    CurationEntry.objects.create(user=None, list_name="theme_genres", key="LOCAL:jamaica", values={}, reason="test")
+    CurationEntry.objects.create(list_name="theme_genres", key="LOCAL:jamaica", values={}, reason="test")
 
     updated = _replace(case)
 
@@ -1451,7 +1443,6 @@ def _referenced_by_source():
         ):
             factory.create_song(f"Song {mbid}", None, musicbrainz_recording_id=mbid)
         CurationEntry.objects.create(
-            user=None,
             list_name="genre_additions",
             key=SOURCE,
             values={
@@ -1464,7 +1455,6 @@ def _referenced_by_source():
             reason="test",
         )
         CurationEntry.objects.create(
-            user=None,
             list_name="song_genre",
             key="00000000-0000-4000-8000-00000000000a",
             values={"genre_item_id": SOURCE, "decision_id": "song-a", "decision_source": "fixture"},
@@ -1486,7 +1476,7 @@ def _referenced_by_source():
 
 
 def _essential(item_id):
-    entries = CurationEntry.objects.filter(user=None, list_name="essential_songs", key__startswith=f"{item_id}\t")
+    entries = CurationEntry.objects.filter(list_name="essential_songs", key__startswith=f"{item_id}\t")
     return [
         (entry.key.split("\t")[1], int(entry.values["position"]))
         for entry in sorted(entries, key=lambda entry: int(entry.values["position"]))
@@ -1504,9 +1494,7 @@ def test_overview_replacement_moves_song_genres_and_edges_onto_the_target(payloa
         ]
         == TARGET
     )
-    assert set(
-        GenreEdgeRule.objects.filter(user=None).values_list("relation", "item_id", "target_item_id", "reason")
-    ) == {
+    assert set(GenreEdgeRule.objects.filter().values_list("relation", "item_id", "target_item_id", "reason")) == {
         ("classification", "Q7", TARGET, "target"),
         ("classification", "Q8", TARGET, "child"),
     }
@@ -1516,7 +1504,6 @@ def test_overview_replacement_repoints_its_genre_alias_to_the_target_name(payloa
     # No alias catalogue is published: the target is new to the graph, so its name comes from the incoming graph.
     def before():
         CurationEntry.objects.create(
-            user=None,
             list_name="genre_alias",
             key="French dub",
             values={"wikidata_genre_name": "French dub", "target_item_id": SOURCE},
@@ -1573,8 +1560,8 @@ def test_overview_replacement_refuses_an_ordinary_source_or_target(payload, case
 
 
 def test_overview_transfer_orders_essential_songs_on_a_wikidata_target(payload):
-    CurationEntry.objects.filter(user=None).delete()
-    GenreEdgeRule.objects.filter(user=None).delete()
+    CurationEntry.objects.filter().delete()
+    GenreEdgeRule.objects.filter().delete()
     for item_id, mbid, position in (
         (SOURCE, "00000000-0000-4000-8000-00000000000a", 1),
         (SOURCE, "00000000-0000-4000-8000-00000000000c", 2),
@@ -1582,7 +1569,6 @@ def test_overview_transfer_orders_essential_songs_on_a_wikidata_target(payload):
         ("Q42", "00000000-0000-4000-8000-00000000000a", 2),
     ):
         CurationEntry.objects.create(
-            user=None,
             list_name="essential_songs",
             key=f"{item_id}\t{mbid}",
             values={"position": position},
@@ -1614,7 +1600,6 @@ def test_overview_replacement_hands_essential_songs_to_a_target_the_graph_binds(
             factory.create_song(f"Song {mbid}", None, musicbrainz_recording_id=mbid)
         for position, mbid in enumerate(mbids, start=1):
             CurationEntry.objects.create(
-                user=None,
                 list_name="essential_songs",
                 key=f"{SOURCE}\t{mbid}",
                 values={"position": position},
@@ -1642,7 +1627,6 @@ def test_transferred_essential_songs_stay_editable_and_deletable_through_the_cur
             factory.create_song(f"Song {mbid}", None, musicbrainz_recording_id=mbid)
         for position, mbid in enumerate(mbids, start=1):
             CurationEntry.objects.create(
-                user=None,
                 list_name="essential_songs",
                 key=f"{SOURCE}\t{mbid}",
                 values={"position": position},
@@ -1669,10 +1653,10 @@ def test_transferred_essential_songs_stay_editable_and_deletable_through_the_cur
 def _transfer_state():
     curation = sorted(
         (entry.list_name, entry.key, json.dumps(entry.values, sort_keys=True))
-        for entry in CurationEntry.objects.filter(user=None)
+        for entry in CurationEntry.objects.filter()
     )
     edges = sorted(
-        GenreEdgeRule.objects.filter(user=None).values_list("relation", "item_id", "target_item_id", "action", "reason")
+        GenreEdgeRule.objects.filter().values_list("relation", "item_id", "target_item_id", "action", "reason")
     )
     return curation, edges
 
@@ -1733,7 +1717,7 @@ def test_overview_replacement_replay_with_another_decision_conflicts(payload):
 
 
 def _theme_rule(key):
-    return CurationEntry(user=None, list_name="theme_genres", key=key, values={}, reason="test")
+    return CurationEntry(list_name="theme_genres", key=key, values={}, reason="test")
 
 
 def test_import_reads_the_curation_state_only_after_a_writer_commits_its_lock(payload):
@@ -1744,7 +1728,7 @@ def test_import_reads_the_curation_state_only_after_a_writer_commits_its_lock(pa
 
     def write_incident_rule():
         def write():
-            lock_writes(CurationEntry.objects.filter(user=None))
+            lock_writes(CurationEntry.objects.filter())
             holding.set()
             assert release.wait(10)
             _theme_rule(SOURCE).save()
@@ -1779,7 +1763,7 @@ def test_writer_waits_for_an_import_that_already_holds_the_curation_lock(payload
 
     def write_incident_rule():
         def write():
-            lock_writes(CurationEntry.objects.filter(user=None))
+            lock_writes(CurationEntry.objects.filter())
             _theme_rule(SOURCE).save()
 
         in_connection(write)
@@ -1797,7 +1781,7 @@ def test_writer_waits_for_an_import_that_already_holds_the_curation_lock(payload
     assert GenreGraphImport.objects.get(pk=updated.revision).retirements == {
         SOURCE: _overview_replacement(SOURCE, TARGET)
     }
-    assert CurationEntry.objects.filter(user=None, list_name="theme_genres", key=SOURCE).exists()
+    assert CurationEntry.objects.filter(list_name="theme_genres", key=SOURCE).exists()
 
 
 def test_restore_older_graph_requires_decision_for_added_concept(payload):
@@ -2049,7 +2033,6 @@ def test_managed_graph_cutover_uses_final_projection_and_restores_setting(payloa
     canonical = ModelFixtureFactory(None).create_song("Assigned", None)
     unassigned = ModelFixtureFactory(None).create_song("Unassigned", None)
     genre = ModelFixtureFactory(None).create_genre("Existing")
-    private = ModelFixtureFactory(User.objects.create(username="private")).create_song("Private", None)
     mapping = {node["id"]: None for node in payload["nodes"]}
     mapping["LOCAL:french-dub"] = str(genre.pk)
     record_graph_export(payload)
@@ -2111,7 +2094,6 @@ def test_managed_graph_cutover_uses_final_projection_and_restores_setting(payloa
             == {
                 canonical.pk: target.pk,
                 unassigned.pk: None,
-                private.pk: None,
             }
         )
         cursor.execute("SELECT current_setting('grow.membership_maintenance', true)")
@@ -2185,7 +2167,7 @@ def _renamed(payload, renames):
 
 
 def _tmt_ids():
-    return dict(Genre.objects.filter(user=None, genre_graph_id__isnull=False).values_list("genre_graph_id", "tmt_id"))
+    return dict(Genre.objects.filter(genre_graph_id__isnull=False).values_list("genre_graph_id", "tmt_id"))
 
 
 def _mapping_of(revision):
@@ -2291,7 +2273,7 @@ def test_backfill_mints_live_identities_and_redirects_retired_ones(payload):
     )
     # Rewind to the state before migration 0197: no ids, no redirects.
     GenreTmtIdRedirect.objects.all().delete()
-    Genre.objects.filter(user=None, genre_graph_id__isnull=False).update(tmt_id=None)
+    Genre.objects.filter(genre_graph_id__isnull=False).update(tmt_id=None)
 
     backfill = import_module("grow.migrations.0197_criteria_tmt_id").backfill
     historical = MigrationLoader(connection).project_state(("grow", "0197_criteria_tmt_id")).apps

@@ -26,9 +26,9 @@ class TestCase(AppTestCase):
         first = self.model_fixture_factory.create_song(title="First", genre=rock)
         second = self.model_fixture_factory.create_song(title="Second", genre=rock)
         install_graph_from_parents()
-        mix = ManualPlaylist.objects.create(user=None, name="Mix")
+        mix = ManualPlaylist.objects.create(name="Mix")
         for track in (first, second):
-            TrackPlaylistRel.objects.create(user=None, playlist=mix, track=track)
+            TrackPlaylistRel.objects.create(playlist=mix, track=track)
         _set_legacy_positions(rock.criteria_playlist, (second, first))
         _set_legacy_positions(mix, (second, first))
         manual_positions = _positions(mix)

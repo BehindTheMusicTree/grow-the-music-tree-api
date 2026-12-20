@@ -1,11 +1,19 @@
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.exceptions import FieldDoesNotExist
 from django.db import IntegrityError
 from django.urls import reverse
 from rest_framework import status
 
+from grow.model.album.Album import Album
+from grow.model.artist.Artist import Artist
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.criteria.Criteria import Criteria
+from grow.model.curation.CurationEntry import CurationEntry
+from grow.model.curation.GenreEdgeRule import GenreEdgeRule
+from grow.model.history.HistoryEntry import HistoryEntry
+from grow.model.play.Play import Play
 from tests.integration.permission.test_google_id_token_auth import VERIFY, VIEWER_CLAIMS
 from tests.utils.AppTestCase import AppTestCase
 
@@ -43,7 +51,11 @@ class TestCase(AppTestCase):
         with self.assertRaises(IntegrityError):
             self.model_fixture_factory.create_genre(name="Rock")
 
-    def test_same_name_canonical_and_personal_then_allowed(self):
-        self.model_fixture_factory.create_genre(name="Rock")
+    def test_genre_has_no_owner_field(self):
+        with self.assertRaises(FieldDoesNotExist):
+            Genre._meta.get_field("user")
 
-        self.model_fixture_factory.create_genre(name="Rock", user=User.objects.create(username="someone"))
+    def test_catalogue_models_have_no_owner_field(self):
+        for model in (Criteria, Artist, Album, CurationEntry, GenreEdgeRule, HistoryEntry, Play):
+            with self.subTest(model=model.__name__), self.assertRaises(FieldDoesNotExist):
+                model._meta.get_field("user")

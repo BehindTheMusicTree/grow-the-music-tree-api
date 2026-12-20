@@ -26,7 +26,6 @@ class TestCase(GenreTestCase):
         self.untouched = factory.create_genre("Breakbeat", wikidata_id="Q663519", parent=self.other)
         # The historical model: the live manager snapshots rows of `CURATION_LISTS`, which dropped `main_parent`.
         self.apps.get_model("grow", "CurationEntry").objects.create(
-            user=None,
             list_name="main_parent",
             key="Q598593",
             values={"parent_item_id": migration.CORE, "exclude_other_parents": True},
@@ -43,7 +42,7 @@ class TestCase(GenreTestCase):
         assert self._parent_of(self.techno) == migration.UNDERGROUND
         assert self._parent_of(self.house) == migration.EDM
         assert self._parent_of(self.tech_house) == "Q20502"
-        rules = CurationEntry.objects.filter(user=None, list_name="main_parent")
+        rules = CurationEntry.objects.filter(list_name="main_parent")
         assert rules.get(key="Q170611").values["parent_item_id"] == migration.UNDERGROUND
         assert not rules.filter(key="Q598593").exists()
 

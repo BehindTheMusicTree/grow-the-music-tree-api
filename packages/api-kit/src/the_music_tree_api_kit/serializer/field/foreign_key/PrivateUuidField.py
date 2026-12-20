@@ -35,9 +35,12 @@ class PrivateUuidField[T: models.Model](ForeignKeyField, AppUuidField):
             raise ImproperlyConfigured("request must be a Request instance.")
         return get_request_owner(request)
 
+    def get_scope_filters(self) -> dict[str, Any]:
+        """Hook: the filters scoping the referenced rows. Override where the referenced model has no owner column."""
+        return {"user": self.get_request_user()}
+
     def get_queryset(self) -> Any:
-        user = self.get_request_user()
-        self.additional_filters = {"user": user}
+        self.additional_filters = self.get_scope_filters()
         return super().get_queryset()
 
     def to_internal_value(self, data: Any) -> UuidModel | None:

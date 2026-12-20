@@ -26,7 +26,6 @@ def declare_local(genre):
     """Declares a `LOCAL:` node by an addition list, as the pipeline does: a merge naming it is refused otherwise."""
     item_id = f"LOCAL:{genre.pk}"
     CurationEntry.objects.create(
-        user=None,
         list_name="genre_additions",
         key=item_id,
         values={

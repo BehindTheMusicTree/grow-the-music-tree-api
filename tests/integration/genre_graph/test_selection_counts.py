@@ -1,7 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, IntegrityError, OperationalError, connection, transaction
@@ -63,7 +62,7 @@ def test_bootstrap_check_measure_and_repair(three_songs_at_one_node):
     _assert_exact()
 
 
-def test_region_and_ownership_changes():
+def test_region_changes():
     projection.rebuild()
     factory = ModelFixtureFactory(None)
     song = factory.create_song("one", None)
@@ -82,11 +81,6 @@ def test_region_and_ownership_changes():
         _assert_exact()
     target.update(youtube_unplayable_reason="private")
     assert _base() == [(1, 0, 0)]
-    owner = User.objects.create(username="private")
-    Track.objects.filter(pk=song.pk).update(user=owner)
-    assert not _base()
-    _assert_exact()
-    Track.objects.filter(pk=song.pk).update(user=None)
     target.update(youtube_unplayable_reason=None)
     assert _base() == [(1, 1, 1)]
     _assert_exact()

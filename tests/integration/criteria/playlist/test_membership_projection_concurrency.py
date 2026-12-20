@@ -61,7 +61,7 @@ def exercise_race(second_write):
             with connection.cursor() as cursor:
                 cursor.execute("SET LOCAL lock_timeout = '5s'")
             if second_write == "insert":
-                TrackPlaylistRel.objects.create(playlist=playlist, track=song, user=None)
+                TrackPlaylistRel.objects.create(playlist=playlist, track=song)
             else:
                 verify_membership_counts(repair=True)
         second_finished.set()

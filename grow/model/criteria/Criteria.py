@@ -1,6 +1,5 @@
 from typing import TYPE_CHECKING, cast
 
-from django.conf import settings
 from django.db import models
 from django.db.models import F, Func
 from django.db.models.functions import Lower
@@ -27,9 +26,6 @@ class Criteria(AbstractCriteria, TrackMixin):
         blank=True,
         related_name="grow_criteria",
     )
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="%(class)ss", null=True, blank=True
-    )
     # Search key, trigram-indexed by migration 0106; see GenreManager.search.
     folded_name = models.GeneratedField(
         expression=Func(F(Fields.NAME_INTERNAL), function="grow_search_norm"),
@@ -51,6 +47,8 @@ class Criteria(AbstractCriteria, TrackMixin):
 
         return cast("models.QuerySet[Track]", Song.objects.filter(membership_genre_id=self.pk))
 
+    user = None  # ownerless catalogue row, field inherited from PrivateModel (#898)
+
     class Meta:
         db_table = "grow_criteria"
         verbose_name = "Criteria"
@@ -59,21 +57,11 @@ class Criteria(AbstractCriteria, TrackMixin):
             models.CheckConstraint(condition=~models.Q(_name=""), name="%(class)s_non_empty_name"),
             models.UniqueConstraint(
                 Lower(Fields.NAME_INTERNAL),
-                condition=models.Q(user__isnull=True, graph_node__isnull=True, genre_graph_id__isnull=True),
+                condition=models.Q(graph_node__isnull=True, genre_graph_id__isnull=True),
                 name="unique_canonical_name",
             ),
             models.CheckConstraint(
-                condition=models.Q(graph_node__isnull=True) | models.Q(user__isnull=True, type_id=0),
+                condition=models.Q(graph_node__isnull=True) | models.Q(type_id=0),
                 name="graph_criteria_reference_genre",
             ),
-            models.UniqueConstraint(
-                Lower(Fields.NAME_INTERNAL),
-                Fields.USER,
-                condition=models.Q(user__isnull=False),
-                name="unique_name_per_user",
-            ),
-        ]
-        indexes = [
-            models.Index(fields=[Fields.USER, Fields.NAME_INTERNAL], name="%(class)s_user_name_idx"),
-            models.Index(fields=[Fields.USER, Fields.UUID], name="%(class)s_user_uuid_idx"),
         ]

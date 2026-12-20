@@ -25,7 +25,7 @@ class TestCase(AppTestCase):
             GenreEssentialSong.objects.create(genre=genre, song=song, position=90 + offset)
         for mbid, position in ((MBIDS[2], "1"), (MBIDS[0], "2")):
             CurationEntry.objects.create(
-                user=None, list_name="essential_songs", key=f"Q11399\t{mbid}", values={"position": position}
+                list_name="essential_songs", key=f"Q11399\t{mbid}", values={"position": position}
             )
         apps = MigrationLoader(connection).project_state(("grow", "0124_genre_essential_song_position")).apps
 

@@ -32,7 +32,7 @@ class TestCase(GenreTestCase):
         assert Genre.objects.filter(pk=rock_criteria.pk).exists()
         assert Genre.objects.get(pk=indie_criteria.pk).parent_id == rock_criteria.pk
 
-        genreless_playlist = GenrePlaylist.objects.get(user=None, criteria=None)
+        genreless_playlist = GenrePlaylist.objects.get(criteria=None)
         assert list(
             TrackPlaylistRel.objects.filter(playlist=genreless_playlist)
             .order_by("track_id")

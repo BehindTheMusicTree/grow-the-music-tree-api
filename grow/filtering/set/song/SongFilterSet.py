@@ -86,7 +86,7 @@ class SongFilterSet(PrivateUniqueResourceFilterSet):
         from grow.model.criteria.children.genre.Genre import Genre
 
         require_reference_graph()
-        nodes = Genre.objects.filter(user__isnull=True, _name__icontains=value).values("graph_node_id")
+        nodes = Genre.objects.filter(_name__icontains=value).values("graph_node_id")
         attributions = effective_attributions(key=DATASET_KEY).filter(node_id__in=nodes)
         return queryset.filter(pk__in=attributions.values("track_id"))
 

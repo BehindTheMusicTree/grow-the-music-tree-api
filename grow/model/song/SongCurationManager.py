@@ -72,7 +72,7 @@ class SongCurationManager:
             # Older clients replay the assignment to undo; only the token restores the full snapshot.
             previous.append({"uuid": song.uuid, "genre": old.uuid if old else None, "undoable": False})
             before = song_attribution_state(song)
-            rule = CurationEntry.objects.filter(user=None, list_name=SONG_GENRE_LIST, key=key).first()
+            rule = CurationEntry.objects.filter(list_name=SONG_GENRE_LIST, key=key).first()
             entry: dict[str, Any] = {
                 "song": str(song.uuid),
                 "key": key,
@@ -128,7 +128,7 @@ class SongCurationManager:
             except (GraphRevisionConflict, GraphValidationError, GenreGraphDataset.DoesNotExist) as e:
                 raise UndoConflict from e
             Song.objects.record_semantic_genre_change(song, old_genre=current, actor=actor)
-            rule = CurationEntry.objects.filter(user=None, list_name=SONG_GENRE_LIST, key=entry["key"]).first()
+            rule = CurationEntry.objects.filter(list_name=SONG_GENRE_LIST, key=entry["key"]).first()
             if entry["rule"] is not None:
                 try:
                     CurationEntry.objects.upsert(SONG_GENRE_LIST, entry["rule"], actor=actor)

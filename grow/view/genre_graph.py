@@ -267,7 +267,7 @@ class SongAttributionsView(GraphView):
     def get(self, request, song_id):
         reference_dataset()
         with graph_read_transaction(key=DATASET_KEY) as dataset:
-            song = get_object_or_404(Song, pk=song_id, user__isnull=True)
+            song = get_object_or_404(Song, pk=song_id)
             direct = assignment_snapshot(dataset=dataset, track_id=song.pk)
             effective = list(
                 effective_attributions(key=DATASET_KEY)
@@ -290,7 +290,7 @@ class SongAttributionsView(GraphView):
     @extend_schema(request=AttributionInput, responses=GraphAssignmentTokensSerializer)
     @transaction.atomic
     def put(self, request, song_id):
-        get_object_or_404(Song, pk=song_id, user__isnull=True)
+        get_object_or_404(Song, pk=song_id)
         reference_dataset()
         serializer = AttributionInput(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -304,7 +304,7 @@ class SongAttributionsRestoreView(GraphView):
     @extend_schema(request=AttributionRestoreInput, responses=GraphAssignmentTokensSerializer)
     @transaction.atomic
     def post(self, request, song_id):
-        get_object_or_404(Song, pk=song_id, user__isnull=True)
+        get_object_or_404(Song, pk=song_id)
         reference_dataset()
         serializer = AttributionRestoreInput(data=request.data)
         serializer.is_valid(raise_exception=True)

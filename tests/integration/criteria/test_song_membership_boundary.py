@@ -278,7 +278,7 @@ def test_drop_legacy_song_genre_refuses_legacy_genres_without_a_dataset():
 def test_concurrent_raw_assignments_leave_a_single_attribution():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    CriteriaPlaylist.objects.get_or_create(user=None, criteria=None, type_id=0)
+    CriteriaPlaylist.objects.get_or_create(criteria=None, type_id=0)
     factory = ModelFixtureFactory(None)
     song = factory.create_song("Song", None)
     dataset = GenreGraphDataset.objects.create(
@@ -310,7 +310,7 @@ def test_concurrent_raw_assignments_leave_a_single_attribution():
 def test_membership_and_graph_revision_share_read_snapshot():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    CriteriaPlaylist.objects.get_or_create(user=None, criteria=None, type_id=0)
+    CriteriaPlaylist.objects.get_or_create(criteria=None, type_id=0)
     factory = ModelFixtureFactory(None)
     first = factory.create_genre("First")
     second = factory.create_genre("Second")

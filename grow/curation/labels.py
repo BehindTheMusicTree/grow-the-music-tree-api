@@ -25,10 +25,10 @@ def resolve_item_labels(ids: set[str]) -> dict[str, str]:
     if not ids:
         return {}
     labels: dict[str, str] = {}
-    added = CurationEntry.objects.filter(user=None, list_name__in=ADDITION_LISTS, key__in=ids)
+    added = CurationEntry.objects.filter(list_name__in=ADDITION_LISTS, key__in=ids)
     for entry in added:
         if label := entry.values.get(ADDITION_LABEL_COLUMN):
             labels[entry.key] = label
     labels.update(WikidataItem.objects.filter(item_id__in=ids).values_list("item_id", "label"))
-    labels.update(Genre.objects.filter(user=None, wikidata_id__in=ids).values_list("wikidata_id", "_name"))
+    labels.update(Genre.objects.filter(wikidata_id__in=ids).values_list("wikidata_id", "_name"))
     return labels

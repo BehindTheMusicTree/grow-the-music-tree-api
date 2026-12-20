@@ -351,7 +351,7 @@ def find_umbrella_leaf_error(list_name: str, key: str) -> str | None:
     from grow.model.criteria.children.genre.Genre import Genre
     from grow.model.criteria.Criteria import Criteria
 
-    genre = Genre.objects.filter(user=None, tree_name=CriteriaTreeName.GLOBAL, wikidata_id=key).first()
+    genre = Genre.objects.filter(tree_name=CriteriaTreeName.GLOBAL, wikidata_id=key).first()
     if genre is None:
         return None
     children = Criteria.objects.filter(parent=genre)
@@ -618,11 +618,11 @@ def check_edit(entries: models.QuerySet, list_name: str, row: dict[str, Any], ex
 
 def upsert_without_history(model: type[models.Model], list_name: str, row: dict[str, Any]) -> UpsertResult:
     """`CurationEntryManager.upsert` for migrations, whose historical models have neither the manager nor history."""
-    entries = model.objects.filter(user=None)
+    entries = model.objects.all()
     parsed, entry = check_upsert(entries, list_name, row, check_edges=False)
     fields = {"values": parsed.values, "reason": parsed.reason}
     if entry is None:
-        model.objects.create(user=None, list_name=list_name, key=parsed.key, **fields)
+        model.objects.create(list_name=list_name, key=parsed.key, **fields)
         return "created"
     if all(getattr(entry, k) == v for k, v in fields.items()):
         return "unchanged"

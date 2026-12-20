@@ -20,7 +20,7 @@ def playlist_tracks_count_annotation():
     # Genre summaries replace this field from exact membership buckets; avoid
     # scanning their full relation sets for a value that is immediately discarded.
     return Case(
-        When(criteria_playlist__type_id=int(CriteriaTypePks.GENRE), user__isnull=True, then=Value(0)),
+        When(criteria_playlist__type_id=int(CriteriaTypePks.GENRE), then=Value(0)),
         default=tracks_count_annotation(),
         output_field=IntegerField(),
     )
@@ -120,11 +120,7 @@ class GenrePlaylistSummaryMixin:
         criteria_playlist = (
             instance if isinstance(instance, CriteriaPlaylist) else getattr(instance, "criteria_playlist", None)
         )
-        if (
-            criteria_playlist is None
-            or criteria_playlist.type_id != int(CriteriaTypePks.GENRE)
-            or instance.user_id is not None
-        ):
+        if criteria_playlist is None or criteria_playlist.type_id != int(CriteriaTypePks.GENRE):
             return data
         # Minimum identity serializers remain small. Full playlist representations share
         # one batched summary map through the DRF request context, including nested output.

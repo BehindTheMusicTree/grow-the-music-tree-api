@@ -75,7 +75,7 @@ class TestImportRunProtocol(AppTestCase):
         assert list(BulkImportRun.objects.values_list("pk", flat=True)) == [run_id]
 
     def _create_run(self, mode: str = "full") -> int:
-        genre = Genre.objects.filter(user__isnull=True).first() or self.model_fixture_factory.create_genre("Rock")
+        genre = Genre.objects.all().first() or self.model_fixture_factory.create_genre("Rock")
         dataset = install_song_graph({genre: []})
         dataset.refresh_from_db()
         response = self.api_client.post(
@@ -226,7 +226,7 @@ class TestImportRunMerge(AppTestCase):
         """Installs a graph mirroring the stored genres and derives the reviewed assignments from `genre_name`."""
         dataset = install_graph_from_parents()
         dataset.refresh_from_db()  # attributions bump the membership revision after the graph is installed
-        by_name = {genre.name.lower(): genre for genre in Genre.objects.filter(user__isnull=True)}
+        by_name = {genre.name.lower(): genre for genre in Genre.objects.all()}
         rows = []
         for song in songs:
             name = song.get("genre_name")
@@ -625,7 +625,7 @@ class TestImportRunMerge(AppTestCase):
 
     def _genreless_tracks(self) -> list[str]:
         return list(
-            TrackPlaylistRel.objects.filter(playlist=GenrePlaylist.objects.get(user=None, criteria=None))
+            TrackPlaylistRel.objects.filter(playlist=GenrePlaylist.objects.get(criteria=None))
             .order_by("track_id")
             .values_list("track__title", flat=True)
         )
@@ -653,7 +653,7 @@ class TestImportRunMerge(AppTestCase):
         assert self._genreless_tracks() == ["Rocker"]
         assert self._playlist_tracks(rock) == ["No video"]
         assert list(
-            TrackPlaylistRel.objects.filter(playlist=GenrePlaylist.objects.get(user=None, criteria=None)).values_list(
+            TrackPlaylistRel.objects.filter(playlist=GenrePlaylist.objects.get(criteria=None)).values_list(
                 "position", flat=True
             )
         ) == [None]
@@ -910,7 +910,7 @@ class TestImportRunMerge(AppTestCase):
 
     def test_missing_genreless_playlist_then_merge_fails_and_commits_nothing(self):
         run_id = self._create_run([SONG])
-        GenrePlaylist.objects.filter(user=None, criteria=None).delete()
+        GenrePlaylist.objects.filter(criteria=None).delete()
 
         response = self.api_client.post(path=f"{RUNS}{run_id}/commit/")
 
@@ -1086,7 +1086,7 @@ class TestImportRunMerge(AppTestCase):
 
     def _catalogue_counts(self) -> dict:
         return {
-            **dict.fromkeys(GenrePlaylist.objects.filter(user=None).values_list("criteria_id", flat=True), 0),
+            **dict.fromkeys(GenrePlaylist.objects.filter().values_list("criteria_id", flat=True), 0),
             **stored_catalogue_bucket_counts(),
         }
 

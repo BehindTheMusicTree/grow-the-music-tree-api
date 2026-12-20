@@ -13,8 +13,6 @@ from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.search.trigram import fold_query, match_rank
 
 if TYPE_CHECKING:
-    from django.contrib.auth.models import User
-
     from .Artist import Artist
 
 SEARCH_DUPLICATE_HEADROOM = 4
@@ -26,11 +24,9 @@ class ArtistManager(TrackMixinWithInternalNameManager["Artist"]):
     def get_default_ordering(self) -> list[str]:
         return [TrackMixinFields.NAME_INTERNAL]
 
-    def get_artists_list_from_names_after_potential_creation(
-        self, user: User, artists_names: list[str] | None
-    ) -> list[Artist]:
+    def get_artists_list_from_names_after_potential_creation(self, artists_names: list[str] | None) -> list[Artist]:
         return (
-            [self.get_or_create(user=user, name=artist_name)[0] for artist_name in artists_names]
+            [self.get_or_create(name=artist_name)[0] for artist_name in artists_names]
             if artists_names and len(artists_names) > 0
             else []
         )

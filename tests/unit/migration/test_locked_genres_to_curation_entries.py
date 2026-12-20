@@ -97,7 +97,6 @@ class TestCase(AppTestCase):
         CurationEntry.objects.bulk_create(
             [
                 CurationEntry(
-                    user=None,
                     list_name="canonical_parent",
                     key="Q8880010",
                     values={"parent_item_id": "Q8880004", "exclude_other_parents": False},

@@ -1,4 +1,3 @@
-from django.contrib.auth.models import User
 from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
 from grow.genre_music.artist import playlist_counts
@@ -82,14 +81,3 @@ class TestExactMembershipCounts(AppTestCase):
         assert exact_membership_counts()[child_playlist.pk] == 1
         TrackPlaylistRel.objects.filter(track=song, playlist=child_playlist).delete()
         assert exact_membership_counts().get(child_playlist.pk, 0) == 0
-
-    def test_excludes_membership_with_a_different_owner(self):
-        genre = self.model_fixture_factory.create_genre("Jazz")
-        song = self.model_fixture_factory.create_song(title="Song", genre=genre)
-        install_graph_from_parents()
-        playlist = GenrePlaylist.objects.get(criteria=genre)
-        relation = TrackPlaylistRel.objects.get(track=song, playlist=playlist)
-        other_user = User.objects.create(username="other")
-
-        TrackPlaylistRel.objects.filter(pk=relation.pk).update(user=other_user)
-        assert exact_membership_counts().get(playlist.pk, 0) == 0

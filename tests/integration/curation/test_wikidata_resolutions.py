@@ -22,7 +22,7 @@ def _remap(list_name: str, key: str, column: str = "item_id", old: str = OLD, ne
 
 
 def _entry(list_name: str, key: str, **values) -> CurationEntry:
-    return CurationEntry.objects.create(user=None, list_name=list_name, key=key, values=values, reason="r")
+    return CurationEntry.objects.create(list_name=list_name, key=key, values=values, reason="r")
 
 
 class TestWikidataResolutions(AppTestCase):
@@ -61,10 +61,10 @@ class TestWikidataResolutions(AppTestCase):
 
     def test_remap_value_and_composite_key_then_rewritten(self):
         main = GenreEdgeRule.objects.create(
-            user=None, relation="classification", item_id="Q999999001", target_item_id=OLD, action="assert"
+            relation="classification", item_id="Q999999001", target_item_id=OLD, action="assert"
         )
         edge = GenreEdgeRule.objects.create(
-            user=None, relation="influence", item_id="Q999999002", target_item_id="Q999999003", action="assert"
+            relation="influence", item_id="Q999999002", target_item_id="Q999999003", action="assert"
         )
 
         response = self._report(
@@ -83,7 +83,7 @@ class TestWikidataResolutions(AppTestCase):
 
     def test_remap_by_rule_id_then_rewritten(self):
         rule = GenreEdgeRule.objects.create(
-            user=None, relation="classification", item_id="Q999999001", target_item_id=OLD, action="assert"
+            relation="classification", item_id="Q999999001", target_item_id=OLD, action="assert"
         )
 
         response = self._report([{"rule_id": str(rule.uuid), "column": "target_item_id", "from": OLD, "to": NEW}])
@@ -94,10 +94,10 @@ class TestWikidataResolutions(AppTestCase):
 
     def test_remap_by_rule_id_clashing_then_review_item_with_rule(self):
         rule = GenreEdgeRule.objects.create(
-            user=None, relation="classification", item_id="Q999999001", target_item_id=OLD, action="assert"
+            relation="classification", item_id="Q999999001", target_item_id=OLD, action="assert"
         )
         GenreEdgeRule.objects.create(
-            user=None, relation="classification", item_id="Q999999001", target_item_id=NEW, action="prohibit"
+            relation="classification", item_id="Q999999001", target_item_id=NEW, action="prohibit"
         )
 
         response = self._report([{"rule_id": str(rule.uuid), "column": "target_item_id", "from": OLD, "to": NEW}])
@@ -110,7 +110,7 @@ class TestWikidataResolutions(AppTestCase):
         for column, other_column in (("item_id", "target_item_id"), ("target_item_id", "item_id")):
             with self.subTest(column=column):
                 ends = {column: OLD, other_column: NEW}
-                rule = GenreEdgeRule.objects.create(user=None, relation="classification", action="assert", **ends)
+                rule = GenreEdgeRule.objects.create(relation="classification", action="assert", **ends)
 
                 response = self._report([{"rule_id": rule.decision_id, "column": column, "from": OLD, "to": NEW}])
 
@@ -201,7 +201,7 @@ class TestWikidataResolutions(AppTestCase):
 
     def test_unreached_genre_then_stored_with_detail(self):
         rule = GenreEdgeRule.objects.create(
-            user=None, relation="classification", item_id="Q999999901", target_item_id="Q999999902", action="assert"
+            relation="classification", item_id="Q999999901", target_item_id="Q999999902", action="assert"
         )
         item = {
             "rule_id": str(rule.uuid),

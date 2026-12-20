@@ -1,4 +1,3 @@
-from django.contrib.auth.models import User
 from django.urls import reverse
 from rest_framework import status
 
@@ -20,20 +19,6 @@ class TestCase(AppTestCase):
         assert response.status_code == status.HTTP_200_OK
         assert response.data["overallTotal"] == 1
         assert response.data["results"][0]["uuid"] == str(song.uuid)
-
-    def test_list_does_not_return_other_users_tracks(self):
-        other_user = User.objects.create(username="other-user")
-        other_genre = self.model_fixture_factory.create_genre("Jazz", user=other_user)
-        self.model_fixture_factory.create_song(
-            title="Not Mine", genre=other_genre, user=other_user, youtube_video_id="def456ghijk"
-        )
-
-        install_song_graph({})
-
-        response = self.api_client.get(path=reverse(self.list_endpoint), data={"withTotal": "true"})
-
-        assert response.status_code == status.HTTP_200_OK
-        assert response.data["overallTotal"] == 0
 
     def test_list_includes_youtube_video_id(self):
         genre = self.model_fixture_factory.create_genre("Rock")

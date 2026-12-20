@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_api_kit.exception.validation.FieldValidationErrorCode import FieldValidationErrorCode
+from the_music_tree_api_kit.private.get_request_owner import get_request_owner
 from the_music_tree_api_kit.public_standard_resource.StandardResourceManager import StandardResourceManager
 
 from .AbstractCriteria import AbstractCriteria
@@ -66,15 +67,31 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
         """Hook: return the CriteriaType this manager's model represents. Must be overridden."""
         raise NotImplementedError
 
+    def _scope_key(self, instance: T) -> Any:
+        """Hook: the scope whose parent graph one criteria belongs to. Its graph is loaded and rewritten per scope."""
+        return instance.user_id
+
+    def _scope_queryset(self, scope_key: Any) -> QuerySet[T]:
+        """Hook: the criteria of one scope. Overridden where the model has no owner column."""
+        return self.filter(user_id=scope_key)
+
+    def _playlist_owner(self, instance: T) -> Any:
+        """Hook: the owner of the playlists this criteria writes to."""
+        return instance.user
+
+    def get_or_create_named(self, name: str, request: Any) -> T:
+        """Hook: the criteria a name-based input resolves to, created in the request's owner scope when missing."""
+        return self.get_or_create(user=get_request_owner(request), name=name)[0]
+
     def _primary_children(self, instance: T) -> QuerySet[T]:
         return self.filter(parent=instance)
 
-    def _load_primary_graph(self, user_id: Any) -> tuple[dict[Any, Any], dict[Any, Any], dict[Any, list[Any]]]:
-        """One load of the owner's parent graph: `(parent_by_pk, root_by_pk, parents_by_pk)`, where
+    def _load_primary_graph(self, scope_key: Any) -> tuple[dict[Any, Any], dict[Any, Any], dict[Any, list[Any]]]:
+        """One load of the scope's parent graph: `(parent_by_pk, root_by_pk, parents_by_pk)`, where
         `parents_by_pk` lists each row's parent (zero or one)."""
         parent_by_pk: dict[Any, Any] = {}
         root_by_pk: dict[Any, Any] = {}
-        for pk, parent_id, root_id in self.filter(user_id=user_id).values_list("pk", Fields.PARENT, Fields.ROOT):
+        for pk, parent_id, root_id in self._scope_queryset(scope_key).values_list("pk", Fields.PARENT, Fields.ROOT):
             parent_by_pk[pk] = parent_id
             root_by_pk[pk] = root_id
         parents_by_pk: dict[Any, list[Any]] = {
@@ -123,7 +140,9 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
 
         for ascendant_id in gained_ids:
             playlist_manager._bulk_prepend_track_rels(
-                user=instance.user, playlist=new_ascendants[ascendant_id].criteria_playlist, tracks=tracks
+                user=self._playlist_owner(instance),
+                playlist=new_ascendants[ascendant_id].criteria_playlist,
+                tracks=tracks,
             )
 
         # After the parent is written, a genre track is still reached by a lost ascendant when its genre lies in that
@@ -230,7 +249,7 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
 
     def delete_instances(self, instances: Iterable[T], actor: Any = None) -> None:
         """
-        Delete criteria and handle tree relationships, as one set-based operation per owner.
+        Delete criteria and handle tree relationships, as one set-based operation per scope.
 
         Each deleted criteria is spliced out of the tree: every surviving child gets the nearest surviving
         ancestor as its parent, across chains of deleted criteria, or becomes a root criteria when none
@@ -240,15 +259,15 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
 
         Non-tree side effects are left to `_on_tracks_genre_moved`, `_repoint_tracks` and `_on_before_delete_many`.
         """
-        by_user: dict[Any, dict[Any, T]] = defaultdict(dict)
+        by_scope: dict[Any, dict[Any, T]] = defaultdict(dict)
         for instance in instances:
-            by_user[instance.user_id][instance.pk] = instance
+            by_scope[self._scope_key(instance)][instance.pk] = instance
         with transaction.atomic():
-            for user_id, stale_by_pk in by_user.items():
-                self._delete_user_instances(user_id, stale_by_pk, actor=actor)
+            for scope_key, stale_by_pk in by_scope.items():
+                self._delete_scope_instances(scope_key, stale_by_pk, actor=actor)
 
-    def _delete_user_instances(self, user_id: Any, stale_by_pk: dict[Any, T], actor: Any = None) -> None:
-        parent_by_pk, root_by_pk, parents_by_pk = self._load_primary_graph(user_id)
+    def _delete_scope_instances(self, scope_key: Any, stale_by_pk: dict[Any, T], actor: Any = None) -> None:
+        parent_by_pk, root_by_pk, parents_by_pk = self._load_primary_graph(scope_key)
         # A row already gone from the database is a no-op, like `instance.delete()` on a deleted row.
         stale_by_pk = {pk: instance for pk, instance in stale_by_pk.items() if pk in parent_by_pk}
         if not stale_by_pk:
@@ -392,8 +411,8 @@ class AbstractCriteriaManager(StandardResourceManager[T]):
             row.parent_id, row.root_id, row.updated_on = new_parent_by_pk[row.pk], new_root_by_pk[row.pk], now
         self.bulk_update(rows, [Fields.PARENT, Fields.ROOT, Fields.UPDATED_ON], batch_size=500)
 
-    def get_roots(self, user: Any) -> QuerySet[T]:
-        return self.filter(user=user, parent__isnull=True)
+    def get_roots(self, scope_key: Any) -> QuerySet[T]:
+        return self._scope_queryset(scope_key).filter(parent__isnull=True)
 
     def update_children_root(self, criteria: T, new_root: T):
         children = criteria.children.all()

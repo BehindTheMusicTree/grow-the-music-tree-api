@@ -1,11 +1,8 @@
-from importlib import import_module
 from io import StringIO
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from django.apps import apps
-from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, IntegrityError, connection, transaction
@@ -45,29 +42,6 @@ class TestCatalogueProjection(AppTestCase):
         AbstractTrackManager.delete_instance(Song.objects, song)
         assert all(report.valid for report in verify_catalogue_counts().values())
 
-    def test_save_queryset_bulk_update_ownership_and_rollback(self):
-        factory = self.model_fixture_factory
-        a, b = factory.create_genre("A"), factory.create_genre("B")
-        owner = User.objects.create(username="private")
-        songs = [factory.create_song(str(i), genre=a, youtube_video_id=None) for i in range(3)]
-        install_graph_from_parents()
-        for genre in (b, None, a):
-            move_song_genre(songs[0], genre)
-            self.assert_projection()
-        for song in songs:
-            move_song_genre(song, None)
-        self.assert_projection()
-        for user in (owner, None):
-            Track.objects.filter(pk=songs[0].pk).update(user=user)
-            self.assert_projection()
-        for rollback in (True, False):
-            with transaction.atomic():
-                move_song_genre(songs[0], a)
-                Song.objects.filter(pk=songs[1].pk).delete()
-                self.assert_projection()
-                transaction.set_rollback(rollback)
-            self.assert_projection()
-
     def test_parent_without_child_and_raw_child_lifecycle(self):
         genre = self.model_fixture_factory.create_genre("Genre")
         song = self.model_fixture_factory.create_song("Song", genre=genre)
@@ -95,14 +69,6 @@ class TestCatalogueProjection(AppTestCase):
         genre = self.model_fixture_factory.create_genre("Genre")
         song = self.model_fixture_factory.create_song("Song", genre=genre)
         song.delete(keep_parents=True)
-        reports = verify_catalogue_counts()
-        assert reports["catalogue"].valid
-
-    def test_owner_change_preserves_catalogue_counts(self):
-        genre = self.model_fixture_factory.create_genre("Genre")
-        song = self.model_fixture_factory.create_song("Song", genre=genre)
-        owner = User.objects.create(username="private")
-        Track.objects.filter(pk=song.pk).update(user=owner)
         reports = verify_catalogue_counts()
         assert reports["catalogue"].valid
 

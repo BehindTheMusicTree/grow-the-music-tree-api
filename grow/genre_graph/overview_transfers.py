@@ -93,9 +93,7 @@ def check_overview_transfers(retirements: Mapping[str, dict[str, Any]], export: 
 
 def _essential_entries(item_id: str) -> list[CurationEntry]:
     return sorted(
-        CurationEntry.objects.filter(
-            user=None, list_name=ESSENTIAL_SONGS_LIST, key__startswith=f"{item_id}{KEY_SEPARATOR}"
-        ),
+        CurationEntry.objects.filter(list_name=ESSENTIAL_SONGS_LIST, key__startswith=f"{item_id}{KEY_SEPARATOR}"),
         key=lambda entry: int(entry.values["position"]),
     )
 
@@ -105,12 +103,12 @@ def _mbid(entry: CurationEntry) -> str:
 
 
 def _move_song_genres(source: str, target: str) -> None:
-    for entry in list(CurationEntry.objects.filter(user=None, list_name="song_genre", values__genre_item_id=source)):
+    for entry in list(CurationEntry.objects.filter(list_name="song_genre", values__genre_item_id=source)):
         CurationEntry.objects.update_instance(entry, actor=None, values={**entry.values, "genre_item_id": target})
 
 
 def _move_aliases(source: str, target: str, label: str) -> None:
-    aliases = list(CurationEntry.objects.filter(user=None, list_name=GENRE_ALIAS_LIST, values__target_item_id=source))
+    aliases = list(CurationEntry.objects.filter(list_name=GENRE_ALIAS_LIST, values__target_item_id=source))
     for alias in aliases:
         CurationEntry.objects.update_instance(
             alias, actor=None, values={**alias.values, "target_item_id": target, "wikidata_genre_name": label}
@@ -137,7 +135,6 @@ def _move_essential_songs(source: str, target: str) -> bool:
         else:
             CurationEntry.objects.create(
                 actor=None,
-                user=None,
                 list_name=ESSENTIAL_SONGS_LIST,
                 key=f"{target}{KEY_SEPARATOR}{_mbid(entry)}",
                 values={**entry.values, "position": position},
@@ -180,7 +177,7 @@ def _move_edges(source: str, target: str) -> None:
 def _refuse_broken_rule_set(touched: set[str]) -> None:
     from grow.curation.rule_set import find_rule_set_violations, involving
 
-    violations = involving(find_rule_set_violations(CurationEntry.objects.filter(user=None), edge_rules()), touched)
+    violations = involving(find_rule_set_violations(CurationEntry.objects.all(), edge_rules()), touched)
     if violations:
         raise GraphValidationError(f"Overview replacement refused: {violations[0].message}")
 

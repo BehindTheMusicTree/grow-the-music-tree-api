@@ -1,7 +1,6 @@
 from uuid import uuid4
 
 import pytest
-from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db import connection, transaction
 from django.test import TransactionTestCase
@@ -37,7 +36,7 @@ class TestGenreSearch(TransactionTestCase):
         self.factory = ModelFixtureFactory(None)
 
     def genre(self, name: str, **kwargs) -> Genre:
-        return self.factory.create_genre(name, user=None, **kwargs)
+        return self.factory.create_genre(name, **kwargs)
 
     def search(self, q: str, **params):
         return self.api_client.get(path=reverse("genre-search"), data={"q": q, **params})
@@ -111,11 +110,6 @@ class TestGenreSearch(TransactionTestCase):
         self.genre("Drill", parent=root)
 
         assert self.names("drill") == []
-
-    def test_user_genres_excluded(self):
-        self.factory.create_genre("Private shoegaze", user=User.objects.create_user("curator"))
-
-        assert self.names("shoegaze") == []
 
     def test_limit(self):
         for i in range(5):

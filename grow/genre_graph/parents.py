@@ -15,9 +15,7 @@ def project_classification_parents(payload: dict) -> None:
 
     Runs in the publication transaction, once the genres carry their `genre_graph_id`.
     """
-    identities = dict(
-        Criteria.objects.filter(user__isnull=True, genre_graph_id__isnull=False).values_list("genre_graph_id", "pk")
-    )
+    identities = dict(Criteria.objects.filter(genre_graph_id__isnull=False).values_list("genre_graph_id", "pk"))
     pairs = {
         (identities[relation["childId"]], identities[relation["parentId"]])
         for relation in payload["relations"]

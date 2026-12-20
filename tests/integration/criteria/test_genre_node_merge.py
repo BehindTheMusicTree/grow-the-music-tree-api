@@ -82,8 +82,8 @@ class TestCase(AppTestCase):
         self.child.refresh_from_db()
         assert self.child.parent.pk == self.target.pk
         assert [s.pk for s in self.target.essential_songs.all()] == [self.song.pk]
-        assert CurationEntry.objects.filter(list_name="genre_alias", user=None).count() == 1
-        assert CurationEntry.objects.filter(list_name="genre_merges", user=None).count() == 1
+        assert CurationEntry.objects.filter(list_name="genre_alias").count() == 1
+        assert CurationEntry.objects.filter(list_name="genre_merges").count() == 1
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
         assert dataset.revision != before.revision
         receipt = GenreGraphImport.objects.get(pk=dataset.revision)
@@ -91,7 +91,7 @@ class TestCase(AppTestCase):
         self.target.refresh_from_db()
         assert receipt.retirements[source.genre_graph_id]["target"] == self.target.genre_graph_id
         assert GenreTreeVersion.objects.get(pk=1).token != token
-        rule = CurationEntry.objects.get(list_name="genre_merges", user=None)
+        rule = CurationEntry.objects.get(list_name="genre_merges")
         assert {
             "decisionId": rule.values["decision_id"],
             "source": rule.values["decision_source"],
@@ -140,7 +140,7 @@ class TestCase(AppTestCase):
         row = merge_calls[0].args[1]
         assert set(row) == {"source_item_id", "target_item_id", "operation"}
         assert set(merge_calls[0].kwargs["provenance"]) == {"decisionId", "source", "rationale"}
-        rule = CurationEntry.objects.get(list_name="genre_merges", user=None)
+        rule = CurationEntry.objects.get(list_name="genre_merges")
         assert set(rule.values) == {"operation", "decision_id", "decision_source"}
         assert rule.reason == merge_calls[0].kwargs["provenance"]["rationale"]
 
@@ -302,7 +302,7 @@ class TestCase(AppTestCase):
 
     def test_restore_before_merge_after_rule_deleted_then_source_active_again(self):
         before, current = self._alias_then_receipt()
-        CurationEntry.objects.filter(list_name="genre_merges", user=None).delete()
+        CurationEntry.objects.filter(list_name="genre_merges").delete()
 
         restore_reference_graph(revision=before.revision, expected_revision=current)
 
@@ -377,7 +377,6 @@ class TestCase(AppTestCase):
 
     def _merge_rule(self, source, target, operation="merge"):
         CurationEntry.objects.create(
-            user=None,
             list_name="genre_merges",
             key=f"{source}\t{target}",
             values={
@@ -428,14 +427,14 @@ class TestCase(AppTestCase):
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is True
-        assert not CurationEntry.objects.filter(list_name="genre_merges", user=None).exists()
+        assert not CurationEntry.objects.filter(list_name="genre_merges").exists()
 
     def test_alias_of_without_dataset_then_400_and_nothing_moved(self):
         response = self._alias()
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
         assert Genre.objects.filter(pk=self.source.pk).exists()
-        assert not CurationEntry.objects.filter(list_name="genre_merges", user=None).exists()
+        assert not CurationEntry.objects.filter(list_name="genre_merges").exists()
 
     def test_alias_of_merge_rule_write_fails_then_graph_rolled_back(self):
         before = self._install()
@@ -454,4 +453,4 @@ class TestCase(AppTestCase):
 
         assert GenreGraphDataset.objects.get(pk=DATASET_KEY).revision == before.revision
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is True
-        assert not CurationEntry.objects.filter(user=None, list_name__in=["genre_alias", "genre_merges"]).exists()
+        assert not CurationEntry.objects.filter(list_name__in=["genre_alias", "genre_merges"]).exists()

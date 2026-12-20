@@ -64,7 +64,7 @@ def rebuild(*, if_stale: bool = False, lock_timeout_ms: int = 5000) -> str:
         cursor.execute(f"DELETE FROM {sql.BASE}")
         cursor.execute(PUBLISH)
         cursor.execute(f"""SELECT coalesce(sum(catalogue), 0), (
-            SELECT count(*) FROM {sql.SONG} s JOIN {sql.TRACK} t ON t.uuid = s.track_id WHERE t.user_id IS NULL
+            SELECT count(*) FROM {sql.SONG} s JOIN {sql.TRACK} t ON t.uuid = s.track_id
         ) FROM {sql.BASE}""")
         total, expected = cursor.fetchone()
         if total != expected:

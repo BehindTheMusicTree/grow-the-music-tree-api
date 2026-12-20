@@ -41,7 +41,7 @@ def genre_children(genre_id, *, using: str = "default") -> QuerySet[Criteria]:
     """.format(**_tables(connection))
     return (
         Criteria.objects.using(using)
-        .filter(pk__in=RawSQL(ids, [pk, pk]), user__isnull=True)
+        .filter(pk__in=RawSQL(ids, [pk, pk]))
         .exclude(genre_graph_id__isnull=False, graph_node__is_active=False)
         .order_by("_name", "pk")
     )
@@ -63,16 +63,16 @@ def genre_lineage(genre_id, *, using: str = "default") -> GenreLineage:
     parent = "COALESCE(p.parent_id, CASE WHEN kind.n = 2 THEN c.parent_id END)"
     sql = """
         WITH RECURSIVE up (genre, child, degree) AS (
-            SELECT uuid, NULL::uuid, 0 FROM {criteria} WHERE uuid = %s AND user_id IS NULL
+            SELECT uuid, NULL::uuid, 0 FROM {criteria} WHERE uuid = %s
             UNION SELECT {parent}, c.uuid, up.degree + 1
             FROM up
             JOIN {criteria} c ON c.uuid = up.genre
             CROSS JOIN (SELECT 1 AS n UNION ALL SELECT 2) kind
             LEFT JOIN {parents} p ON kind.n = 1 AND p.child_id = c.uuid
-            WHERE up.degree < %s AND c.user_id IS NULL AND {parent} IS NOT NULL
+            WHERE up.degree < %s AND {parent} IS NOT NULL
         )
         SELECT DISTINCT c.uuid, c.name, up.child FROM up JOIN {criteria} c ON c.uuid = up.genre
-        WHERE up.child IS NOT NULL AND c.user_id IS NULL
+        WHERE up.child IS NOT NULL
     """.format(parent=parent, **_tables(connection))
     field = Criteria._meta.pk
     names: dict[UUID, str] = {}

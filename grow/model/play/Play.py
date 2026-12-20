@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
@@ -18,10 +17,6 @@ class Play(PrivateUniqueResource):
     which can be either a Track (e.g. Song) or a Playlist.
     """
 
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="%(class)ss", null=True, blank=True
-    )
-
     content_type = AppForeignKey(ContentType, on_delete=models.CASCADE)
     content_uuid = models.UUIDField(db_column="object_pk")
     content: TrackablePlayCount = GenericForeignKey(ct_field=Fields.CONTENT_TYPE, fk_field=Fields.CONTENT_UUID)  # type: ignore
@@ -31,10 +26,12 @@ class Play(PrivateUniqueResource):
     def __str__(self) -> str:
         return f"{self.uuid} | {self.content_type} | {self.content_uuid} | {self.content} | {self.created_on}"
 
+    user = None  # ownerless catalogue row, field inherited from PrivateModel (#898)
+
     class Meta:
         db_table = "grow_play"
         verbose_name = "Play"
         verbose_name_plural = "Plays"
         indexes = [
-            models.Index(fields=[Fields.USER, Fields.CONTENT_TYPE, Fields.CONTENT_UUID]),
+            models.Index(fields=[Fields.CONTENT_TYPE, Fields.CONTENT_UUID]),
         ]

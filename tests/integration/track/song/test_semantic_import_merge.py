@@ -102,9 +102,7 @@ class TestSemanticImportMerge(AppTestCase):
             .values_list("track_id", flat=True)
             .order_by("track_id")
         ) == sorted([new.pk, self.existing.pk])
-        genreless = CriteriaPlaylist.objects.get(
-            criteria__isnull=True, user__isnull=True, type_id=CriteriaTypePks.GENRE.value
-        )
+        genreless = CriteriaPlaylist.objects.get(criteria__isnull=True, type_id=CriteriaTypePks.GENRE.value)
         assert list(TrackPlaylistRel.objects.filter(track__title="Empty").values_list("playlist_id", flat=True)) == [
             genreless.pk
         ]

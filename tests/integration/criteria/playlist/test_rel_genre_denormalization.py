@@ -20,7 +20,7 @@ class TestRelGenreDenormalization(AppTestCase):
         playlist = GenrePlaylist.objects.get(criteria=genre)
         assert TrackPlaylistRel.objects.get(playlist=playlist, track=song).genre_id == genre.pk
         TrackPlaylistRel.objects.filter(playlist=playlist, track=song).delete()
-        TrackPlaylistRel.objects.bulk_create([TrackPlaylistRel(playlist=playlist, track=song, user=None)])
+        TrackPlaylistRel.objects.bulk_create([TrackPlaylistRel(playlist=playlist, track=song)])
         self.assert_in_sync()
         assert TrackPlaylistRel.objects.get(playlist=playlist, track=song).genre_id == genre.pk
 

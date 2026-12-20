@@ -24,7 +24,7 @@ class CurationSyncState(models.Model):
     def pending_count(self) -> int:
         """Canonical curation entries and edges created, edited or deleted since the applied export."""
         content_types = ContentType.objects.get_for_models(CurationEntry, GenreEdgeRule).values()
-        history = HistoryEntry.objects.filter(user=None, content_type__in=content_types)
+        history = HistoryEntry.objects.filter(content_type__in=content_types)
         if self.applied_export_on is not None:
             history = history.filter(created_on__gt=self.applied_export_on)
         # grow applies essential-songs edits itself, so they are never waiting for a pipeline run.

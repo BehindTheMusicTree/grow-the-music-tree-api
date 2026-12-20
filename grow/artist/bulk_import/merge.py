@@ -144,7 +144,7 @@ RESOLVE_STEPS = [
         (uuid, created_on, name, user_id, musicbrainz_artist_id, type, country, begin_year, end_year, ended,
         disambiguation, image_url, image_page_url, image_author, image_license, image_license_url, origin_name,
         origin_kind, origin_source, origin_wikidata_id, origin_longitude, origin_latitude, origin_region_id)
-    SELECT gen_random_uuid(), now(), name, %(user)s, mbid, type, country, begin_year, end_year, ended, disambiguation,
+    SELECT gen_random_uuid(), now(), name, NULL, mbid, type, country, begin_year, end_year, ended, disambiguation,
         image_url, image_page_url, image_author, image_license, image_license_url, origin_name, origin_kind,
         origin_source, origin_wikidata_id, origin_longitude, origin_latitude, origin_region_id
     FROM artist_import i
@@ -182,7 +182,7 @@ RESOLVE_STEPS = [
         "insert_albums",
         """INSERT INTO grow_album
         (uuid, created_on, name, user_id, year, musicbrainz_release_group_id, primary_type, secondary_types)
-    SELECT gen_random_uuid(), now(), title, %(user)s, year, mbid, primary_type, secondary_types
+    SELECT gen_random_uuid(), now(), title, NULL, year, mbid, primary_type, secondary_types
     FROM release_group_import i
     WHERE NOT EXISTS (SELECT 1 FROM grow_album a WHERE a.musicbrainz_release_group_id = i.mbid)
     ORDER BY mbid""",
@@ -297,10 +297,7 @@ DIFF_STEPS = [
 ]
 
 
-def _stale_steps(user_id: int | None, delta: bool) -> list[tuple[str, str]]:
-    # `user_id = NULL` never matches and `IS NOT DISTINCT FROM` can't use the user_id index, so the owner filter is
-    # picked here.
-    owner = "a.user_id IS NULL" if user_id is None else "a.user_id = %(user)s"
+def _stale_steps(delta: bool) -> list[tuple[str, str]]:
     missing = (
         "a.musicbrainz_artist_id IN (SELECT musicbrainz_id FROM grow_bulk_import_deletion WHERE run_id = %(run)s)"
         if delta
@@ -313,7 +310,7 @@ def _stale_steps(user_id: int | None, delta: bool) -> list[tuple[str, str]]:
             "stale_artist",
             f"""CREATE TEMP TABLE stale_artist AS
     SELECT a.uuid FROM grow_artist a
-    WHERE {owner} AND {missing}
+    WHERE {missing}
         AND NOT EXISTS (SELECT 1 FROM the_music_tree_genre_kit_track_artists ta WHERE ta.artist_id = a.uuid)
         AND NOT EXISTS (
             SELECT 1 FROM grow_album_album_artists aa JOIN grow_album al ON al.uuid = aa.album_id
@@ -368,11 +365,14 @@ def merge_artist_import_run(
     from the run (a `delta` run: only the artists it lists) deleted once nothing credits it. Run after the songs import so
     song artists already carry their MBID.
     """
+    if user_id is not None:
+        # Catalogue rows have no owner: a non-null id comes from a producer that still scopes imports by user.
+        raise ValueError("artist import runs are global; user_id must be None")
     live = False
 
     def merge() -> dict[str, Any]:
         nonlocal live
-        result, live = _merge(run_id, {"run": run_id, "user": user_id}, record)
+        result, live = _merge(run_id, {"run": run_id}, record)
         if settings.GROW_BACKGROUND_BACKEND == "postgres":
             if not live:
                 queue_song_search_build()
@@ -406,7 +406,7 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
             *EXPANDED_STEPS,
             *RESOLVE_STEPS,
             *DIFF_STEPS,
-            *_stale_steps(params["user"], delta),
+            *_stale_steps(delta),
             *analyze_steps(WRITTEN_MODELS),
         ]
         if not live:

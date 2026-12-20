@@ -83,7 +83,7 @@ def test_scalar_counts_match_song_oracle(songs):
                 response = client.get(reverse("genre-selection-counts"), params, **headers)
                 assert response.status_code == 200, (label, shape, country, response.content)
                 selected = select_genre_songs(
-                    Song.objects.filter(user__isnull=True),
+                    Song.objects.all(),
                     genre=genre,
                     coverage=shape.get("coverage"),
                     subgenres=shape.get("subgenres"),
