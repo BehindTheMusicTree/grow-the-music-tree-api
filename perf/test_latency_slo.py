@@ -80,18 +80,18 @@ def _large_playlist(name: str) -> str:
 
 
 def _largest_artist_genre_counts() -> str:
-    artist = Artist.objects.get(_name="Canned Heat", user__isnull=True)
+    artist = Artist.objects.get(_name="Canned Heat")
     return reverse("artist-genre-counts", kwargs={"pk": artist.uuid})
 
 
 def _artist_by_credits(ordering: str) -> Artist:
     # Report-only grouped-count scenarios: the artist's song count bounds the live fallback they are compared with.
-    artists = Artist.objects.filter(user__isnull=True).annotate(songs=Count("tracks_of_artist")).filter(songs__gt=0)
+    artists = Artist.objects.all().annotate(songs=Count("tracks_of_artist")).filter(songs__gt=0)
     return artists.order_by(ordering, "pk").first()
 
 
 def _artist_songs(ordering: str) -> tuple[str, dict]:
-    artist = Artist.objects.get(_name="Canned Heat", user__isnull=True)
+    artist = Artist.objects.get(_name="Canned Heat")
     return reverse("song-list"), {"artist": str(artist.uuid), "ordering": ordering, "page_size": 100}
 
 
@@ -160,7 +160,7 @@ def _songs_genre_panel_playable_first_first_page() -> tuple[str, dict]:
 
 
 def _artist_songs_playable_first() -> tuple[str, dict]:
-    artist = Artist.objects.get(_name="Canned Heat", user__isnull=True)
+    artist = Artist.objects.get(_name="Canned Heat")
     return reverse("song-list"), {
         "artist": str(artist.uuid),
         "ordering": "title",
@@ -339,7 +339,7 @@ def test_song_genre_write_median_latency_recorded(perf_record):
     # Write-path timing for #827: no SLO yet. It becomes a paired baseline in the A/B, so a write-cost change shows up.
     # Deterministic pick (seeds regenerate pks): the first song by MBID that already has a genre.
     song = (
-        Song.objects.filter(user__isnull=True, musicbrainz_recording_id__isnull=False, membership_genre__isnull=False)
+        Song.objects.filter(musicbrainz_recording_id__isnull=False, membership_genre__isnull=False)
         .order_by("musicbrainz_recording_id")
         .first()
     )
@@ -495,12 +495,12 @@ DETAIL_GENRE_IDS = {"Latin": "Q727781", "World": "Q205049", "Rock": "Q11399"}
 @pytest.mark.parametrize("mode", ["repeated", "alternating", "cold", "post-write"])
 def test_criteria_detail_latency(name, mode, perf_record):
     if name == "tag":
-        criteria = Tag.objects.filter(user__isnull=True).order_by("_name").first()
+        criteria = Tag.objects.all().order_by("_name").first()
         if criteria is None:
-            criteria = Tag.objects.create(name="Detail benchmark", user=None)
+            criteria = Tag.objects.create(name="Detail benchmark")
         route = "tag-detail"
     else:
-        genres = Genre.objects.filter(user__isnull=True)
+        genres = Genre.objects.all()
         if name == "leaf":
             criteria = genres.filter(
                 children__isnull=True, pk__in=GenreCatalogueCount.objects.filter(tracks_count__gt=0).values("genre_id")
@@ -515,14 +515,10 @@ def test_criteria_detail_latency(name, mode, perf_record):
             criteria = genres.get(genre_graph_id=DETAIL_GENRE_IDS[name])
         route = "genre-detail"
     path = reverse(route, kwargs={"pk": criteria.pk})
-    alternate_genre = Genre.objects.get(
-        user__isnull=True, genre_graph_id=DETAIL_GENRE_IDS["World" if name == "Rock" else "Rock"]
-    )
+    alternate_genre = Genre.objects.get(genre_graph_id=DETAIL_GENRE_IDS["World" if name == "Rock" else "Rock"])
     alternate = reverse("genre-detail", kwargs={"pk": alternate_genre.pk})
     written_song = (
-        Song.objects.filter(user__isnull=True, musicbrainz_recording_id__isnull=False).order_by(
-            "musicbrainz_recording_id"
-        )[0]
+        Song.objects.filter(musicbrainz_recording_id__isnull=False).order_by("musicbrainz_recording_id")[0]
         if mode == "post-write"
         else None
     )
