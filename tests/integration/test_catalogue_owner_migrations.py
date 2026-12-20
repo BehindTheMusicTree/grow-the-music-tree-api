@@ -1,3 +1,5 @@
+import importlib
+
 from django.db import DatabaseError, connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
@@ -95,3 +97,13 @@ class CatalogueOwnerMigrationTestCase(TransactionTestCase):
         executor, leaves = _leaf_nodes()
         executor.migrate(leaves)
         assert _tables_with_owner_column(DROPPED_OWNER_TABLES) == []
+
+
+def test_forward_locks_the_import_tables_before_the_owner_guards():
+    # Structural guard: the lock keeps a concurrent writer from committing a former owner between the check and the DROP.
+    forward = importlib.import_module("grow.migrations.0218_drop_catalogue_owner_columns").FORWARD
+    lock = next(i for i, sql in enumerate(forward) if sql.startswith("LOCK TABLE"))
+    guards = [i for i, sql in enumerate(forward) if "former owner" in sql]
+    assert "IN ACCESS EXCLUSIVE MODE" in forward[lock]
+    assert "grow_bulk_import_run" in forward[lock] and "grow_import_attempt" in forward[lock]
+    assert guards and lock < min(guards)

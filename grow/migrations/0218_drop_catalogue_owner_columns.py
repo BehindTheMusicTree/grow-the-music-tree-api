@@ -10,6 +10,10 @@ the CHECK constraints of 0214 hold their owner at NULL.
 
 The reverse direction restores the columns as NULL, with the foreign keys, CHECK constraints, indexes and predicates
 they had at 0217. The owner values are gone after a forward run, which is why the guard above exists.
+
+The reverse appends the restored columns at the end of each table, not at their former position. Schema checks that
+compare column order, such as the catalogue benchmark's `export_perf_catalogue --plan`, report drift on a database
+rolled back to 0217 until the table is rebuilt.
 """
 
 from django.db import migrations
@@ -26,7 +30,10 @@ CATALOGUE_OWNED = {
         "grow_genre_edge_rule_user_id_a0ab662e_fk_auth_user_id",
         "grow_genre_edge_rule_user_id_a0ab662e",
     ),
-    "grow_history_entry": ("grow_history_entry_user_id_32db5354_fk_auth_user_id", "grow_history_entry_user_id_32db5354"),
+    "grow_history_entry": (
+        "grow_history_entry_user_id_32db5354_fk_auth_user_id",
+        "grow_history_entry_user_id_32db5354",
+    ),
     "grow_play": ("grow_play_user_id_5e806d73_fk_auth_user_id", "grow_play_user_id_5e806d73"),
 }
 IMPORT_TABLES = ("grow_bulk_import_run", "grow_import_attempt")
@@ -58,6 +65,8 @@ def _reverse_table_sql(table: str, fk: str, index: str) -> list[str]:
 
 FORWARD = [
     "SET LOCAL lock_timeout = '5s'",
+    # Locked before the guards: a concurrent writer must not commit a former owner between the check and the DROP.
+    f"LOCK TABLE {', '.join(IMPORT_TABLES)} IN ACCESS EXCLUSIVE MODE",
     *(_guard_sql(table) for table in IMPORT_TABLES),
     # Constraints whose predicate or expression cites user_id: dropped explicitly, then rebuilt without it below.
     "ALTER TABLE grow_criteria DROP CONSTRAINT graph_criteria_reference_genre",
