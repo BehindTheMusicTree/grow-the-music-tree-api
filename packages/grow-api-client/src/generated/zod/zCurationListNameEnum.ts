@@ -13,6 +13,7 @@ import * as z from 'zod';
  * * `overview_reclassifications` - overview_reclassifications
  * * `global_roots` - global_roots
  * * `regional_anchorings` - regional_anchorings
+ * * `place_anchorings` - place_anchorings
  * * `genre_merges` - genre_merges
  * * `regional_overview_types` - regional_overview_types
  * * `synthetic_overview_resolutions` - synthetic_overview_resolutions
@@ -64,6 +65,7 @@ export const zCurationListNameEnum = z.enum([
     'overview_reclassifications',
     'global_roots',
     'regional_anchorings',
+    'place_anchorings',
     'genre_merges',
     'regional_overview_types',
     'synthetic_overview_resolutions',

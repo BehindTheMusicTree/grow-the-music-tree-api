@@ -272,6 +272,42 @@
         "additionalProperties": false
       }
     },
+    "place_anchorings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "pattern": "^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$"
+          },
+          "place_id": {
+            "type": "string",
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
+          },
+          "decision_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision_source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "item_id",
+          "place_id",
+          "decision_id",
+          "decision_source",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
     "genre_merges": {
       "type": "array",
       "items": {
@@ -1499,6 +1535,7 @@
     "overview_reclassifications",
     "global_roots",
     "regional_anchorings",
+    "place_anchorings",
     "genre_merges",
     "regional_overview_types",
     "synthetic_overview_resolutions",

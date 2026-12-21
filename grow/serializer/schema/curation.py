@@ -19,6 +19,32 @@ class CurationRuleSerializer(serializers.Serializer):
     updated_on = serializers.DateTimeField(allow_null=True, help_text="Null until the first edit.")
 
 
+class PlaceAnchorTargetSerializer(serializers.Serializer):
+    place_id = serializers.CharField()
+    overview_id = serializers.CharField(allow_null=True, help_text="Null when Gold generates the overview.")
+    generated = serializers.BooleanField()
+    curated = serializers.BooleanField(help_text="True when a curator anchored the place, not the region map.")
+
+
+class PlaceAnchorRedundantSerializer(serializers.Serializer):
+    place_id = serializers.CharField()
+    kept_place_ids = serializers.ListField(child=serializers.CharField())
+    curated = serializers.BooleanField()
+
+
+class PlaceAnchorResolutionSerializer(serializers.Serializer):
+    """Where a genre's place anchors land, and which anchors a more specific one makes redundant."""
+
+    targets = PlaceAnchorTargetSerializer(many=True)
+    redundant = PlaceAnchorRedundantSerializer(many=True)
+
+
+class CurationWrittenEntrySerializer(CurationRuleSerializer):
+    """A curation write's response: the placement preview is null for every list but `place_anchorings`."""
+
+    place_anchor_resolution = PlaceAnchorResolutionSerializer(allow_null=True)
+
+
 class CurationRowRequestSerializer(serializers.Serializer):
     row = serializers.DictField(help_text="The list's columns, snake_case. A PATCH merges it into the stored row.")
 

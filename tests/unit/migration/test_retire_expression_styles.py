@@ -16,9 +16,12 @@ def migrate(targets):
 class TestRetireExpressionStyles(TransactionTestCase):
     def tearDown(self):
         # Identities without an addition row would make 0175 refuse; they only exist to pin this older state.
+        # regional_anchorings rows need the region map snapshot that 0221 migrates them with, so the leaf migration
+        # would refuse them: remove them with the rest of the state this test pins.
         with connection.cursor() as cursor:
             cursor.execute(
-                "DELETE FROM grow_curation_entry WHERE list_name IN ('local_identities', 'expression_styles')"
+                "DELETE FROM grow_curation_entry WHERE list_name IN "
+                "('local_identities', 'expression_styles', 'regional_anchorings')"
             )
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())

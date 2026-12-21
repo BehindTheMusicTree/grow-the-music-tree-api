@@ -19,6 +19,7 @@ from grow.view.curation import (
     CurationWikidataItemsView,
     CurationWikidataResolutionsView,
     GenreAliasTargetsView,
+    PlaceAnchorResolutionView,
 )
 from grow.view.genealogy import GenealogyImportView, GenealogyView
 from grow.view.genre_graph import (
@@ -118,6 +119,11 @@ urlpatterns += [
     path(f"{settings.API_ROOT_BASE}curation/rules/", CurationRulesView.as_view(), name="curation-rules"),
     path(f"{settings.API_ROOT_BASE}curation/export/", CurationExportView.as_view(), name="curation-export"),
     path(f"{settings.API_ROOT_BASE}curation/review/", CurationReviewView.as_view(), name="curation-review"),
+    path(
+        f"{settings.API_ROOT_BASE}curation/place-anchorings/resolution/",
+        PlaceAnchorResolutionView.as_view(),
+        name="curation-place-anchor-resolution",
+    ),
     path(
         f"{settings.API_ROOT_BASE}curation/wikidata-resolutions/",
         CurationWikidataResolutionsView.as_view(),
