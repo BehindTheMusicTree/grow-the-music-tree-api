@@ -89,6 +89,25 @@ def _line(path: str, document: dict) -> dict:
     return {"path": path, "sha256": _sha256(document), "document": document}
 
 
+def _sources() -> dict:
+    return {
+        "geography": {
+            "notice": "Region geography contains information from © OpenStreetMap contributors.",
+            "databaseLicense": {"name": "ODbL-1.0", "url": "https://opendatacommons.org/licenses/odbl/1-0/"},
+            "dataOffer": None,
+            "credits": [
+                {
+                    "credit": "© OpenStreetMap contributors",
+                    "license": "ODbL-1.0",
+                    "licenseUrl": "https://www.openstreetmap.org/copyright",
+                    "sourceUrl": None,
+                    "citation": None,
+                }
+            ],
+        }
+    }
+
+
 def _parts(index: dict | None = None, hidden: list[dict] | None = None, alerts: list[dict] | None = None):
     """One part with the three files every run carries."""
     return [
@@ -474,6 +493,30 @@ class TestRegionMapImportRun(AppTestCase):
 
     def _refused(self, parts: list[list[dict]]) -> None:
         assert self._commit(parts).status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+
+    def test_v1_sources_are_imported_and_served(self):
+        index = _index() | {"sources": _sources()}
+
+        assert self._sync(_parts(index)) == {"imported": 1, "skipped": 0}
+        response = APIClient().get(INDEX)
+        assert json.loads(response.content) == index
+        assert_response_matches_schema(response, INDEX)
+
+    def test_v2_sources_are_imported_and_served(self):
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8")) | {"sources": _sources()}
+        lines = [_line("index.json", graph), _line("synthesized_overview_alerts.json", {"alerts": []})]
+
+        assert self._sync([lines]) == {"imported": 4, "skipped": 0}
+        assert json.loads(APIClient().get(INDEX).content) == graph
+
+    def test_sources_without_their_database_license_are_refused(self):
+        self._sync(_parts())
+        snapshot = RegionMapSnapshot.objects.get()
+        sources = _sources()
+        sources["geography"]["databaseLicense"] = None
+
+        self._refused(_parts(_index() | {"sources": sources}))
+        assert RegionMapSnapshot.objects.get() == snapshot
 
     def test_invalid_run_fails_and_keeps_snapshot(self):
         self._sync(_parts())

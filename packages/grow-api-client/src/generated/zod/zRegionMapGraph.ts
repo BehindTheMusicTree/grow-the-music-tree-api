@@ -3,11 +3,13 @@
 import * as z from 'zod';
 
 import { zRegionMapGraphRegion } from './zRegionMapGraphRegion.js';
+import { zRegionMapGraphSources } from './zRegionMapGraphSources.js';
 
 /**
  * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
  */
 export const zRegionMapGraph = z.object({
+    sources: zRegionMapGraphSources.optional(),
     schemaVersion: z.literal(2),
     buildYear: z.int(),
     minYear: z.int(),

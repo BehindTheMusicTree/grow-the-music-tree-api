@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from math import inf
 from typing import Any
 
+from .region_map_sources import region_map_sources_errors
+
 WORLD = "world"
 POLITICAL = "political"
 CULTURAL = "cultural"
@@ -60,7 +62,7 @@ def region_map_graph_errors(graph: dict[str, Any]) -> list[str]:
     _check_overlaps_and_cycles(edges, report)
     _check_area_chains(edges, graph["minYear"], graph["maxYear"] + 1, report)
     findings.sort(key=lambda finding: finding[0])
-    return [message for _, message in findings]
+    return [message for _, message in findings] + region_map_sources_errors(graph.get("sources"))
 
 
 def _check_homes_and_overviews(graph: dict[str, Any], nodes: dict[str, dict[str, Any]], report: Report) -> None:
