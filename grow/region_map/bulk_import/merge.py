@@ -9,6 +9,7 @@ from the_music_tree_grow_contracts import first_error, region_map_graph_errors, 
 
 from grow.bulk_import.lifecycle import execute_merge
 from grow.bulk_import.progress import report_step
+from grow.curation.place_anchoring import load_place_graph, report_place_anchors
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.import_run.ImportRun import ImportRun
@@ -209,4 +210,5 @@ def _merge(run_id: int, record: bool) -> dict[str, Any]:
         RegionMapSnapshot.objects.all().delete()
         RegionMapSnapshot.objects.create(checksum=checksum, import_run=run)
         RegionMapFile.objects.exclude(sha256__in=[sha for sha, _ in files]).delete()
+        report_place_anchors(load_place_graph())
     return {"imported": count, "skipped": 0}

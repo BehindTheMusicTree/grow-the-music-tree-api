@@ -1,0 +1,108 @@
+import gzip
+import hashlib
+import importlib
+import json
+
+import pytest
+from django.db import connection
+from django.db.migrations.loader import MigrationLoader
+
+from tests.utils.AppTestCase import AppTestCase
+
+migration = importlib.import_module("grow.migrations.0220_place_anchorings_from_regional")
+PREVIOUS = "0219_place_anchor_choices"
+OVERVIEW = "LOCAL:region-ov"
+PLACE = "Q142"
+PROVENANCE = {"decision_id": "d1", "decision_source": "gold"}
+
+
+class TestCase(AppTestCase):
+    def setUp(self):
+        super().setUp()
+        self.apps = MigrationLoader(connection).project_state(("grow", PREVIOUS)).apps
+        self.entries = self.apps.get_model("grow", "CurationEntry").objects
+        self.rules = self.apps.get_model("grow", "GenreEdgeRule").objects
+
+    def _snapshot(self, regions: list[dict]) -> None:
+        body = json.dumps({"regions": regions}).encode()
+        checksum = hashlib.sha256(body).hexdigest()
+        RegionMapFile = self.apps.get_model("grow", "RegionMapFile")
+        Snapshot = self.apps.get_model("grow", "RegionMapSnapshot")
+        RegionMapFile.objects.create(sha256=checksum, body=gzip.compress(body), size=len(body))
+        Snapshot.objects.create(checksum=checksum)
+
+    def _regional(self, item: str, overview: str, reason: str = "kept"):
+        return self.entries.create(
+            list_name=migration.SOURCE_LIST,
+            key=f"{item}{migration.KEY_SEPARATOR}{overview}",
+            values=PROVENANCE,
+            reason=reason,
+        )
+
+    def _prohibits(self, item: str, overview: str) -> bool:
+        return self.rules.filter(
+            relation="classification", item_id=item, target_item_id=overview, action="prohibit"
+        ).exists()
+
+
+class TestPlaceAnchoringsFromRegional(TestCase):
+    def test_forwards_turns_the_anchoring_into_a_place_and_prohibits_the_overview_edge(self):
+        self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW}])
+        self._regional("Q1", OVERVIEW)
+
+        migration.forwards(self.apps, None)
+
+        migrated = self.entries.get(list_name=migration.TARGET_LIST, key=f"Q1{migration.KEY_SEPARATOR}{PLACE}")
+        assert migrated.values == PROVENANCE
+        assert migrated.reason == "kept"
+        assert self._prohibits("Q1", OVERVIEW)
+        assert self.rules.get(item_id="Q1", target_item_id=OVERVIEW).decision_id == f"grow-910:Q1:{OVERVIEW}"
+        assert self.entries.filter(list_name=migration.SOURCE_LIST).exists()
+
+    def test_backwards_removes_the_migrated_rows_and_keeps_the_frozen_ones(self):
+        self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW}])
+        self._regional("Q1", OVERVIEW)
+        migration.forwards(self.apps, None)
+
+        migration.backwards(self.apps, None)
+
+        assert not self.entries.filter(list_name=migration.TARGET_LIST).exists()
+        assert not self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).exists()
+        assert self.entries.filter(list_name=migration.SOURCE_LIST).exists()
+
+    def test_no_regional_rows_needs_no_snapshot(self):
+        migration.forwards(self.apps, None)
+
+        assert not self.entries.filter(list_name=migration.TARGET_LIST).exists()
+
+    def test_overview_without_a_place_stops_the_migration(self):
+        self._snapshot([{"id": PLACE, "overviewItemId": "LOCAL:other"}])
+        self._regional("Q1", OVERVIEW)
+
+        with pytest.raises(RuntimeError, match="has no place in the region map"):
+            migration.forwards(self.apps, None)
+
+    def test_overview_with_several_places_stops_the_migration(self):
+        self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW}, {"id": "Q143", "overviewItemId": OVERVIEW}])
+        self._regional("Q1", OVERVIEW)
+
+        with pytest.raises(RuntimeError, match="has several places"):
+            migration.forwards(self.apps, None)
+
+    def test_asserted_classification_stops_the_migration(self):
+        self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW}])
+        self._regional("Q1", OVERVIEW)
+        self.rules.create(relation="classification", item_id="Q1", target_item_id=OVERVIEW, action="assert")
+
+        with pytest.raises(RuntimeError, match="already asserts"):
+            migration.forwards(self.apps, None)
+
+    def test_existing_prohibition_is_kept_without_a_duplicate(self):
+        self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW}])
+        self._regional("Q1", OVERVIEW)
+        self.rules.create(relation="classification", item_id="Q1", target_item_id=OVERVIEW, action="prohibit")
+
+        migration.forwards(self.apps, None)
+
+        assert self.entries.filter(list_name=migration.TARGET_LIST).count() == 1
+        assert self.rules.filter(item_id="Q1", target_item_id=OVERVIEW).count() == 1

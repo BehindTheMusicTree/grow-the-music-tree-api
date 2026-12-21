@@ -530,6 +530,28 @@ def _check_location_alias_edit(entries: models.QuerySet, parsed: ParsedRow) -> N
         raise RowConflict(str(e)) from e
 
 
+PLACE_ANCHORINGS_LIST = "place_anchorings"
+FROZEN_LISTS = {"regional_anchorings": "Frozen: use place_anchorings (#910)"}
+
+
+def find_place_anchor_errors(entries: models.QuerySet, list_name: str, parsed: ParsedRow) -> dict[str, str]:
+    """Why a `place_anchorings` row is refused: no region map yet, an unknown place, or an overview as the item."""
+    if list_name != PLACE_ANCHORINGS_LIST:
+        return {}
+    from grow.curation.place_anchoring import load_place_graph
+    from grow.curation.rule_set import known_kinds
+
+    loaded = load_place_graph()
+    if loaded is None:
+        return {"place_id": "No region map imported yet"}
+    item_id, place_id = parsed.key.split(KEY_SEPARATOR)
+    if place_id not in loaded.graph:
+        return {"place_id": f"Unknown place {place_id}"}
+    if known_kinds(entries, [item_id]).get(item_id) == "overview":
+        return {"item_id": f"{item_id} is an overview: anchor a genre on a place"}
+    return {}
+
+
 def check_upsert(
     entries: models.QuerySet,
     list_name: str,
@@ -543,6 +565,9 @@ def check_upsert(
     Migrations pass `check_edges=False`: the edge table may not exist at their point in history."""
     parsed = parse_row(list_name, row)
     lock_writes(entries, projects_names=list_name == "label_overrides")
+    anchor_errors = find_place_anchor_errors(entries, list_name, parsed)
+    if anchor_errors:
+        raise InvalidRow(anchor_errors)
     conflict = find_exclusivity_conflict(entries, list_name, parsed.key)
     if conflict:
         raise InvalidRow(
@@ -587,6 +612,11 @@ def check_edit(entries: models.QuerySet, list_name: str, row: dict[str, Any], ex
     lock_writes(entries, projects_names=list_name == "label_overrides")
     if entries.filter(list_name=list_name, key=parsed.key).exclude(pk=exclude_pk).exists():
         raise RowConflict(f"An entry with this key already exists in {list_name}")
+    if list_name in FROZEN_LISTS:
+        raise RowConflict(FROZEN_LISTS[list_name])
+    anchor_errors = find_place_anchor_errors(entries, list_name, parsed)
+    if anchor_errors:
+        raise InvalidRow(anchor_errors)
     if list_name == LOCATION_ALIASES_LIST:
         _check_location_alias_edit(entries.exclude(pk=exclude_pk), parsed)
     conflict = find_exclusivity_conflict(entries, list_name, parsed.key, exclude_pk)

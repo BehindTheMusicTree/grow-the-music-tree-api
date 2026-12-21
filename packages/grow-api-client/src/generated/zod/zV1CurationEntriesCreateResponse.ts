@@ -2,6 +2,6 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseCurationRule } from './zGrowResponseCurationRule.js';
+import { zGrowResponseCurationWrittenEntry } from './zGrowResponseCurationWrittenEntry.js';
 
-export const zV1CurationEntriesCreateResponse = zGrowResponseCurationRule;
+export const zV1CurationEntriesCreateResponse = zGrowResponseCurationWrittenEntry;

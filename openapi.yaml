@@ -583,7 +583,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CurationRule'
+                $ref: '#/components/schemas/CurationWrittenEntry'
           description: ''
   /v1/curation/{list_name}/entries/{uuid}/:
     get:
@@ -647,7 +647,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CurationRule'
+                $ref: '#/components/schemas/CurationWrittenEntry'
           description: ''
     delete:
       operationId: v1_curation_entries_destroy
@@ -977,6 +977,34 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/CurationList'
+          description: ''
+  /v1/curation/place-anchorings/resolution/:
+    get:
+      operationId: v1_curation_place_anchorings_resolution_retrieve
+      description: 'The placement a genre''s anchors would get, with `place_id` counted
+        as added: shown before a curator writes it.'
+      parameters:
+      - in: query
+        name: item_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: place_id
+        schema:
+          type: string
+        description: A place to preview as added.
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceAnchorResolution'
           description: ''
   /v1/curation/review/:
     get:
@@ -6389,6 +6417,7 @@ components:
       - overview_reclassifications
       - global_roots
       - regional_anchorings
+      - place_anchorings
       - genre_merges
       - regional_overview_types
       - synthetic_overview_resolutions
@@ -6440,6 +6469,7 @@ components:
         * `overview_reclassifications` - overview_reclassifications
         * `global_roots` - global_roots
         * `regional_anchorings` - regional_anchorings
+        * `place_anchorings` - place_anchorings
         * `genre_merges` - genre_merges
         * `regional_overview_types` - regional_overview_types
         * `synthetic_overview_resolutions` - synthetic_overview_resolutions
@@ -6620,6 +6650,36 @@ components:
       required:
       - appliedExportOn
       - pendingCount
+    CurationWrittenEntry:
+      type: object
+      description: 'A curation write''s response: the placement preview is null for
+        every list but `place_anchorings`.'
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        row:
+          type: object
+          additionalProperties: {}
+        createdOn:
+          type: string
+          format: date-time
+        updatedOn:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Null until the first edit.
+        placeAnchorResolution:
+          oneOf:
+          - $ref: '#/components/schemas/PlaceAnchorResolution'
+          - type: 'null'
+      required:
+      - createdOn
+      - placeAnchorResolution
+      - row
+      - updatedOn
+      - uuid
     Detail:
       type: object
       properties:
@@ -9121,6 +9181,57 @@ components:
         * `superseded` - Superseded
         * `cancelled` - Cancelled
         * `expired` - Expired
+    PlaceAnchorRedundant:
+      type: object
+      properties:
+        placeId:
+          type: string
+        keptPlaceIds:
+          type: array
+          items:
+            type: string
+        curated:
+          type: boolean
+      required:
+      - curated
+      - keptPlaceIds
+      - placeId
+    PlaceAnchorResolution:
+      type: object
+      description: Where a genre's place anchors land, and which anchors a more specific
+        one makes redundant.
+      properties:
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaceAnchorTarget'
+        redundant:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaceAnchorRedundant'
+      required:
+      - redundant
+      - targets
+    PlaceAnchorTarget:
+      type: object
+      properties:
+        placeId:
+          type: string
+        overviewId:
+          type:
+          - string
+          - 'null'
+          description: Null when Gold generates the overview.
+        generated:
+          type: boolean
+        curated:
+          type: boolean
+          description: True when a curator anchored the place, not the region map.
+      required:
+      - curated
+      - generated
+      - overviewId
+      - placeId
     PlayDetailed:
       type: object
       description: |-
@@ -10648,6 +10759,8 @@ components:
       - not_in_tree
       - invalid_rule
       - unreached_genre
+      - redundant_place_anchor
+      - unknown_place_anchor
       - redirect_self_edge
       type: string
       description: |-
@@ -10656,6 +10769,8 @@ components:
         * `not_in_tree` - Not In Tree
         * `invalid_rule` - Invalid Rule
         * `unreached_genre` - Unreached Genre
+        * `redundant_place_anchor` - Redundant Place Anchor
+        * `unknown_place_anchor` - Unknown Place Anchor
         * `redirect_self_edge` - Redirect Self Edge
     _WikidataItem:
       type: object
@@ -11122,6 +11237,33 @@ components:
             required:
             - item_id
             - overview_item_id
+            - decision_id
+            - decision_source
+            - reason
+            additionalProperties: false
+        place_anchorings:
+          type: array
+          items:
+            type: object
+            properties:
+              item_id:
+                type: string
+                pattern: ^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$
+              place_id:
+                type: string
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$
+              decision_id:
+                type: string
+                minLength: 1
+              decision_source:
+                type: string
+                minLength: 1
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - item_id
+            - place_id
             - decision_id
             - decision_source
             - reason
@@ -12022,6 +12164,7 @@ components:
       - overview_reclassifications
       - global_roots
       - regional_anchorings
+      - place_anchorings
       - genre_merges
       - regional_overview_types
       - synthetic_overview_resolutions
