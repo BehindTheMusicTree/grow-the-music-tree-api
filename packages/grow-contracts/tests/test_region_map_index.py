@@ -39,6 +39,7 @@ def _index(regions: list[dict] | None = None, **overrides) -> dict:
         "worldChildIds": [],
         "worldZoneIds": [],
         "genreHomes": {},
+        "sources": _sources([OSM_CREDIT, NATURAL_EARTH_CREDIT]),
         **overrides,
     }
 
@@ -254,8 +255,10 @@ def _sources(credits: list[dict], database_license: dict | None = ODBL_LICENSE) 
     }
 
 
-def test_sources_are_optional():
-    assert _errors(_region()) == []
+def test_sources_are_required():
+    index = _index()
+    del index["sources"]
+    assert first_error("region_map", index) is not None
 
 
 def test_valid_sources_pass():

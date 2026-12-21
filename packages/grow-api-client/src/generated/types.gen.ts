@@ -2952,7 +2952,7 @@ export type HiddenRegions = {
 };
 
 export type RegionMap = {
-    sources?: RegionMapSources;
+    sources: RegionMapSources;
     /**
      * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
      */
@@ -3108,7 +3108,7 @@ export type RegionMapZone = unknown & {
  * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
  */
 export type RegionMapGraph = {
-    sources?: RegionMapGraphSources;
+    sources: RegionMapGraphSources;
     schemaVersion: 2;
     buildYear: number;
     /**
@@ -5808,7 +5808,7 @@ export type GrowResponseCriteriaDetailed = {
  * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
  */
 export type GrowResponseRegionMapGraph = {
-    sources?: GrowResponseRegionMapGraphSources;
+    sources: GrowResponseRegionMapGraphSources;
     schemaVersion: 2;
     buildYear: number;
     /**
@@ -5906,7 +5906,7 @@ export type GrowResponseRegionMapGraphGenre = {
 };
 
 export type GrowResponseRegionMap = {
-    sources?: GrowResponseRegionMapSources;
+    sources: GrowResponseRegionMapSources;
     /**
      * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
      */

@@ -12439,6 +12439,7 @@ components:
       required:
       - genreHomes
       - regions
+      - sources
       - tileset
       - worldChildIds
       - worldZoneIds
@@ -13007,6 +13008,7 @@ components:
       - minYear
       - regions
       - schemaVersion
+      - sources
       - tileset
       properties:
         sources:

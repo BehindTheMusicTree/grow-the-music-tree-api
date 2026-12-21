@@ -9,7 +9,16 @@ import pytest
 from jsonschema import Draft7Validator
 from the_music_tree_grow_contracts import first_error, load_schema, region_map_index_errors
 
-from tests.integration.region_map.test_region_map import ALERT, GENRE, HIDDEN, TRADITION, _index, _member, _region
+from tests.integration.region_map.test_region_map import (
+    ALERT,
+    GENRE,
+    HIDDEN,
+    TRADITION,
+    _index,
+    _member,
+    _region,
+    _sources,
+)
 from tests.utils.json_schema import keys_used, property_names
 
 FULL_REGION = _region(
@@ -35,6 +44,7 @@ SAMPLES = {
         worldChildIds=["Q142", "Q93"],
         worldZoneIds=["Q91"],
         genreHomes={GENRE: ["Q142"]},
+        sources=_sources({"url": "https://www.openstreetmap.org/", "version": "2026-12-01"}),
     ),
     "hidden_regions": {"regions": [HIDDEN]},
     "synthesized_overview_alerts": {"alerts": [ALERT]},
@@ -46,13 +56,6 @@ def test_sample_covers_every_schema_property(name):
     # `genreHomes` is keyed by genre id: its keys are data, not properties.
     sample = {key: {} if key == "genreHomes" else value for key, value in SAMPLES[name].items()}
     schema = load_schema(name)
-    if name == "region_map":
-        # Keep the legacy sample without sources; the package tests exercise that optional block.
-        schema = {
-            **schema,
-            "properties": {k: v for k, v in schema["properties"].items() if k != "sources"},
-            "definitions": {k: v for k, v in schema["definitions"].items() if k != "sources"},
-        }
     declared, used = property_names(schema), keys_used(sample)
 
     assert declared == used, {"unused": declared - used, "unknown": used - declared}
@@ -123,6 +126,7 @@ def test_dated_graph_has_no_intrinsic_kind():
         "maxYear": 2000,
         "tileset": "0" * 64,
         "genreHomes": {},
+        "sources": _sources(),
         "regions": [
             _dated_region("Q142", startYear=1600, endYear=None, members=None, parents=[]),
             _dated_region("Q143", startYear=1600, endYear=None, members=None, parents=[]),

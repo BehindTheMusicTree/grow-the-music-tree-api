@@ -4,10 +4,8 @@ from typing import Any
 ODBL = "ODbL-1.0"
 
 
-def region_map_sources_errors(sources: dict[str, Any] | None) -> list[str]:
-    """Semantic checks of the optional `sources` block, shared by the version 1 index and the version 2 graph."""
-    if sources is None:
-        return []
+def region_map_sources_errors(sources: dict[str, Any]) -> list[str]:
+    """Semantic checks of the required `sources` block, shared by the version 1 index and the version 2 graph."""
     geography = sources["geography"]
     credits = geography["credits"]
     errors: list[str] = []

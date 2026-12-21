@@ -39,6 +39,7 @@ def _graph(regions: list[dict], **overrides) -> dict:
         "maxYear": 2000,
         "tileset": "0" * 64,
         "genreHomes": {},
+        "sources": _sources([OSM_CREDIT, NATURAL_EARTH_CREDIT]),
         "regions": regions,
     } | overrides
 
@@ -380,8 +381,10 @@ def _transfer_graph(**overrides) -> dict:
     return _graph(_transfer(_parent("A", end=1713), _parent("B", start=1713)), **overrides)
 
 
-def test_sources_are_optional_in_version_two():
-    assert _errors(_transfer_graph()) == []
+def test_sources_are_required_in_version_two():
+    graph = _transfer_graph()
+    del graph["sources"]
+    assert first_error("region_map_graph", graph) is not None
 
 
 def test_valid_sources_pass_in_version_two():
