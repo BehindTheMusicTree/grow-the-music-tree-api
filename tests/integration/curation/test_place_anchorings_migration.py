@@ -136,6 +136,18 @@ class TestPlaceAnchoringsFromRegional(TestCase):
             migration.DECISION_PREFIX
         )
 
+    def test_backwards_refuses_when_a_prohibition_that_predates_0221_was_deleted(self):
+        self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW}])
+        self._regional("Q1", OVERVIEW)
+        self.rules.create(relation="classification", item_id="Q1", target_item_id=OVERVIEW, action="prohibit")
+        migration.forwards(self.apps, None)
+        self.rules.filter(item_id="Q1", target_item_id=OVERVIEW).delete()
+
+        with pytest.raises(RuntimeError, match="nothing was removed"):
+            migration.backwards(self.apps, self.editor)
+
+        assert self.entries.filter(list_name=migration.TARGET_LIST).count() == 1
+
 
 class TestPlaceAnchoringsReversal(TestCase):
     """Each field the reversal relies on: a change to any of them refuses it, and nothing is removed."""
@@ -175,6 +187,23 @@ class TestPlaceAnchoringsReversal(TestCase):
     def test_refuses_an_edited_prohibition_reason(self):
         self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).update(reason="edited")
         self._refused()
+
+    def test_refuses_a_deleted_prohibition(self):
+        self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).delete()
+
+        with pytest.raises(RuntimeError, match="is gone since 0221: nothing was removed"):
+            migration.backwards(self.apps, self.editor)
+
+        assert self.entries.filter(list_name=migration.TARGET_LIST).count() == 1
+
+    def test_refuses_a_renamed_prohibition(self):
+        self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).update(decision_id="curator-1")
+
+        with pytest.raises(RuntimeError, match="renamed to curator-1: nothing was removed"):
+            migration.backwards(self.apps, self.editor)
+
+        assert self.entries.filter(list_name=migration.TARGET_LIST).count() == 1
+        assert self.rules.filter(decision_id="curator-1").exists()
 
     def test_reversal_waits_for_the_curation_write_lock(self):
         # Another session holds the lock: the reversal's own wait is bounded here, and it deletes nothing.

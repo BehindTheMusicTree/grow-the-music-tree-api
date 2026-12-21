@@ -7,6 +7,7 @@ original `regional_anchorings` rows stay, frozen. Frozen copies of the logic, so
 
 import gzip
 import json
+from typing import Any
 
 from django.db import migrations
 
@@ -109,9 +110,28 @@ def _created_edges(sources) -> dict[str, tuple[str, str, str, str, str]]:
     return created
 
 
+def _check_pair_prohibits(EdgeRule, sources) -> None:
+    """After forwards, each regional pair carries exactly one classification prohibit (the triplet is unique): 0221's or
+    one that predates it. A missing one, or one carrying 0221's reason under another decision id, is a 0221 prohibit a
+    curator deleted or renamed. A prohibit whose id and reason were both rewritten is a curator's rule, and stays."""
+    for row in sources:
+        item, overview = row.key.split(KEY_SEPARATOR, 1)
+        rule = EdgeRule.objects.filter(relation="classification", item_id=item, target_item_id=overview).first()
+        if rule is None or rule.action != "prohibit":
+            raise RuntimeError(
+                f"classification prohibit {item} -> {overview} is gone since 0221: nothing was removed; "
+                "reconcile the data by hand before reversing"
+            )
+        if not rule.decision_id.startswith(DECISION_PREFIX) and rule.reason == REASON:
+            raise RuntimeError(
+                f"classification prohibit {item} -> {overview} was created by 0221 and renamed to {rule.decision_id}: "
+                "nothing was removed; reconcile the data by hand before reversing"
+            )
+
+
 def backwards(apps, schema_editor):
-    """Removes only what forwards created. Refuses without deleting anything when a place anchoring or a prohibit named
-    after 0221 differs in any field from what forwards wrote (a curator added, removed, moved or edited one since)."""
+    """Removes only what forwards created. Refuses without deleting anything when a place anchoring or a 0221 prohibit
+    differs in any field from what forwards wrote (a curator added, removed, moved, renamed or edited one since)."""
     Entry = apps.get_model("grow", "CurationEntry")
     EdgeRule = apps.get_model("grow", "GenreEdgeRule")
     # Held until the migration's transaction ends, so no curation write lands between these reads and the deletes.
@@ -126,6 +146,7 @@ def backwards(apps, schema_editor):
             "place_anchorings differ from the rows 0221 migrated: nothing was removed; "
             "reconcile the data by hand before reversing"
         )
+    _check_pair_prohibits(EdgeRule, sources)
     created = _created_edges(sources)
     # A pair already prohibited before 0221 gets no migrated prohibit, and it carries no 0221 decision id.
     edges = list(EdgeRule.objects.filter(decision_id__startswith=DECISION_PREFIX))
