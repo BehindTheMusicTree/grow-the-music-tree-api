@@ -14,6 +14,9 @@
     "tileset"
   ],
   "properties": {
+    "sources": {
+      "$ref": "#/definitions/sources"
+    },
     "schemaVersion": {
       "const": 2
     },
@@ -57,6 +60,54 @@
     }
   },
   "definitions": {
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["geography"],
+      "properties": {
+        "geography": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["notice", "databaseLicense", "dataOffer", "credits"],
+          "properties": {
+            "notice": {"type": "string", "minLength": 1},
+            "databaseLicense": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["name", "url"],
+              "properties": {
+                "name": {"const": "ODbL-1.0"},
+                "url": {"type": "string", "pattern": "^https://"}
+              }
+            },
+            "dataOffer": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["url", "version"],
+              "properties": {
+                "url": {"type": "string", "pattern": "^https://"},
+                "version": {"type": "string", "minLength": 1}
+              }
+            },
+            "credits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["credit", "license", "licenseUrl", "sourceUrl", "citation"],
+                "properties": {
+                  "credit": {"type": "string", "minLength": 1},
+                  "license": {"type": "string", "minLength": 1},
+                  "licenseUrl": {"type": ["string", "null"], "pattern": "^https://"},
+                  "sourceUrl": {"type": ["string", "null"], "pattern": "^https://"},
+                  "citation": {"type": ["string", "null"], "minLength": 1}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "box": {
       "type": "array",
       "items": [

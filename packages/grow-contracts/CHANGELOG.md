@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Accepts optional `sources.geography` metadata in both region map formats, with shared validation for credit order, uniqueness, and the ODbL database license. Existing exports remain valid.
 - Adds `load_song_umbrella_vectors()` and the versioned `fixtures/song_umbrella_v1.json`: shared cases for song assignments to umbrella genres (assignment before or after the first child, subgenre refinement), consumed by the API and Gold tests. No schema change.
 
 ## 0.8.0

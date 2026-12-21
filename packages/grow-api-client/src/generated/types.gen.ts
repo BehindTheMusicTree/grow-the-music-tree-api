@@ -2901,6 +2901,7 @@ export type HiddenRegions = {
 };
 
 export type RegionMap = {
+    sources?: RegionMapSources;
     /**
      * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
      */
@@ -2912,6 +2913,27 @@ export type RegionMap = {
     worldZoneIds: RegionMapIds;
     regions: Array<RegionMapCountry | RegionMapAdminUnit | RegionMapCity | RegionMapZone>;
     schemaVersion?: null;
+};
+
+export type RegionMapSources = {
+    geography: {
+        notice: string;
+        databaseLicense: {
+            name: 'ODbL-1.0';
+            url: string;
+        } | null;
+        dataOffer: {
+            url: string;
+            version: string;
+        } | null;
+        credits: Array<{
+            credit: string;
+            license: string;
+            licenseUrl: string | null;
+            sourceUrl: string | null;
+            citation: string | null;
+        }>;
+    };
 };
 
 export type RegionMapBox = [
@@ -3035,6 +3057,7 @@ export type RegionMapZone = unknown & {
  * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
  */
 export type RegionMapGraph = {
+    sources?: RegionMapGraphSources;
     schemaVersion: 2;
     buildYear: number;
     /**
@@ -3053,6 +3076,27 @@ export type RegionMapGraph = {
         [key: string]: Array<string>;
     };
     regions: Array<RegionMapGraphRegion>;
+};
+
+export type RegionMapGraphSources = {
+    geography: {
+        notice: string;
+        databaseLicense: {
+            name: 'ODbL-1.0';
+            url: string;
+        } | null;
+        dataOffer: {
+            url: string;
+            version: string;
+        } | null;
+        credits: Array<{
+            credit: string;
+            license: string;
+            licenseUrl: string | null;
+            sourceUrl: string | null;
+            citation: string | null;
+        }>;
+    };
 };
 
 export type RegionMapGraphBox = [
@@ -5663,6 +5707,7 @@ export type GrowResponseCriteriaDetailed = {
  * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
  */
 export type GrowResponseRegionMapGraph = {
+    sources?: GrowResponseRegionMapGraphSources;
     schemaVersion: 2;
     buildYear: number;
     /**
@@ -5681,6 +5726,27 @@ export type GrowResponseRegionMapGraph = {
         [key: string]: Array<string>;
     };
     regions: Array<GrowResponseRegionMapGraphRegion>;
+};
+
+export type GrowResponseRegionMapGraphSources = {
+    geography: {
+        notice: string;
+        databaseLicense: {
+            name: 'ODbL-1.0';
+            url: string;
+        } | null;
+        dataOffer: {
+            url: string;
+            version: string;
+        } | null;
+        credits: Array<{
+            credit: string;
+            license: string;
+            licenseUrl: string | null;
+            sourceUrl: string | null;
+            citation: string | null;
+        }>;
+    };
 };
 
 export type GrowResponseRegionMapGraphRegion = {
@@ -5739,6 +5805,7 @@ export type GrowResponseRegionMapGraphGenre = {
 };
 
 export type GrowResponseRegionMap = {
+    sources?: GrowResponseRegionMapSources;
     /**
      * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
      */
@@ -5751,6 +5818,27 @@ export type GrowResponseRegionMap = {
     regions: Array<GrowResponseRegionMapCountry | GrowResponseRegionMapAdminUnit | GrowResponseRegionMapCity | GrowResponseRegionMapZone>;
     schemaVersion?: null;
     [key: string]: unknown;
+};
+
+export type GrowResponseRegionMapSources = {
+    geography: {
+        notice: string;
+        databaseLicense: {
+            name: 'ODbL-1.0';
+            url: string;
+        } | null;
+        dataOffer: {
+            url: string;
+            version: string;
+        } | null;
+        credits: Array<{
+            credit: string;
+            license: string;
+            licenseUrl: string | null;
+            sourceUrl: string | null;
+            citation: string | null;
+        }>;
+    };
 };
 
 export type GrowResponseRegionMapIds = Array<string>;

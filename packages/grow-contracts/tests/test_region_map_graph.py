@@ -346,3 +346,61 @@ def test_area_chain_broken_at_the_selector_start_is_reported_there():
     assert _errors(_graph(regions, minYear=1600, maxYear=2000)) == [
         "no cultural chain to world holds for area Z at 1600"
     ]
+
+
+OSM_CREDIT = {
+    "credit": "© OpenStreetMap contributors",
+    "license": "ODbL-1.0",
+    "licenseUrl": "https://www.openstreetmap.org/copyright",
+    "sourceUrl": None,
+    "citation": None,
+}
+NATURAL_EARTH_CREDIT = {
+    "credit": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
+    "license": "public-domain",
+    "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
+    "sourceUrl": "https://www.naturalearthdata.com/",
+    "citation": None,
+}
+ODBL_LICENSE = {"name": "ODbL-1.0", "url": "https://opendatacommons.org/licenses/odbl/1-0/"}
+
+
+def _sources(credits: list[dict], database_license: dict | None = ODBL_LICENSE) -> dict:
+    return {
+        "geography": {
+            "notice": "Region geography contains information from © OpenStreetMap contributors.",
+            "databaseLicense": database_license,
+            "dataOffer": None,
+            "credits": credits,
+        }
+    }
+
+
+def _transfer_graph(**overrides) -> dict:
+    return _graph(_transfer(_parent("A", end=1713), _parent("B", start=1713)), **overrides)
+
+
+def test_sources_are_optional_in_version_two():
+    assert _errors(_transfer_graph()) == []
+
+
+def test_valid_sources_pass_in_version_two():
+    assert _errors(_transfer_graph(sources=_sources([OSM_CREDIT, NATURAL_EARTH_CREDIT]))) == []
+
+
+def test_duplicate_source_credit_is_refused_in_version_two():
+    assert _errors(_transfer_graph(sources=_sources([OSM_CREDIT, OSM_CREDIT]))) == [
+        "sources.geography.credits: duplicate credit © OpenStreetMap contributors"
+    ]
+
+
+def test_source_credits_must_be_sorted_in_version_two():
+    assert _errors(_transfer_graph(sources=_sources([NATURAL_EARTH_CREDIT, OSM_CREDIT]))) == [
+        "sources.geography.credits: not sorted"
+    ]
+
+
+def test_odbl_credit_requires_database_license_in_version_two():
+    assert _errors(_transfer_graph(sources=_sources([OSM_CREDIT], database_license=None))) == [
+        "sources.geography.databaseLicense must be ODbL-1.0 iff an ODbL-1.0 credit is listed"
+    ]

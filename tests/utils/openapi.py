@@ -45,6 +45,9 @@ CONDITIONAL_RESPONSE_FIELDS: dict[str, frozenset[str]] = {
     "PipelineRun": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
     "PipelineRunHistory": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
     "PipelineRunLatest": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
+    # Served as imported: Gold indexes predating source credits have no `sources` (required by #754).
+    "RegionMap": frozenset({"sources"}),
+    "RegionMapGraph": frozenset({"sources"}),
     "RegionMapImportRunStatus": frozenset({"error", "progress", "result"}),
 }
 

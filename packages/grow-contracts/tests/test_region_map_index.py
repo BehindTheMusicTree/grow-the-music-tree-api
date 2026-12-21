@@ -224,3 +224,79 @@ def test_schema_requires_genre_homes():
     index = _index()
     del index["genreHomes"]
     assert first_error("region_map", index) is not None
+
+
+OSM_CREDIT = {
+    "credit": "© OpenStreetMap contributors",
+    "license": "ODbL-1.0",
+    "licenseUrl": "https://www.openstreetmap.org/copyright",
+    "sourceUrl": None,
+    "citation": None,
+}
+NATURAL_EARTH_CREDIT = {
+    "credit": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
+    "license": "public-domain",
+    "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
+    "sourceUrl": "https://www.naturalearthdata.com/",
+    "citation": None,
+}
+ODBL_LICENSE = {"name": "ODbL-1.0", "url": "https://opendatacommons.org/licenses/odbl/1-0/"}
+
+
+def _sources(credits: list[dict], database_license: dict | None = ODBL_LICENSE) -> dict:
+    return {
+        "geography": {
+            "notice": "Region geography contains information from © OpenStreetMap contributors.",
+            "databaseLicense": database_license,
+            "dataOffer": None,
+            "credits": credits,
+        }
+    }
+
+
+def test_sources_are_optional():
+    assert _errors(_region()) == []
+
+
+def test_valid_sources_pass():
+    sources = _sources([OSM_CREDIT, NATURAL_EARTH_CREDIT])
+    sources["geography"]["dataOffer"] = {"url": "https://example.org/offer", "version": "1"}
+    assert _errors(_region(), sources=sources) == []
+
+
+def test_duplicate_source_credit_is_refused():
+    assert _errors(_region(), sources=_sources([OSM_CREDIT, OSM_CREDIT])) == [
+        "sources.geography.credits: duplicate credit © OpenStreetMap contributors"
+    ]
+
+
+def test_source_credits_must_be_sorted():
+    assert _errors(_region(), sources=_sources([NATURAL_EARTH_CREDIT, OSM_CREDIT])) == [
+        "sources.geography.credits: not sorted"
+    ]
+
+
+def test_odbl_credit_requires_database_license():
+    assert _errors(_region(), sources=_sources([OSM_CREDIT], database_license=None)) == [
+        "sources.geography.databaseLicense must be ODbL-1.0 iff an ODbL-1.0 credit is listed"
+    ]
+
+
+def test_database_license_requires_odbl_credit():
+    assert _errors(_region(), sources=_sources([NATURAL_EARTH_CREDIT])) == [
+        "sources.geography.databaseLicense must be ODbL-1.0 iff an ODbL-1.0 credit is listed"
+    ]
+
+
+def test_valid_sources_without_odbl_pass():
+    assert _errors(_region(), sources=_sources([NATURAL_EARTH_CREDIT], database_license=None)) == []
+
+
+def test_schema_refuses_a_source_credit_missing_a_key():
+    credit = {key: value for key, value in OSM_CREDIT.items() if key != "citation"}
+    assert first_error("region_map", _index(sources=_sources([credit]))) is not None
+
+
+def test_schema_refuses_a_non_https_license_url():
+    credit = OSM_CREDIT | {"licenseUrl": "http://example.org/license"}
+    assert first_error("region_map", _index(sources=_sources([credit]))) is not None
