@@ -21,6 +21,13 @@ def test_health_version_matches_pyproject(client):
 
 
 @pytest.mark.django_db
+def test_health_reports_configured_development_version(client, settings):
+    settings.APP_VERSION = "19.0.0-dev.5aa05fa"
+
+    assert client.get("/health/").json()["version"] == "19.0.0-dev.5aa05fa"
+
+
+@pytest.mark.django_db
 def test_health_cache_failure_is_degraded_but_200(client, monkeypatch):
     def fail(*args, **kwargs):
         raise ConnectionError("redis down")
