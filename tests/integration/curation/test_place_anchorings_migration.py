@@ -205,6 +205,16 @@ class TestPlaceAnchoringsReversal(TestCase):
         assert self.entries.filter(list_name=migration.TARGET_LIST).count() == 1
         assert self.rules.filter(decision_id="curator-1").exists()
 
+    def test_keeps_a_prohibition_a_curator_rewrote_as_their_own(self):
+        self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).update(
+            decision_id="curator-1", reason="curator decision"
+        )
+
+        migration.backwards(self.apps, self.editor)
+
+        assert not self.entries.filter(list_name=migration.TARGET_LIST).exists()
+        assert self.rules.filter(decision_id="curator-1", action="prohibit").exists()
+
     def test_reversal_waits_for_the_curation_write_lock(self):
         # Another session holds the lock: the reversal's own wait is bounded here, and it deletes nothing.
         connection.cursor().execute("SELECT set_config('lock_timeout', '200ms', true)")
