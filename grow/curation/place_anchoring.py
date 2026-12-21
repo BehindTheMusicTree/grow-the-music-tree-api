@@ -79,7 +79,8 @@ def item_resolution_payload(loaded: LoadedPlaceGraph, item_id: str, *, add: str 
     curated = curated_places(item_id)
     if add is not None:
         curated.add(add)
-    return resolution_payload(_resolve(loaded, item_id, curated), curated)
+    known = {place for place in curated if place in loaded.graph}
+    return resolution_payload(_resolve(loaded, item_id, known), known)
 
 
 def resolution_payload(resolution: AnchorResolution, curated: set[str]) -> dict[str, Any]:

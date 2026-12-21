@@ -100,6 +100,21 @@ class TestPlaceAnchoringWrites(TestCase):
 
         assert self._redundant_alerts() == []
 
+    def test_removed_place_stays_in_review_without_blocking_preview_or_write(self):
+        self._sync(_nested_regions())
+        assert self._anchor(SUBDIVISION).status_code == status.HTTP_201_CREATED
+        self._sync([_region(COUNTRY, genres=[])])
+
+        preview = self.api_client.get(path=RESOLUTION, data={"item_id": GENRE, "place_id": COUNTRY})
+        assert preview.status_code == status.HTTP_200_OK
+        assert [target["placeId"] for target in preview.json()["targets"]] == [COUNTRY]
+        response = self._anchor(COUNTRY)
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.json()["placeAnchorResolution"] == preview.json()
+        assert CurationReviewItem.objects.filter(
+            reason=CurationReviewItem.Reason.UNKNOWN_PLACE_ANCHOR, key=f"{GENRE}\t{SUBDIVISION}"
+        ).exists()
+
     def test_regional_anchorings_creation_is_frozen(self):
         self._sync(_nested_regions())
         row = {"item_id": GENRE, "overview_item_id": "LOCAL:x", **PROVENANCE, "decision_id": "d-frozen"}

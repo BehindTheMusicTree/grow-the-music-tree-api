@@ -563,6 +563,8 @@ def check_upsert(
     """Validates `row` for an upsert into `entries`: the parsed row, and the entry with its key to update, if any.
 
     Migrations pass `check_edges=False`: the edge table may not exist at their point in history."""
+    if check_edges and list_name in FROZEN_LISTS:
+        raise InvalidRow({"row": FROZEN_LISTS[list_name]})
     parsed = parse_row(list_name, row)
     lock_writes(entries, projects_names=list_name == "label_overrides")
     anchor_errors = find_place_anchor_errors(entries, list_name, parsed)
