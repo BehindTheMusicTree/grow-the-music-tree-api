@@ -589,6 +589,7 @@ dependencies = [
     { name = "redis" },
     { name = "the-music-tree-api-kit" },
     { name = "the-music-tree-genre-kit" },
+    { name = "the-music-tree-geography" },
     { name = "the-music-tree-grow-contracts" },
 ]
 
@@ -632,6 +633,7 @@ requires-dist = [
     { name = "testcontainers", extras = ["postgres"], marker = "extra == 'dev'", specifier = "==4.15.0" },
     { name = "the-music-tree-api-kit", editable = "packages/api-kit" },
     { name = "the-music-tree-genre-kit", editable = "packages/genre-kit" },
+    { name = "the-music-tree-geography", url = "https://github.com/BehindTheMusicTree/the-music-tree-geography/releases/download/v0.8.0/the_music_tree_geography-0.8.0-py3-none-any.whl" },
     { name = "the-music-tree-grow-contracts", editable = "packages/grow-contracts" },
 ]
 provides-extras = ["dev"]
@@ -1250,6 +1252,22 @@ requires-dist = [
     { name = "the-music-tree-api-kit", editable = "packages/api-kit" },
     { name = "the-music-tree-genre-graph", specifier = "~=0.15.0" },
 ]
+
+[[package]]
+name = "the-music-tree-geography"
+version = "0.8.0"
+source = { url = "https://github.com/BehindTheMusicTree/the-music-tree-geography/releases/download/v0.8.0/the_music_tree_geography-0.8.0-py3-none-any.whl" }
+wheels = [
+    { url = "https://github.com/BehindTheMusicTree/the-music-tree-geography/releases/download/v0.8.0/the_music_tree_geography-0.8.0-py3-none-any.whl", hash = "sha256:9553069cc550fd2f0b79481652e047772815730de3e7faf8aca7eb35897b982e" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", marker = "extra == 'processing'", specifier = "==2.5.2" },
+    { name = "polars", marker = "extra == 'processing'", specifier = "==1.42.1" },
+    { name = "shapely", marker = "extra == 'processing'", specifier = "==2.2.0" },
+]
+provides-extras = ["processing"]
 
 [[package]]
 name = "the-music-tree-grow-contracts"

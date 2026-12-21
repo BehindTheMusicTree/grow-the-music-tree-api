@@ -8,6 +8,8 @@ import * as z from 'zod';
  * * `not_in_tree` - Not In Tree
  * * `invalid_rule` - Invalid Rule
  * * `unreached_genre` - Unreached Genre
+ * * `redundant_place_anchor` - Redundant Place Anchor
+ * * `unknown_place_anchor` - Unknown Place Anchor
  * * `redirect_self_edge` - Redirect Self Edge
  */
 export const zReviewItemReasonEnum = z.enum([
@@ -16,5 +18,7 @@ export const zReviewItemReasonEnum = z.enum([
     'not_in_tree',
     'invalid_rule',
     'unreached_genre',
+    'redundant_place_anchor',
+    'unknown_place_anchor',
     'redirect_self_edge'
 ]);

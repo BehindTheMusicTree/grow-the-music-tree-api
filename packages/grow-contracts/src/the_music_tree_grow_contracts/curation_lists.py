@@ -46,6 +46,7 @@ ENTITY_ID_COLUMNS = frozenset(
         "successor_entity_id",
         "period_entity_id",
         "region_entity_id",
+        "place_id",
     }
 )
 TRADITION_ID_COLUMNS = frozenset({"wikidata_id", "from_wikidata_id", "to_wikidata_id"})
@@ -237,7 +238,13 @@ CURATION_LISTS: dict[str, CurationList] = {
     "regional_anchorings": _graph_list(
         ("item_id", "overview_item_id"),
         (),
-        "Regional overview an item is anchored to.",
+        "Frozen: replaced by `place_anchorings` (#910), removed once production pipelines read it.",
+    ),
+    "place_anchorings": _graph_list(
+        ("item_id", "place_id"),
+        (),
+        "Place a genre is anchored on: any region map node (`QID` or `QID@year`); Gold resolves the overviews "
+        "with the-music-tree-geography's `resolve_place_anchors`.",
     ),
     "genre_merges": _graph_list(
         ("source_item_id", "target_item_id"),
@@ -487,6 +494,7 @@ GRAPH_LISTS = frozenset(
         "genre_additions",
         "global_roots",
         "regional_anchorings",
+        "place_anchorings",
         "genre_merges",
         "regional_overview_types",
     }
