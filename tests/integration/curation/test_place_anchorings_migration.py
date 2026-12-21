@@ -2,6 +2,7 @@ import gzip
 import hashlib
 import importlib
 import json
+from types import SimpleNamespace
 
 import pytest
 from django.db import connection
@@ -22,6 +23,7 @@ class TestCase(AppTestCase):
         self.apps = MigrationLoader(connection).project_state(("grow", PREVIOUS)).apps
         self.entries = self.apps.get_model("grow", "CurationEntry").objects
         self.rules = self.apps.get_model("grow", "GenreEdgeRule").objects
+        self.editor = SimpleNamespace(connection=connection)
 
     def _snapshot(self, regions: list[dict]) -> None:
         body = json.dumps({"regions": regions}).encode()
@@ -64,7 +66,7 @@ class TestPlaceAnchoringsFromRegional(TestCase):
         self._regional("Q1", OVERVIEW)
         migration.forwards(self.apps, None)
 
-        migration.backwards(self.apps, None)
+        migration.backwards(self.apps, self.editor)
 
         assert not self.entries.filter(list_name=migration.TARGET_LIST).exists()
         assert not self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).exists()
@@ -77,7 +79,7 @@ class TestPlaceAnchoringsFromRegional(TestCase):
         self.entries.create(list_name=migration.TARGET_LIST, key="Q2\tQ9", values=PROVENANCE, reason="added")
 
         with pytest.raises(RuntimeError, match="nothing was removed"):
-            migration.backwards(self.apps, None)
+            migration.backwards(self.apps, self.editor)
 
         assert self.entries.filter(list_name=migration.TARGET_LIST).count() == 2
         assert self._prohibits("Q1", OVERVIEW)
@@ -125,7 +127,7 @@ class TestPlaceAnchoringsFromRegional(TestCase):
         self.rules.create(relation="classification", item_id="Q1", target_item_id=OVERVIEW, action="prohibit")
         migration.forwards(self.apps, None)
 
-        migration.backwards(self.apps, None)
+        migration.backwards(self.apps, self.editor)
 
         assert not self.entries.filter(list_name=migration.TARGET_LIST).exists()
         assert not self.rules.get(item_id="Q1", target_item_id=OVERVIEW).decision_id.startswith(
@@ -144,7 +146,7 @@ class TestPlaceAnchoringsReversal(TestCase):
 
     def _refused(self) -> None:
         with pytest.raises(RuntimeError, match="nothing was removed"):
-            migration.backwards(self.apps, None)
+            migration.backwards(self.apps, self.editor)
         assert self.entries.filter(list_name=migration.TARGET_LIST).count() == 1
         assert self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).count() == 1
 

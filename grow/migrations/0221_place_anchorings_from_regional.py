@@ -11,6 +11,8 @@ import json
 from django.db import migrations
 
 KEY_SEPARATOR = "\t"
+# The curation write lock of grow.curation.rows, frozen here with the rest of this migration.
+WRITE_LOCK_ID = 0x63757261
 SOURCE_LIST = "regional_anchorings"
 TARGET_LIST = "place_anchorings"
 PROVENANCE = ("decision_id", "decision_source")
@@ -112,6 +114,9 @@ def backwards(apps, schema_editor):
     after 0221 differs in any field from what forwards wrote (a curator added, removed, moved or edited one since)."""
     Entry = apps.get_model("grow", "CurationEntry")
     EdgeRule = apps.get_model("grow", "GenreEdgeRule")
+    # Held until the migration's transaction ends, so no curation write lands between these reads and the deletes.
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [WRITE_LOCK_ID])
     sources = list(Entry.objects.filter(list_name=SOURCE_LIST))
     migrated = list(Entry.objects.filter(list_name=TARGET_LIST))
     expected = _migrated_state(apps, sources) if sources else {}

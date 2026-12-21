@@ -159,6 +159,36 @@ class TestPlaceAnchoringWrites(TestCase):
         assert "curation_busy" in response.content.decode()
         assert GenreEdgeRule.objects.count() == rules_before
 
+    def _edge_rule(self) -> GenreEdgeRule:
+        # Not through the API: a write here would hold the write lock in this transaction, and the holder session
+        # could never take it.
+        GenreEdgeRule.objects.bulk_create(
+            [GenreEdgeRule(relation="classification", item_id=GENRE, target_item_id=COUNTRY, action="assert")]
+        )
+        return GenreEdgeRule.objects.get(item_id=GENRE, target_item_id=COUNTRY)
+
+    def test_edge_patch_held_by_another_session_answers_503_and_changes_nothing(self):
+        rule = self._edge_rule()
+        reason = rule.reason
+        with _held_write_lock():
+            response = self.api_client.patch(
+                path=reverse("curation-edge", args=[rule.uuid]), data={"reason": "changed"}
+            )
+
+        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert "curation_busy" in response.content.decode()
+        rule.refresh_from_db()
+        assert rule.reason == reason
+
+    def test_edge_delete_held_by_another_session_answers_503_and_deletes_nothing(self):
+        rule = self._edge_rule()
+        with _held_write_lock():
+            response = self.api_client.delete(path=reverse("curation-edge", args=[rule.uuid]))
+
+        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert "curation_busy" in response.content.decode()
+        assert GenreEdgeRule.objects.filter(pk=rule.pk).exists()
+
     def test_regional_anchorings_creation_is_frozen(self):
         self._sync(_nested_regions())
         row = {"item_id": GENRE, "overview_item_id": "LOCAL:x", **PROVENANCE, "decision_id": "d-frozen"}
