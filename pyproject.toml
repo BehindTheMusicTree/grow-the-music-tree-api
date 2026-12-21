@@ -22,6 +22,7 @@ dependencies = [
     "jsonschema==4.26.0",
     "drf-spectacular==0.30.0",
     "the-music-tree-grow-contracts",
+    "the-music-tree-geography @ https://github.com/BehindTheMusicTree/the-music-tree-geography/releases/download/v0.8.0/the_music_tree_geography-0.8.0-py3-none-any.whl",
 ]
 
 [project.optional-dependencies]
