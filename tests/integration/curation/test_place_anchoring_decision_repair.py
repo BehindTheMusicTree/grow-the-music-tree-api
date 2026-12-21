@@ -19,6 +19,7 @@ COPIED = "0221_place_anchorings_from_regional"
 ITEM = "Q9794"
 OVERVIEW = "Q572717"
 PLACE = "Q766"
+REPAIRED = f"grow-914:{ITEM}:{OVERVIEW}:{PLACE}"
 SEP = migration.KEY_SEPARATOR
 PROVENANCE = {"decision_id": "d1", "decision_source": "gold"}
 
@@ -65,9 +66,19 @@ class TestRepairAfterCopy(TestRepairPlaceAnchoringDecisions):
         repaired = self._decision(migration.TARGET_LIST, f"{ITEM}{SEP}{PLACE}")
 
         assert self.api_client.get(path=reverse("curation-export")).status_code == status.HTTP_200_OK
-        assert repaired == f"grow-914:{ITEM}:{PLACE}"
+        assert repaired == REPAIRED
         assert self._decision(migration.SOURCE_LIST, f"{ITEM}{SEP}{OVERVIEW}") == "d1"
         assert self.entries.get(list_name=migration.TARGET_LIST).reason == "kept"
+
+    def test_a_same_item_copy_with_another_reason_stops_without_changes(self):
+        self._copied_pair()
+        self.entries.filter(list_name=migration.TARGET_LIST).update(reason="edited")
+
+        with pytest.raises(RuntimeError, match="not a copy 0221 made"):
+            repair.forwards(self.apps_copied, self.editor)
+
+        assert self._decision(migration.TARGET_LIST, f"{ITEM}{SEP}{PLACE}") == "d1"
+        assert self._decision(migration.SOURCE_LIST, f"{ITEM}{SEP}{OVERVIEW}") == "d1"
 
     def test_repeating_the_repair_changes_nothing(self):
         self._copied_pair()
@@ -85,6 +96,24 @@ class TestRepairAfterCopy(TestRepairPlaceAnchoringDecisions):
 
         assert self._decision(migration.SOURCE_LIST, f"{ITEM}{SEP}{OVERVIEW}") == "d1"
         assert not self.entries.filter(list_name=migration.TARGET_LIST).exists()
+
+    def test_a_repaired_id_already_in_use_stops_without_changes(self):
+        self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW}])
+        self._regional(ITEM, OVERVIEW)
+        self.entries.create(
+            list_name=migration.TARGET_LIST, key=f"{ITEM}{SEP}{PLACE}", values=PROVENANCE, reason="kept"
+        )
+        self.entries.create(
+            list_name="genre_additions",
+            key=f"Q1{SEP}Q2",
+            values={"decision_id": REPAIRED},
+            reason="x",
+        )
+
+        with pytest.raises(RuntimeError, match="already in use"):
+            repair.forwards(self.apps_copied, self.editor)
+
+        assert self._decision(migration.TARGET_LIST, f"{ITEM}{SEP}{PLACE}") == "d1"
 
     def test_a_shared_decision_that_is_not_a_copy_stops_without_changes(self):
         self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW}])
@@ -108,6 +137,26 @@ class TestRepairReversal(TestRepairPlaceAnchoringDecisions):
         assert self._decision(migration.TARGET_LIST, f"{ITEM}{SEP}{PLACE}") == "d1"
         migration.backwards(self.apps, self.editor)
         assert not self.entries.filter(list_name=migration.TARGET_LIST).exists()
+
+    def test_backwards_refuses_when_the_regional_copy_changed_without_changes(self):
+        self._copied_pair()
+        repair.forwards(self.apps_copied, self.editor)
+        self.entries.filter(list_name=migration.SOURCE_LIST).update(reason="edited")
+
+        with pytest.raises(RuntimeError, match="no longer matches its regional copy"):
+            repair.backwards(self.apps_copied, self.editor)
+
+        assert self._decision(migration.TARGET_LIST, f"{ITEM}{SEP}{PLACE}") == REPAIRED
+
+    def test_repair_and_reversal_ignore_a_region_map_removed_after_0221(self):
+        self._copied_pair()
+        self.apps.get_model("grow", "RegionMapSnapshot").objects.all().delete()
+
+        repair.forwards(self.apps_copied, self.editor)
+        assert self._decision(migration.TARGET_LIST, f"{ITEM}{SEP}{PLACE}") == REPAIRED
+
+        repair.backwards(self.apps_copied, self.editor)
+        assert self._decision(migration.TARGET_LIST, f"{ITEM}{SEP}{PLACE}") == "d1"
 
     def test_backwards_refuses_an_edited_repaired_decision_without_changes(self):
         self._copied_pair()
