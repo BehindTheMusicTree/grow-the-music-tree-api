@@ -65,7 +65,9 @@ jobs:
         env:
           BRANCH: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
-        run: echo "app_version=$(python3 scripts/build_version.py build --branch "$BRANCH" --commit "$COMMIT")" >> "$GITHUB_OUTPUT"
+        run: |
+          version="$(python3 scripts/build_version.py build --branch "$BRANCH" --commit "$COMMIT")"
+          echo "app_version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Compute tags
         id: meta
