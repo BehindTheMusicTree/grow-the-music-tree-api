@@ -10,7 +10,7 @@ import { zGrowResponseRegionMapSources } from './zGrowResponseRegionMapSources.j
 import { zGrowResponseRegionMapZone } from './zGrowResponseRegionMapZone.js';
 
 export const zGrowResponseRegionMap = z.looseObject({
-    sources: zGrowResponseRegionMapSources.optional(),
+    sources: zGrowResponseRegionMapSources,
     genreHomes: z.record(z.string(), z.array(z.string().min(1)).min(1)),
     tileset: z.string().regex(/^[0-9a-f]{64}$/),
     worldChildIds: zGrowResponseRegionMapIds,
