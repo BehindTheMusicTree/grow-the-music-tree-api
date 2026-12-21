@@ -30,6 +30,7 @@ sys.exit(module.main(
     manage_py=__import__("pathlib").Path(sys.argv[4]),
     require_mount=False,
     timeouts=tuple(json.loads(sys.argv[5])),
+    cleanup_timeout=float(sys.argv[6]),
 ))
 """
 
@@ -37,6 +38,8 @@ FAKE_MANAGE = """
 import json, os, pathlib, signal, sys, time
 ctl = pathlib.Path(os.environ["CTL"])
 command = sys.argv[1]
+with (ctl / "appnames.log").open("a") as log:
+    log.write(json.dumps({"args": sys.argv[1:], "appname": os.environ.get("PGAPPNAME")}) + "\\n")
 with (ctl / "calls.log").open("a") as log:
     log.write(json.dumps(sys.argv[1:]) + "\\n")
 mode_file = ctl / f"{command}.mode"
@@ -74,7 +77,7 @@ def set_mode(env, command, mode):
     (env["ctl"] / f"{command}.mode").write_text(mode)
 
 
-def start(env, argv=(), timeouts=(3000, 3600), lock=None):
+def start(env, argv=(), timeouts=(3000, 3600), lock=None, cleanup_timeout=60):
     # Files, not pipes: an orphaned migrate keeps inherited pipes open and would block communicate().
     runs = env["tmp"] / "runs"
     runs.mkdir(exist_ok=True)
@@ -90,6 +93,7 @@ def start(env, argv=(), timeouts=(3000, 3600), lock=None):
             str(lock or env["lock"]),
             str(env["manage"]),
             json.dumps(list(timeouts)),
+            str(cleanup_timeout),
         ],
         env={**os.environ, "CTL": str(env["ctl"])},
         stdout=out,
@@ -133,6 +137,21 @@ def calls(env):
 
 
 DRAIN = ["wait_for_import_drain", "--timeout", "2700"]
+
+
+def app_names(env):
+    return [json.loads(line) for line in (env["ctl"] / "appnames.log").read_text().splitlines()]
+
+
+def app_name(env):
+    # The name the deploy gave its phases: the one every phase and the cleanup refer to.
+    return app_names(env)[0]["appname"]
+
+
+def cleanup_call(name):
+    return ["terminate_backends", "--application-name", name, "--timeout", "45"]
+
+
 MIGRATE = ["migrate", "--no-input"]
 
 
@@ -173,7 +192,7 @@ def test_failed_drain_stops_before_migrate(env):
     set_mode(env, "wait_for_import_drain", "fail:1")
     result = finish(start(env))
     assert result[1].count("failed with status 1") == 1
-    assert calls(env) == [DRAIN]
+    assert calls(env) == [DRAIN, cleanup_call(app_name(env))]
     assert not lock_is_held(env["lock"])
 
 
@@ -184,7 +203,7 @@ def test_child_contention_status_is_an_error_not_a_deferral(env):
     _, err = finish(deploy)
     assert deploy.returncode == 1
     assert "lock busy" not in err
-    assert calls(env) == [DRAIN]
+    assert calls(env) == [DRAIN, cleanup_call(app_name(env))]
 
 
 def test_skip_import_drain_runs_only_migrate_and_keeps_the_lock(env):
@@ -202,7 +221,7 @@ def test_timeout_stops_the_phase_and_releases_the_lock(env):
     set_mode(env, "wait_for_import_drain", "hang")
     result = finish(start(env, timeouts=(1.0, 3600)), timeout=60)
     assert "timed out" in result[1]
-    assert calls(env) == [DRAIN]
+    assert calls(env) == [DRAIN, cleanup_call(app_name(env))]
     assert not lock_is_held(env["lock"])
 
 
@@ -263,3 +282,42 @@ def test_mount_check_rejects_a_plain_file_by_default(env):
     )
     assert result.returncode == 1
     assert "ERROR" in result.stderr
+
+
+def test_success_runs_every_phase_under_one_name_and_no_cleanup(env):
+    result = finish(start(env))
+    assert result[0] == "" and result[1] == ""
+    names = [entry["appname"] for entry in app_names(env)]
+    assert names == [names[0], names[0]]
+    assert names[0].startswith("grow-deploy-migrate-") and len(names[0]) == len("grow-deploy-migrate-") + 12
+    assert calls(env) == [DRAIN, MIGRATE]
+
+
+def test_failed_migrate_cleans_up_under_the_lock(env):
+    set_mode(env, "migrate", "fail:1")
+    set_mode(env, "terminate_backends", "block")
+    deploy = start(env)
+    wait_for(env["ctl"] / "terminate_backends.started")
+    assert lock_is_held(env["lock"])
+
+    (env["ctl"] / "terminate_backends.release").touch()
+    assert deploy.wait(timeout=30) == 1
+    assert not lock_is_held(env["lock"])
+    assert app_names(env)[-1]["appname"] == "grow-deploy-cleanup"
+
+
+def test_failed_cleanup_keeps_the_phase_status_and_says_so(env):
+    set_mode(env, "wait_for_import_drain", "fail:1")
+    set_mode(env, "terminate_backends", "fail:1")
+    _, err = finish(start(env))
+    assert "may still run" in err
+    assert calls(env) == [DRAIN, cleanup_call(app_name(env))]
+    assert not lock_is_held(env["lock"])
+
+
+def test_hung_cleanup_is_stopped_and_reported(env):
+    set_mode(env, "migrate", "fail:1")
+    set_mode(env, "terminate_backends", "hang")
+    _, err = finish(start(env, cleanup_timeout=1.0), timeout=60)
+    assert "may still run" in err
+    assert not lock_is_held(env["lock"])

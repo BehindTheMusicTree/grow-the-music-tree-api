@@ -3,7 +3,7 @@ from runpy import run_module
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 
-from grow.database_settings import postgres_database
+from grow.database_settings import CONNECTION_OPTIONS, postgres_database
 
 
 @pytest.mark.parametrize("background_backend", ["legacy", "postgres"])
@@ -35,3 +35,8 @@ def test_postgres_database_keeps_connection_configuration(monkeypatch):
     assert config["NAME"] == "grow"
     assert config["CONN_MAX_AGE"] == 600
     assert config["OPTIONS"]["sslmode"] == "require"
+
+
+def test_connection_options_cancel_queries_of_vanished_clients():
+    # A deploy killed mid-migration must not leave its backend running after its client is gone.
+    assert CONNECTION_OPTIONS == "-c jit=off -c client_connection_check_interval=10s"

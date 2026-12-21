@@ -18,7 +18,8 @@ import signal
 import stat
 import subprocess
 import sys
-from collections.abc import Sequence
+import uuid
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 DEFAULT_LOCK = Path("/run/deploy-pipeline.lock")
@@ -28,6 +29,11 @@ DRAIN_ARGS = ("wait_for_import_drain", "--timeout", "2700")
 MIGRATE_ARGS = ("migrate", "--no-input")
 PHASE_TIMEOUTS = (3000.0, 3600.0)  # drain: 50 min, migrate: 60 min; the workflow step bounds the whole thing.
 STOP_GRACE = 30.0
+# A failed phase's Postgres backends outlive its client unless terminated; see terminate_backends.
+APP_PREFIX = "grow-deploy-migrate-"
+CLEANUP_APPNAME = "grow-deploy-cleanup"
+CLEANUP_TIMEOUT = 60.0
+CLEANUP_BACKEND_TIMEOUT = 45
 MOUNT_TABLE = Path("/proc/self/mountinfo")
 
 
@@ -74,8 +80,12 @@ def acquire(lock_path: Path, *, require_mount: bool) -> int:
     return fd
 
 
-def run_phase(manage_py: Path, args: Sequence[str], fd: int, timeout: float, state: dict) -> int:
-    child = subprocess.Popen([sys.executable, str(manage_py), *args], pass_fds=(fd,), cwd=manage_py.parent)
+def run_phase(
+    manage_py: Path, args: Sequence[str], fd: int, timeout: float, state: dict, env: Mapping[str, str]
+) -> int:
+    child = subprocess.Popen(
+        [sys.executable, str(manage_py), *args], pass_fds=(fd,), cwd=manage_py.parent, env=dict(env)
+    )
     state["child"] = child
     try:
         return child.wait(timeout=timeout)
@@ -92,6 +102,15 @@ def run_phase(manage_py: Path, args: Sequence[str], fd: int, timeout: float, sta
         state["child"] = None
 
 
+def cleanup(manage_py: Path, name: str, fd: int, timeout: float, state: dict) -> None:
+    # Best effort: a backend that survives this is reported, and the run still fails with the phase's own status.
+    args = ("terminate_backends", "--application-name", name, "--timeout", str(CLEANUP_BACKEND_TIMEOUT))
+    if run_phase(manage_py, args, fd, timeout, state, {**os.environ, "PGAPPNAME": CLEANUP_APPNAME}) != 0:
+        print(
+            f"ERROR: backends of {name} may still run; check pg_stat_activity before the next deploy.", file=sys.stderr
+        )
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -99,6 +118,7 @@ def main(
     manage_py: Path = MANAGE_PY,
     require_mount: bool = True,
     timeouts: tuple[float, float] = PHASE_TIMEOUTS,
+    cleanup_timeout: float = CLEANUP_TIMEOUT,
 ) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -127,19 +147,28 @@ def main(
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
 
+    name = APP_PREFIX + uuid.uuid4().hex[:12]
+    phase_env = {**os.environ, "PGAPPNAME": name}
     try:
         phases = [] if options.skip_import_drain else [(DRAIN_ARGS, timeouts[0])]
         phases.append((MIGRATE_ARGS, timeouts[1]))
+        code = 0
         for args, timeout in phases:
             if state["signal"]:
-                return 128 + state["signal"]
-            status = run_phase(manage_py, args, fd, timeout, state)
+                code = 128 + state["signal"]
+                break
+            status = run_phase(manage_py, args, fd, timeout, state, phase_env)
             if status != 0:
                 if state["signal"]:
-                    return 128 + state["signal"]
-                print(f"ERROR: manage.py {args[0]} failed with status {status}.", file=sys.stderr)
-                return 1
-        return 0
+                    code = 128 + state["signal"]
+                else:
+                    print(f"ERROR: manage.py {args[0]} failed with status {status}.", file=sys.stderr)
+                    code = 1
+                break
+        if code:
+            # Still under the lock: the next deploy must not start while this phase's backends run.
+            cleanup(manage_py, name, fd, cleanup_timeout, state)
+        return code
     finally:
         os.close(fd)
 

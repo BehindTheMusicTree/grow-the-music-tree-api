@@ -139,8 +139,11 @@ def artifact(*, attempt: int = 1, age: timedelta = timedelta(hours=1), expired: 
     return {"name": f"deploy-deferred-{attempt}", "created_at": created, "expired": expired}
 
 
-def marker(*, branch: str = "develop", sha: str = HEAD, run_id: int = RUN_ID, attempt: int = 1) -> str:
-    return json.dumps({"branch": branch, "sha": sha, "run_id": run_id, "run_attempt": attempt})
+SINCE = "2026-12-21T08:00:00Z"
+
+
+def marker(*, branch: str = "develop", sha: str = HEAD, run_id: int = RUN_ID, attempt: int = 1, since=SINCE) -> str:
+    return json.dumps({"branch": branch, "sha": sha, "run_id": run_id, "run_attempt": attempt, "deferred_since": since})
 
 
 def deferred(gh: FakeGh, branch: str = "develop", **overrides: object) -> None:
@@ -163,11 +166,11 @@ def test_dispatches_exact_retry_for_develop_and_skips_main_without_marker(tmp_pa
     assert gh.posts() == [
         {
             "call": f"POST {WORKFLOW_PATH}/dispatches",
-            "body": json.dumps({"ref": "develop", "inputs": {"retry_sha": HEAD}}),
+            "body": json.dumps({"ref": "develop", "inputs": {"retry_sha": HEAD, "deferred_since": SINCE}}),
         }
     ]
     out = capsys.readouterr().out
-    assert f"develop: retry of {HEAD} dispatched" in out
+    assert f"develop: retry of {HEAD} (deferred since {SINCE}) dispatched" in out
     assert "main: skip (no deferred marker for attempt 1)" in out
 
 
@@ -325,7 +328,7 @@ def test_gh_error_on_develop_does_not_stop_main_and_fails_the_job(tmp_path, monk
     assert gh.posts() == [
         {
             "call": f"POST {WORKFLOW_PATH}/dispatches",
-            "body": json.dumps({"ref": "main", "inputs": {"retry_sha": HEAD}}),
+            "body": json.dumps({"ref": "main", "inputs": {"retry_sha": HEAD, "deferred_since": SINCE}}),
         }
     ]
     out = capsys.readouterr().out
@@ -340,3 +343,40 @@ def test_fails_fast_without_github_repository(tmp_path, monkeypatch, capsys):
     assert retry.main() == 1
 
     assert "GITHUB_REPOSITORY is not set" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        json.dumps({"branch": "develop", "sha": HEAD, "run_id": RUN_ID, "run_attempt": 1}),
+        marker(since="yesterday"),
+        marker(since=None),
+        marker(since="2026-12-21 08:00"),
+    ],
+    ids=["missing-deferred_since", "not-a-timestamp", "null", "wrong-format"],
+)
+def test_skips_marker_without_a_valid_deferred_since(tmp_path, monkeypatch, capsys, content):
+    gh = FakeGh(tmp_path, monkeypatch)
+    gh.branch("develop", run(), artifacts=[artifact()])
+    gh.marker(content)
+    no_run_on_main(gh)
+
+    assert retry.main() == 0
+
+    assert gh.posts() == []
+    assert "develop: skip (marker" in capsys.readouterr().out
+
+
+def test_skips_marker_with_an_unexpected_extra_key(tmp_path, monkeypatch, capsys):
+    gh = FakeGh(tmp_path, monkeypatch)
+    gh.branch("develop", run(), artifacts=[artifact()])
+    gh.marker(
+        json.dumps(
+            {"branch": "develop", "sha": HEAD, "run_id": RUN_ID, "run_attempt": 1, "deferred_since": SINCE, "extra": 1}
+        )
+    )
+    no_run_on_main(gh)
+
+    assert retry.main() == 0
+
+    assert gh.posts() == []

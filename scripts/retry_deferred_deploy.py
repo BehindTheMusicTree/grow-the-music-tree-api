@@ -20,6 +20,8 @@ WORKFLOW = "build-and-deploy.yml"
 BRANCHES = ("develop", "main")
 MARKER_FILE = "deploy-deferred.json"
 MARKER_MAX_AGE = timedelta(hours=24)
+MARKER_KEYS = frozenset({"branch", "sha", "run_id", "run_attempt", "deferred_since"})
+SINCE_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 RETRY_EVENTS = ("push", "workflow_dispatch")
 
 
@@ -79,8 +81,8 @@ def read_marker(repo: str, run: dict, attempt: int, now: datetime) -> dict:
             raise Skip(f"deferred marker is not valid JSON: {error}") from error
 
 
-def decide(repo: str, branch: str, now: datetime) -> str:
-    """Return the commit to retry; raise Skip with the reason otherwise."""
+def decide(repo: str, branch: str, now: datetime) -> tuple[str, str]:
+    """Return the commit to retry and the chain's first deferral; raise Skip with the reason otherwise."""
     run = latest_run(repo, branch)
     if run is None:
         raise Skip("no run")
@@ -95,8 +97,14 @@ def decide(repo: str, branch: str, now: datetime) -> str:
         raise Skip(f"superseded: branch is at {head}, last run deployed {run['head_sha']}")
 
     marker = read_marker(repo, run, run["run_attempt"], now)
+    if not isinstance(marker, dict) or set(marker) != MARKER_KEYS:
+        raise Skip(f"marker keys do not match {sorted(MARKER_KEYS)}")
+    try:
+        datetime.strptime(marker["deferred_since"], SINCE_FORMAT).replace(tzinfo=UTC)
+    except TypeError, ValueError:
+        raise Skip("marker deferred_since is not a YYYY-MM-DDTHH:MM:SSZ timestamp") from None
     expected = {"branch": branch, "sha": head, "run_id": run["id"], "run_attempt": run["run_attempt"]}
-    if marker != expected:
+    if {k: v for k, v in marker.items() if k != "deferred_since"} != expected:
         raise Skip(f"marker {marker} does not match the last run {expected}")
 
     # Re-read the run: one that started or finished while the marker was checked is not this deferral.
@@ -105,11 +113,11 @@ def decide(repo: str, branch: str, now: datetime) -> str:
         raise Skip("the branch's last run changed while checking")
     if again["status"] != "completed":
         raise Skip(f"last run is {again['status']}")
-    return head
+    return head, marker["deferred_since"]
 
 
-def dispatch_retry(repo: str, branch: str, sha: str) -> None:
-    body = json.dumps({"ref": branch, "inputs": {"retry_sha": sha}})
+def dispatch_retry(repo: str, branch: str, sha: str, since: str) -> None:
+    body = json.dumps({"ref": branch, "inputs": {"retry_sha": sha, "deferred_since": since}})
     gh_json(f"repos/{repo}/actions/workflows/{WORKFLOW}/dispatches", "-X", "POST", "--input", "-", stdin=body)
 
 
@@ -122,9 +130,9 @@ def main() -> int:
     failed = False
     for branch in BRANCHES:
         try:
-            sha = decide(repo, branch, now)
-            dispatch_retry(repo, branch, sha)
-            print(f"{branch}: retry of {sha} dispatched")
+            sha, since = decide(repo, branch, now)
+            dispatch_retry(repo, branch, sha, since)
+            print(f"{branch}: retry of {sha} (deferred since {since}) dispatched")
         except Skip as reason:
             print(f"{branch}: skip ({reason})")
         except RuntimeError as error:

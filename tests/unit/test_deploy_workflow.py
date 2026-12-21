@@ -8,6 +8,7 @@ import importlib.util
 import json
 import subprocess
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -158,19 +159,63 @@ def test_triggers_deploy_the_api_before_the_worker(workflow, spec):
     assert api["coolify_environment"] == worker["coolify_environment"] == spec.coolify_environment
 
 
-def test_retry_guard_accepts_only_the_head_without_skip(workflow):
-    run = step(workflow, "build", "Check retry target")["run"]
-    base = {"GITHUB_SHA": SHA, "RETRY_SHA": SHA, "SKIP_IMPORT_DRAIN": "false"}
+def test_retry_guard_deploys_the_head_and_never_repeats_skip(workflow, tmp_path):
+    step_def = step(workflow, "build", "Check retry target")
+    assert "inputs.deferred_since != ''" in step_def["if"]
+    run = step_def["run"]
+    summary = tmp_path / "summary.md"
+    base = {
+        "GITHUB_SHA": SHA,
+        "RETRY_SHA": SHA,
+        "DEFERRED_SINCE": "",
+        "SKIP_IMPORT_DRAIN": "false",
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
 
     assert bash(run, base).returncode == 0
 
-    stale = bash(run, {**base, "RETRY_SHA": "d" * 40})
-    assert stale.returncode != 0
-    assert "is not the head" in stale.stdout
+    # The branch moved after the deferral: the run deploys its own head, it does not fail the chain.
+    moved = bash(run, {**base, "RETRY_SHA": "d" * 40})
+    assert moved.returncode == 0, moved.stdout
+    assert "moved to head" in moved.stdout
+    assert "moved to head" in summary.read_text()
 
     skipping = bash(run, {**base, "SKIP_IMPORT_DRAIN": "true"})
     assert skipping.returncode != 0
     assert "never repeats skip_import_drain" in skipping.stdout
+    assert bash(run, {**base, "RETRY_SHA": "d" * 40, "SKIP_IMPORT_DRAIN": "true"}).returncode != 0
+
+
+@pytest.mark.parametrize(
+    ("retry_sha", "since", "message"),
+    [
+        ("", "2026-12-21T08:30:00Z", "deferred_since requires retry_sha"),
+        (SHA, "2026-12-21 08:30", "is not YYYY-MM-DDTHH:MM:SSZ"),
+        (SHA, "yesterday", "is not YYYY-MM-DDTHH:MM:SSZ"),
+    ],
+)
+def test_retry_guard_rejects_a_malformed_deferred_since(workflow, tmp_path, retry_sha, since, message):
+    run = step(workflow, "build", "Check retry target")["run"]
+
+    result = bash(
+        run,
+        {
+            "GITHUB_SHA": SHA,
+            "RETRY_SHA": retry_sha,
+            "DEFERRED_SINCE": since,
+            "SKIP_IMPORT_DRAIN": "false",
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"),
+        },
+    )
+
+    assert result.returncode != 0
+    assert message in result.stdout
+
+
+def test_deferred_since_is_a_declared_string_input(workflow):
+    declared = workflow[True]["workflow_dispatch"]["inputs"]["deferred_since"]
+    assert declared["type"] == "string"
+    assert declared["default"] == ""
 
 
 @pytest.mark.parametrize(
@@ -187,24 +232,59 @@ def test_migration_outcome_requires_an_explicit_deferred_flag(workflow, deferred
         assert "::error::unexpected deferred output" in result.stdout
 
 
-def test_deferred_marker_matches_what_the_retry_script_expects(workflow, tmp_path):
-    run = step(workflow, "deploy-staging", "Record deferred deploy")["run"]
-    runner_temp = tmp_path / "runner"
-    summary = tmp_path / "summary.md"
+def record_env(tmp_path, deferred_since=""):
+    return {
+        "GITHUB_REF_NAME": "develop",
+        "GITHUB_SHA": SHA,
+        "GITHUB_RUN_ID": "4242",
+        "GITHUB_RUN_ATTEMPT": "3",
+        "DEFERRED_SINCE": deferred_since,
+        "RUNNER_TEMP": str(tmp_path / "runner"),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"),
+    }
 
-    result = bash(
-        run,
-        {
-            "GITHUB_REF_NAME": "develop",
-            "GITHUB_SHA": SHA,
-            "GITHUB_RUN_ID": "4242",
-            "GITHUB_RUN_ATTEMPT": "3",
-            "RUNNER_TEMP": str(runner_temp),
-            "GITHUB_STEP_SUMMARY": str(summary),
-        },
-    )
+
+@pytest.mark.parametrize("spec", DEPLOY_JOBS, ids=lambda s: s.job_id)
+def test_deferred_marker_matches_what_the_retry_script_expects(workflow, tmp_path, spec):
+    run = step(workflow, spec.job_id, "Record deferred deploy")["run"]
+    since = (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    result = bash(run, record_env(tmp_path, since))
 
     assert result.returncode == 0, result.stderr
-    written = json.loads((runner_temp / "deploy-deferred" / retry.MARKER_FILE).read_text())
-    assert written == {"branch": "develop", "sha": SHA, "run_id": 4242, "run_attempt": 3}
-    assert "Deployment deferred" in summary.read_text()
+    written = json.loads((tmp_path / "runner" / "deploy-deferred" / retry.MARKER_FILE).read_text())
+    assert written == {"branch": "develop", "sha": SHA, "run_id": 4242, "run_attempt": 3, "deferred_since": since}
+    assert "Deployment deferred" in (tmp_path / "summary.md").read_text()
+
+
+@pytest.mark.parametrize("spec", DEPLOY_JOBS, ids=lambda s: s.job_id)
+def test_first_deferral_starts_the_chain_clock_now(workflow, tmp_path, spec):
+    run = step(workflow, spec.job_id, "Record deferred deploy")["run"]
+
+    assert bash(run, record_env(tmp_path)).returncode == 0
+
+    written = json.loads((tmp_path / "runner" / "deploy-deferred" / retry.MARKER_FILE).read_text())
+    since = datetime.strptime(written["deferred_since"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    assert abs((datetime.now(UTC) - since).total_seconds()) < 60
+
+
+@pytest.mark.parametrize("spec", DEPLOY_JOBS, ids=lambda s: s.job_id)
+@pytest.mark.parametrize(
+    ("deferred_since", "message"),
+    [
+        ("2000-01-01T00:00:00Z", "over 24 hours"),
+        ((datetime.now(UTC) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), "in the future"),
+    ],
+)
+def test_deferred_record_fails_the_run_without_a_marker_outside_the_window(
+    workflow, tmp_path, spec, deferred_since, message
+):
+    run = step(workflow, spec.job_id, "Record deferred deploy")["run"]
+
+    result = bash(run, record_env(tmp_path, deferred_since))
+
+    assert result.returncode != 0
+    assert message in result.stdout
+    assert not (tmp_path / "runner" / "deploy-deferred" / retry.MARKER_FILE).exists()
+    if message == "over 24 hours":
+        assert "retry by hand" in (tmp_path / "summary.md").read_text()
