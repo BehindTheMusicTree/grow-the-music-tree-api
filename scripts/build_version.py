@@ -24,12 +24,14 @@ def parse_core(version: str, label: str) -> tuple[int, int, int]:
     return int(match[1]), int(match[2]), int(match[3])
 
 
-def build_version(branch: str, pyproject: str, plan: str, commit: str) -> str:
+def build_version(branch: str, pyproject: str, plan: str | None, commit: str) -> str:
     current = parse_core(pyproject, "pyproject version")
     if branch == "main":
         return pyproject
     if branch != "develop":
         raise ValueError(f"branch must be main or develop, got {branch!r}")
+    if plan is None:
+        raise ValueError("develop builds need the plan apiVersion")
     planned = parse_core(plan, "plan apiVersion")
     if SHA_PATTERN.fullmatch(commit) is None:
         raise ValueError(f"commit must be a hex SHA, got {commit!r}")
@@ -40,14 +42,23 @@ def build_version(branch: str, pyproject: str, plan: str, commit: str) -> str:
     return f"{pyproject}+dev.{sha7}"
 
 
+def read_pyproject(root: Path) -> str:
+    return tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+
+
+def read_plan(root: Path) -> str:
+    return json.loads((root / ".github/api-client-release-plan.json").read_text(encoding="utf-8"))["apiVersion"]
+
+
+def read_client(root: Path) -> str:
+    return json.loads((root / "packages/grow-api-client/package.json").read_text(encoding="utf-8"))["version"]
+
+
 def read_versions(root: Path) -> dict[str, str]:
-    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    plan = json.loads((root / ".github/api-client-release-plan.json").read_text(encoding="utf-8"))["apiVersion"]
-    client = json.loads((root / "packages/grow-api-client/package.json").read_text(encoding="utf-8"))["version"]
     return {
-        "pyproject.toml": pyproject,
-        ".github/api-client-release-plan.json": plan,
-        "packages/grow-api-client/package.json": client,
+        "pyproject.toml": read_pyproject(root),
+        ".github/api-client-release-plan.json": read_plan(root),
+        "packages/grow-api-client/package.json": read_client(root),
     }
 
 
@@ -74,24 +85,19 @@ def main(argv: list[str]) -> int:
 
     args = parser.parse_args(argv)
     if args.command == "build":
+        # Only develop reads the plan: a main build must not depend on a file it does not use.
         try:
-            versions = read_versions(args.root)
-            print(
-                build_version(
-                    args.branch,
-                    versions["pyproject.toml"],
-                    versions[".github/api-client-release-plan.json"],
-                    args.commit,
-                )
-            )
-        except ValueError as error:
+            pyproject = read_pyproject(args.root)
+            plan = read_plan(args.root) if args.branch == "develop" else None
+            print(build_version(args.branch, pyproject, plan, args.commit))
+        except (OSError, KeyError, ValueError) as error:
             print(f"error: {error}", file=sys.stderr)
             return 1
         return 0
 
     try:
         mismatches = check_release(args.root)
-    except ValueError as error:
+    except (OSError, KeyError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     if mismatches:

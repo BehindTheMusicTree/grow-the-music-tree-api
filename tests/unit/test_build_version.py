@@ -50,6 +50,24 @@ def test_build_cli_fails_on_feature_branch(tmp_path, capsys):
     assert "main or develop" in capsys.readouterr().err
 
 
+def test_build_cli_main_needs_only_pyproject(tmp_path, capsys):
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "grow"\nversion = "19.0.0"\n', encoding="utf-8")
+
+    exit_code = build_version.main(["build", "--branch", "main", "--commit", SHA, "--root", str(tmp_path)])
+
+    assert exit_code == 0
+    assert capsys.readouterr().out == "19.0.0\n"
+
+
+def test_build_cli_reports_missing_plan_on_develop(tmp_path, capsys):
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "grow"\nversion = "19.0.0"\n', encoding="utf-8")
+
+    exit_code = build_version.main(["build", "--branch", "develop", "--commit", SHA, "--root", str(tmp_path)])
+
+    assert exit_code == 1
+    assert "error:" in capsys.readouterr().err
+
+
 def _release_tree(root: Path, pyproject: str, plan: str, client: str) -> Path:
     (root / "packages/grow-api-client").mkdir(parents=True)
     (root / ".github").mkdir()
