@@ -139,7 +139,8 @@ def artifact(*, attempt: int = 1, age: timedelta = timedelta(hours=1), expired: 
     return {"name": f"deploy-deferred-{attempt}", "created_at": created, "expired": expired}
 
 
-SINCE = "2026-12-21T08:00:00Z"
+# Recent relative to the run: the script skips a chain older than 24 hours, so a fixed date would expire.
+SINCE = (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def marker(*, branch: str = "develop", sha: str = HEAD, run_id: int = RUN_ID, attempt: int = 1, since=SINCE) -> str:
