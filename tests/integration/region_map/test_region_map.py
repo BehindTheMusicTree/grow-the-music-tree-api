@@ -81,6 +81,7 @@ def _index(regions: list[dict] | None = None, **overrides) -> dict:
         "worldChildIds": [],
         "worldZoneIds": [],
         "genreHomes": {},
+        "sources": _sources(),
         **overrides,
     }
 
@@ -89,12 +90,12 @@ def _line(path: str, document: dict) -> dict:
     return {"path": path, "sha256": _sha256(document), "document": document}
 
 
-def _sources() -> dict:
+def _sources(data_offer: dict | None = None) -> dict:
     return {
         "geography": {
             "notice": "Region geography contains information from © OpenStreetMap contributors.",
             "databaseLicense": {"name": "ODbL-1.0", "url": "https://opendatacommons.org/licenses/odbl/1-0/"},
-            "dataOffer": None,
+            "dataOffer": data_offer,
             "credits": [
                 {
                     "credit": "© OpenStreetMap contributors",
@@ -495,7 +496,7 @@ class TestRegionMapImportRun(AppTestCase):
         assert self._commit(parts).status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
     def test_v1_sources_are_imported_and_served(self):
-        index = _index() | {"sources": _sources()}
+        index = _index()
 
         assert self._sync(_parts(index)) == {"imported": 1, "skipped": 0}
         response = APIClient().get(INDEX)
@@ -503,7 +504,7 @@ class TestRegionMapImportRun(AppTestCase):
         assert_response_matches_schema(response, INDEX)
 
     def test_v2_sources_are_imported_and_served(self):
-        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8")) | {"sources": _sources()}
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
         lines = [_line("index.json", graph), _line("synthesized_overview_alerts.json", {"alerts": []})]
 
         assert self._sync([lines]) == {"imported": 4, "skipped": 0}

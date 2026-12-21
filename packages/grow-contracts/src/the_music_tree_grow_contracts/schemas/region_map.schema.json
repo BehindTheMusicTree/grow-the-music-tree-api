@@ -6,6 +6,7 @@
   "required": [
     "genreHomes",
     "regions",
+    "sources",
     "tileset",
     "worldChildIds",
     "worldZoneIds"
