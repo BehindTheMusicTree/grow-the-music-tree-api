@@ -12435,6 +12435,8 @@ components:
       - worldChildIds
       - worldZoneIds
       properties:
+        sources:
+          $ref: '#/components/schemas/RegionMap_sources'
         genreHomes:
           description: 'The regions selecting a genre selects, by genre itemId: a
             global genre''s countries of origin, a regional genre''s own anchor places
@@ -12467,6 +12469,86 @@ components:
             - $ref: '#/components/schemas/RegionMap_zone'
             discriminator:
               propertyName: kind
+    RegionMap_sources:
+      type: object
+      additionalProperties: false
+      required:
+      - geography
+      properties:
+        geography:
+          type: object
+          additionalProperties: false
+          required:
+          - notice
+          - databaseLicense
+          - dataOffer
+          - credits
+          properties:
+            notice:
+              type: string
+              minLength: 1
+            databaseLicense:
+              type:
+              - object
+              - 'null'
+              additionalProperties: false
+              required:
+              - name
+              - url
+              properties:
+                name:
+                  const: ODbL-1.0
+                url:
+                  type: string
+                  pattern: ^https://
+            dataOffer:
+              type:
+              - object
+              - 'null'
+              additionalProperties: false
+              required:
+              - url
+              - version
+              properties:
+                url:
+                  type: string
+                  pattern: ^https://
+                version:
+                  type: string
+                  minLength: 1
+            credits:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                - credit
+                - license
+                - licenseUrl
+                - sourceUrl
+                - citation
+                properties:
+                  credit:
+                    type: string
+                    minLength: 1
+                  license:
+                    type: string
+                    minLength: 1
+                  licenseUrl:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^https://
+                  sourceUrl:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^https://
+                  citation:
+                    type:
+                    - string
+                    - 'null'
+                    minLength: 1
     RegionMap_box:
       type: array
       minItems: 4
@@ -12919,6 +13001,8 @@ components:
       - schemaVersion
       - tileset
       properties:
+        sources:
+          $ref: '#/components/schemas/RegionMapGraph_sources'
         schemaVersion:
           const: 2
         buildYear:
@@ -12953,6 +13037,86 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/RegionMapGraph_region'
+    RegionMapGraph_sources:
+      type: object
+      additionalProperties: false
+      required:
+      - geography
+      properties:
+        geography:
+          type: object
+          additionalProperties: false
+          required:
+          - notice
+          - databaseLicense
+          - dataOffer
+          - credits
+          properties:
+            notice:
+              type: string
+              minLength: 1
+            databaseLicense:
+              type:
+              - object
+              - 'null'
+              additionalProperties: false
+              required:
+              - name
+              - url
+              properties:
+                name:
+                  const: ODbL-1.0
+                url:
+                  type: string
+                  pattern: ^https://
+            dataOffer:
+              type:
+              - object
+              - 'null'
+              additionalProperties: false
+              required:
+              - url
+              - version
+              properties:
+                url:
+                  type: string
+                  pattern: ^https://
+                version:
+                  type: string
+                  minLength: 1
+            credits:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                - credit
+                - license
+                - licenseUrl
+                - sourceUrl
+                - citation
+                properties:
+                  credit:
+                    type: string
+                    minLength: 1
+                  license:
+                    type: string
+                    minLength: 1
+                  licenseUrl:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^https://
+                  sourceUrl:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^https://
+                  citation:
+                    type:
+                    - string
+                    - 'null'
+                    minLength: 1
     RegionMapGraph_box:
       type: array
       minItems: 4

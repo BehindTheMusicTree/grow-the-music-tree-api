@@ -58,3 +58,13 @@ Call `first_error("region_map", index)` to check the JSON Schema. If it returns
 `None`, call `region_map_index_errors(index)` to check references, dates and
 lineages. The semantic validator returns all diagnostic strings in validation
 order, or an empty list. It accepts schema-valid indexes and leaves them intact.
+For a version 2 graph, use `first_error("region_map_graph", graph)` followed by
+`region_map_graph_errors(graph)`.
+
+Both versions accept an optional `sources.geography` block with a notice,
+`databaseLicense`, `dataOffer` and dataset credits. Credits must be unique and
+sorted by `(license, credit, licenseUrl, sourceUrl, citation)`, with null values
+first and strings compared by Unicode code point (case-sensitive, as Python's
+`sorted`). `databaseLicense` is `null` unless a credit uses `ODbL-1.0`, in which case
+it must identify that license. `dataOffer` may be `null` or give an HTTPS URL
+and a version. Existing indexes without `sources` remain valid.
