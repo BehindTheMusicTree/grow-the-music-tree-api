@@ -90,14 +90,14 @@ def main(argv: list[str]) -> int:
             pyproject = read_pyproject(args.root)
             plan = read_plan(args.root) if args.branch == "develop" else None
             print(build_version(args.branch, pyproject, plan, args.commit))
-        except (OSError, KeyError, ValueError) as error:
+        except (OSError, KeyError, TypeError, ValueError) as error:
             print(f"error: {error}", file=sys.stderr)
             return 1
         return 0
 
     try:
         mismatches = check_release(args.root)
-    except (OSError, KeyError, ValueError) as error:
+    except (OSError, KeyError, TypeError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     if mismatches:

@@ -93,3 +93,12 @@ def test_check_release_reports_mismatch(tmp_path):
         ".github/api-client-release-plan.json is 19.0.0",
         "packages/grow-api-client/package.json is 18.0.1",
     ]
+
+
+def test_build_cli_reports_wrong_plan_shape(tmp_path, capsys):
+    root = _release_tree(tmp_path, "18.0.1", 1, "19.0.0")
+
+    exit_code = build_version.main(["build", "--branch", "develop", "--commit", SHA, "--root", str(root)])
+
+    assert exit_code == 1
+    assert "error:" in capsys.readouterr().err
