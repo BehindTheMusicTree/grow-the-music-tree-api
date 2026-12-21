@@ -5,9 +5,11 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from django.db import connection
+from django.db import OperationalError, connection, transaction
 from django.db.migrations.loader import MigrationLoader
 
+from grow.curation.rows import WRITE_LOCK_ID
+from tests.integration.curation.test_place_anchorings import _held_write_lock
 from tests.utils.AppTestCase import AppTestCase
 
 migration = importlib.import_module("grow.migrations.0221_place_anchorings_from_regional")
@@ -173,3 +175,15 @@ class TestPlaceAnchoringsReversal(TestCase):
     def test_refuses_an_edited_prohibition_reason(self):
         self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).update(reason="edited")
         self._refused()
+
+    def test_reversal_waits_for_the_curation_write_lock(self):
+        # Another session holds the lock: the reversal's own wait is bounded here, and it deletes nothing.
+        connection.cursor().execute("SELECT set_config('lock_timeout', '200ms', true)")
+        with _held_write_lock(), pytest.raises(OperationalError), transaction.atomic():
+            migration.backwards(self.apps, self.editor)
+
+        assert self.entries.filter(list_name=migration.TARGET_LIST).exists()
+        assert self._prohibits("Q1", OVERVIEW)
+
+    def test_reversal_locks_the_key_the_curation_writes_use(self):
+        assert migration.WRITE_LOCK_ID == WRITE_LOCK_ID
