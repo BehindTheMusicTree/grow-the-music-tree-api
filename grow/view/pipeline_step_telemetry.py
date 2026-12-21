@@ -9,7 +9,6 @@ from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
 WIKIDATA_STAGES = (
     "ingesting_geohistory",
     "ingesting_wikidata",
-    "building_wikidata_silver",
     "building_geohistory_silver",
     "resolving_wikidata_silver",
     "anchoring_wikidata_silver",
@@ -50,7 +49,7 @@ class WikidataRetrySerializer(serializers.Serializer):
 
 
 class StepTelemetrySerializer(serializers.Serializer):
-    variant = serializers.ChoiceField(choices=("bronze_only", "legacy_silver", "split_silver"), required=False)
+    variant = serializers.ChoiceField(choices=("bronze_only", "split_silver"), required=False)
     foreground = ForegroundStepSerializer(many=True, max_length=len(PipelineRunRequest.Stage.values), required=False)
     wikidata = WikidataStepSerializer(many=True, max_length=len(WIKIDATA_STAGES), required=False)
     wikidata_retry = WikidataRetrySerializer(allow_null=True, required=False)

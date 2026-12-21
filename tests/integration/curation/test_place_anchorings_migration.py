@@ -9,8 +9,8 @@ from django.db.migrations.loader import MigrationLoader
 
 from tests.utils.AppTestCase import AppTestCase
 
-migration = importlib.import_module("grow.migrations.0220_place_anchorings_from_regional")
-PREVIOUS = "0219_place_anchor_choices"
+migration = importlib.import_module("grow.migrations.0221_place_anchorings_from_regional")
+PREVIOUS = "0220_place_anchor_choices"
 OVERVIEW = "LOCAL:region-ov"
 PLACE = "Q142"
 PROVENANCE = {"decision_id": "d1", "decision_source": "gold"}

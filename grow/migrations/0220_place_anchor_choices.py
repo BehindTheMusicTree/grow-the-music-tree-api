@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0218_drop_catalogue_owner_columns"),
+        ("grow", "0219_clear_retired_silver_telemetry"),
     ]
 
     operations = [

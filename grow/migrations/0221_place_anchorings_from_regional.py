@@ -89,7 +89,7 @@ def backwards(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0219_place_anchor_choices"),
+        ("grow", "0220_place_anchor_choices"),
     ]
 
     operations = [
