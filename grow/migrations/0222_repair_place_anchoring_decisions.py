@@ -92,6 +92,7 @@ def backwards(apps, schema_editor):
         return
     regional = list(Entry.objects.filter(list_name=SOURCE_LIST))
     restorations = []
+    claimed = Counter()
     for place in repaired:
         candidates = [
             row
@@ -105,7 +106,10 @@ def backwards(apps, schema_editor):
                 f"place anchoring {place.key} no longer matches its regional copy or has an edited decision id: "
                 "nothing was changed"
             )
+        claimed[candidates[0].pk] += 1
         restorations.append((place, candidates[0].values["decision_id"]))
+    if any(count > 1 for count in claimed.values()):
+        raise RuntimeError("a regional anchoring is copied by several place anchorings: nothing was changed")
     for place, original in restorations:
         Entry.objects.filter(pk=place.pk).update(values={**place.values, "decision_id": original})
 

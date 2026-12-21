@@ -89,7 +89,7 @@ class TestRepairAfterCopy(TestRepairPlaceAnchoringDecisions):
 
         assert self._decision(migration.TARGET_LIST, f"{ITEM}{SEP}{PLACE}") == first
 
-    def test_no_shared_decision_needs_no_snapshot(self):
+    def test_no_shared_decision_needs_no_repair(self):
         self._regional(ITEM, OVERVIEW)
 
         repair.forwards(self.apps_copied, self.editor)
@@ -157,6 +157,22 @@ class TestRepairReversal(TestRepairPlaceAnchoringDecisions):
 
         repair.backwards(self.apps_copied, self.editor)
         assert self._decision(migration.TARGET_LIST, f"{ITEM}{SEP}{PLACE}") == "d1"
+
+    def test_backwards_refuses_a_second_place_claiming_the_same_regional_copy(self):
+        self._copied_pair()
+        repair.forwards(self.apps_copied, self.editor)
+        self.entries.create(
+            list_name=migration.TARGET_LIST,
+            key=f"{ITEM}{SEP}Q2",
+            values={"decision_id": f"grow-914:{ITEM}:{OVERVIEW}:Q2", "decision_source": "gold"},
+            reason="kept",
+        )
+
+        with pytest.raises(RuntimeError, match="nothing was changed"):
+            repair.backwards(self.apps_copied, self.editor)
+
+        assert self._decision(migration.TARGET_LIST, f"{ITEM}{SEP}{PLACE}") == REPAIRED
+        assert self._decision(migration.TARGET_LIST, f"{ITEM}{SEP}Q2") == f"grow-914:{ITEM}:{OVERVIEW}:Q2"
 
     def test_backwards_refuses_an_edited_repaired_decision_without_changes(self):
         self._copied_pair()
