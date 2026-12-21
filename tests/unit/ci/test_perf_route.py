@@ -21,6 +21,7 @@ _spec.loader.exec_module(perf_route)
         (["scripts/perf_route.py"], "full"),
         (["scripts/perf_ab.sh"], "full"),
         ([".github/workflows/ci.yml"], "skip"),
+        ([".github/workflows/retry-deferred-deploy.yml"], "skip"),
         (["grow/x.py", "docs/x.py"], "full"),  # rename grow/x.py -> docs/x.py lists both names
         (["docs/deleted.md"], "skip"),
         ([], "full"),
