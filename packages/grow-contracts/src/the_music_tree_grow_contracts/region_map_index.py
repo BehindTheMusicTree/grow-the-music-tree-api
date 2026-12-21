@@ -22,7 +22,7 @@ def region_map_index_errors(index: dict[str, Any]) -> list[str]:
         errors.append("regions list the same id twice")
     _check_years(index, by_id, errors)
     _check_periods(index, by_id, errors)
-    errors.extend(region_map_sources_errors(index.get("sources")))
+    errors.extend(region_map_sources_errors(index["sources"]))
     return errors
 
 
