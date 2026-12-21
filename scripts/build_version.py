@@ -33,7 +33,8 @@ def build_version(branch: str, pyproject: str, plan: str, commit: str) -> str:
     planned = parse_core(plan, "plan apiVersion")
     if SHA_PATTERN.fullmatch(commit) is None:
         raise ValueError(f"commit must be a hex SHA, got {commit!r}")
-    sha7 = commit[:7]
+    # The g prefix keeps an all-digit sha7 from becoming a SemVer identifier with a leading zero, which is invalid.
+    sha7 = f"g{commit[:7]}"
     if planned > current:
         return f"{plan}-dev.{sha7}"
     return f"{pyproject}+dev.{sha7}"
