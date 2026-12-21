@@ -70,6 +70,18 @@ class TestPlaceAnchoringsFromRegional(TestCase):
         assert not self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).exists()
         assert self.entries.filter(list_name=migration.SOURCE_LIST).exists()
 
+    def test_backwards_refuses_without_deleting_when_a_curator_added_a_place_anchor(self):
+        self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW}])
+        self._regional("Q1", OVERVIEW)
+        migration.forwards(self.apps, None)
+        self.entries.create(list_name=migration.TARGET_LIST, key="Q2\tQ9", values=PROVENANCE, reason="added")
+
+        with pytest.raises(RuntimeError, match="nothing was removed"):
+            migration.backwards(self.apps, None)
+
+        assert self.entries.filter(list_name=migration.TARGET_LIST).count() == 2
+        assert self._prohibits("Q1", OVERVIEW)
+
     def test_no_regional_rows_needs_no_snapshot(self):
         migration.forwards(self.apps, None)
 

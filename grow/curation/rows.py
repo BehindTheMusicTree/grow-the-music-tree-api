@@ -250,6 +250,15 @@ def lock_writes(queryset: models.QuerySet, *, projects_names: bool = False) -> N
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [WRITE_LOCK_ID])
 
 
+LOCK_WAIT_MS = 3000
+
+
+def bound_lock_wait(queryset: models.QuerySet) -> None:
+    """Curation web writes wait at most LOCK_WAIT_MS for the write lock, then fail with CurationBusy (503)."""
+    with connections[queryset.db].cursor() as cursor:
+        cursor.execute("SELECT set_config('lock_timeout', %s, true)", [f"{LOCK_WAIT_MS}ms"])
+
+
 def find_exclusivity_conflict(
     queryset: models.QuerySet, list_name: str, key: str, exclude_pk: Any = None
 ) -> str | None:

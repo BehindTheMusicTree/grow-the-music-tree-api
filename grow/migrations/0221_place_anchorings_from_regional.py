@@ -81,10 +81,36 @@ def forwards(apps, schema_editor):
 
 
 def backwards(apps, schema_editor):
+    """Removes only what forwards created, and refuses without deleting anything when the place anchorings no longer
+    match the regional rows one to one (a curator added, removed or changed one since the migration)."""
     Entry = apps.get_model("grow", "CurationEntry")
     EdgeRule = apps.get_model("grow", "GenreEdgeRule")
+    sources = list(Entry.objects.filter(list_name=SOURCE_LIST))
+    regional = {row.values.get("decision_id"): row for row in sources}
+    migrated = list(Entry.objects.filter(list_name=TARGET_LIST))
+    if len(migrated) != len(sources) or len(regional) != len(sources):
+        raise RuntimeError(
+            "place_anchorings changed since 0221 (count or provenance differs from regional_anchorings): "
+            "nothing was removed; reconcile the data by hand before reversing"
+        )
+    for place_row in migrated:
+        source = regional.get(place_row.values.get("decision_id"))
+        item = place_row.key.split(KEY_SEPARATOR, 1)[0]
+        if source is None or source.key.split(KEY_SEPARATOR, 1)[0] != item or place_row.reason != source.reason:
+            raise RuntimeError(
+                f"place_anchorings {place_row.key} no longer matches its regional_anchorings row: "
+                "nothing was removed; reconcile the data by hand before reversing"
+            )
+    # A pair already prohibited before 0221 gets no migrated prohibit, so only edges named after a regional row count.
+    expected = {f"{DECISION_PREFIX}{row.key}".replace(KEY_SEPARATOR, ":") for row in sources}
+    edges = EdgeRule.objects.filter(decision_id__startswith=DECISION_PREFIX, reason=REASON)
+    if set(edges.values_list("decision_id", flat=True)) - expected:
+        raise RuntimeError(
+            "classification prohibits named after 0221 no longer match regional_anchorings: nothing was removed; "
+            "reconcile the data by hand before reversing"
+        )
     Entry.objects.filter(list_name=TARGET_LIST).delete()
-    EdgeRule.objects.filter(decision_id__startswith=DECISION_PREFIX).delete()
+    edges.delete()
 
 
 class Migration(migrations.Migration):

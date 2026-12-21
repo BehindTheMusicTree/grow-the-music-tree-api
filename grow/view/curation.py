@@ -51,6 +51,7 @@ from grow.curation.rows import (
     InvalidRow,
     ParsedRow,
     RowConflict,
+    bound_lock_wait,
     check_edit,
     find_graph_removal_error,
     find_item_rules,
@@ -250,6 +251,7 @@ class CurationEntriesView(CurationView):
     @transaction.atomic
     def post(self, request: Request, list_name: str) -> Response:
         _check_list(list_name)
+        bound_lock_wait(_entries())
         row = _row(request)
         if list_name == GENRE_ALIAS_LIST:
             row = prepare_alias_write(row)
@@ -284,6 +286,7 @@ class CurationEntryView(CurationView):
     @extend_schema(request=CurationRowRequestSerializer, responses=CurationWrittenEntrySerializer)
     @transaction.atomic
     def patch(self, request: Request, list_name: str, uuid: str) -> Response:
+        bound_lock_wait(_entries())
         if list_name == GENRE_ALIAS_LIST:
             lock_writes(_entries())
         entry = self._get(list_name, uuid)
@@ -303,6 +306,7 @@ class CurationEntryView(CurationView):
     @extend_schema(responses=_DELETED)
     @transaction.atomic
     def delete(self, request: Request, list_name: str, uuid: str) -> Response:
+        bound_lock_wait(_entries())
         if list_name == GENRE_ALIAS_LIST:
             lock_writes(_entries())
         entry = self._get(list_name, uuid)
