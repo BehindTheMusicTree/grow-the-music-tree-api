@@ -8579,6 +8579,13 @@ export type V1CurationEntriesCreateData = {
     url: '/v1/curation/{list_name}/entries/';
 };
 
+export type V1CurationEntriesCreateErrors = {
+    /**
+     * Curation temporarily busy; retry shortly.
+     */
+    503: unknown;
+};
+
 export type V1CurationEntriesCreateResponses = {
     201: GrowResponseCurationWrittenEntry;
 };
@@ -8593,6 +8600,13 @@ export type V1CurationEntriesDestroyData = {
     };
     query?: never;
     url: '/v1/curation/{list_name}/entries/{uuid}/';
+};
+
+export type V1CurationEntriesDestroyErrors = {
+    /**
+     * Curation temporarily busy; retry shortly.
+     */
+    503: unknown;
 };
 
 export type V1CurationEntriesDestroyResponses = {
@@ -8628,6 +8642,13 @@ export type V1CurationEntriesPartialUpdateData = {
     };
     query?: never;
     url: '/v1/curation/{list_name}/entries/{uuid}/';
+};
+
+export type V1CurationEntriesPartialUpdateErrors = {
+    /**
+     * Curation temporarily busy; retry shortly.
+     */
+    503: unknown;
 };
 
 export type V1CurationEntriesPartialUpdateResponses = {

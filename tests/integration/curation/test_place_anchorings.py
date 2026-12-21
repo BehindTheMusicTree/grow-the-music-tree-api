@@ -1,6 +1,10 @@
+import psycopg
+from django.db import connection
 from django.urls import reverse
 from rest_framework import status
 
+from grow.curation.rows import WRITE_LOCK_ID
+from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from tests.integration.region_map.test_region_map import INDEX, RUNS, _gzip_ndjson, _index, _parts, _region
 from tests.utils.AppTestCase import AppTestCase
@@ -114,6 +118,27 @@ class TestPlaceAnchoringWrites(TestCase):
         assert CurationReviewItem.objects.filter(
             reason=CurationReviewItem.Reason.UNKNOWN_PLACE_ANCHOR, key=f"{GENRE}\t{SUBDIVISION}"
         ).exists()
+
+    def test_write_held_by_another_session_answers_503_and_writes_nothing(self):
+        settings = connection.settings_dict
+        holder = psycopg.connect(
+            host=settings["HOST"],
+            port=settings["PORT"],
+            dbname=settings["NAME"],
+            user=settings["USER"],
+            password=settings["PASSWORD"],
+        )
+        try:
+            # A publication of the region map holds this lock until its transaction ends.
+            holder.execute("SELECT pg_advisory_xact_lock(%s)", [WRITE_LOCK_ID])
+            response = self._anchor(COUNTRY)
+        finally:
+            holder.rollback()
+            holder.close()
+
+        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert "curation_busy" in response.content.decode()
+        assert not CurationEntry.objects.filter(list_name="place_anchorings").exists()
 
     def test_regional_anchorings_creation_is_frozen(self):
         self._sync(_nested_regions())

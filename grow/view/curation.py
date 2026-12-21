@@ -189,6 +189,8 @@ def _query(name: str, type_: Any = str, **kwargs: Any) -> OpenApiParameter:
 _ITEM_ID_QUERY = _query("item_id", description="A Wikidata QID or a `LOCAL:<slug>` id.")
 _SEARCH_QUERY = _query("q", required=True, description="Matched against ids and names.")
 _DELETED = {status.HTTP_204_NO_CONTENT: None}
+# The write lock wait is bounded (bound_lock_wait): a held lock answers 503 and nothing is written.
+_BUSY = {status.HTTP_503_SERVICE_UNAVAILABLE: OpenApiResponse(description="Curation temporarily busy; retry shortly.")}
 
 
 class CurationView(APIView):
@@ -246,7 +248,7 @@ class CurationEntriesView(CurationView):
 
     @extend_schema(
         request=CurationRowRequestSerializer,
-        responses={status.HTTP_201_CREATED: CurationWrittenEntrySerializer},
+        responses={status.HTTP_201_CREATED: CurationWrittenEntrySerializer, **_BUSY},
     )
     @transaction.atomic
     def post(self, request: Request, list_name: str) -> Response:
@@ -283,7 +285,10 @@ class CurationEntryView(CurationView):
         _check_list(list_name)
         return Response(_serialize(get_object_or_404(_entries(), list_name=list_name, uuid=uuid)))
 
-    @extend_schema(request=CurationRowRequestSerializer, responses=CurationWrittenEntrySerializer)
+    @extend_schema(
+        request=CurationRowRequestSerializer,
+        responses={status.HTTP_200_OK: CurationWrittenEntrySerializer, **_BUSY},
+    )
     @transaction.atomic
     def patch(self, request: Request, list_name: str, uuid: str) -> Response:
         bound_lock_wait(_entries())
@@ -303,7 +308,7 @@ class CurationEntryView(CurationView):
         _apply_essential_songs(list_name, old_item_id, entry.row.get("item_id"), written_key=entry.key)
         return Response(_written(list_name, entry))
 
-    @extend_schema(responses=_DELETED)
+    @extend_schema(responses={**_DELETED, **_BUSY})
     @transaction.atomic
     def delete(self, request: Request, list_name: str, uuid: str) -> Response:
         bound_lock_wait(_entries())
