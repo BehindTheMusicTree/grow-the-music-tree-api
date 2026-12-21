@@ -5,7 +5,6 @@ import * as z from 'zod';
 /**
  * * `ingesting_geohistory` - ingesting_geohistory
  * * `ingesting_wikidata` - ingesting_wikidata
- * * `building_wikidata_silver` - building_wikidata_silver
  * * `building_geohistory_silver` - building_geohistory_silver
  * * `resolving_wikidata_silver` - resolving_wikidata_silver
  * * `anchoring_wikidata_silver` - anchoring_wikidata_silver
@@ -13,7 +12,6 @@ import * as z from 'zod';
 export const zWikidataStepStageEnum = z.enum([
     'ingesting_geohistory',
     'ingesting_wikidata',
-    'building_wikidata_silver',
     'building_geohistory_silver',
     'resolving_wikidata_silver',
     'anchoring_wikidata_silver'
