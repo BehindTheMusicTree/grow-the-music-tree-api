@@ -273,7 +273,7 @@ def test_first_deferral_starts_the_chain_clock_now(workflow, tmp_path, spec):
     ("deferred_since", "message"),
     [
         ("2000-01-01T00:00:00Z", "over 24 hours"),
-        ((datetime.now(UTC) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), "in the future"),
+        ("2999-01-01T00:00:00Z", "in the future"),
     ],
 )
 def test_deferred_record_fails_the_run_without_a_marker_outside_the_window(

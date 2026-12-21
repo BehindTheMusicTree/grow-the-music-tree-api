@@ -20,6 +20,8 @@ WORKFLOW = "build-and-deploy.yml"
 BRANCHES = ("develop", "main")
 MARKER_FILE = "deploy-deferred.json"
 MARKER_MAX_AGE = timedelta(hours=24)
+# The chain's window starts at its first deferral: retries do not extend it.
+CHAIN_MAX_AGE = timedelta(hours=24)
 MARKER_KEYS = frozenset({"branch", "sha", "run_id", "run_attempt", "deferred_since"})
 SINCE_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 RETRY_EVENTS = ("push", "workflow_dispatch")
@@ -99,10 +101,15 @@ def decide(repo: str, branch: str, now: datetime) -> tuple[str, str]:
     marker = read_marker(repo, run, run["run_attempt"], now)
     if not isinstance(marker, dict) or set(marker) != MARKER_KEYS:
         raise Skip(f"marker keys do not match {sorted(MARKER_KEYS)}")
+    since = marker["deferred_since"]
+    if not isinstance(since, str):
+        raise Skip("marker deferred_since is not a YYYY-MM-DDTHH:MM:SSZ timestamp")
     try:
-        datetime.strptime(marker["deferred_since"], SINCE_FORMAT).replace(tzinfo=UTC)
-    except TypeError, ValueError:
+        first_deferral = datetime.strptime(since, SINCE_FORMAT).replace(tzinfo=UTC)
+    except ValueError:
         raise Skip("marker deferred_since is not a YYYY-MM-DDTHH:MM:SSZ timestamp") from None
+    if now - first_deferral > CHAIN_MAX_AGE:
+        raise Skip(f"deferred since {since}, over 24 hours ago: retry by hand")
     expected = {"branch": branch, "sha": head, "run_id": run["id"], "run_attempt": run["run_attempt"]}
     if {k: v for k, v in marker.items() if k != "deferred_since"} != expected:
         raise Skip(f"marker {marker} does not match the last run {expected}")

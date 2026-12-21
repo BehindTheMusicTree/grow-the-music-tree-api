@@ -254,6 +254,18 @@ def test_skips_marker_older_than_24_hours(tmp_path, monkeypatch, capsys):
     assert "older than 24 hours" in capsys.readouterr().out
 
 
+def test_skips_chain_whose_first_deferral_is_over_24_hours_old_even_with_a_fresh_marker(tmp_path, monkeypatch, capsys):
+    gh = FakeGh(tmp_path, monkeypatch)
+    gh.branch("develop", run(), artifacts=[artifact()])
+    gh.marker(marker(since="2000-01-01T00:00:00Z"))
+    no_run_on_main(gh)
+
+    assert retry.main() == 0
+
+    assert gh.posts() == []
+    assert "over 24 hours" in capsys.readouterr().out
+
+
 def test_skips_marker_for_another_sha(tmp_path, monkeypatch, capsys):
     gh = FakeGh(tmp_path, monkeypatch)
     gh.branch("develop", run(), artifacts=[artifact()])
