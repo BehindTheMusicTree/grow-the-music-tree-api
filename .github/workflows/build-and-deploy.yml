@@ -5,6 +5,9 @@
 # DOMAIN_NAME, DEPLOY_SSH_HOST, APP_ORIGIN_IP and org-level secret COOLIFY_API_TOKEN. The api health check passes
 # health_check_origin_ip (APP_ORIGIN_IP) to curl --resolve straight to the origin, bypassing
 # Cloudflare's Bot Fight Mode.
+# The deploy drains imports and migrates under the host's deploy pipeline lock (scripts/deploy-migrate.py). When
+# the lock is busy the run succeeds with a deferred marker, and retry-deferred-deploy.yml re-dispatches it with
+# `retry_sha`. The moving tag is promoted only after the migration succeeded, so it never points at an unmigrated image.
 name: Build and deploy
 
 on:
@@ -16,6 +19,10 @@ on:
         description: Deploy without waiting for running imports (urgent hotfix only)
         type: boolean
         default: false
+      retry_sha:
+        description: Set by retry-deferred-deploy; must equal the branch head and is not combined with skip_import_drain
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -40,6 +47,19 @@ jobs:
       contents: read
       packages: write
     steps:
+      - name: Check retry target
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.retry_sha != '' }}
+        env:
+          RETRY_SHA: ${{ inputs.retry_sha }}
+          SKIP_IMPORT_DRAIN: ${{ inputs.skip_import_drain }}
+        run: |
+          if [ "$SKIP_IMPORT_DRAIN" = true ]; then
+            echo "::error::a retry never repeats skip_import_drain"; exit 1
+          fi
+          if [ "$RETRY_SHA" != "$GITHUB_SHA" ]; then
+            echo "::error::retry_sha $RETRY_SHA is not the head this run builds ($GITHUB_SHA)"; exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v5.0.1
 
@@ -60,14 +80,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Only the sha tag here: the moving staging/prod tag is promoted after the migration.
       - name: Compute tags
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=staging,enable=${{ github.ref == 'refs/heads/develop' }}
-            type=raw,value=prod,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha,prefix=sha-
 
       - name: Build and push
@@ -88,12 +107,31 @@ jobs:
     if: github.ref == 'refs/heads/develop'
     needs: [build]
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     environment: STAGING
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - name: Wait for import drain
-        if: ${{ !inputs.skip_import_drain }}
-        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.6.0
+      - name: Check branch head
+        id: head_before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            echo "current=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "current=false" >>"$GITHUB_OUTPUT"
+            echo "### Superseded: $GITHUB_REF_NAME is at $current, not $GITHUB_SHA. A newer run deploys." >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Drain and migration run as one command under the pipeline lock: nightly and requested pipelines
+      # cannot start between the drain and the migration. Exit 0 with deferred=true means the lock was busy.
+      - name: Drain and migrate under the pipeline lock
+        id: migration
+        if: ${{ steps.head_before.outputs.current == 'true' }}
+        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.12.0
         with:
           app_name: gtmt-api
           coolify_environment: staging
@@ -101,35 +139,82 @@ jobs:
           domain: ${{ vars.DOMAIN_NAME }}
           coolify_api_token: ${{ secrets.COOLIFY_API_TOKEN }}
           image: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
-          command: python3 manage.py wait_for_import_drain --timeout 2700
-          timeout_minutes: 50
+          command: python3 scripts/deploy-migrate.py${{ inputs.skip_import_drain && ' --skip-import-drain' || '' }}
+          pipeline_lock: 'true'
+          timeout_minutes: 115
           server_host: ${{ vars.DEPLOY_SSH_HOST }}
           server_deploy_username: ${{ secrets.SERVER_DEPLOY_USERNAME }}
           server_deploy_ssh_private_key: ${{ secrets.SERVER_DEPLOY_SSH_PRIVATE_KEY }}
           discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL_STATUS_ALERTS }}
 
-      # Release phase: migrations run once, from the exact image being deployed, outside Coolify's
-      # healthcheck window (a slow one would otherwise roll the deploy back). App containers only
-      # run `migrate --check`.
-      - name: Run migrations
-        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.6.0
+      - name: Check migration outcome
+        if: ${{ steps.migration.outcome == 'success' }}
+        env:
+          DEFERRED: ${{ steps.migration.outputs.deferred }}
+        run: |
+          case "$DEFERRED" in
+            true|false) ;;
+            *) echo "::error::unexpected deferred output '$DEFERRED'"; exit 1 ;;
+          esac
+
+      - name: Record deferred deploy
+        if: ${{ steps.migration.outputs.deferred == 'true' }}
+        run: |
+          echo "### Deployment deferred: pipeline lock busy" >>"$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/deploy-deferred"
+          jq -n --arg branch "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" \
+            --argjson run_id "$GITHUB_RUN_ID" --argjson run_attempt "$GITHUB_RUN_ATTEMPT" \
+            '{branch: $branch, sha: $sha, run_id: $run_id, run_attempt: $run_attempt}' \
+            >"$RUNNER_TEMP/deploy-deferred/deploy-deferred.json"
+
+      - name: Publish deferred marker
+        if: ${{ steps.migration.outputs.deferred == 'true' }}
+        uses: actions/upload-artifact@v4
         with:
-          app_name: gtmt-api
-          coolify_environment: staging
-          coolify_subdomain: ${{ vars.COOLIFY_API_SUBDOMAIN }}
-          domain: ${{ vars.DOMAIN_NAME }}
-          coolify_api_token: ${{ secrets.COOLIFY_API_TOKEN }}
-          image: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
-          command: python3 manage.py migrate --no-input
-          timeout_minutes: 60
-          server_host: ${{ vars.DEPLOY_SSH_HOST }}
-          server_deploy_username: ${{ secrets.SERVER_DEPLOY_USERNAME }}
-          server_deploy_ssh_private_key: ${{ secrets.SERVER_DEPLOY_SSH_PRIVATE_KEY }}
-          discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL_STATUS_ALERTS }}
+          name: deploy-deferred-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/deploy-deferred/deploy-deferred.json
+          retention-days: 2
+          if-no-files-found: error
+
+      - name: Check branch head after migration
+        id: head_after
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            echo "current=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "current=false" >>"$GITHUB_OUTPUT"
+            echo "### Superseded after migration: not promoting $GITHUB_SHA" >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Promotes the exact digest that the migration ran from. Without --prefer-index=false, imagetools copies the
+      # index unchanged, so the digest check below holds.
+      - name: Log in to GHCR for promotion
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote migrated image
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:staging" "$IMAGE@$DIGEST"
+          promoted=$(docker buildx imagetools inspect "$IMAGE:staging" --format '{{json .Manifest}}' | jq -r .digest)
+          if [ "$promoted" != "$DIGEST" ]; then
+            echo "::error::staging points at $promoted, not the migrated $DIGEST"; exit 1
+          fi
 
       # api first: the worker's tasks depend on the migrated schema.
       - name: Trigger gtmt-api deploy
-        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.6.0
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.12.0
         with:
           app_name: gtmt-api
           coolify_environment: staging
@@ -144,7 +229,8 @@ jobs:
           health_check_origin_ip: ${{ vars.APP_ORIGIN_IP }}
 
       - name: Trigger worker deploy
-        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.6.0
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.12.0
         with:
           app_name: worker
           coolify_environment: staging
@@ -161,12 +247,31 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: [build]
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     environment: PROD
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - name: Wait for import drain
-        if: ${{ !inputs.skip_import_drain }}
-        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.6.0
+      - name: Check branch head
+        id: head_before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            echo "current=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "current=false" >>"$GITHUB_OUTPUT"
+            echo "### Superseded: $GITHUB_REF_NAME is at $current, not $GITHUB_SHA. A newer run deploys." >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Drain and migration run as one command under the pipeline lock: nightly and requested pipelines
+      # cannot start between the drain and the migration. Exit 0 with deferred=true means the lock was busy.
+      - name: Drain and migrate under the pipeline lock
+        id: migration
+        if: ${{ steps.head_before.outputs.current == 'true' }}
+        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.12.0
         with:
           app_name: gtmt-api
           coolify_environment: production
@@ -174,34 +279,81 @@ jobs:
           domain: ${{ vars.DOMAIN_NAME }}
           coolify_api_token: ${{ secrets.COOLIFY_API_TOKEN }}
           image: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
-          command: python3 manage.py wait_for_import_drain --timeout 2700
-          timeout_minutes: 50
+          command: python3 scripts/deploy-migrate.py${{ inputs.skip_import_drain && ' --skip-import-drain' || '' }}
+          pipeline_lock: 'true'
+          timeout_minutes: 115
           server_host: ${{ vars.DEPLOY_SSH_HOST }}
           server_deploy_username: ${{ secrets.SERVER_DEPLOY_USERNAME }}
           server_deploy_ssh_private_key: ${{ secrets.SERVER_DEPLOY_SSH_PRIVATE_KEY }}
           discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL_STATUS_ALERTS_PROD }}
 
-      # Release phase: migrations run once, from the exact image being deployed, outside Coolify's
-      # healthcheck window (a slow one would otherwise roll the deploy back). App containers only
-      # run `migrate --check`.
-      - name: Run migrations
-        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.6.0
+      - name: Check migration outcome
+        if: ${{ steps.migration.outcome == 'success' }}
+        env:
+          DEFERRED: ${{ steps.migration.outputs.deferred }}
+        run: |
+          case "$DEFERRED" in
+            true|false) ;;
+            *) echo "::error::unexpected deferred output '$DEFERRED'"; exit 1 ;;
+          esac
+
+      - name: Record deferred deploy
+        if: ${{ steps.migration.outputs.deferred == 'true' }}
+        run: |
+          echo "### Deployment deferred: pipeline lock busy" >>"$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/deploy-deferred"
+          jq -n --arg branch "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" \
+            --argjson run_id "$GITHUB_RUN_ID" --argjson run_attempt "$GITHUB_RUN_ATTEMPT" \
+            '{branch: $branch, sha: $sha, run_id: $run_id, run_attempt: $run_attempt}' \
+            >"$RUNNER_TEMP/deploy-deferred/deploy-deferred.json"
+
+      - name: Publish deferred marker
+        if: ${{ steps.migration.outputs.deferred == 'true' }}
+        uses: actions/upload-artifact@v4
         with:
-          app_name: gtmt-api
-          coolify_environment: production
-          coolify_subdomain: ${{ vars.COOLIFY_API_SUBDOMAIN }}
-          domain: ${{ vars.DOMAIN_NAME }}
-          coolify_api_token: ${{ secrets.COOLIFY_API_TOKEN }}
-          image: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
-          command: python3 manage.py migrate --no-input
-          timeout_minutes: 60
-          server_host: ${{ vars.DEPLOY_SSH_HOST }}
-          server_deploy_username: ${{ secrets.SERVER_DEPLOY_USERNAME }}
-          server_deploy_ssh_private_key: ${{ secrets.SERVER_DEPLOY_SSH_PRIVATE_KEY }}
-          discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL_STATUS_ALERTS_PROD }}
+          name: deploy-deferred-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/deploy-deferred/deploy-deferred.json
+          retention-days: 2
+          if-no-files-found: error
+
+      - name: Check branch head after migration
+        id: head_after
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            echo "current=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "current=false" >>"$GITHUB_OUTPUT"
+            echo "### Superseded after migration: not promoting $GITHUB_SHA" >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Promotes the exact digest that the migration ran from. Without --prefer-index=false, imagetools copies the
+      # index unchanged, so the digest check below holds.
+      - name: Log in to GHCR for promotion
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote migrated image
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:prod" "$IMAGE@$DIGEST"
+          promoted=$(docker buildx imagetools inspect "$IMAGE:prod" --format '{{json .Manifest}}' | jq -r .digest)
+          if [ "$promoted" != "$DIGEST" ]; then
+            echo "::error::prod points at $promoted, not the migrated $DIGEST"; exit 1
+          fi
 
       - name: Trigger gtmt-api deploy
-        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.6.0
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.12.0
         with:
           app_name: gtmt-api
           coolify_environment: production
@@ -216,7 +368,8 @@ jobs:
           health_check_origin_ip: ${{ vars.APP_ORIGIN_IP }}
 
       - name: Trigger worker deploy
-        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.6.0
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.12.0
         with:
           app_name: worker
           coolify_environment: production

@@ -1,0 +1,265 @@
+"""Concurrency of scripts/deploy-migrate.py: the pipeline lock is held from the drain to the end of migrate.
+
+The script runs as a real subprocess; a fake manage.py records its calls and blocks on files (barriers), so the
+test can probe the lock while a phase is running. Probing uses a second open file description, which flock
+treats as a competitor even within one process.
+"""
+
+import fcntl
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "deploy-migrate.py"
+
+RUNNER = """
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("deploy_migrate", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+sys.exit(module.main(
+    json.loads(sys.argv[2]),
+    lock_path=__import__("pathlib").Path(sys.argv[3]),
+    manage_py=__import__("pathlib").Path(sys.argv[4]),
+    require_mount=False,
+    timeouts=tuple(json.loads(sys.argv[5])),
+))
+"""
+
+FAKE_MANAGE = """
+import json, os, pathlib, signal, sys, time
+ctl = pathlib.Path(os.environ["CTL"])
+command = sys.argv[1]
+with (ctl / "calls.log").open("a") as log:
+    log.write(json.dumps(sys.argv[1:]) + "\\n")
+mode_file = ctl / f"{command}.mode"
+mode = mode_file.read_text().strip() if mode_file.exists() else "ok"
+if mode.startswith("fail:"):
+    sys.exit(int(mode.split(":")[1]))
+if mode == "block":
+    (ctl / f"{command}.started").touch()
+    def on_term(signum, frame):
+        (ctl / f"{command}.term").touch()
+        sys.exit(143)
+    signal.signal(signal.SIGTERM, on_term)
+    deadline = time.monotonic() + 20
+    while not (ctl / f"{command}.release").exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    sys.exit(0 if (ctl / f"{command}.release").exists() else 1)
+if mode == "hang":
+    time.sleep(60)
+sys.exit(0)
+"""
+
+
+@pytest.fixture
+def env(tmp_path):
+    ctl = tmp_path / "ctl"
+    ctl.mkdir()
+    manage = tmp_path / "manage.py"
+    manage.write_text(FAKE_MANAGE)
+    lock = tmp_path / "pipeline.lock"
+    lock.touch()
+    return {"ctl": ctl, "manage": manage, "lock": lock, "tmp": tmp_path}
+
+
+def set_mode(env, command, mode):
+    (env["ctl"] / f"{command}.mode").write_text(mode)
+
+
+def start(env, argv=(), timeouts=(3000, 3600), lock=None):
+    # Files, not pipes: an orphaned migrate keeps inherited pipes open and would block communicate().
+    runs = env["tmp"] / "runs"
+    runs.mkdir(exist_ok=True)
+    index = len(list(runs.iterdir()))
+    out, err = (runs / f"{index}.out").open("w"), (runs / f"{index}.err").open("w")
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            RUNNER,
+            str(SCRIPT),
+            json.dumps(list(argv)),
+            str(lock or env["lock"]),
+            str(env["manage"]),
+            json.dumps(list(timeouts)),
+        ],
+        env={**os.environ, "CTL": str(env["ctl"])},
+        stdout=out,
+        stderr=err,
+    )
+    proc.paths = (runs / f"{index}.out", runs / f"{index}.err")
+    return proc
+
+
+def finish(proc, timeout=30):
+    proc.wait(timeout=timeout)
+    out_path, err_path = proc.paths
+    return out_path.read_text(), err_path.read_text()
+
+
+def wait_for(path, timeout=20):
+    deadline = time.monotonic() + timeout
+    while not path.exists():
+        assert time.monotonic() < deadline, f"barrier {path.name} never reached"
+        time.sleep(0.05)
+
+
+def lock_is_held(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    else:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
+
+
+def calls(env):
+    log = env["ctl"] / "calls.log"
+    if not log.exists():
+        return []
+    return [json.loads(line) for line in log.read_text().splitlines()]
+
+
+DRAIN = ["wait_for_import_drain", "--timeout", "2700"]
+MIGRATE = ["migrate", "--no-input"]
+
+
+def test_busy_lock_defers_without_running_any_command(env):
+    holder = os.open(env["lock"], os.O_RDONLY)
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    try:
+        result = finish(start(env))
+    finally:
+        os.close(holder)
+    assert result[0] == ""
+    assert "lock busy" in result[1]
+    assert calls(env) == []
+
+
+def test_concurrent_deploy_is_excluded_during_drain_and_migrate(env):
+    set_mode(env, "wait_for_import_drain", "block")
+    set_mode(env, "migrate", "block")
+
+    deploy = start(env)
+    wait_for(env["ctl"] / "wait_for_import_drain.started")
+    assert lock_is_held(env["lock"])
+    assert finish(start(env))[1].count("lock busy") == 1
+
+    (env["ctl"] / "wait_for_import_drain.release").touch()
+    wait_for(env["ctl"] / "migrate.started")
+    assert lock_is_held(env["lock"])
+    assert finish(start(env))[1].count("lock busy") == 1
+
+    (env["ctl"] / "migrate.release").touch()
+    assert finish(deploy)[0] == ""
+    assert deploy.returncode == 0
+    assert not lock_is_held(env["lock"])
+    assert calls(env) == [DRAIN, MIGRATE]
+
+
+def test_failed_drain_stops_before_migrate(env):
+    set_mode(env, "wait_for_import_drain", "fail:1")
+    result = finish(start(env))
+    assert result[1].count("failed with status 1") == 1
+    assert calls(env) == [DRAIN]
+    assert not lock_is_held(env["lock"])
+
+
+def test_child_contention_status_is_an_error_not_a_deferral(env):
+    set_mode(env, "wait_for_import_drain", "fail:75")
+    set_mode(env, "migrate", "fail:75")
+    deploy = start(env)
+    _, err = finish(deploy)
+    assert deploy.returncode == 1
+    assert "lock busy" not in err
+    assert calls(env) == [DRAIN]
+
+
+def test_skip_import_drain_runs_only_migrate_and_keeps_the_lock(env):
+    set_mode(env, "migrate", "block")
+    deploy = start(env, argv=["--skip-import-drain"])
+    wait_for(env["ctl"] / "migrate.started")
+    assert lock_is_held(env["lock"])
+    (env["ctl"] / "migrate.release").touch()
+    assert finish(deploy)[0] == ""
+    assert deploy.returncode == 0
+    assert calls(env) == [MIGRATE]
+
+
+def test_timeout_stops_the_phase_and_releases_the_lock(env):
+    set_mode(env, "wait_for_import_drain", "hang")
+    result = finish(start(env, timeouts=(1.0, 3600)), timeout=60)
+    assert "timed out" in result[1]
+    assert calls(env) == [DRAIN]
+    assert not lock_is_held(env["lock"])
+
+
+def test_sigterm_stops_migrate_and_releases_the_lock(env):
+    set_mode(env, "migrate", "block")
+    deploy = start(env)
+    wait_for(env["ctl"] / "migrate.started")
+    deploy.send_signal(signal.SIGTERM)
+    finish(deploy)
+    assert deploy.returncode == 128 + signal.SIGTERM
+    assert (env["ctl"] / "migrate.term").exists()
+    assert not lock_is_held(env["lock"])
+
+
+def test_sighup_is_ignored_and_migrate_completes(env):
+    set_mode(env, "migrate", "block")
+    deploy = start(env, argv=["--skip-import-drain"])
+    wait_for(env["ctl"] / "migrate.started")
+    deploy.send_signal(signal.SIGHUP)
+    time.sleep(0.5)
+    assert not (env["ctl"] / "migrate.term").exists()
+    (env["ctl"] / "migrate.release").touch()
+    finish(deploy)
+    assert deploy.returncode == 0
+
+
+def test_killed_client_keeps_the_lock_while_migrate_lives(env):
+    set_mode(env, "migrate", "block")
+    deploy = start(env, argv=["--skip-import-drain"])
+    wait_for(env["ctl"] / "migrate.started")
+    deploy.kill()
+    deploy.wait(timeout=30)
+    assert lock_is_held(env["lock"])
+    (env["ctl"] / "migrate.release").touch()
+    deadline = time.monotonic() + 20
+    while lock_is_held(env["lock"]):
+        assert time.monotonic() < deadline, "lock still held after migrate exited"
+        time.sleep(0.1)
+
+
+def test_missing_lock_file_fails_and_is_not_created(env):
+    missing = env["tmp"] / "absent.lock"
+    result = finish(start(env, lock=missing))
+    assert "ERROR" in result[1]
+    assert not missing.exists()
+    assert calls(env) == []
+
+
+def test_lock_directory_fails(env):
+    result = finish(start(env, lock=env["tmp"]))
+    assert "ERROR" in result[1]
+    assert calls(env) == []
+
+
+def test_mount_check_rejects_a_plain_file_by_default(env):
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT)], capture_output=True, text=True, check=False, timeout=30, cwd=env["tmp"]
+    )
+    assert result.returncode == 1
+    assert "ERROR" in result.stderr

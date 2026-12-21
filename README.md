@@ -192,6 +192,15 @@ Before rolling back to the previous Grow version, remove or restore any regional
 
 A [Bruno](https://www.usebruno.com/) collection for manual testing is at [`bruno/Track/`](bruno/Track/) — open it in the Bruno app, select the `local` environment, and set the `API_KEY` secret to your `PIPELINE_API_KEY`.
 
+## Operations: deploys and the pipeline lock
+
+A push to `develop` (staging) or `main` (prod) runs `.github/workflows/build-and-deploy.yml`. The deploy job runs `scripts/deploy-migrate.py` as one command under the host's pipeline lock (`/run/deploy-pipeline.lock`, bind-mounted by `run-coolify-oneshot`): it waits for running imports to drain, then migrates. The host's nightly and requested pipelines take the same lock, so none starts between the drain and the end of the migration. Only after that are the moving tag promoted and Coolify triggered, API first, then the worker.
+
+- **Lock busy:** the script exits 75 without running anything. The run succeeds with a `deploy-deferred-<attempt>` artifact and nothing is promoted or deployed. `.github/workflows/retry-deferred-deploy.yml` (every 30 minutes) re-dispatches the branch with `retry_sha=<head>` only when the branch's last run is that successful deferral, its head has not moved, and the marker is under 24 hours old. Any other state is skipped and logged.
+- **Manual retry:** `gh workflow run build-and-deploy.yml --ref <branch> -f retry_sha=<head>`. `retry_sha` must equal the branch head, or the run fails.
+- **`skip_import_drain`** (manual dispatch, urgent hotfix only) skips the drain, not the lock nor the migration. A retry never repeats it.
+- **Limits:** a deferred deploy waits for the lock and the next retry tick. A marker older than 24 hours is not retried, so that deploy has to be dispatched by hand. A busy lock is not an error; any other failure of the script (including a migration failure) fails the run.
+
 ## Operations: resetting the catalogue
 
 `manage.py reset_catalogue --confirm <database name>` empties the catalogue (songs, artists, genres, playlists, graph, import state) in a single `TRUNCATE`, so the next pipeline run imports into an empty base. Curation (entries, edge rules, exports), users, pipeline run history and the curation history are kept. The tree import recreates the Genreless and Tagless playlists.

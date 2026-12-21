@@ -15,8 +15,7 @@
     ".github/workflows/agent-drift.yml",
     ".github/workflows/org-conformance.yml",
     ".github/workflows/catalogue-benchmark.yml",
-    ".github/workflows/release-tag.yml",
-    ".github/workflows/build-and-deploy.yml"
+    ".github/workflows/release-tag.yml"
   ],
   "skip_prefixes": [
     ".agents/",
