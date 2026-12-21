@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 import psycopg
 from django.db import connection
 from django.urls import reverse
@@ -6,6 +8,7 @@ from rest_framework import status
 from grow.curation.rows import WRITE_LOCK_ID
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationReviewItem import CurationReviewItem
+from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from tests.integration.region_map.test_region_map import INDEX, RUNS, _gzip_ndjson, _index, _parts, _region
 from tests.utils.AppTestCase import AppTestCase
 
@@ -28,6 +31,25 @@ def _nested_regions(*, subdivision_inside: bool = True) -> list[dict]:
     country = _region(COUNTRY, genres=[], childIds=[SUBDIVISION] if subdivision_inside else [])
     subdivision = _region(SUBDIVISION, genres=[], kind="admin_unit", parentId=COUNTRY if subdivision_inside else None)
     return [country, subdivision]
+
+
+@contextmanager
+def _held_write_lock():
+    settings = connection.settings_dict
+    holder = psycopg.connect(
+        host=settings["HOST"],
+        port=settings["PORT"],
+        dbname=settings["NAME"],
+        user=settings["USER"],
+        password=settings["PASSWORD"],
+    )
+    try:
+        # A publication of the region map holds this lock until its transaction ends.
+        holder.execute("SELECT pg_advisory_xact_lock(%s)", [WRITE_LOCK_ID])
+        yield
+    finally:
+        holder.rollback()
+        holder.close()
 
 
 class TestCase(AppTestCase):
@@ -120,25 +142,22 @@ class TestPlaceAnchoringWrites(TestCase):
         ).exists()
 
     def test_write_held_by_another_session_answers_503_and_writes_nothing(self):
-        settings = connection.settings_dict
-        holder = psycopg.connect(
-            host=settings["HOST"],
-            port=settings["PORT"],
-            dbname=settings["NAME"],
-            user=settings["USER"],
-            password=settings["PASSWORD"],
-        )
-        try:
-            # A publication of the region map holds this lock until its transaction ends.
-            holder.execute("SELECT pg_advisory_xact_lock(%s)", [WRITE_LOCK_ID])
+        with _held_write_lock():
             response = self._anchor(COUNTRY)
-        finally:
-            holder.rollback()
-            holder.close()
 
         assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
         assert "curation_busy" in response.content.decode()
         assert not CurationEntry.objects.filter(list_name="place_anchorings").exists()
+
+    def test_edge_write_held_by_another_session_answers_503_and_writes_nothing(self):
+        payload = {"itemId": GENRE, "relation": "classification", "targetItemId": COUNTRY, "action": "assert"}
+        rules_before = GenreEdgeRule.objects.count()
+        with _held_write_lock():
+            response = self.api_client.post(path=reverse("curation-edges"), data=payload)
+
+        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert "curation_busy" in response.content.decode()
+        assert GenreEdgeRule.objects.count() == rules_before
 
     def test_regional_anchorings_creation_is_frozen(self):
         self._sync(_nested_regions())

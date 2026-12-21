@@ -118,3 +118,56 @@ class TestPlaceAnchoringsFromRegional(TestCase):
 
         assert self.entries.filter(list_name=migration.TARGET_LIST).count() == 1
         assert self.rules.filter(item_id="Q1", target_item_id=OVERVIEW).count() == 1
+
+    def test_backwards_keeps_a_prohibition_that_predates_0221(self):
+        self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW}])
+        self._regional("Q1", OVERVIEW)
+        self.rules.create(relation="classification", item_id="Q1", target_item_id=OVERVIEW, action="prohibit")
+        migration.forwards(self.apps, None)
+
+        migration.backwards(self.apps, None)
+
+        assert not self.entries.filter(list_name=migration.TARGET_LIST).exists()
+        assert not self.rules.get(item_id="Q1", target_item_id=OVERVIEW).decision_id.startswith(
+            migration.DECISION_PREFIX
+        )
+
+
+class TestPlaceAnchoringsReversal(TestCase):
+    """Each field the reversal relies on: a change to any of them refuses it, and nothing is removed."""
+
+    def setUp(self):
+        super().setUp()
+        self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW}])
+        self._regional("Q1", OVERVIEW)
+        migration.forwards(self.apps, None)
+
+    def _refused(self) -> None:
+        with pytest.raises(RuntimeError, match="nothing was removed"):
+            migration.backwards(self.apps, None)
+        assert self.entries.filter(list_name=migration.TARGET_LIST).count() == 1
+        assert self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).count() == 1
+
+    def test_refuses_an_edited_place_anchoring_reason(self):
+        self.entries.filter(list_name=migration.TARGET_LIST).update(reason="edited")
+        self._refused()
+
+    def test_refuses_an_edited_place_anchoring_decision_source(self):
+        self.entries.filter(list_name=migration.TARGET_LIST).update(values={**PROVENANCE, "decision_source": "curator"})
+        self._refused()
+
+    def test_refuses_a_moved_place_anchoring(self):
+        self.entries.filter(list_name=migration.TARGET_LIST).update(key=f"Q1{migration.KEY_SEPARATOR}Q9")
+        self._refused()
+
+    def test_refuses_an_edited_prohibition_action(self):
+        self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).update(action="assert")
+        self._refused()
+
+    def test_refuses_an_edited_prohibition_target(self):
+        self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).update(target_item_id="LOCAL:other")
+        self._refused()
+
+    def test_refuses_an_edited_prohibition_reason(self):
+        self.rules.filter(decision_id__startswith=migration.DECISION_PREFIX).update(reason="edited")
+        self._refused()

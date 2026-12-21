@@ -80,37 +80,64 @@ def forwards(apps, schema_editor):
         )
 
 
+def _migrated_state(apps, sources) -> dict[str, tuple[dict[str, Any], str]]:
+    """The place anchorings forwards writes for these regional rows: key -> (provenance values, reason)."""
+    places = _places_by_overview(apps)
+    state = {}
+    for row in sources:
+        item, overview = row.key.split(KEY_SEPARATOR, 1)
+        found = places.get(overview, [])
+        if len(found) != 1:
+            raise RuntimeError(
+                f"regional_anchorings {item} -> {overview} no longer maps to one place: nothing was removed; "
+                "reconcile the data by hand before reversing"
+            )
+        (place,) = found
+        values = {name: row.values[name] for name in PROVENANCE if name in row.values}
+        state[f"{item}{KEY_SEPARATOR}{place}"] = (values, row.reason)
+    return state
+
+
+def _created_edges(sources) -> dict[str, tuple[str, str, str, str, str]]:
+    """The prohibit forwards creates for each regional row, by decision id."""
+    created = {}
+    for row in sources:
+        item, overview = row.key.split(KEY_SEPARATOR, 1)
+        created[f"{DECISION_PREFIX}{item}:{overview}"] = ("classification", item, overview, "prohibit", REASON)
+    return created
+
+
 def backwards(apps, schema_editor):
-    """Removes only what forwards created, and refuses without deleting anything when the place anchorings no longer
-    match the regional rows one to one (a curator added, removed or changed one since the migration)."""
+    """Removes only what forwards created. Refuses without deleting anything when a place anchoring or a prohibit named
+    after 0221 differs in any field from what forwards wrote (a curator added, removed, moved or edited one since)."""
     Entry = apps.get_model("grow", "CurationEntry")
     EdgeRule = apps.get_model("grow", "GenreEdgeRule")
     sources = list(Entry.objects.filter(list_name=SOURCE_LIST))
-    regional = {row.values.get("decision_id"): row for row in sources}
     migrated = list(Entry.objects.filter(list_name=TARGET_LIST))
-    if len(migrated) != len(sources) or len(regional) != len(sources):
+    expected = _migrated_state(apps, sources) if sources else {}
+    actual = {row.key: (row.values, row.reason) for row in migrated}
+    if len(actual) != len(migrated) or actual != expected:
         raise RuntimeError(
-            "place_anchorings changed since 0221 (count or provenance differs from regional_anchorings): "
-            "nothing was removed; reconcile the data by hand before reversing"
-        )
-    for place_row in migrated:
-        source = regional.get(place_row.values.get("decision_id"))
-        item = place_row.key.split(KEY_SEPARATOR, 1)[0]
-        if source is None or source.key.split(KEY_SEPARATOR, 1)[0] != item or place_row.reason != source.reason:
-            raise RuntimeError(
-                f"place_anchorings {place_row.key} no longer matches its regional_anchorings row: "
-                "nothing was removed; reconcile the data by hand before reversing"
-            )
-    # A pair already prohibited before 0221 gets no migrated prohibit, so only edges named after a regional row count.
-    expected = {f"{DECISION_PREFIX}{row.key}".replace(KEY_SEPARATOR, ":") for row in sources}
-    edges = EdgeRule.objects.filter(decision_id__startswith=DECISION_PREFIX, reason=REASON)
-    if set(edges.values_list("decision_id", flat=True)) - expected:
-        raise RuntimeError(
-            "classification prohibits named after 0221 no longer match regional_anchorings: nothing was removed; "
+            "place_anchorings differ from the rows 0221 migrated: nothing was removed; "
             "reconcile the data by hand before reversing"
         )
+    created = _created_edges(sources)
+    # A pair already prohibited before 0221 gets no migrated prohibit, and it carries no 0221 decision id.
+    edges = list(EdgeRule.objects.filter(decision_id__startswith=DECISION_PREFIX))
+    for edge in edges:
+        if created.get(edge.decision_id) != (
+            edge.relation,
+            edge.item_id,
+            edge.target_item_id,
+            edge.action,
+            edge.reason,
+        ):
+            raise RuntimeError(
+                f"classification prohibit {edge.decision_id} differs from the one 0221 created: nothing was removed; "
+                "reconcile the data by hand before reversing"
+            )
     Entry.objects.filter(list_name=TARGET_LIST).delete()
-    edges.delete()
+    EdgeRule.objects.filter(pk__in=[edge.pk for edge in edges]).delete()
 
 
 class Migration(migrations.Migration):

@@ -411,9 +411,10 @@ class CurationEdgesView(CurationView):
         response.data["labels"] = _edge_labels(rules)
         return response
 
-    @extend_schema(request=_EdgeSerializer, responses={status.HTTP_201_CREATED: CurationRuleSerializer})
+    @extend_schema(request=_EdgeSerializer, responses={status.HTTP_201_CREATED: CurationRuleSerializer, **_BUSY})
     @transaction.atomic
     def post(self, request: Request) -> Response:
+        bound_lock_wait(edge_rules())
         serializer = _EdgeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -437,6 +438,7 @@ class CurationEdgeView(CurationView):
     permission_classes = [IsCuratorOrAdmin]
 
     def _get(self, uuid: str) -> GenreEdgeRule:
+        bound_lock_wait(edge_rules())
         lock_writes(edge_rules())
         return get_object_or_404(edge_rules(), uuid=uuid)
 
@@ -444,7 +446,7 @@ class CurationEdgeView(CurationView):
     def get(self, request: Request, uuid: str) -> Response:
         return Response(_serialize_edge(get_object_or_404(edge_rules(), uuid=uuid)))
 
-    @extend_schema(request=_EdgePatchSerializer, responses=CurationRuleSerializer)
+    @extend_schema(request=_EdgePatchSerializer, responses={status.HTTP_200_OK: CurationRuleSerializer, **_BUSY})
     @transaction.atomic
     def patch(self, request: Request, uuid: str) -> Response:
         rule = self._get(uuid)
@@ -459,7 +461,7 @@ class CurationEdgeView(CurationView):
             raise ValidationError(_edge_errors(e)) from e
         return Response(_serialize_edge(rule))
 
-    @extend_schema(responses=_DELETED)
+    @extend_schema(responses={**_DELETED, **_BUSY})
     @transaction.atomic
     def delete(self, request: Request, uuid: str) -> Response:
         rule = self._get(uuid)
