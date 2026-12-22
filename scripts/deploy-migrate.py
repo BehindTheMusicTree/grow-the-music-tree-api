@@ -251,7 +251,7 @@ def run_fenced(
                 break
     except StateError as error:
         # A failed write leaves no child running from this run; anything but idle keeps admission closed.
-        print(f"ERROR: {error}", file=sys.stderr)
+        print(f"ERROR: {error}\nERROR: {NOT_IDLE}", file=sys.stderr)
         return 1
     if not started:
         return code

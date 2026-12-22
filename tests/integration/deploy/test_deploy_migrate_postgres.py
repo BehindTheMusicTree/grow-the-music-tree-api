@@ -111,8 +111,6 @@ def test_terminate_backends_refuses_a_name_outside_the_deploy_namespace():
         call_command("terminate_backends", application_name="psql", timeout=1)
 
 
-# A migrate without CONNECTION_OPTIONS, the way an older client would run it: only the cleanup can stop it.
-# FAKE_MIGRATE picks the migrate outcome; CLEANUP_FAILS makes terminate_backends report that it could not confirm.
 APPLICATION_NAME_PROBE = """
 import django
 django.setup()
@@ -139,6 +137,8 @@ def test_django_connections_carry_the_phase_token():
     assert probe.stdout.strip().splitlines()[-1] == name
 
 
+# A migrate without CONNECTION_OPTIONS, the way an older client would run it: only the cleanup can stop it.
+# FAKE_MIGRATE picks the migrate outcome; CLEANUP_FAILS makes terminate_backends report that it could not confirm.
 FAKE_MANAGE = """
 import os, pathlib, sys
 ctl = pathlib.Path(os.environ["CTL"])
