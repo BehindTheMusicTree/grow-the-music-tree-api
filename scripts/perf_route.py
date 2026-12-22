@@ -17,7 +17,6 @@ SKIP_FILES = frozenset(
         ".github/release-policy.json",
         ".github/workflows/ci.yml",
         ".github/workflows/catalogue-benchmark.yml",
-        ".github/workflows/agent-drift.yml",
         ".github/workflows/org-conformance.yml",
         ".github/workflows/release-tag.yml",
         ".github/workflows/build-and-deploy.yml",
@@ -27,7 +26,6 @@ SKIP_FILES = frozenset(
 SKIP_PREFIXES = (
     "docs/",
     ".agents/",
-    ".claude/",
     ".github/skills/",
     "bruno/",
     ".pr-descriptions/",
