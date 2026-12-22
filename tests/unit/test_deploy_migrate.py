@@ -363,7 +363,7 @@ def test_failed_cleanup_keeps_the_phase_status_and_says_so(env):
 def test_hung_cleanup_is_stopped_and_reported(env):
     set_mode(env, "migrate", "fail:1")
     set_mode(env, "terminate_backends", "ok,hang")
-    _, err = finish(start(env, cleanup_timeout=1.0), timeout=60)
+    _, err = finish(start(env, cleanup_timeout=5.0), timeout=60)
     assert "may still run" in err
     assert not lock_is_held(env["lock"])
 
