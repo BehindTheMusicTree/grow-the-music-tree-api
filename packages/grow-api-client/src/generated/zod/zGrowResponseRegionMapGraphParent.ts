@@ -2,9 +2,10 @@
 
 import * as z from 'zod';
 
+/**
+ * An undated parent reference: the link holds while both regions exist. Bounds are never stored on a link.
+ */
 export const zGrowResponseRegionMapGraphParent = z.object({
     id: z.string().min(1),
-    relation: z.string(),
-    startYear: z.int().nullable(),
-    endYear: z.int().nullable()
+    relation: z.string()
 });

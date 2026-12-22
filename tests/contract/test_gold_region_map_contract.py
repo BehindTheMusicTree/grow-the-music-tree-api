@@ -110,15 +110,15 @@ def test_schema_rejects_malformed_regions(region):
 
 def _dated_region(region_id: str, **overrides) -> dict:
     region = _region(region_id, **overrides)
-    del region["kind"], region["parentId"], region["childIds"], region["zoneIds"]
+    del region["parentId"], region["childIds"], region["zoneIds"]
     region.pop("cityIds", None)
     region.pop("periodIds", None)
     region.setdefault("drawingId", f"drawing-{region_id}")
     return region
 
 
-def test_dated_graph_has_no_intrinsic_kind():
-    # X's political parent changes at 1713: A until it, B from it, both regions keep their own lifespans.
+def test_dated_graph_requires_an_intrinsic_kind_and_undated_parents():
+    # Q100 has two political parents whose lifespans do not overlap: the transfer at 1713 comes from their dates.
     graph = {
         "schemaVersion": 2,
         "buildYear": 2026,
@@ -128,26 +128,27 @@ def test_dated_graph_has_no_intrinsic_kind():
         "genreHomes": {},
         "sources": _sources(),
         "regions": [
-            _dated_region("Q142", startYear=1600, endYear=None, members=None, parents=[]),
-            _dated_region("Q143", startYear=1600, endYear=None, members=None, parents=[]),
+            _dated_region("Q142", startYear=1600, endYear=1713, members=None, parents=[]),
+            _dated_region("Q143", startYear=1713, endYear=None, members=None, parents=[]),
             _dated_region(
                 "Q100",
                 startYear=1600,
                 endYear=None,
                 members=None,
                 parents=[
-                    {"id": "Q142", "relation": "political", "startYear": None, "endYear": 1713},
-                    {"id": "Q143", "relation": "political", "startYear": 1713, "endYear": None},
+                    {"id": "Q142", "relation": "political"},
+                    {"id": "Q143", "relation": "political"},
                 ],
             ),
         ],
     }
 
     assert first_error("region_map_graph", graph) is None
-    assert all("kind" not in region for region in graph["regions"])
+    del graph["regions"][2]["kind"]
+    assert first_error("region_map_graph", graph) is not None
 
 
-@pytest.mark.parametrize("legacy", [{"kind": "country"}, {"parentId": None}, {"childIds": []}, {"zoneIds": []}])
+@pytest.mark.parametrize("legacy", [{"parentId": None}, {"childIds": []}, {"zoneIds": []}])
 def test_dated_graph_rejects_legacy_hierarchy_fields(legacy):
     graph = {
         "schemaVersion": 2,
@@ -156,6 +157,7 @@ def test_dated_graph_rejects_legacy_hierarchy_fields(legacy):
         "maxYear": 2000,
         "tileset": "0" * 64,
         "genreHomes": {},
+        "sources": _sources(),
         "regions": [_dated_region("Q142", startYear=1600, endYear=None, members=None, parents=[]) | legacy],
     }
 
