@@ -1,6 +1,7 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from grow.genre_graph.roots import ROOT_ROLES
 from grow.openapi.documents import component_ref, object_schema
 
 PROVENANCE_SCHEMA = object_schema(
@@ -78,6 +79,31 @@ class StoredGraphField(serializers.DictField):
 class ReferenceGraphSerializer(GraphTokensSerializer):
     graph = StoredGraphField(help_text="The reference graph payload, verbatim. Reads remain on v8 until replacement.")
     mapping = serializers.DictField(child=serializers.UUIDField(), help_text="Node identity to genre uuid.")
+
+
+class GenreRootSerializer(serializers.Serializer):
+    tmt_id = serializers.CharField()
+    name = serializers.CharField()
+    role = serializers.ChoiceField(choices=ROOT_ROLES)
+
+
+class MissingGenreRootSerializer(serializers.Serializer):
+    node_id = serializers.CharField()
+    role = serializers.ChoiceField(choices=ROOT_ROLES)
+
+
+class UnexpectedGenreRootSerializer(serializers.Serializer):
+    node_id = serializers.CharField()
+    tmt_id = serializers.CharField(allow_null=True)
+    name = serializers.CharField()
+
+
+class ReferenceGraphRootsSerializer(serializers.Serializer):
+    revision = serializers.UUIDField()
+    curation_exported_on = serializers.DateTimeField()
+    roots = GenreRootSerializer(many=True, help_text="Official roots of the reference tree, global before world.")
+    missing_roots = MissingGenreRootSerializer(many=True, help_text="Official roots that are not roots of the tree.")
+    unexpected_roots = UnexpectedGenreRootSerializer(many=True, help_text="Roots of the tree that are not official.")
 
 
 class SongAttributionsSerializer(GraphAssignmentTokensSerializer):

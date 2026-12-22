@@ -32,6 +32,7 @@ from grow.bulk_import.ImportAttempt import ImportAttempt, ImportReceipt
 from grow.bulk_import.lifecycle import accept_attempt
 from grow.genre_graph.bulk_import.GenreGraphImportPayload import GenreGraphImportPayload
 from grow.genre_graph.bulk_import.merge import merge_reference_graph_import_run
+from grow.genre_graph.roots import root_contract
 from grow.genre_graph.service import (
     DATASET_KEY,
     import_reference_graph,
@@ -52,6 +53,7 @@ from grow.serializer.schema.genre_graph import (
     GraphProvenanceField,
     GraphRevisionSerializer,
     GraphTokensSerializer,
+    ReferenceGraphRootsSerializer,
     ReferenceGraphSerializer,
     RetirementsField,
     SongAttributionsSerializer,
@@ -175,6 +177,18 @@ class ReferenceGraphRevisionView(GraphView):
         return Response(
             {"revision": str(revision) if revision is not None else None}, headers={"Cache-Control": "no-store"}
         )
+
+
+class ReferenceGraphRootsView(GraphView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        responses={status.HTTP_200_OK: ReferenceGraphRootsSerializer, status.HTTP_400_BAD_REQUEST: DetailSerializer}
+    )
+    def get(self, request):
+        reference_dataset()
+        with graph_read_transaction(key=DATASET_KEY) as dataset:
+            return Response(root_contract(dataset), headers={"Cache-Control": "no-store"})
 
 
 class ReferenceGraphImportRunsView(GraphView):
