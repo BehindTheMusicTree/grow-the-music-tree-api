@@ -70,7 +70,7 @@ uv run django-admin makemigrations grow --check --dry-run
 
 The latency SLO suite (README, "Performance") runs in CI (required gate `Perf` over job `Perf run`, gates auto-merge; `Perf run` is skipped and the gate passes when a PR only touches non-runtime files, see README "Performance"); don't run it locally before a PR. Run it locally only to debug a red `Perf` or to test a change not meant to merge.
 
-These are the same checks CI runs (`.github/workflows/ci.yml`, jobs `lint / check`, `pytest / check`) on every PR to `main` or `develop`.
+These are the same checks CI runs (`.github/workflows/ci.yml`, jobs `lint / check`, `api-schema`, `pytest / check`) on every PR to `main` or `develop`.
 
 ### 4. Committing
 
@@ -103,6 +103,23 @@ Before opening a PR:
 - ✅ Branch targets `develop` (`feature/*`) or `main` (`release/*`, `hotfix/*`)
 
 **PR title** follows the same `<type>(<scope>): <summary>` format as commits, e.g. `feat(track): add batch upload endpoint`.
+
+### Breaking API changes
+
+Clients may run against a newer API than the one they were built for, so `openapi.yaml` stays compatible with
+the last release. The `api-schema` CI job compares it with the `openapi.yaml` of the highest `vX.Y.Z` tag
+(`scripts/openapi_breaking.py`, [oasdiff](https://github.com/oasdiff/oasdiff)). Removing a route, parameter or
+field counts as breaking, deprecated or not.
+
+To ship an intentional break:
+
+1. Deprecate first: mark the old route or field deprecated, ship its replacement and release both.
+2. Remove it in a major release: `apiVersion` in `.github/api-client-release-plan.json` must have a higher major
+   than the last tag, with its `reason`. The check then reports the breaks and passes.
+3. Coordinate that release with every client, so that none reaches an API that dropped what it still uses.
+
+CI enforces the planned major, not the earlier deprecation. To run the check locally, with oasdiff installed and
+tags fetched: `python3 scripts/openapi_breaking.py`.
 
 ### Release tags
 
