@@ -43,8 +43,11 @@ with (ctl / "appnames.log").open("a") as log:
     log.write(json.dumps({"args": sys.argv[1:], "appname": os.environ.get("PGAPPNAME")}) + "\\n")
 with (ctl / "calls.log").open("a") as log:
     log.write(json.dumps(sys.argv[1:]) + "\\n")
+# A mode file lists one mode per call of this command, comma-separated; the last one repeats.
 mode_file = ctl / f"{command}.mode"
-mode = mode_file.read_text().strip() if mode_file.exists() else "ok"
+modes = mode_file.read_text().strip().split(",") if mode_file.exists() else ["ok"]
+attempt = sum(1 for line in (ctl / "calls.log").read_text().splitlines() if json.loads(line)[0] == command)
+mode = modes[min(attempt, len(modes)) - 1]
 if mode.startswith("fail:"):
     sys.exit(int(mode.split(":")[1]))
 if mode == "block":
@@ -148,8 +151,8 @@ def app_names(env):
 
 
 def app_name(env):
-    # The name the deploy gave its phases: the one every phase and the cleanup refer to.
-    return app_names(env)[0]["appname"]
+    # The token the deploy gave its phases: the first name that is not the cleanup's own.
+    return next(entry["appname"] for entry in app_names(env) if entry["appname"] != "grow-deploy-cleanup")
 
 
 def cleanup_call(name):
@@ -226,14 +229,14 @@ def test_concurrent_deploy_is_excluded_during_drain_and_migrate(env):
     assert finish(deploy)[0] == ""
     assert deploy.returncode == 0
     assert not lock_is_held(env["lock"])
-    assert calls(env) == [DRAIN, MIGRATE]
+    assert calls(env) == [cleanup_call(app_name(env)), DRAIN, MIGRATE]
 
 
 def test_failed_drain_stops_before_migrate(env):
     set_mode(env, "wait_for_import_drain", "fail:1")
     result = finish(start(env))
     assert result[1].count("failed with status 1") == 1
-    assert calls(env) == [DRAIN, cleanup_call(app_name(env))]
+    assert calls(env) == [cleanup_call(app_name(env)), DRAIN, cleanup_call(app_name(env))]
     assert not lock_is_held(env["lock"])
 
 
@@ -244,7 +247,7 @@ def test_child_contention_status_is_an_error_not_a_deferral(env):
     _, err = finish(deploy)
     assert deploy.returncode == 1
     assert "lock busy" not in err
-    assert calls(env) == [DRAIN, cleanup_call(app_name(env))]
+    assert calls(env) == [cleanup_call(app_name(env)), DRAIN, cleanup_call(app_name(env))]
 
 
 def test_skip_import_drain_runs_only_migrate_and_keeps_the_lock(env):
@@ -255,14 +258,14 @@ def test_skip_import_drain_runs_only_migrate_and_keeps_the_lock(env):
     (env["ctl"] / "migrate.release").touch()
     assert finish(deploy)[0] == ""
     assert deploy.returncode == 0
-    assert calls(env) == [MIGRATE]
+    assert calls(env) == [cleanup_call(app_name(env)), MIGRATE]
 
 
 def test_timeout_stops_the_phase_and_releases_the_lock(env):
     set_mode(env, "wait_for_import_drain", "hang")
     result = finish(start(env, timeouts=(1.0, 3600)), timeout=60)
     assert "timed out" in result[1]
-    assert calls(env) == [DRAIN, cleanup_call(app_name(env))]
+    assert calls(env) == [cleanup_call(app_name(env)), DRAIN, cleanup_call(app_name(env))]
     assert not lock_is_held(env["lock"])
 
 
@@ -274,6 +277,7 @@ def test_sigterm_stops_migrate_and_releases_the_lock(env):
     finish(deploy)
     assert deploy.returncode == 128 + signal.SIGTERM
     assert (env["ctl"] / "migrate.term").exists()
+    assert env["state"].read_bytes() == b"idle\n"
     assert not lock_is_held(env["lock"])
 
 
@@ -325,18 +329,18 @@ def test_mount_check_rejects_a_plain_file_by_default(env):
     assert "ERROR" in result.stderr
 
 
-def test_success_runs_every_phase_under_one_name_and_no_cleanup(env):
+def test_success_runs_every_phase_under_one_name_after_a_preflight(env):
     result = finish(start(env))
     assert result[0] == "" and result[1] == ""
-    names = [entry["appname"] for entry in app_names(env)]
-    assert names == [names[0], names[0]]
-    assert names[0].startswith("grow-deploy-migrate-") and len(names[0]) == len("grow-deploy-migrate-") + 12
-    assert calls(env) == [DRAIN, MIGRATE]
+    name = app_name(env)
+    assert name.startswith("grow-deploy-migrate-") and len(name) == len("grow-deploy-migrate-") + 12
+    assert [entry["appname"] for entry in app_names(env)] == ["grow-deploy-cleanup", name, name]
+    assert calls(env) == [cleanup_call(name), DRAIN, MIGRATE]
 
 
 def test_failed_migrate_cleans_up_under_the_lock(env):
     set_mode(env, "migrate", "fail:1")
-    set_mode(env, "terminate_backends", "block")
+    set_mode(env, "terminate_backends", "ok,block")
     deploy = start(env)
     wait_for(env["ctl"] / "terminate_backends.started")
     assert lock_is_held(env["lock"])
@@ -349,16 +353,43 @@ def test_failed_migrate_cleans_up_under_the_lock(env):
 
 def test_failed_cleanup_keeps_the_phase_status_and_says_so(env):
     set_mode(env, "wait_for_import_drain", "fail:1")
-    set_mode(env, "terminate_backends", "fail:1")
+    set_mode(env, "terminate_backends", "ok,fail:1")
     _, err = finish(start(env))
     assert "may still run" in err
-    assert calls(env) == [DRAIN, cleanup_call(app_name(env))]
+    assert calls(env) == [cleanup_call(app_name(env)), DRAIN, cleanup_call(app_name(env))]
     assert not lock_is_held(env["lock"])
 
 
 def test_hung_cleanup_is_stopped_and_reported(env):
     set_mode(env, "migrate", "fail:1")
-    set_mode(env, "terminate_backends", "hang")
+    set_mode(env, "terminate_backends", "ok,hang")
     _, err = finish(start(env, cleanup_timeout=1.0), timeout=60)
     assert "may still run" in err
+    assert not lock_is_held(env["lock"])
+
+
+def test_unusable_cleanup_is_caught_before_the_fence_closes(env):
+    set_mode(env, "terminate_backends", "fail:1")
+    deploy = start(env)
+    _, err = finish(deploy)
+    assert deploy.returncode == 1
+    assert "nothing was started" in err
+    assert calls(env) == [cleanup_call(calls(env)[0][2])]
+    assert env["state"].read_bytes() == b"idle\n"
+    assert not lock_is_held(env["lock"])
+
+
+def test_signal_during_cleanup_does_not_stop_it(env):
+    set_mode(env, "migrate", "fail:1")
+    set_mode(env, "terminate_backends", "ok,block")
+    deploy = start(env)
+    wait_for(env["ctl"] / "terminate_backends.started")
+    deploy.send_signal(signal.SIGTERM)
+    # Give the relay time to record the signal before cleanup is released.
+    time.sleep(0.5)
+    (env["ctl"] / "terminate_backends.release").touch()
+    finish(deploy)
+    assert deploy.returncode == 1
+    assert not (env["ctl"] / "terminate_backends.term").exists()
+    assert env["state"].read_bytes() == b"idle\n"
     assert not lock_is_held(env["lock"])

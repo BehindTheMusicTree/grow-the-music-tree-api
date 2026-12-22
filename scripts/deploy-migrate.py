@@ -8,8 +8,9 @@ manage.py child (pass_fds), so the lock lives as long as any of them does.
 
 flock is released when its last descriptor closes, which can be before PostgreSQL ends a killed client's last
 statement. The migration state file (bind-mounted read-write by run-coolify-oneshot with `migration_state: 'true'`)
-fences admission instead: it holds `active <token>` from before each child until that phase's backends are confirmed
-gone, and `idle` again only then. Pipelines check it under the same lock; anything but `idle` needs an operator.
+fences admission instead: it holds `active <token>` from before each child, and returns to `idle` after a clean exit
+or once terminate_backends confirms that no backend of the token is left. Pipelines check it under the same lock;
+anything but `idle` needs an operator.
 
 Exit 75 means the lock was busy and nothing ran. Any child failure, 75 included, is a plain error.
 Stdlib only: it runs in the image before the migrations.
@@ -94,7 +95,10 @@ def acquire(lock_path: Path, *, require_mount: bool) -> int:
 
 
 def read_state(fd: int) -> bytes:
-    return os.pread(fd, STATE_READ_LIMIT, 0)
+    try:
+        return os.pread(fd, STATE_READ_LIMIT, 0)
+    except OSError as error:
+        raise StateError(f"cannot read migration state: {error}") from error
 
 
 def open_state(state_path: Path, *, require_mount: bool) -> int:
@@ -145,12 +149,27 @@ def restore_idle(fd: int, active: bytes) -> None:
 
 
 def run_phase(
-    manage_py: Path, args: Sequence[str], fd: int, timeout: float, state: dict, env: Mapping[str, str]
+    manage_py: Path,
+    args: Sequence[str],
+    fd: int,
+    timeout: float,
+    state: dict,
+    env: Mapping[str, str],
+    *,
+    forward_signals: bool = True,
 ) -> int:
-    child = subprocess.Popen(
-        [sys.executable, str(manage_py), *args], pass_fds=(fd,), cwd=manage_py.parent, env=dict(env)
-    )
-    state["child"] = child
+    try:
+        child = subprocess.Popen(
+            [sys.executable, str(manage_py), *args], pass_fds=(fd,), cwd=manage_py.parent, env=dict(env)
+        )
+    except OSError as error:
+        print(f"ERROR: cannot start manage.py {args[0]}: {error}", file=sys.stderr)
+        return 1
+    if forward_signals:
+        state["child"] = child
+        # A signal recorded before the child was registered was not forwarded: deliver it now.
+        if state["signal"]:
+            child.send_signal(state["signal"])
     try:
         return child.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -166,10 +185,27 @@ def run_phase(
         state["child"] = None
 
 
+def terminate(manage_py: Path, name: str, fd: int, timeout: float, state: dict) -> bool:
+    """True only when terminate_backends confirms no backend of the token is left."""
+    args = ("terminate_backends", "--application-name", name, "--timeout", str(CLEANUP_BACKEND_TIMEOUT))
+    # Not forwarded: a second signal would stop the cleanup midway and leave the fence active.
+    return (
+        run_phase(
+            manage_py,
+            args,
+            fd,
+            timeout,
+            state,
+            {**os.environ, "PGAPPNAME": CLEANUP_APPNAME},
+            forward_signals=False,
+        )
+        == 0
+    )
+
+
 def cleanup(manage_py: Path, name: str, fd: int, timeout: float, state: dict) -> bool:
     """Terminate the phase's backends. True only when terminate_backends confirms none is left."""
-    args = ("terminate_backends", "--application-name", name, "--timeout", str(CLEANUP_BACKEND_TIMEOUT))
-    if run_phase(manage_py, args, fd, timeout, state, {**os.environ, "PGAPPNAME": CLEANUP_APPNAME}) == 0:
+    if terminate(manage_py, name, fd, timeout, state):
         return True
     print(f"ERROR: backends of {name} may still run; check pg_stat_activity before the next deploy.", file=sys.stderr)
     return False
@@ -187,6 +223,14 @@ def run_fenced(
     phase_env: Mapping[str, str],
 ) -> int:
     active = f"active {name}\n".encode()
+    # Proves terminate_backends can run (settings, database, command) while the state is still idle, so a broken
+    # configuration fails here without closing the fence. The fresh token matches no backend: nothing is stopped.
+    if not terminate(manage_py, name, fd, cleanup_timeout, state):
+        print(
+            "ERROR: terminate_backends cannot run; nothing was started, the migration state stays idle.",
+            file=sys.stderr,
+        )
+        return 1
     started = False
     code = 0
     try:

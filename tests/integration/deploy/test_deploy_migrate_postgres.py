@@ -113,6 +113,32 @@ def test_terminate_backends_refuses_a_name_outside_the_deploy_namespace():
 
 # A migrate without CONNECTION_OPTIONS, the way an older client would run it: only the cleanup can stop it.
 # FAKE_MIGRATE picks the migrate outcome; CLEANUP_FAILS makes terminate_backends report that it could not confirm.
+APPLICATION_NAME_PROBE = """
+import django
+django.setup()
+from django.db import connection
+with connection.cursor() as cursor:
+    cursor.execute("SELECT current_setting('application_name')")
+    print(cursor.fetchone()[0])
+"""
+
+
+def test_django_connections_carry_the_phase_token():
+    # The fence finds backends by application_name, which deploy-migrate sets only through PGAPPNAME.
+    name = f"grow-deploy-migrate-{uuid.uuid4().hex[:12]}"
+    probe = subprocess.run(
+        [sys.executable, "-c", APPLICATION_NAME_PROBE],
+        env={**child_env(), "PGAPPNAME": name},
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert probe.returncode == 0, probe.stderr
+    assert probe.stdout.strip().splitlines()[-1] == name
+
+
 FAKE_MANAGE = """
 import os, pathlib, sys
 ctl = pathlib.Path(os.environ["CTL"])
@@ -130,7 +156,9 @@ if command == "migrate":
     import psycopg
     with psycopg.connect(os.environ["CLIENT_URL"]) as conn:
         conn.execute("SELECT pg_sleep(600)")
-if command == "terminate_backends" and os.environ.get("CLEANUP_FAILS"):
+# Fail the cleanup after a migrate, not the preflight that runs before it.
+ran_migrate = any(line.startswith("migrate ") for line in (ctl / "appnames.log").read_text().splitlines())
+if command == "terminate_backends" and os.environ.get("CLEANUP_FAILS") and ran_migrate:
     sys.exit(1)
 os.execv(sys.executable, [sys.executable, os.environ["REAL_MANAGE"], *sys.argv[1:]])
 """
