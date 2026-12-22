@@ -110,8 +110,8 @@ Clients may run against a newer API than the one they were built for, so `openap
 the last release. The `api-schema` CI job compares it with the `openapi.yaml` of the highest `vX.Y.Z` tag
 (`scripts/openapi_breaking.py`, [oasdiff](https://github.com/oasdiff/oasdiff)). Breaking changes are oasdiff's
 errors plus `CHECKS_RAISED_TO_ERROR` in that script: removing a route, parameter or field (deprecated or not) and
-changing a `pattern`, among others. Some additions are errors too: a new value in a response enum, or a new
-required response field on an object with `additionalProperties: false`, which a strict client rejects.
+changing a `pattern`, among others. Some additions are errors too, since a strict client rejects them: a new value in a
+response enum, or any new response field, required or optional, on an object with `additionalProperties: false`.
 
 To ship an intentional break:
 
