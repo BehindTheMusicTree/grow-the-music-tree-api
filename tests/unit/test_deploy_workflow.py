@@ -6,6 +6,7 @@ fails here rather than on a deploy. The retry marker is checked against scripts/
 
 import importlib.util
 import json
+import re
 import subprocess
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -85,7 +86,7 @@ def test_deploy_job_targets_its_branch_and_environment(workflow, spec):
     assert job["if"] == f"github.ref == 'refs/heads/{spec.branch}'"
     assert job["environment"] == spec.environment
     assert job["needs"] == ["build"]
-    assert job["timeout-minutes"] == 150
+    assert job["timeout-minutes"] == 120
 
 
 @pytest.mark.parametrize("spec", DEPLOY_JOBS, ids=lambda s: s.job_id)
@@ -112,8 +113,12 @@ def test_migration_runs_under_the_lock_within_the_job_timeout(workflow, spec):
         with_["command"]
         == "python3 scripts/deploy-migrate.py${{ inputs.skip_import_drain && ' --skip-import-drain' || '' }}"
     )
-    assert with_["timeout_minutes"] == 115
+    assert with_["timeout_minutes"] == 110
     assert with_["timeout_minutes"] < job["timeout-minutes"]
+    # The script's phase timeouts fire first, so they stop cleanly and clean up before the step is killed.
+    source = (ROOT / "scripts" / "deploy-migrate.py").read_text()
+    phases = re.search(r"^PHASE_TIMEOUTS = \((\d+)\.0, (\d+)\.0\)", source, re.MULTILINE)
+    assert sum(map(int, phases.groups())) / 60 < with_["timeout_minutes"] - 5
     assert with_["discord_webhook_url"] == f"${{{{ secrets.{spec.discord_secret} }}}}"
 
 

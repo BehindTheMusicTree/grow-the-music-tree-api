@@ -34,7 +34,7 @@ MANAGE_PY = Path(__file__).resolve().parent.parent / "manage.py"
 CONTENTION = 75
 DRAIN_ARGS = ("wait_for_import_drain", "--timeout", "2700")
 MIGRATE_ARGS = ("migrate", "--no-input")
-PHASE_TIMEOUTS = (3000.0, 3600.0)  # drain: 50 min, migrate: 60 min; the workflow step bounds the whole thing.
+PHASE_TIMEOUTS = (2880.0, 3300.0)  # drain: 48 min, migrate: 55 min; both fire before the workflow step timeout.
 STOP_GRACE = 30.0
 # A failed phase's Postgres backends outlive its client unless terminated; see terminate_backends.
 APP_PREFIX = "grow-deploy-migrate-"
