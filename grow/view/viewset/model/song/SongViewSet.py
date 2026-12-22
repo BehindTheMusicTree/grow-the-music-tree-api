@@ -16,6 +16,7 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import graph_read_transaction
 
 from grow.artist_song import page as artist_song_page
+from grow.filtering.set.song.Fields import Fields
 from grow.filtering.set.song.SongFilterSet import SelectionSongFilterSet, SongFilterSet
 from grow.genre_graph.selection import require_reference_graph
 from grow.genre_graph.service import DATASET_KEY
@@ -174,13 +175,15 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
                     raise ValidationError(filters.errors)
                 songs = SelectionSongSerializer.setup_queryset(filters.qs)
                 if self._playback_total_applies(request):
+                    # The filterset cleans `genre` and `from` exactly as the listing does (blank `from` is no anchor).
+                    cleaned = filters.form.cleaned_data
                     self.paginator.precomputed_total = playback_total(
                         self.get_queryset(),
-                        genre=parse_genre(params["genre"]),
+                        genre=parse_genre(cleaned["genre"]),
                         coverage=params.get("coverage"),
                         subgenres=params.get("subgenres"),
                         country=viewer_country(request),
-                        anchor=UUID(params["from"]) if "from" in params else None,
+                        anchor=cleaned[Fields.FROM],
                     )
                 page = self.paginate_queryset(songs)
                 data = SelectionSongSerializer(page, many=True, context=self.get_serializer_context()).data

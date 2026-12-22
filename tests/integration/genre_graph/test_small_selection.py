@@ -583,8 +583,14 @@ def test_playback_total_counts_live_past_the_predecessor_cap(songs, settings, mo
     rebuild_genre_selection_counts()
     monkeypatch.setattr("grow.genre_graph.song_selection.PLAYBACK_PREDECESSOR_CAP", 0)
     for index, anchor in enumerate(playable_ids):
-        response = client.get(reverse("song-selection"), {**params, "from": anchor}, **headers)
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(reverse("song-selection"), {**params, "from": anchor}, **headers)
         assert response.json()["overallTotal"] == len(playable_ids) - index, (country, index)
+        # Past the cap (an anchor with predecessors) the total must be counted live, not taken from the projection.
+        counted = any(
+            "count(" in q["sql"].lower() and "grow_song" in q["sql"].lower() for q in queries.captured_queries
+        )
+        assert counted == (index > 0), (country, index)
 
 
 def test_playback_total_counts_live_when_the_projection_disagrees_with_the_rows(songs, settings, monkeypatch):
@@ -594,3 +600,12 @@ def test_playback_total_counts_live_when_the_projection_disagrees_with_the_rows(
     monkeypatch.setattr("grow.genre_graph.song_selection.projected_selection_counts", lambda **_: (0, 0))
     response = client.get(reverse("song-selection"), {**params, "from": playable_ids[1]}, **headers)
     assert response.json()["overallTotal"] == len(playable_ids) - 1
+
+
+@pytest.mark.parametrize("country", ["FR", "US"])
+def test_playback_total_ignores_a_blank_from(songs, settings, country):
+    client, params, headers, playable_ids = _playable_dub_setup(songs, settings, country)
+    rebuild_genre_selection_counts()
+    response = client.get(reverse("song-selection"), {**params, "from": ""}, **headers)
+    assert response.status_code == 200
+    assert response.json()["overallTotal"] == len(playable_ids)

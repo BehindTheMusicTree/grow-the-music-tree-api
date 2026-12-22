@@ -85,8 +85,10 @@ def playback_total(songs, *, genre: UUID, coverage, subgenres, country, anchor: 
     if len(predecessors) > PLAYBACK_PREDECESSOR_CAP:
         return None
     remaining = playable - len(predecessors)
-    # A negative remainder means the projection disagrees with the rows: the live count is the exact answer.
-    return remaining if remaining >= 0 else None
+    # The anchor itself is playable and counted in the remainder, so an anchored remainder is at least 1. Any smaller
+    # value means the projection disagrees with the rows: the live count is the exact answer.
+    minimum = 0 if anchor is None else 1
+    return remaining if remaining >= minimum else None
 
 
 def song_counts(songs, country):
