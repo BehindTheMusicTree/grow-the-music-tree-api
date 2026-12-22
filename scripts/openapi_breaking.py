@@ -17,15 +17,25 @@ SPEC = "openapi.yaml"
 RELEASE_TAG = re.compile(r"v(\d+\.\d+\.\d+)")
 # Releases up to this one predate the committed openapi.yaml.
 LAST_TAG_WITHOUT_SPEC = (18, 0, 1)
-# The check fails on warnings too (changed patterns, removed request parameters and properties). oasdiff only
-# reports these removals as info, yet each takes away something a client of the last release may use.
-REMOVALS_RAISED_TO_ERROR = (
+# oasdiff accepts these by default (warning or info), yet each can break a client of the last release. They are
+# raised one by one: failing on every warning also fails on schema changes oasdiff cannot tell are equivalent.
+CHECKS_RAISED_TO_ERROR = (
     "api-path-removed-with-deprecation",
     "api-removed-with-deprecation",
     "optional-response-header-removed",
+    "request-optional-property-became-read-only",
+    "request-parameter-pattern-changed",
+    "request-parameter-property-removed",
+    "request-parameter-property-type-changed",
+    "request-parameter-removed",
     "request-parameter-removed-with-deprecation",
+    "request-property-pattern-changed",
+    "request-property-removed",
     "request-property-removed-with-deprecation",
+    "request-required-property-became-read-only",
+    "response-media-type-name-changed",
     "response-optional-property-removed",
+    "response-property-pattern-changed",
     "response-required-property-removed-with-deprecation",
     "webhook-removed-with-deprecation",
 )
@@ -57,9 +67,9 @@ def find_breaking_changes(base: str, revision: Path, oasdiff: str) -> str | None
         base_path = Path(directory) / "base.yaml"
         base_path.write_text(base, encoding="utf-8")
         levels = Path(directory) / "severity-levels.txt"
-        levels.write_text("".join(f"{check} err\n" for check in REMOVALS_RAISED_TO_ERROR), encoding="utf-8")
+        levels.write_text("".join(f"{check} err\n" for check in CHECKS_RAISED_TO_ERROR), encoding="utf-8")
         command = [oasdiff, "breaking", str(base_path), str(revision)]
-        command += ["--fail-on", "WARN", "--severity-levels", str(levels)]
+        command += ["--fail-on", "ERR", "--severity-levels", str(levels)]
         result = subprocess.run(command, capture_output=True, text=True, check=False)
     if result.returncode == 0:
         return None

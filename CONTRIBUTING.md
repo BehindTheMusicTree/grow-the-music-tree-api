@@ -108,8 +108,10 @@ Before opening a PR:
 
 Clients may run against a newer API than the one they were built for, so `openapi.yaml` stays compatible with
 the last release. The `api-schema` CI job compares it with the `openapi.yaml` of the highest `vX.Y.Z` tag
-(`scripts/openapi_breaking.py`, [oasdiff](https://github.com/oasdiff/oasdiff)). Removing a route, parameter or
-field counts as breaking, deprecated or not.
+(`scripts/openapi_breaking.py`, [oasdiff](https://github.com/oasdiff/oasdiff)). Breaking changes are oasdiff's
+errors plus `CHECKS_RAISED_TO_ERROR` in that script: removing a route, parameter or field (deprecated or not) and
+changing a `pattern`, among others. Some additions are errors too: a new value in a response enum, or a new
+required response field on an object with `additionalProperties: false`, which a strict client rejects.
 
 To ship an intentional break:
 
