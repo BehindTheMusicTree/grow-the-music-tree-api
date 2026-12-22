@@ -109,6 +109,17 @@ def test_removing_a_deprecated_route_still_needs_a_major(repo, oasdiff):
     assert run(repo, spec(), "19.1.0", oasdiff) == 1
 
 
+def test_changed_request_pattern_needs_a_planned_major(repo, oasdiff):
+    def with_pattern(pattern: str) -> str:
+        contract = json.loads(BASE)
+        contract["paths"]["/genres/"]["get"]["parameters"][0]["schema"]["pattern"] = pattern
+        return json.dumps(contract)
+
+    release(repo, "v19.0.0", with_pattern("^[a-z]+$"))
+
+    assert run(repo, with_pattern("^a$"), "19.1.0", oasdiff) == 1
+
+
 def test_baseline_is_the_highest_release_tag(repo, oasdiff, capsys):
     release(repo, "v9.0.0", spec({"/old/": operation()}))
     release(repo, "v19.0.0", BASE)
