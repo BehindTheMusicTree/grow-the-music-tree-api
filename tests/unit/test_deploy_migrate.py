@@ -31,6 +31,7 @@ sys.exit(module.main(
     require_mount=False,
     timeouts=tuple(json.loads(sys.argv[5])),
     cleanup_timeout=float(sys.argv[6]),
+    state_path=__import__("pathlib").Path(sys.argv[7]),
 ))
 """
 
@@ -70,7 +71,9 @@ def env(tmp_path):
     manage.write_text(FAKE_MANAGE)
     lock = tmp_path / "pipeline.lock"
     lock.touch()
-    return {"ctl": ctl, "manage": manage, "lock": lock, "tmp": tmp_path}
+    state = tmp_path / "migration.state"
+    state.write_bytes(b"idle\n")
+    return {"ctl": ctl, "manage": manage, "lock": lock, "state": state, "tmp": tmp_path}
 
 
 def set_mode(env, command, mode):
@@ -94,6 +97,7 @@ def start(env, argv=(), timeouts=(3000, 3600), lock=None, cleanup_timeout=60):
             str(env["manage"]),
             json.dumps(list(timeouts)),
             str(cleanup_timeout),
+            str(env["state"]),
         ],
         env={**os.environ, "CTL": str(env["ctl"])},
         stdout=out,
@@ -165,6 +169,43 @@ def test_busy_lock_defers_without_running_any_command(env):
     assert result[0] == ""
     assert "lock busy" in result[1]
     assert calls(env) == []
+
+
+def test_busy_lock_leaves_an_active_state_untouched(env):
+    env["state"].write_bytes(b"active grow-deploy-migrate-000000000000\n")
+    holder = os.open(env["lock"], os.O_RDONLY)
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    try:
+        result = finish(start(env))
+    finally:
+        os.close(holder)
+    assert "lock busy" in result[1]
+    assert env["state"].read_bytes() == b"active grow-deploy-migrate-000000000000\n"
+    assert calls(env) == []
+
+
+def test_non_idle_state_refuses_admission_without_running_anything(env):
+    env["state"].write_bytes(b"active grow-deploy-migrate-000000000000\n")
+    deploy = start(env)
+    _, stderr = finish(deploy)
+    assert deploy.returncode == 1
+    assert "not idle" in stderr
+    assert calls(env) == []
+    assert not lock_is_held(env["lock"])
+
+
+def test_missing_or_symlinked_state_refuses_admission(env):
+    env["state"].unlink()
+    assert start(env).wait(timeout=30) == 1
+    assert calls(env) == []
+
+    target = env["tmp"] / "elsewhere.state"
+    target.write_bytes(b"idle\n")
+    env["state"].symlink_to(target)
+    deploy = start(env)
+    assert deploy.wait(timeout=30) == 1
+    assert calls(env) == []
+    assert not lock_is_held(env["lock"])
 
 
 def test_concurrent_deploy_is_excluded_during_drain_and_migrate(env):

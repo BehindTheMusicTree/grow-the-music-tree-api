@@ -112,30 +112,41 @@ def test_terminate_backends_refuses_a_name_outside_the_deploy_namespace():
 
 
 # A migrate without CONNECTION_OPTIONS, the way an older client would run it: only the cleanup can stop it.
+# FAKE_MIGRATE picks the migrate outcome; CLEANUP_FAILS makes terminate_backends report that it could not confirm.
 FAKE_MANAGE = """
 import os, pathlib, sys
 ctl = pathlib.Path(os.environ["CTL"])
 command = sys.argv[1]
-(ctl / "appnames.log").open("a").write(f"{command} {os.environ.get('PGAPPNAME')}\\n")
+with (ctl / "appnames.log").open("a") as log:
+    log.write(f"{command} {os.environ.get('PGAPPNAME')}\\n")
+mode = os.environ.get("FAKE_MIGRATE", "hang")
 if command == "wait_for_import_drain":
     sys.exit(0)
 if command == "migrate":
+    if mode == "fail":
+        sys.exit(3)
+    if mode == "ok":
+        sys.exit(0)
     import psycopg
     with psycopg.connect(os.environ["CLIENT_URL"]) as conn:
         conn.execute("SELECT pg_sleep(600)")
+if command == "terminate_backends" and os.environ.get("CLEANUP_FAILS"):
+    sys.exit(1)
 os.execv(sys.executable, [sys.executable, os.environ["REAL_MANAGE"], *sys.argv[1:]])
 """
 
 RUNNER = """
-import importlib.util, json, pathlib, sys
+import importlib.util, pathlib, sys
 spec = importlib.util.spec_from_file_location("deploy_migrate", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 sys.exit(module.main(
     [], lock_path=pathlib.Path(sys.argv[2]), manage_py=pathlib.Path(sys.argv[3]),
-    require_mount=False, timeouts=(30.0, 2.0),
+    state_path=pathlib.Path(sys.argv[4]), require_mount=False, timeouts=(30.0, 10.0),
 ))
 """
+
+NOT_IDLE = "Migration state not confirmed idle; operator recovery required"
 
 
 def lock_is_held(path):
@@ -151,39 +162,144 @@ def lock_is_held(path):
         os.close(fd)
 
 
-def test_deploy_timeout_leaves_no_backend_behind(tmp_path):
+def deploy_env(tmp_path, **extra):
     ctl = tmp_path / "ctl"
-    ctl.mkdir()
+    ctl.mkdir(exist_ok=True)
     fake = tmp_path / "manage.py"
     fake.write_text(FAKE_MANAGE)
     lock = tmp_path / "pipeline.lock"
     lock.touch()
+    state = tmp_path / "migration.state"
+    state.write_bytes(b"idle\n")
     env = {
         **child_env(),
         "CTL": str(ctl),
         "CLIENT_URL": database_url().geturl(),
         "REAL_MANAGE": str(ROOT / "manage.py"),
+        **extra,
     }
-    try:
-        result = subprocess.run(
-            [sys.executable, "-c", RUNNER, str(ROOT / "scripts" / "deploy-migrate.py"), str(lock), str(fake)],
-            env=env,
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            timeout=300,
-            check=False,
+    return {"ctl": ctl, "fake": fake, "lock": lock, "state": state, "env": env}
+
+
+def deploy_popen(deploy, **kwargs):
+    return subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            RUNNER,
+            str(ROOT / "scripts" / "deploy-migrate.py"),
+            str(deploy["lock"]),
+            str(deploy["fake"]),
+            str(deploy["state"]),
+        ],
+        env=deploy["env"],
+        cwd=ROOT,
+        **kwargs,
+    )
+
+
+def run_deploy(deploy):
+    proc = deploy_popen(deploy, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    stdout, stderr = proc.communicate(timeout=300)
+    return subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
+
+
+def migrate_names(deploy):
+    log = deploy["ctl"] / "appnames.log"
+    if not log.exists():
+        return []
+    return [line.split(" ", 1)[1] for line in log.read_text().splitlines() if line.startswith("migrate ")]
+
+
+def stop_leftovers():
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name LIKE 'grow-deploy-%'"
         )
-        name = (ctl / "appnames.log").read_text().split("migrate ")[1].strip()
+
+
+def test_deploy_timeout_leaves_no_backend_behind(tmp_path):
+    deploy = deploy_env(tmp_path)
+    try:
+        result = run_deploy(deploy)
+        (name,) = migrate_names(deploy)
         assert name.startswith("grow-deploy-migrate-"), name
 
         assert result.returncode == 1, result.stderr
         assert "migrate timed out" in result.stderr
         assert "may still run" not in result.stderr, result.stderr
         assert not backends(name), "a migrate backend survived the deploy"
-        assert not lock_is_held(lock)
+        assert not lock_is_held(deploy["lock"])
+        assert deploy["state"].read_bytes() == b"idle\n", "confirmed cleanup must restore idle"
     finally:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name LIKE 'grow-deploy-%'"
-            )
+        stop_leftovers()
+
+
+def test_failed_cleanup_fences_the_next_deploy(tmp_path):
+    # The migrate query outlives its client and cleanup cannot confirm it is gone: the lock is free, but admission stays closed.
+    deploy = deploy_env(tmp_path, CLEANUP_FAILS="1")
+    try:
+        first = run_deploy(deploy)
+        (name,) = migrate_names(deploy)
+        assert first.returncode == 1, first.stderr
+        assert NOT_IDLE in first.stderr
+        assert backends(name), "the premise is a query still running"
+        assert not lock_is_held(deploy["lock"]), "flock is free: a competitor would get the lock"
+        assert deploy["state"].read_bytes() == f"active {name}\n".encode()
+
+        second = run_deploy(deploy)
+        assert second.returncode == 1, second.stderr
+        assert NOT_IDLE in second.stderr, second.stderr
+        assert len(migrate_names(deploy)) == 1, "a second deploy started migrate while the first query runs"
+    finally:
+        stop_leftovers()
+
+
+def test_killed_deploy_keeps_the_fence_closed(tmp_path):
+    # SIGKILL to the whole group: no cleanup runs at all, the wrapper's own exit path never executes.
+    deploy = deploy_env(tmp_path)
+    proc = deploy_popen(deploy, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        assert wait_until(
+            lambda: migrate_names(deploy) and any(state == "active" for _, state in backends(migrate_names(deploy)[0])),
+            60,
+        ), "migrate never became active"
+        (name,) = migrate_names(deploy)
+
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait(timeout=30)
+
+        # SIGKILL is delivered asynchronously: the descriptors close in the teardown of the last process, after wait().
+        assert wait_until(lambda: not lock_is_held(deploy["lock"]), 30), "the killed deploy kept the lock"
+        assert backends(name), "the premise is a query still running after the client died"
+        assert deploy["state"].read_bytes() == f"active {name}\n".encode()
+
+        second = run_deploy(deploy)
+        assert second.returncode == 1, second.stderr
+        assert len(migrate_names(deploy)) == 1, "a second deploy started migrate after a killed one"
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGKILL)
+        stop_leftovers()
+
+
+def test_successful_deploy_readmits_the_next_one(tmp_path):
+    deploy = deploy_env(tmp_path, FAKE_MIGRATE="ok")
+    first = run_deploy(deploy)
+    assert first.returncode == 0, first.stderr
+    assert deploy["state"].read_bytes() == b"idle\n"
+
+    second = run_deploy(deploy)
+    assert second.returncode == 0, second.stderr
+    assert len(migrate_names(deploy)) == 2
+
+
+def test_failed_migrate_with_confirmed_cleanup_readmits_the_next_one(tmp_path):
+    deploy = deploy_env(tmp_path, FAKE_MIGRATE="fail")
+    first = run_deploy(deploy)
+    assert first.returncode == 1, first.stderr
+    assert deploy["state"].read_bytes() == b"idle\n"
+
+    second = run_deploy(deploy)
+    assert second.returncode == 1, second.stderr
+    assert len(migrate_names(deploy)) == 2, "the next deploy was refused although cleanup was confirmed"

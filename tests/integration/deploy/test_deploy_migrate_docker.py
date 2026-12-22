@@ -39,11 +39,17 @@ def stack(tmp_path):
     ctl.mkdir()
     lock = tmp_path / "pipeline.lock"
     lock.touch()
-    return {"app": app, "ctl": ctl, "lock": lock, "name": f"deploy-migrate-{uuid.uuid4().hex[:8]}"}
+    state = tmp_path / "migration.state"
+    state.write_bytes(b"idle\n")
+    return {"app": app, "ctl": ctl, "lock": lock, "state": state, "name": f"deploy-migrate-{uuid.uuid4().hex[:8]}"}
 
 
 def mount(lock: Path) -> str:
     return f"type=bind,src={lock},dst=/run/deploy-pipeline.lock,readonly"
+
+
+def state_mount(state: Path) -> str:
+    return f"type=bind,src={state},dst=/run/deploy-migration.state"
 
 
 def probe(lock: Path) -> str:
@@ -76,6 +82,8 @@ def test_lock_held_by_a_running_migrate_survives_the_client_and_excludes_a_pipel
             stack["name"],
             "--mount",
             mount(stack["lock"]),
+            "--mount",
+            state_mount(stack["state"]),
             "-v",
             f"{stack['app']}:/app:ro",
             "-v",
@@ -95,6 +103,8 @@ def test_lock_held_by_a_running_migrate_survives_the_client_and_excludes_a_pipel
         client.kill()
         client.wait(timeout=30)
         assert probe(stack["lock"]) == "busy"
+        # The fence is written before migrate starts and is not cleared by a client that was killed.
+        assert stack["state"].read_bytes().startswith(b"active grow-deploy-migrate-")
 
         (stack["ctl"] / "migrate.release").touch()
         deadline = time.monotonic() + 120

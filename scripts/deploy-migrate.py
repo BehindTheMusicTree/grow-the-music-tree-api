@@ -6,6 +6,11 @@ drain and the end of migrate. The lock is bind-mounted by run-coolify-oneshot (`
 held from the first phase to the last: the file descriptor stays open in this process and is inherited by each
 manage.py child (pass_fds), so the lock lives as long as any of them does.
 
+flock is released when its last descriptor closes, which can be before PostgreSQL ends a killed client's last
+statement. The migration state file (bind-mounted read-write by run-coolify-oneshot with `migration_state: 'true'`)
+fences admission instead: it holds `active <token>` from before each child until that phase's backends are confirmed
+gone, and `idle` again only then. Pipelines check it under the same lock; anything but `idle` needs an operator.
+
 Exit 75 means the lock was busy and nothing ran. Any child failure, 75 included, is a plain error.
 Stdlib only: it runs in the image before the migrations.
 """
@@ -23,6 +28,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 DEFAULT_LOCK = Path("/run/deploy-pipeline.lock")
+DEFAULT_STATE = Path("/run/deploy-migration.state")
 MANAGE_PY = Path(__file__).resolve().parent.parent / "manage.py"
 CONTENTION = 75
 DRAIN_ARGS = ("wait_for_import_drain", "--timeout", "2700")
@@ -35,6 +41,9 @@ CLEANUP_APPNAME = "grow-deploy-cleanup"
 CLEANUP_TIMEOUT = 60.0
 CLEANUP_BACKEND_TIMEOUT = 45
 MOUNT_TABLE = Path("/proc/self/mountinfo")
+IDLE = b"idle\n"
+STATE_READ_LIMIT = 128
+NOT_IDLE = "Migration state not confirmed idle; operator recovery required"
 
 
 class LockBusy(Exception):
@@ -42,6 +51,10 @@ class LockBusy(Exception):
 
 
 class LockError(Exception):
+    pass
+
+
+class StateError(Exception):
     pass
 
 
@@ -80,6 +93,57 @@ def acquire(lock_path: Path, *, require_mount: bool) -> int:
     return fd
 
 
+def read_state(fd: int) -> bytes:
+    return os.pread(fd, STATE_READ_LIMIT, 0)
+
+
+def open_state(state_path: Path, *, require_mount: bool) -> int:
+    """Open the state file read-write without creating it; it must be a regular file holding exactly idle."""
+    try:
+        fd = os.open(state_path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError as error:
+        raise StateError(f"cannot open migration state {state_path}: {error}") from error
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise StateError(f"migration state {state_path} must be a regular file with a single link")
+        if require_mount:
+            try:
+                check_mount_point(state_path)
+            except LockError as error:
+                raise StateError(str(error)) from error
+        if read_state(fd) != IDLE:
+            raise StateError(f"migration state {state_path} is not idle; nothing run. {NOT_IDLE}")
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def publish_state(fd: int, value: bytes) -> None:
+    """Replace the state in place and make it durable. Only an exact readback counts as written."""
+    try:
+        written = 0
+        while written < len(value):
+            count = os.pwrite(fd, value[written:], written)
+            if count <= 0:
+                raise StateError("migration state write made no progress")
+            written += count
+        os.ftruncate(fd, len(value))
+        os.fsync(fd)
+    except OSError as error:
+        raise StateError(f"cannot write migration state: {error}") from error
+    if read_state(fd) != value:
+        raise StateError("migration state readback does not match what was written")
+
+
+def restore_idle(fd: int, active: bytes) -> None:
+    # Only this run's own token may be cleared: anything else means someone else changed the fence.
+    if read_state(fd) != active:
+        raise StateError("migration state does not hold this run's token; not clearing it")
+    publish_state(fd, IDLE)
+
+
 def run_phase(
     manage_py: Path, args: Sequence[str], fd: int, timeout: float, state: dict, env: Mapping[str, str]
 ) -> int:
@@ -102,19 +166,69 @@ def run_phase(
         state["child"] = None
 
 
-def cleanup(manage_py: Path, name: str, fd: int, timeout: float, state: dict) -> None:
-    # Best effort: a backend that survives this is reported, and the run still fails with the phase's own status.
+def cleanup(manage_py: Path, name: str, fd: int, timeout: float, state: dict) -> bool:
+    """Terminate the phase's backends. True only when terminate_backends confirms none is left."""
     args = ("terminate_backends", "--application-name", name, "--timeout", str(CLEANUP_BACKEND_TIMEOUT))
-    if run_phase(manage_py, args, fd, timeout, state, {**os.environ, "PGAPPNAME": CLEANUP_APPNAME}) != 0:
-        print(
-            f"ERROR: backends of {name} may still run; check pg_stat_activity before the next deploy.", file=sys.stderr
-        )
+    if run_phase(manage_py, args, fd, timeout, state, {**os.environ, "PGAPPNAME": CLEANUP_APPNAME}) == 0:
+        return True
+    print(f"ERROR: backends of {name} may still run; check pg_stat_activity before the next deploy.", file=sys.stderr)
+    return False
+
+
+def run_fenced(
+    fd: int,
+    state_fd: int,
+    name: str,
+    phases: Sequence[tuple[Sequence[str], float]],
+    *,
+    manage_py: Path,
+    cleanup_timeout: float,
+    state: dict,
+    phase_env: Mapping[str, str],
+) -> int:
+    active = f"active {name}\n".encode()
+    started = False
+    code = 0
+    try:
+        for args, timeout in phases:
+            if state["signal"]:
+                code = 128 + state["signal"]
+                break
+            # Written before every child, so a child can never run while the state says idle.
+            publish_state(state_fd, active)
+            started = True
+            status = run_phase(manage_py, args, fd, timeout, state, phase_env)
+            if status != 0:
+                if state["signal"]:
+                    code = 128 + state["signal"]
+                else:
+                    print(f"ERROR: manage.py {args[0]} failed with status {status}.", file=sys.stderr)
+                    code = 1
+                break
+    except StateError as error:
+        # A failed write leaves no child running from this run; anything but idle keeps admission closed.
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+    if not started:
+        return code
+
+    # Still under the lock: the next deploy must not start while this run's backends run.
+    if code and not cleanup(manage_py, name, fd, cleanup_timeout, state):
+        print(f"ERROR: {NOT_IDLE}", file=sys.stderr)
+        return code
+    try:
+        restore_idle(state_fd, active)
+    except StateError as error:
+        print(f"ERROR: {error}\nERROR: {NOT_IDLE}", file=sys.stderr)
+        return 1
+    return code
 
 
 def main(
     argv: Sequence[str] | None = None,
     *,
     lock_path: Path = DEFAULT_LOCK,
+    state_path: Path = DEFAULT_STATE,
     manage_py: Path = MANAGE_PY,
     require_mount: bool = True,
     timeouts: tuple[float, float] = PHASE_TIMEOUTS,
@@ -147,29 +261,30 @@ def main(
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
 
+    try:
+        state_fd = open_state(state_path, require_mount=require_mount)
+    except StateError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        os.close(fd)
+        return 1
+
     name = APP_PREFIX + uuid.uuid4().hex[:12]
     phase_env = {**os.environ, "PGAPPNAME": name}
+    phases = [] if options.skip_import_drain else [(DRAIN_ARGS, timeouts[0])]
+    phases.append((MIGRATE_ARGS, timeouts[1]))
     try:
-        phases = [] if options.skip_import_drain else [(DRAIN_ARGS, timeouts[0])]
-        phases.append((MIGRATE_ARGS, timeouts[1]))
-        code = 0
-        for args, timeout in phases:
-            if state["signal"]:
-                code = 128 + state["signal"]
-                break
-            status = run_phase(manage_py, args, fd, timeout, state, phase_env)
-            if status != 0:
-                if state["signal"]:
-                    code = 128 + state["signal"]
-                else:
-                    print(f"ERROR: manage.py {args[0]} failed with status {status}.", file=sys.stderr)
-                    code = 1
-                break
-        if code:
-            # Still under the lock: the next deploy must not start while this phase's backends run.
-            cleanup(manage_py, name, fd, cleanup_timeout, state)
-        return code
+        return run_fenced(
+            fd,
+            state_fd,
+            name,
+            phases,
+            manage_py=manage_py,
+            cleanup_timeout=cleanup_timeout,
+            state=state,
+            phase_env=phase_env,
+        )
     finally:
+        os.close(state_fd)
         os.close(fd)
 
 
