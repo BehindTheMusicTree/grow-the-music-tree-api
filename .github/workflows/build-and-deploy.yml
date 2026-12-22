@@ -60,6 +60,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Compute API version
+        id: api-version
+        env:
+          BRANCH: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          version="$(python3 scripts/build_version.py build --branch "$BRANCH" --commit "$COMMIT")"
+          echo "app_version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Compute tags
         id: meta
         uses: docker/metadata-action@v5
@@ -78,6 +87,7 @@ jobs:
           push: true
           build-args: |
             GIT_COMMIT=${{ github.sha }}
+            APP_VERSION=${{ steps.api-version.outputs.app_version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
