@@ -1,6 +1,7 @@
 import statistics
 import time
 from urllib.parse import parse_qs, urlparse
+from uuid import UUID
 
 import pytest
 from django.core.cache import cache
@@ -12,6 +13,7 @@ from rest_framework import status
 
 from grow.genre_graph.closure import clear_closure_cache
 from grow.genre_graph.service import song_genre
+from grow.genre_graph.song_selection import select_genre_songs
 from grow.genre_music.summary import _catalogue_projection
 from grow.genre_music.summary_inputs import clear_summary_inputs_cache
 from grow.model.artist.Artist import Artist
@@ -19,6 +21,7 @@ from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.children.tag.Tag import Tag
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
+from grow.youtube_regions import attemptable, with_region_status
 from perf.conftest import assert_within_slo, largest_genre_playlist, mid_size_genre
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.query_budget import QueryCounts
@@ -65,6 +68,8 @@ HEADERS = {
     "artist-songs?page=1&playableFirst (Canned Heat)": VIEWER_HEADERS,
     "genre selection playback (largest genre)": VIEWER_HEADERS,
     "genre selection playback (small genre)": VIEWER_HEADERS,
+    "genre selection playback totals (largest genre, first page)": VIEWER_HEADERS,
+    "genre selection playback totals (largest genre, from anchor)": VIEWER_HEADERS,
     "genre selection counts (largest genre)": VIEWER_HEADERS,
     "genre selection counts (grouped)": VIEWER_HEADERS,
     "genre selection counts (largest genre, genre_only)": VIEWER_HEADERS,
@@ -120,6 +125,24 @@ def _songs_tracklist(ordering: str, page: int) -> tuple[str, dict]:
 
 def _cursor_param(next_url: str) -> dict:
     return {"cursor": parse_qs(urlparse(next_url).query)["cursor"][0]}
+
+
+def _playback_selection(**extra) -> tuple[str, dict]:
+    params = {
+        "genre": _largest_genre_uuid(),
+        "subgenres": "extended",
+        "playable": "true",
+        "with_total": "true",
+        "page_size": SONGS_PAGE_SIZE,
+    }
+    return reverse("song-selection"), {**params, **extra}
+
+
+def _playback_total_from_anchor() -> tuple[str, dict]:
+    path, params = _playback_selection()
+    first_page = AppApiClient().get(path, params, **VIEWER_HEADERS).json()["results"]
+    assert len(first_page) > 50, "largest genre has fewer than 50 playable songs"
+    return path, {**params, "from": first_page[49]["uuid"]}
 
 
 def _songs_tracklist_from() -> tuple[str, dict]:
@@ -218,6 +241,10 @@ PATHS = {
         reverse("song-selection"),
         {**_songs_genre_panel_small_genre()[1], "playable": "true"},
     ),
+    # The playable total comes from the genre count projection (#922): first page, then a `from` anchor.
+    # No SLO yet: reported as "pending calibration" until a Perf run on develop measures them.
+    "genre selection playback totals (largest genre, first page)": _playback_selection,
+    "genre selection playback totals (largest genre, from anchor)": _playback_total_from_anchor,
     "genre selection counts (largest genre)": lambda: (
         reverse("genre-selection-counts"),
         {"genre": _largest_genre_uuid(), "subgenres": "extended"},
@@ -278,6 +305,23 @@ def test_median_latency_within_slo(scenario, perf_record, settings):
     perf_record(scenario, timings, slo_ms=slo_ms, queries=max(query_counts))
     if slo_ms is not None:
         assert_within_slo(p50, slo_ms)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_playback_total_matches_the_live_playable_count(settings):
+    """The projected total (#922) equals the live count of the same playable selection, first page and anchored."""
+    settings.VIEWER_CONTEXT_TOKEN = VIEWER_TOKEN
+    path, params = _playback_selection()
+    client = AppApiClient()
+    first = client.get(path, params, **VIEWER_HEADERS)
+    assert first.status_code == status.HTTP_200_OK, first.content[:500]
+    live = with_region_status(
+        select_genre_songs(Song.objects.all(), genre=UUID(params["genre"]), coverage=None, subgenres="extended"),
+        "FR",
+    ).filter(attemptable("FR"))
+    assert first.json()["overallTotal"] == live.count()
+    anchored = client.get(path, {**params, "from": first.json()["results"][49]["uuid"]}, **VIEWER_HEADERS)
+    assert anchored.json()["overallTotal"] == live.count() - 49
 
 
 # Cold serializes the whole ~1.7k-row tree; warm and not-modified only read the version token.
