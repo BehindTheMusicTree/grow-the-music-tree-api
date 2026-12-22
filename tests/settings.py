@@ -1,7 +1,7 @@
 import os
-import tomllib
 from pathlib import Path
 
+from grow.app_version import resolve_app_version
 from grow.middleware_settings import MIDDLEWARE
 from grow.rest_framework_settings import JSON_CAMEL_CASE, REST_FRAMEWORK, SPECTACULAR_SETTINGS
 
@@ -41,8 +41,7 @@ ROOT_URLCONF = "grow.urls"
 # Tests and perf connect directly; a test that needs a proxy overrides NUM_PROXIES itself.
 REST_FRAMEWORK = {**REST_FRAMEWORK, "NUM_PROXIES": 0}
 
-with open(BASE_DIR / "pyproject.toml", "rb") as _pyproject:
-    APP_VERSION = tomllib.load(_pyproject)["project"]["version"]
+APP_VERSION = resolve_app_version(BASE_DIR)
 
 GIT_COMMIT = os.environ.get("GIT_COMMIT") or None
 

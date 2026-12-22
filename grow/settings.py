@@ -1,10 +1,10 @@
 import os
-import tomllib
 from pathlib import Path
 from urllib.parse import urlparse
 
 from the_music_tree_api_kit.utils.allowed_hosts import add_loopback_hosts
 
+from grow.app_version import resolve_app_version
 from grow.database_settings import CONNECTION_OPTIONS, postgres_database
 from grow.middleware_settings import MIDDLEWARE
 from grow.rest_framework_settings import (
@@ -118,8 +118,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
 
 
-with open(BASE_DIR / "pyproject.toml", "rb") as _pyproject:
-    APP_VERSION = tomllib.load(_pyproject)["project"]["version"]
+APP_VERSION = resolve_app_version(BASE_DIR)
 
 GIT_COMMIT = os.environ.get("GIT_COMMIT") or None
 

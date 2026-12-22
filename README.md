@@ -92,6 +92,7 @@ To time a migration on prod-sized data without touching the local DB, see [Migra
 | `TRUSTED_PROXY_COUNT`    | yes      | —         | Proxy hops in front of the app (`0` when clients connect directly). Anonymous search throttles take the client from that many `X-Forwarded-For` entries; startup fails when missing or not a non-negative integer |
 | `DEBUG`                  | no       | `false`   |                                                                                                            |
 | `ALLOWED_HOSTS`          | no       | `""`      | Comma-separated                                                                                            |
+| `APP_VERSION`            | no       | `pyproject.toml` version | SemVer reported as `version` in `/health/`; set by the build (`scripts/build_version.py`), so a `develop` image reports its planned development version |
 | `GIT_COMMIT`             | no       | —         | Surfaced as `commit` in `/health/`; baked into the image by the build workflow                             |
 | `APP_PORT`               | no       | `8001`    | Only used by Docker Compose                                                                                |
 

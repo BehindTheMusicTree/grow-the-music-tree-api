@@ -95,6 +95,16 @@ jobs:
           pnpm test
           bash test/pack.sh "${{ runner.temp }}/grow-api-client"
 
+  # Not in `Tests success`: it runs only on PRs to main, and that aggregate requires every job it lists to pass.
+  release-version:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5.0.1
+      - name: pyproject, client release plan and client package agree
+        run: python3 scripts/build_version.py check
+
   coverage:
     needs: [route, pytest]
     if: needs.route.outputs.applicable == 'true'
