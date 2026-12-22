@@ -24,9 +24,7 @@ _spec.loader.exec_module(retry)
 
 SHA = "c" * 40
 MIGRATION = "Drain and migrate under the pipeline lock"
-PROMOTION_GATE = (
-    "success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true'"
-)
+PROMOTION_GATE = "success() && steps.migration.outputs.deferred == 'false'"
 DEFERRED = "${{ steps.migration.outputs.deferred == 'true' }}"
 EXPECTED_ORDER = [
     "Check branch head",
@@ -34,7 +32,6 @@ EXPECTED_ORDER = [
     "Check migration outcome",
     "Record deferred deploy",
     "Publish deferred marker",
-    "Check branch head after migration",
     "Log in to GHCR for promotion",
     "Promote migrated image",
     "Trigger gtmt-api deploy",
@@ -126,7 +123,7 @@ def test_migration_is_skipped_when_the_head_moved(workflow, spec):
 
 
 @pytest.mark.parametrize("spec", DEPLOY_JOBS, ids=lambda s: s.job_id)
-def test_promotion_and_triggers_wait_for_a_migrated_current_head(workflow, spec):
+def test_promotion_and_triggers_follow_every_successful_migration(workflow, spec):
     gate = "${{ " + PROMOTION_GATE + " }}"
     for name in (
         "Log in to GHCR for promotion",
@@ -135,9 +132,6 @@ def test_promotion_and_triggers_wait_for_a_migrated_current_head(workflow, spec)
         "Trigger worker deploy",
     ):
         assert step(workflow, spec.job_id, name)["if"] == gate, name
-    assert step(workflow, spec.job_id, "Check branch head after migration")["if"] == (
-        "${{ success() && steps.migration.outputs.deferred == 'false' }}"
-    )
 
 
 @pytest.mark.parametrize("spec", DEPLOY_JOBS, ids=lambda s: s.job_id)

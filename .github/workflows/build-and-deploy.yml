@@ -212,24 +212,10 @@ jobs:
           retention-days: 2
           if-no-files-found: error
 
-      - name: Check branch head after migration
-        id: head_after
-        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
-          if [ "$current" = "$GITHUB_SHA" ]; then
-            echo "current=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "current=false" >>"$GITHUB_OUTPUT"
-            echo "### Superseded after migration: not promoting $GITHUB_SHA" >>"$GITHUB_STEP_SUMMARY"
-          fi
-
       # Promotes the exact digest that the migration ran from. Without --prefer-index=false, imagetools copies the
       # index unchanged, so the digest check below holds.
       - name: Log in to GHCR for promotion
-        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -237,7 +223,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Promote migrated image
-        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
         env:
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
@@ -249,7 +235,7 @@ jobs:
 
       # api first: the worker's tasks depend on the migrated schema.
       - name: Trigger gtmt-api deploy
-        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
         uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.12.0
         with:
           app_name: gtmt-api
@@ -265,7 +251,7 @@ jobs:
           health_check_origin_ip: ${{ vars.APP_ORIGIN_IP }}
 
       - name: Trigger worker deploy
-        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
         uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.12.0
         with:
           app_name: worker
@@ -365,24 +351,10 @@ jobs:
           retention-days: 2
           if-no-files-found: error
 
-      - name: Check branch head after migration
-        id: head_after
-        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
-          if [ "$current" = "$GITHUB_SHA" ]; then
-            echo "current=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "current=false" >>"$GITHUB_OUTPUT"
-            echo "### Superseded after migration: not promoting $GITHUB_SHA" >>"$GITHUB_STEP_SUMMARY"
-          fi
-
       # Promotes the exact digest that the migration ran from. Without --prefer-index=false, imagetools copies the
       # index unchanged, so the digest check below holds.
       - name: Log in to GHCR for promotion
-        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -390,7 +362,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Promote migrated image
-        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
         env:
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
@@ -401,7 +373,7 @@ jobs:
           fi
 
       - name: Trigger gtmt-api deploy
-        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
         uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.12.0
         with:
           app_name: gtmt-api
@@ -417,7 +389,7 @@ jobs:
           health_check_origin_ip: ${{ vars.APP_ORIGIN_IP }}
 
       - name: Trigger worker deploy
-        if: ${{ success() && steps.migration.outputs.deferred == 'false' && steps.head_after.outputs.current == 'true' }}
+        if: ${{ success() && steps.migration.outputs.deferred == 'false' }}
         uses: BehindTheMusicTree/github-workflows/.github/actions/trigger-coolify-deploy@v6.12.0
         with:
           app_name: worker
