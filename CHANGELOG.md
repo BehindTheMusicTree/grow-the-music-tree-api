@@ -120,7 +120,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
-- CI job `api-schema` fails when `openapi.yaml` breaks the contract of the last release and the client release plan does not announce a new major; removing a route, parameter or field counts, deprecated or not (#785, `tests/unit/test_openapi_breaking.py`, procedure in `CONTRIBUTING.md`).
+- CI job `api-schema` fails when `openapi.yaml` breaks the contract of the last release and the client release plan does not announce a new major; removing a route, parameter or field counts, deprecated or not, while new response fields and enum values pass (#785, `tests/unit/test_openapi_breaking.py`, procedure in `CONTRIBUTING.md`).
 - `/health/` reports the development version of a `develop` build (`19.0.0-dev.g<sha7>` ahead of the release plan, `<pyproject>+dev.g<sha7>` otherwise), and `main` builds keep the pyproject version. A release-version job on PRs to `main` fails unless `pyproject.toml`, `.github/api-client-release-plan.json` and the client package agree (#918).
 - Place anchorings (`place_anchorings` list, #910): a curated genre anchor on any region map node. `POST` and `PATCH` return the resulting placement (`placeAnchorResolution`); `DELETE` returns 204 with no body; `GET /v1/curation/place-anchorings/resolution/?item_id=&place_id=` previews it before a write. A region map import reports the redundant and unknown anchors as review items. Curation writes (entries, edges) and region map publication share one lock: a web write waiting more than 3 s answers 503 `curation_busy` and records nothing.
 - Region map imports accept optional geography source credits in both index formats without requiring changes to existing exports (#754).

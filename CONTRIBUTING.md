@@ -109,9 +109,16 @@ Before opening a PR:
 Clients may run against a newer API than the one they were built for, so `openapi.yaml` stays compatible with
 the last release. The `api-schema` CI job compares it with the `openapi.yaml` of the highest `vX.Y.Z` tag
 (`scripts/openapi_breaking.py`, [oasdiff](https://github.com/oasdiff/oasdiff)). Breaking changes are oasdiff's
-errors plus `CHECKS_RAISED_TO_ERROR` in that script: removing a route, parameter or field (deprecated or not) and
-changing a `pattern`, among others. Some additions are errors too, since a strict client rejects them: a new value in a
-response enum, or any new response field, required or optional, on an object with `additionalProperties: false`.
+errors plus `CHECKS_RAISED_TO_ERROR` in that script, minus `CHECKS_LOWERED_TO_WARNING`: removing a route, parameter
+or field (deprecated or not) and changing a `pattern`, among others.
+
+A new response field or a new value in a response enum is not breaking: clients must ignore the fields and accept the
+string values they do not know, as `@behindthemusictree/grow-api` does. The check does not cover two consumers that
+reject such additions, so coordinate them by hand:
+
+- **Curation export:** the pipelines validate it against the closed `curation_export` schema of
+  `the-music-tree-grow-contracts`. Release the package and update the pipelines' pin along with the API change.
+- **Numeric enums** (the genre graph's `contractVersion`): the client validates them strictly.
 
 To ship an intentional break:
 

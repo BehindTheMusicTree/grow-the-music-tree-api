@@ -84,6 +84,28 @@ def test_additive_change_passes(repo, oasdiff):
 
 
 @pytest.mark.parametrize(
+    ("fields", "values", "required"),
+    [
+        pytest.param(("kind",), ["a", "b"], [], id="enum value"),
+        pytest.param(("kind", "scene"), ["a"], [], id="optional field"),
+        pytest.param(("kind", "scene"), ["a"], ["scene"], id="required field"),
+    ],
+)
+def test_addition_to_a_closed_response_passes(repo, oasdiff, fields, values, required):
+    def closed(names: tuple[str, ...], kinds: list[str], required_names: list[str]) -> str:
+        contract = json.loads(spec({"/genres/": operation(properties=names)}))
+        schema = contract["paths"]["/genres/"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+        schema["additionalProperties"] = False
+        schema["required"] = required_names
+        schema["properties"]["kind"]["enum"] = kinds
+        return json.dumps(contract)
+
+    release(repo, "v19.0.0", closed(("kind",), ["a"], []))
+
+    assert run(repo, closed(fields, values, required), "19.1.0", oasdiff) == 0
+
+
+@pytest.mark.parametrize(
     "contract",
     [
         pytest.param(spec({"/genres/": operation(properties=("name", "color"), parameters=("search",))}), id="route"),

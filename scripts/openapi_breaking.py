@@ -39,6 +39,13 @@ CHECKS_RAISED_TO_ERROR = (
     "response-required-property-removed-with-deprecation",
     "webhook-removed-with-deprecation",
 )
+# Additions to a response, which oasdiff reports as errors: the published client accepts them, as its response schemas
+# drop unknown fields and accept any string where the contract lists string values.
+CHECKS_LOWERED_TO_WARNING = (
+    "response-optional-property-added",
+    "response-property-enum-value-added",
+    "response-required-property-added",
+)
 OASDIFF_BREAKING_EXIT = 1
 
 
@@ -67,7 +74,9 @@ def find_breaking_changes(base: str, revision: Path, oasdiff: str) -> str | None
         base_path = Path(directory) / "base.yaml"
         base_path.write_text(base, encoding="utf-8")
         levels = Path(directory) / "severity-levels.txt"
-        levels.write_text("".join(f"{check} err\n" for check in CHECKS_RAISED_TO_ERROR), encoding="utf-8")
+        overrides = dict.fromkeys(CHECKS_RAISED_TO_ERROR, "err")
+        overrides |= dict.fromkeys(CHECKS_LOWERED_TO_WARNING, "warn")
+        levels.write_text("".join(f"{check} {level}\n" for check, level in overrides.items()), encoding="utf-8")
         command = [oasdiff, "breaking", str(base_path), str(revision)]
         command += ["--fail-on", "ERR", "--severity-levels", str(levels)]
         result = subprocess.run(command, capture_output=True, text=True, check=False)
