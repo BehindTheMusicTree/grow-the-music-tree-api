@@ -100,8 +100,14 @@ def test_steps_run_in_gated_order(workflow, spec):
 @pytest.mark.parametrize("spec", DEPLOY_JOBS, ids=lambda s: s.job_id)
 def test_migration_runs_under_the_lock_within_the_job_timeout(workflow, spec):
     job = workflow["jobs"][spec.job_id]
-    with_ = step(workflow, spec.job_id, MIGRATION)["with"]
+    migration = step(workflow, spec.job_id, MIGRATION)
+    with_ = migration["with"]
     assert with_["pipeline_lock"] == "true"
+    # The migration fence: the state file is mounted only with the lock, by an action release that carries it.
+    assert with_["migration_state"] == "true"
+    uses = migration["uses"]
+    assert uses.startswith("BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v")
+    assert tuple(int(part) for part in uses.rsplit("@v", 1)[1].split(".")) >= (6, 15, 0)
     assert with_["app_name"] == "gtmt-api"
     assert with_["coolify_environment"] == spec.coolify_environment
     assert with_["image"] == "${{ env.IMAGE }}@${{ needs.build.outputs.digest }}"

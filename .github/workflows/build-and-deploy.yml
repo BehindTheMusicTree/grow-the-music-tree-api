@@ -154,7 +154,7 @@ jobs:
       - name: Drain and migrate under the pipeline lock
         id: migration
         if: ${{ steps.head_before.outputs.current == 'true' }}
-        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.12.0
+        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.15.0
         with:
           app_name: gtmt-api
           coolify_environment: staging
@@ -164,6 +164,7 @@ jobs:
           image: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
           command: python3 scripts/deploy-migrate.py${{ inputs.skip_import_drain && ' --skip-import-drain' || '' }}
           pipeline_lock: 'true'
+          migration_state: 'true'
           timeout_minutes: 115
           server_host: ${{ vars.DEPLOY_SSH_HOST }}
           server_deploy_username: ${{ secrets.SERVER_DEPLOY_USERNAME }}
@@ -306,7 +307,7 @@ jobs:
       - name: Drain and migrate under the pipeline lock
         id: migration
         if: ${{ steps.head_before.outputs.current == 'true' }}
-        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.12.0
+        uses: BehindTheMusicTree/github-workflows/.github/actions/run-coolify-oneshot@v6.15.0
         with:
           app_name: gtmt-api
           coolify_environment: production
@@ -316,6 +317,7 @@ jobs:
           image: ${{ env.IMAGE }}@${{ needs.build.outputs.digest }}
           command: python3 scripts/deploy-migrate.py${{ inputs.skip_import_drain && ' --skip-import-drain' || '' }}
           pipeline_lock: 'true'
+          migration_state: 'true'
           timeout_minutes: 115
           server_host: ${{ vars.DEPLOY_SSH_HOST }}
           server_deploy_username: ${{ secrets.SERVER_DEPLOY_USERNAME }}
