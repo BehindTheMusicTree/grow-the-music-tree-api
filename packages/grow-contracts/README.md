@@ -30,9 +30,9 @@ is `political` (administrative), `cultural` (area membership) or `point` (city a
 `cultural_region` may take `world` as a parent, always with `cultural`; a `city` takes only `point` parents, and `point`
 is reserved for cities. `region_map_graph_errors(graph)` checks what the schema cannot: these rules, effective
 intervals, coverage (every region has an active parent in every selectable year it exists, `minYear` to `maxYear`, both
-inclusive), cycles, `buildYear` within the selector bounds, and the lineage: `members` lists each region of the graph once, in chronological
-order, with the dates of those regions, and ends with the region itself; `periodIds` names regions of the graph (oldest
-first, metadata). A message about a region reads `<id>.<field>: ...`. Hidden regions are not part of version 2: a
+inclusive), cycles, `buildYear` within the selector bounds, and the lineage: `members` lists each member once, as a region of the graph, in chronological
+order, with the dates of those regions, and ends with the region itself; `periodIds` names regions of the graph (metadata,
+oldest first by convention; the order is not checked). A message about a region reads `<id>.<field>: ...`. Hidden regions are not part of version 2: a
 tradition attaches only to a region of the graph. Shared fixture for the pipelines and the frontend, read from the
 repository (not shipped in the wheel): `tests/fixtures/region_map/transfer_1713.graph.json` (subdivision C belongs to
 country A until 1713 and, as the region `C@1713`, to country V from then).
