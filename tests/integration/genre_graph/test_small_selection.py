@@ -16,6 +16,7 @@ from grow.genre_graph.models import GenreClassificationParent
 from grow.genre_graph.selection import _parts_size, _selection_parts, _selection_size
 from grow.genre_graph.service import reference_dataset, write_song_attributions
 from grow.genre_selection_counts.projection import rebuild as rebuild_genre_selection_counts
+from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
@@ -523,3 +524,73 @@ def test_grouped_counts_do_not_scan_song_tables(songs):
         '"the_music_tree_genre_kit_genregraphattribution"',
     )
     assert not [q["sql"] for q in queries if any(table in q["sql"] for table in song_tables)]
+
+
+@pytest.mark.parametrize("country", ["FR", "US"])
+def test_playback_total_comes_from_the_projection_not_a_song_recount(songs, settings, country):
+    settings.VIEWER_CONTEXT_TOKEN = "trusted"
+    songs["french dub"].youtube_region_restriction = {"mode": "allowed", "countries": ["FR"]}
+    songs["french dub"].save(update_fields=["youtube_region_restriction"])
+    genre = _genre("LOCAL:dub")
+    params = {"genre": genre.pk, "subgenres": "extended", "playable": "true", "with_total": "true", "page_size": 1}
+    headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": country}
+    rebuild_genre_selection_counts()
+    client = APIClient()
+    listed = client.get(reverse("song-selection"), {**params, "with_total": "false", "page_size": 100}, **headers)
+    playable_ids = [row["uuid"] for row in listed.json()["results"]]
+    assert len(playable_ids) == (2 if country == "FR" else 1)
+
+    with CaptureQueriesContext(connection) as queries:
+        first = client.get(reverse("song-selection"), params, **headers)
+    assert first.json()["overallTotal"] == len(playable_ids)
+    assert not any("count(" in q["sql"].lower() and "grow_song" in q["sql"].lower() for q in queries.captured_queries)
+
+    for index, anchor in enumerate(playable_ids):
+        response = client.get(reverse("song-selection"), {**params, "from": anchor}, **headers)
+        assert response.json()["overallTotal"] == len(playable_ids) - index, (country, index)
+
+
+def _playable_dub_setup(songs, settings, country):
+    settings.VIEWER_CONTEXT_TOKEN = "trusted"
+    songs["french dub"].youtube_region_restriction = {"mode": "allowed", "countries": ["FR"]}
+    songs["french dub"].save(update_fields=["youtube_region_restriction"])
+    genre = _genre("LOCAL:dub")
+    params = {"genre": genre.pk, "subgenres": "extended", "playable": "true", "with_total": "true", "page_size": 1}
+    headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": country}
+    client = APIClient()
+    listed = client.get(reverse("song-selection"), {**params, "with_total": "false", "page_size": 100}, **headers)
+    return client, params, headers, [row["uuid"] for row in listed.json()["results"]]
+
+
+@pytest.mark.parametrize("country", ["FR", "US"])
+def test_playback_total_counts_live_without_the_projection(songs, settings, monkeypatch, country):
+    client, params, headers, playable_ids = _playable_dub_setup(songs, settings, country)
+
+    def unavailable(**_):
+        raise GenreSelectionCountsUnavailable
+
+    monkeypatch.setattr("grow.genre_graph.song_selection.projected_selection_counts", unavailable)
+    first = client.get(reverse("song-selection"), params, **headers)
+    assert first.json()["overallTotal"] == len(playable_ids)
+    for index, anchor in enumerate(playable_ids):
+        response = client.get(reverse("song-selection"), {**params, "from": anchor}, **headers)
+        assert response.json()["overallTotal"] == len(playable_ids) - index, (country, index)
+
+
+@pytest.mark.parametrize("country", ["FR", "US"])
+def test_playback_total_counts_live_past_the_predecessor_cap(songs, settings, monkeypatch, country):
+    client, params, headers, playable_ids = _playable_dub_setup(songs, settings, country)
+    rebuild_genre_selection_counts()
+    monkeypatch.setattr("grow.genre_graph.song_selection.PLAYBACK_PREDECESSOR_CAP", 0)
+    for index, anchor in enumerate(playable_ids):
+        response = client.get(reverse("song-selection"), {**params, "from": anchor}, **headers)
+        assert response.json()["overallTotal"] == len(playable_ids) - index, (country, index)
+
+
+def test_playback_total_counts_live_when_the_projection_disagrees_with_the_rows(songs, settings, monkeypatch):
+    # A predecessor only exists in the FR selection: the projection (0 playable) then yields a negative remainder.
+    client, params, headers, playable_ids = _playable_dub_setup(songs, settings, "FR")
+    rebuild_genre_selection_counts()
+    monkeypatch.setattr("grow.genre_graph.song_selection.projected_selection_counts", lambda **_: (0, 0))
+    response = client.get(reverse("song-selection"), {**params, "from": playable_ids[1]}, **headers)
+    assert response.json()["overallTotal"] == len(playable_ids) - 1
