@@ -110,13 +110,33 @@ def _created_edges(sources) -> dict[str, tuple[str, str, str, str, str]]:
     return created
 
 
-def _check_pair_prohibits(EdgeRule, sources) -> None:
+def _rewritten_by_curation(apps, rules) -> set:
+    """Primary keys of the rules whose `decision_id` a curation write changed while it still carried 0221's prefix.
+    Each `updated` history entry keeps the state before the edit, so the rewrite stays visible after the rule is renamed."""
+    ContentType = apps.get_model("contenttypes", "ContentType")
+    HistoryEntry = apps.get_model("grow", "HistoryEntry")
+    content_type = ContentType.objects.filter(app_label="grow", model="genreedgerule").first()
+    if content_type is None or not rules:
+        return set()
+    entries = HistoryEntry.objects.filter(
+        content_type=content_type, content_uuid__in=[rule.pk for rule in rules], action="updated"
+    )
+    return {
+        entry.content_uuid
+        for entry in entries
+        if json.loads(entry.old_value or "{}").get("decision_id", "").startswith(DECISION_PREFIX)
+    }
+
+
+def _check_pair_prohibits(apps, edge_rule_model, sources) -> None:
     """After forwards, each regional pair carries exactly one classification prohibit (the triplet is unique): 0221's or
     one that predates it. A missing one, or one carrying 0221's reason under another decision id, is a 0221 prohibit a
-    curator deleted or renamed. A prohibit whose id and reason were both rewritten is a curator's rule, and stays."""
+    curator deleted or renamed. A prohibit that predates 0221 and was rewritten is a curator's rule, and stays; one 0221
+    created and a curator rewrote, as shown by the rule's history, is refused."""
+    pair_rules = []
     for row in sources:
         item, overview = row.key.split(KEY_SEPARATOR, 1)
-        rule = EdgeRule.objects.filter(relation="classification", item_id=item, target_item_id=overview).first()
+        rule = edge_rule_model.objects.filter(relation="classification", item_id=item, target_item_id=overview).first()
         if rule is None or rule.action != "prohibit":
             raise RuntimeError(
                 f"classification prohibit {item} -> {overview} is gone since 0221: nothing was removed; "
@@ -126,6 +146,14 @@ def _check_pair_prohibits(EdgeRule, sources) -> None:
             raise RuntimeError(
                 f"classification prohibit {item} -> {overview} was created by 0221 and renamed to {rule.decision_id}: "
                 "nothing was removed; reconcile the data by hand before reversing"
+            )
+        pair_rules.append((item, overview, rule))
+    rewritten = _rewritten_by_curation(apps, [rule for _, _, rule in pair_rules])
+    for item, overview, rule in pair_rules:
+        if rule.pk in rewritten and not rule.decision_id.startswith(DECISION_PREFIX):
+            raise RuntimeError(
+                f"classification prohibit {item} -> {overview} was created by 0221 and rewritten since as "
+                f"{rule.decision_id}: nothing was removed; reconcile the data by hand before reversing"
             )
 
 
@@ -146,7 +174,7 @@ def backwards(apps, schema_editor):
             "place_anchorings differ from the rows 0221 migrated: nothing was removed; "
             "reconcile the data by hand before reversing"
         )
-    _check_pair_prohibits(EdgeRule, sources)
+    _check_pair_prohibits(apps, EdgeRule, sources)
     created = _created_edges(sources)
     # A pair already prohibited before 0221 gets no migrated prohibit, and it carries no 0221 decision id.
     edges = list(EdgeRule.objects.filter(decision_id__startswith=DECISION_PREFIX))
