@@ -16,10 +16,12 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import graph_read_transaction
 
 from grow.artist_song import page as artist_song_page
+from grow.filtering.set.song.Fields import Fields
 from grow.filtering.set.song.SongFilterSet import SelectionSongFilterSet, SongFilterSet
 from grow.genre_graph.selection import require_reference_graph
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_graph.snapshot import graph_snapshot
+from grow.genre_graph.song_selection import GENRELESS, parse_genre, playback_total
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.song.Song import Song
@@ -62,6 +64,8 @@ from grow.youtube_regions import viewer_country
 
 ARTIST_CURSOR_PARAMS = {"artist", "ordering", "cursor", "pagination", "page_size", "with_total", "from"}
 ARTIST_PAGE_PARAMS = {"page", "playable", "playable_first", "genre", "coverage", "subgenres"}
+# Selection pages whose playable total comes from the genre count projection (#922): first pages and `from` anchors.
+PLAYBACK_TOTAL_EXCLUDED_PARAMS = {"cursor", "page", "artist", "ordering", "playable_first"}
 
 
 logger = logging.getLogger(__name__)
@@ -170,6 +174,17 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
                 if not filters.is_valid():
                     raise ValidationError(filters.errors)
                 songs = SelectionSongSerializer.setup_queryset(filters.qs)
+                if self._playback_total_applies(request):
+                    # The filterset cleans `genre` and `from` exactly as the listing does (blank `from` is no anchor).
+                    cleaned = filters.form.cleaned_data
+                    self.paginator.precomputed_total = playback_total(
+                        self.get_queryset(),
+                        genre=parse_genre(cleaned["genre"]),
+                        coverage=params.get("coverage"),
+                        subgenres=params.get("subgenres"),
+                        country=viewer_country(request),
+                        anchor=cleaned[Fields.FROM],
+                    )
                 page = self.paginate_queryset(songs)
                 data = SelectionSongSerializer(page, many=True, context=self.get_serializer_context()).data
                 response = self.get_paginated_response(data)
@@ -179,6 +194,17 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         except GenreGraphDataset.DoesNotExist:
             require_reference_graph()
             raise
+
+    @staticmethod
+    def _playback_total_applies(request) -> bool:
+        params = request.query_params
+        return (
+            params.get("playable") == "true"
+            and params.get("with_total") == "true"
+            and wants_cursor(request)
+            and not PLAYBACK_TOTAL_EXCLUDED_PARAMS & set(params)
+            and params["genre"] != GENRELESS
+        )
 
     def _list_graph_songs(self):
         # Songs without semantic attributions remain available for later curation.
