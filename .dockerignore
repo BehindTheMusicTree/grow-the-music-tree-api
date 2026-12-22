@@ -1,7 +1,7 @@
 .git
 .github
 .venv
-.claude/worktrees
+.claude
 .local
 graphify-out
 tests
