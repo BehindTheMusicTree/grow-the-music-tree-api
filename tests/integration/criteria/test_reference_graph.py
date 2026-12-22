@@ -41,6 +41,7 @@ from grow.filtering.set.song.SongFilterSet import SongFilterSet
 from grow.genre_graph import service
 from grow.genre_graph.models import GenreGraphImport
 from grow.genre_graph.overview_transfers import apply_overview_transfers
+from grow.genre_graph.roots import WORLD_ROOT_ID
 from grow.genre_graph.selection import select_songs
 from grow.genre_graph.service import (
     DATASET_KEY,
@@ -2445,3 +2446,87 @@ def test_stale_replay_without_a_receipt_conflicts(payload):
 
     with pytest.raises(GraphRevisionConflict):
         _replay(state)
+
+
+def _with_world(payload):
+    """The fixture's `LOCAL:world` grouping under the World item id the root contract names."""
+    renamed = json.loads(json.dumps(payload).replace('"LOCAL:world"', f'"{WORLD_ROOT_ID}"'))
+    record_graph_export(renamed)
+    return renamed
+
+
+def _read_roots():
+    url = reverse("reference-graph-roots")
+    response = APIClient().get(url)
+    return response, assert_response_matches_schema(response, url)
+
+
+def _genre(identity):
+    return Genre.objects.get(genre_graph_id=identity)
+
+
+def test_roots_list_global_roots_and_world_and_report_the_rest(payload):
+    dataset = import_graph(_with_world(payload))
+    response, result = _read_roots()
+    reggae, world, rome = _genre("LOCAL:reggae"), _genre(WORLD_ROOT_ID), _genre("LOCAL:ancient-rome")
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    assert result["revision"] == str(dataset.revision)
+    assert parse_datetime(result["curationExportedOn"]) == parse_datetime(payload["curationExportedOn"])
+    assert result["roots"] == [
+        {"tmtId": reggae.tmt_id, "name": reggae.name, "role": "global"},
+        {"tmtId": world.tmt_id, "name": world.name, "role": "world"},
+    ]
+    assert result["missingRoots"] == []
+    assert result["unexpectedRoots"] == [{"nodeId": "LOCAL:ancient-rome", "tmtId": rome.tmt_id, "name": rome.name}]
+    assert _read_roots()[1] == result
+
+
+def test_roots_agree_once_every_overview_is_placed(payload):
+    changed = _with_world(payload)
+    changed["relations"].append(
+        {
+            **changed["relations"][0],
+            "childId": "LOCAL:ancient-rome",
+            "parentId": WORLD_ROOT_ID,
+            "type": "classification",
+        }
+    )
+    import_graph(changed)
+    result = _read_roots()[1]
+    assert [root["role"] for root in result["roots"]] == ["global", "world"]
+    assert result["missingRoots"] == []
+    assert result["unexpectedRoots"] == []
+
+
+def test_roots_report_a_missing_world(payload):
+    import_graph(payload)
+    result = _read_roots()[1]
+    assert [root["role"] for root in result["roots"]] == ["global"]
+    assert result["missingRoots"] == [{"nodeId": WORLD_ROOT_ID, "role": "world"}]
+    assert [root["nodeId"] for root in result["unexpectedRoots"]] == ["LOCAL:ancient-rome", "LOCAL:world"]
+
+
+def test_roots_refuse_an_official_root_without_tmt_id(payload):
+    import_graph(_with_world(payload))
+    Genre.objects.filter(genre_graph_id="LOCAL:reggae").update(tmt_id=None)
+    response, result = _read_roots()
+    assert response.status_code == 400
+    assert "LOCAL:reggae" in result["detail"]
+
+
+def test_roots_read_a_stored_contract_8_graph(payload):
+    original = import_graph(_with_world(payload))
+    archived = current_payload(original)
+    archived["contractVersion"] = 8
+    revision = uuid4()
+    GenreGraphRevision.objects.create(dataset=original, revision=revision, payload=archived)
+    GenreGraphDataset.objects.filter(pk=original.pk).update(contract_version=8, revision=revision)
+    response, result = _read_roots()
+    assert response.status_code == 200
+    assert result["revision"] == str(revision)
+
+
+def test_roots_without_a_graph_are_refused():
+    response, _ = _read_roots()
+    assert response.status_code == 400
