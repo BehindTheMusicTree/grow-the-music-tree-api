@@ -6,7 +6,7 @@ import { zGrowResponseRegionMapGraphRegion } from './zGrowResponseRegionMapGraph
 import { zGrowResponseRegionMapGraphSources } from './zGrowResponseRegionMapGraphSources.js';
 
 /**
- * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
+ * Region map graph (import, dated): the whole temporal graph with one fixed kind per entity, undated parent references, no reverse lists
  */
 export const zGrowResponseRegionMapGraph = z.object({
     sources: zGrowResponseRegionMapGraphSources,

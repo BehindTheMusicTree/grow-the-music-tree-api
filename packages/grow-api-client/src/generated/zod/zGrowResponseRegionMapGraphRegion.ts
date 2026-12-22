@@ -10,6 +10,7 @@ import { zGrowResponseRegionMapGraphParent } from './zGrowResponseRegionMapGraph
 export const zGrowResponseRegionMapGraphRegion = z.object({
     id: z.string().min(1),
     name: z.string().min(1),
+    kind: z.string(),
     isoCode: z.string().regex(/^[A-Z]{2}$/).optional(),
     startYear: z.int().nullable(),
     endYear: z.int().nullable(),

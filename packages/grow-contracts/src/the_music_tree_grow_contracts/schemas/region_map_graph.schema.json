@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://raw.githubusercontent.com/BehindTheMusicTree/grow-the-music-tree-api/main/packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/region_map_graph.schema.json",
-  "title": "Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists",
+  "title": "Region map graph (import, dated): the whole temporal graph with one fixed kind per entity, undated parent references, no reverse lists",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -160,11 +160,10 @@
     "parent": {
       "type": "object",
       "additionalProperties": false,
+      "description": "An undated parent reference: the link holds while both regions exist. Bounds are never stored on a link.",
       "required": [
         "id",
-        "relation",
-        "startYear",
-        "endYear"
+        "relation"
       ],
       "properties": {
         "id": {
@@ -177,18 +176,6 @@
             "political",
             "cultural",
             "point"
-          ]
-        },
-        "startYear": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "endYear": {
-          "type": [
-            "integer",
-            "null"
           ]
         }
       }
@@ -205,6 +192,7 @@
         "genres",
         "id",
         "inheritedOverviewItemId",
+        "kind",
         "name",
         "overviewItemId",
         "parents",
@@ -219,6 +207,17 @@
         "name": {
           "type": "string",
           "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "macro_region",
+            "country",
+            "subdivision",
+            "cultural_region",
+            "city"
+          ],
+          "description": "Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession."
         },
         "isoCode": {
           "type": "string",
@@ -238,6 +237,7 @@
         },
         "parents": {
           "type": "array",
+          "uniqueItems": true,
           "items": {
             "$ref": "#/definitions/parent"
           }

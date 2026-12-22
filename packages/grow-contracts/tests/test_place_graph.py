@@ -81,6 +81,24 @@ def test_version_2_keeps_dated_parents_and_drops_the_world():
     assert parts.listed_genres == {"Q60": frozenset({"Q5@1918"})}
 
 
+def test_version_2_parents_without_dates_give_unbounded_edges():
+    index = {
+        "schemaVersion": 2,
+        "regions": [
+            {
+                "id": "Q5",
+                "startYear": 1918,
+                "endYear": 1991,
+                "overviewItemId": None,
+                "genres": [],
+                "parents": [{"id": "Q6", "relation": "political"}, {"id": "world", "relation": "cultural"}],
+            }
+        ],
+    }
+
+    assert place_graph_parts(index).edges == (("Q5", "Q6", None, None),)
+
+
 def test_unsupported_version_raises():
     with pytest.raises(ValueError, match="unsupported region map schemaVersion 3"):
         place_graph_parts({"schemaVersion": 3, "regions": []})

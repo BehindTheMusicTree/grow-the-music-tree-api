@@ -5,17 +5,19 @@ import pytest
 from the_music_tree_grow_contracts import first_error, region_map_graph_errors
 
 FIXTURES = Path(__file__).parent / "fixtures" / "region_map"
+TRANSFER = json.loads((FIXTURES / "transfer_1713.graph.json").read_text(encoding="utf-8"))
 
 
-def _parent(parent_id: str, relation: str = "political", start: int | None = None, end: int | None = None) -> dict:
-    return {"id": parent_id, "relation": relation, "startYear": start, "endYear": end}
+def _parent(parent_id: str, relation: str = "political") -> dict:
+    return {"id": parent_id, "relation": relation}
 
 
-def _region(region_id: str, start: int | None = 1600, end: int | None = None, parents=(), **overrides) -> dict:
+def _region(region_id: str, kind: str, start: int | None = 1600, end: int | None = None, parents=(), **overrides):
     """A drawn region; `drawingId`, `bbox` and `centroid` go null together for an undrawn one."""
     region = {
         "id": region_id,
         "name": region_id,
+        "kind": kind,
         "startYear": start,
         "endYear": end,
         "parents": list(parents),
@@ -25,8 +27,8 @@ def _region(region_id: str, start: int | None = 1600, end: int | None = None, pa
         "overviewItemId": None,
         "inheritedOverviewItemId": None,
         "genres": [],
-        "songCount": 1,
-        "genreCount": 1,
+        "songCount": 0,
+        "genreCount": 0,
     }
     return region | overrides
 
@@ -36,7 +38,7 @@ def _graph(regions: list[dict], **overrides) -> dict:
         "schemaVersion": 2,
         "buildYear": 2026,
         "minYear": 1600,
-        "maxYear": 2000,
+        "maxYear": 2026,
         "tileset": "0" * 64,
         "genreHomes": {},
         "sources": _sources([OSM_CREDIT, NATURAL_EARTH_CREDIT]),
@@ -49,304 +51,287 @@ def _errors(graph: dict) -> list[str]:
     return region_map_graph_errors(graph)
 
 
-def _transfer(a_parent: dict, b_parent: dict) -> list[dict]:
-    """X, alive from 1600, has A and B as political parents; A and B are themselves independent."""
+def _region_by_id(graph: dict, region_id: str) -> dict:
+    return next(region for region in graph["regions"] if region["id"] == region_id)
+
+
+def _active_parents(graph: dict, region_id: str, year: int) -> list[str]:
+    """`child→parent` for the links holding in `year`: both endpoints exist then, `world` always does."""
+    nodes = {r["id"]: r for r in graph["regions"]}
+    region = nodes[region_id]
+    if not _holds(region, year):
+        return []
     return [
-        _region("A", parents=[_parent("world")]),
-        _region("B", parents=[_parent("world")]),
-        _region("X", parents=[a_parent, b_parent]),
+        f"{region_id}→{parent['id']}"
+        for parent in region["parents"]
+        if parent["id"] == "world" or _holds(nodes[parent["id"]], year)
     ]
 
 
-def test_transfer_between_parents_is_valid_without_intrinsic_kind():
-    regions = _transfer(_parent("A", end=1713), _parent("B", start=1713))
-
-    assert _errors(_graph(regions)) == []
-
-
-def test_transfer_from_the_world_is_valid():
-    regions = _transfer(_parent("world", end=1713), _parent("B", start=1713))
-
-    assert _errors(_graph(regions)) == []
+def _holds(region: dict, year: int) -> bool:
+    start, end = region["startYear"], region["endYear"]
+    return (start is None or start <= year) and (end is None or year < end)
 
 
-def test_transfer_expressed_by_node_bounds_is_valid():
-    regions = [
-        _region("A", end=1713, parents=[_parent("world")]),
-        _region("B", start=1713, parents=[_parent("world")]),
-        _region("X", parents=[_parent("A"), _parent("B")]),
+def _fixture() -> dict:
+    return json.loads(json.dumps(TRANSFER))
+
+
+def test_shared_transfer_fixture_is_valid():
+    assert _errors(_fixture()) == []
+
+
+def test_shared_transfer_fixture_projects_both_sides_of_the_transfer():
+    graph = _fixture()
+    assert _active_parents(graph, "C", 1712) == ["C→A"]
+    assert _active_parents(graph, "C@1713", 1712) == []
+    assert _active_parents(graph, "C@1713", 1713) == ["C@1713→V"]
+    assert _active_parents(graph, "C", 1713) == []
+    assert _active_parents(graph, "P", 1712) == ["P→C"]
+    assert _active_parents(graph, "P", 1713) == ["P→C@1713"]
+    assert _active_parents(graph, "S", 1899) == ["S→M", "S→R"]
+    assert _active_parents(graph, "V", 2026) == ["V→M"]
+    assert _active_parents(graph, "C@1713", 1899) == ["C@1713→V"]
+    assert _active_parents(graph, "C@1713", 1900) == []
+
+
+def test_every_kind_round_trips_and_is_required():
+    assert {region["kind"] for region in _fixture()["regions"]} == {
+        "macro_region",
+        "country",
+        "subdivision",
+        "cultural_region",
+        "city",
+    }
+    for region in _fixture()["regions"]:
+        broken = _fixture()
+        del _region_by_id(broken, region["id"])["kind"]
+        assert first_error("region_map_graph", broken) is not None
+
+
+@pytest.mark.parametrize("kind", [None, "continent", "historical_region"])
+def test_null_or_unknown_kind_is_rejected(kind):
+    graph = _fixture()
+    _region_by_id(graph, "A")["kind"] = kind
+    assert first_error("region_map_graph", graph) is not None
+
+
+@pytest.mark.parametrize("bound", ["startYear", "endYear"])
+@pytest.mark.parametrize("value", [None, 1713])
+def test_parent_reference_with_a_bound_is_rejected_even_when_null(bound, value):
+    graph = _fixture()
+    _region_by_id(graph, "A")["parents"][0][bound] = value
+    assert first_error("region_map_graph", graph) is not None
+
+
+def test_combined_errors_come_in_a_stable_order():
+    graph = _fixture()
+    _region_by_id(graph, "A")["parents"] = [_parent("world", "cultural")]
+    _region_by_id(graph, "C@1713")["parents"] = [_parent("C")]
+    _region_by_id(graph, "S")["parents"] = []
+    assert _errors(graph) == [
+        "A.parents[0]: a country must not be a child of world",
+        "C@1713.parents: no parent covers [1713, 1900)",
+        "C@1713.parents[0]: effective interval [1713, 1713) to C is empty",
+        "S.parents: no parent covers [1600, 2027)",
     ]
 
-    assert _errors(_graph(regions)) == []
+
+def test_duplicate_parent_entry_is_rejected_by_the_schema():
+    graph = _fixture()
+    _region_by_id(graph, "A")["parents"] = [_parent("M", "cultural"), _parent("M", "cultural")]
+    assert first_error("region_map_graph", graph) is not None
 
 
-def test_simultaneous_parents_and_roles_are_valid():
-    regions = [
-        _region("W", parents=[_parent("world")]),
-        _region("C", parents=[_parent("world", "cultural")]),
-        _region("X", parents=[_parent("W"), _parent("C", "cultural")]),
-        _region("Y", parents=[_parent("W", "point"), _parent("C", "cultural")]),
-    ]
-
-    assert _errors(_graph(regions)) == []
+def test_world_takes_only_macro_regions_and_cultural_regions():
+    graph = _fixture()
+    _region_by_id(graph, "C")["parents"] = [_parent("world", "cultural")]
+    assert "C.parents[0]: a subdivision must not be a child of world" in _errors(graph)
 
 
-def test_end_only_and_shared_or_undrawn_regions_are_valid():
-    regions = [
-        _region("A", start=None, end=1713, parents=[_parent("world")]),
-        _region("X", parents=[_parent("A"), _parent("world", start=1713)], drawingId=None, bbox=None, centroid=None),
-        _region("Y", parents=[_parent("world")], drawingId="drawing-X", bbox=[0, 0, 1, 1], centroid=[0.5, 0.5]),
-    ]
-
-    assert _errors(_graph(regions)) == []
+def test_world_takes_no_political_parent():
+    graph = _fixture()
+    _region_by_id(graph, "M")["parents"] = [_parent("world", "political")]
+    assert "M.parents[0]: the world only takes cultural parents, got political" in _errors(graph)
 
 
-def test_disjoint_political_cycle_is_valid():
-    regions = [
-        _region("A", parents=[_parent("B", end=1700), _parent("world", start=1700)]),
-        _region("B", parents=[_parent("world", end=1700), _parent("A", start=1700)]),
-    ]
-
-    assert _errors(_graph(regions)) == []
+def test_point_relation_is_reserved_for_cities():
+    graph = _fixture()
+    _region_by_id(graph, "V")["parents"] = [_parent("M", "point")]
+    assert _errors(graph) == ["V.parents[0]: relation point is reserved for cities, not country"]
 
 
-def test_overlapping_political_cycle_is_rejected():
-    regions = [
-        _region("A", parents=[_parent("B")]),
-        _region("B", parents=[_parent("A")]),
-    ]
-
-    errors = _errors(_graph(regions))
-
-    assert any("makes a cycle" in error for error in errors)
+def test_city_takes_only_point_parents():
+    graph = _fixture()
+    _region_by_id(graph, "P")["parents"] = [_parent("C", "point"), _parent("C@1713", "political")]
+    assert _errors(graph) == ["P.parents[1]: a city takes only point parents, got political"]
 
 
-@pytest.mark.parametrize(
-    ("regions", "expected"),
-    [
-        (
-            [_region("A", parents=[_parent("world")]), _region("A", parents=[_parent("world")])],
-            "is listed twice",
-        ),
-        ([_region("world", parents=[_parent("world")])], "world is reserved"),
-        ([_region("A", parents=[_parent("Z")])], "parent 'Z' is not a region"),
-        ([_region("A", parents=[_parent("A")])], "must not be its own parent"),
-        (
-            [_region("A", parents=[_parent("world", "point")])],
-            "the world only takes political or cultural parents, got point",
-        ),
-        (
-            [_region("A", start=1800, end=1700, parents=[_parent("world")])],
-            "lifespan [1800, 1700) is empty or reversed",
-        ),
-        ([_region("A", parents=[_parent("world", start=1800, end=1700)])], "edge [1800, 1700) is empty or reversed"),
-        ([_region("A", end=1700, parents=[_parent("world", start=1700)])], "effective interval [1700, 1700) to world"),
-        ([_region("A", parents=[_parent("world", start=1700, end=1700)])], "edge [1700, 1700) is empty or reversed"),
-    ],
-)
-def test_invalid_region_or_edge_is_rejected(regions, expected):
-    errors = _errors(_graph(regions))
-
-    assert any(expected in error for error in errors), errors
+def test_country_and_subdivision_may_share_a_macro_region():
+    graph = _fixture()
+    assert _active_parents(graph, "V", 1800) == ["V→M"]
+    assert _active_parents(graph, "S", 1800) == ["S→M", "S→R"]
 
 
-def test_inverted_selector_bounds_are_rejected():
-    errors = _errors(_graph([_region("A", parents=[_parent("world")])], minYear=2000, maxYear=1600))
-
-    assert errors == ["minYear 2000 is after maxYear 1600"]
-
-
-def test_unknown_genre_home_is_rejected():
-    errors = _errors(_graph([_region("A", parents=[_parent("world")])], genreHomes={"genre-x": ["Z"]}))
-
-    assert errors == ["genreHomes name unknown regions: Z"]
-
-
-def test_overview_must_be_a_non_tradition_genre_of_its_region():
-    region = _region(
-        "A",
-        parents=[_parent("world")],
-        overviewItemId="genre-x",
-        genres=[{"itemId": "genre-x", "relation": "tradition"}],
-    )
-
-    errors = _errors(_graph([region]))
-
-    assert any("overviewItemId 'genre-x' must be one of its non-tradition genres" in error for error in errors)
+def test_undrawn_and_end_only_regions_are_valid():
+    graph = _fixture()
+    assert _region_by_id(graph, "S")["drawingId"] is None
+    _region_by_id(graph, "A")["startYear"] = None
+    assert _errors(graph) == []
 
 
 def test_drawing_must_be_all_null_or_all_set():
-    errors = _errors(_graph([_region("A", parents=[_parent("world")], bbox=None)]))
-
-    assert errors == ["drawingId, bbox and centroid must be all null (undrawn) or all set"]
-
-
-def test_gap_after_the_last_parent_is_rejected():
-    regions = [_region("A", parents=[_parent("world", end=1800)])]
-
-    assert _errors(_graph(regions)) == ["no parent covers [1800, 2001)"]
+    graph = _fixture()
+    _region_by_id(graph, "S")["bbox"] = [0, 0, 1, 1]
+    assert _errors(graph) == ["S.drawingId: drawingId, bbox and centroid must be all null (undrawn) or all set"]
 
 
-def test_gap_before_the_first_parent_is_rejected():
-    regions = [_region("A", parents=[_parent("world", start=1700)])]
-
-    assert _errors(_graph(regions)) == ["no parent covers [1600, 1700)"]
-
-
-def test_region_without_any_parent_is_rejected():
-    regions = [_region("A")]
-
-    assert _errors(_graph(regions)) == ["no parent covers [1600, 2001)"]
+def test_inverted_lifespan_is_rejected():
+    graph = _fixture()
+    _region_by_id(graph, "C")["endYear"] = 1500
+    assert "C.span: lifespan [1600, 1500) is empty or reversed" in _errors(graph)
 
 
-def test_gap_outside_the_selector_window_is_not_an_error():
-    regions = [_region("A", parents=[_parent("world", end=1800)])]
-
-    assert _errors(_graph(regions, maxYear=1799)) == []
-
-
-def test_world_and_non_world_political_parents_may_not_overlap():
-    regions = [
-        _region("A", parents=[_parent("world")]),
-        _region("X", parents=[_parent("world"), _parent("A", start=1700)]),
-    ]
-
-    errors = _errors(_graph(regions))
-
-    assert errors == ["political world and non-world parents overlap at 1700"]
+def test_region_without_a_parent_in_a_past_year_is_rejected():
+    graph = _fixture()
+    graph["regions"].append(_region("E", "subdivision", start=2016, parents=[_parent("M", "cultural")]))
+    graph["regions"].append(_region("D", "subdivision", start=1790, parents=[_parent("E")]))
+    assert "D.parents: no parent covers [1790, 2016)" in _errors(graph)
 
 
-def test_same_parent_and_relation_may_not_overlap():
-    regions = [
-        _region("A", parents=[_parent("world")]),
-        _region("X", parents=[_parent("A", end=1800), _parent("A", start=1700)]),
-    ]
+def test_higher_parent_kept_next_to_a_nearer_one_is_valid():
+    graph = _fixture()
+    graph["regions"].append(_region("E", "subdivision", start=2016, parents=[_parent("M", "cultural")]))
+    graph["regions"].append(_region("D", "subdivision", start=1790, parents=[_parent("A"), _parent("E")]))
+    assert _errors(graph) == []
 
-    errors = _errors(_graph(regions))
 
-    assert errors == ["overlaps another political parent edge to A"]
+def test_gap_between_two_parents_is_rejected():
+    graph = _fixture()
+    _region_by_id(graph, "A")["endYear"] = 1700
+    graph["regions"].append(_region("D", "subdivision", start=1600, parents=[_parent("A")]))
+    assert "D.parents: no parent covers [1700, 2027)" in _errors(graph)
+
+
+def test_cycle_through_nodes_is_rejected_whatever_the_years():
+    graph = _graph(
+        [
+            _region("A", "country", parents=[_parent("B")]),
+            _region("B", "country", parents=[_parent("A")]),
+        ]
+    )
+    assert "B.parents[0]: political parent A makes a cycle at 1600" in _errors(graph)
+
+
+def test_cycle_limited_to_one_period_is_rejected():
+    graph = _graph(
+        [
+            _region("A", "country", parents=[_parent("M", "cultural"), _parent("B")]),
+            _region("B", "country", start=1700, end=1800, parents=[_parent("A")]),
+            _region("M", "macro_region", parents=[_parent("world", "cultural")]),
+        ]
+    )
+    assert _errors(graph) == ["B.parents[0]: political parent A makes a cycle at 1700"]
+
+
+def test_links_that_never_hold_together_are_not_a_cycle():
+    macro = _parent("M", "cultural")
+    graph = _graph(
+        [
+            _region("A", "country", start=1600, end=1700, parents=[_parent("B"), macro]),
+            _region("B", "country", parents=[_parent("C"), macro]),
+            _region("C", "country", start=1800, parents=[_parent("D"), macro]),
+            _region("D", "country", parents=[_parent("A"), macro]),
+            _region("M", "macro_region", parents=[_parent("world", "cultural")]),
+        ]
+    )
+    assert _errors(graph) == []
+
+
+def test_two_periods_of_a_region_may_have_two_kinds():
+    graph = _fixture()
+    _region_by_id(graph, "C@1713")["kind"] = "country"
+    assert _errors(graph) == []
+
+
+def test_unresolved_lineage_member_is_rejected():
+    graph = _fixture()
+    _region_by_id(graph, "C@1713")["members"][0]["id"] = "C@1500"
+    assert _errors(graph) == ["C@1713.members: member 'C@1500' is not a region"]
+
+
+def test_cultural_region_inside_an_administrative_chain_is_valid():
+    graph = _graph(
+        [
+            _region("Q12130", "subdivision", parents=[_parent("Q327", "cultural"), _parent("Q212429")]),
+            _region("Q327", "cultural_region", parents=[_parent("Q212429", "cultural")]),
+            _region("Q212429", "subdivision", parents=[_parent("Q142")]),
+            _region("Q142", "country", parents=[_parent("Q46", "cultural")]),
+            _region("Q46", "macro_region", parents=[_parent("world", "cultural")]),
+        ]
+    )
+    assert _errors(graph) == []
 
 
 def test_errors_do_not_depend_on_region_order():
-    regions = [
-        _region("Q2", parents=[_parent("Q2")]),
-        _region("Q1", parents=[_parent("Q1")]),
-    ]
-
-    assert _errors(_graph(regions)) == _errors(_graph(list(reversed(regions))))
-
-
-def test_composition_relation_is_rejected_by_the_schema():
-    graph = _graph([_region("A", parents=[_parent("world", "composition")])])
-
-    assert first_error("region_map_graph", graph) is not None
+    graph = _fixture()
+    graph["regions"].reverse()
+    assert _errors(graph) == []
+    _region_by_id(graph, "A")["parents"] = [_parent("world", "cultural")]
+    _region_by_id(graph, "S")["parents"] = []
+    forward = _errors(graph)
+    graph["regions"].reverse()
+    assert _errors(graph) == forward
 
 
-def test_schema_version_is_required():
-    graph = _graph([_region("A", parents=[_parent("world")])])
-    del graph["schemaVersion"]
-
-    assert first_error("region_map_graph", graph) is not None
-
-
-def test_top_level_cultural_area_without_members_is_valid():
-    regions = [_region("Z", parents=[_parent("world", "cultural")])]
-
-    assert _errors(_graph(regions)) == []
+def test_lineage_members_must_match_their_regions_and_end_with_the_region():
+    graph = _fixture()
+    _region_by_id(graph, "C@1713")["members"][1]["endYear"] = 1800
+    _region_by_id(graph, "C@1713")["members"].reverse()
+    errors = _errors(graph)
+    assert "C@1713.members: member 'C@1713' dates differ from its region" in errors
+    assert "C@1713.members: the last member must be the region itself" in errors
+    assert "C@1713.members: members are not in chronological order" in errors
 
 
-def test_nested_cultural_area_reaching_world_through_cultural_links_is_valid():
-    regions = [
-        _region("Z", parents=[_parent("world", "cultural")]),
-        _region("Z2", parents=[_parent("Z", "cultural")]),
-    ]
-
-    assert _errors(_graph(regions)) == []
+def test_unresolved_period_reference_is_rejected():
+    graph = _fixture()
+    _region_by_id(graph, "C")["periodIds"] = ["C@1500"]
+    assert _errors(graph) == ["C.periodIds: period 'C@1500' is not a region"]
 
 
-def test_area_whose_cultural_chain_ends_at_a_political_node_is_rejected():
-    regions = [
-        _region("C", parents=[_parent("world")]),
-        _region("Z", parents=[_parent("C", "cultural")]),
-    ]
-
-    errors = _errors(_graph(regions))
-
-    assert errors == ["no cultural chain to world holds for area Z at 1600"]
+def test_build_year_must_be_inside_the_selector_window():
+    graph = _fixture() | {"buildYear": 2030}
+    assert _errors(graph) == ["buildYear 2030 is outside [minYear, maxYear]"]
 
 
-def test_political_and_point_roles_may_not_overlap():
-    regions = [
-        _region("A", parents=[_parent("world")]),
-        _region("X", parents=[_parent("A"), _parent("A", "point")]),
-    ]
-
-    errors = _errors(_graph(regions))
-
-    assert errors == ["political and point parents overlap at 1600"]
+def test_selector_bounds_are_inclusive_and_coverage_runs_to_max_year_plus_one():
+    graph = _fixture()
+    _region_by_id(graph, "M")["endYear"] = 2026
+    errors = _errors(graph)
+    assert "A.parents: no parent covers [2026, 2027)" in errors
+    assert "V.parents: no parent covers [2026, 2027)" in errors
 
 
-def test_selector_upper_bound_is_inclusive_for_coverage():
-    regions = [
-        _region("A", parents=[_parent("world")]),
-        _region("X", parents=[_parent("A", end=1713)]),
-    ]
-
-    errors = _errors(_graph(regions, minYear=1713, maxYear=1713))
-
-    assert errors == ["no parent covers [1713, 1714)"]
+def test_inverted_selector_bounds_are_rejected():
+    assert "minYear 1800 is after maxYear 1700" in _errors(_fixture() | {"minYear": 1800, "maxYear": 1700})
 
 
-def test_selector_upper_bound_accepts_a_successor_in_the_bound_year():
-    regions = _transfer(_parent("A", end=1713), _parent("B", start=1713))
-
-    assert _errors(_graph(regions, minYear=1713, maxYear=1713)) == []
-
-
-def _active_political_parents(graph: dict, region_id: str, year: int) -> list[str]:
-    region = next(region for region in graph["regions"] if region["id"] == region_id)
-    return sorted(
-        parent["id"]
-        for parent in region["parents"]
-        if parent["relation"] == "political"
-        and (parent["startYear"] is None or parent["startYear"] <= year)
-        and (parent["endYear"] is None or year < parent["endYear"])
-    )
+def test_unknown_genre_home_is_rejected():
+    graph = _fixture() | {"genreHomes": {"Q1": ["Nowhere"]}}
+    assert _errors(graph) == ["Q1.genreHomes: genreHomes name unknown regions: Nowhere"]
 
 
-def test_shared_transfer_fixture_is_valid_and_gives_a_then_b():
-    graph = json.loads((FIXTURES / "transfer_1713.graph.json").read_text(encoding="utf-8"))
-
-    assert first_error("region_map_graph", graph) is None
-    assert region_map_graph_errors(graph) == []
-    assert _active_political_parents(graph, "X", 1712) == ["A"]
-    assert _active_political_parents(graph, "X", 1713) == ["B"]
+def test_overview_must_be_a_non_tradition_genre_of_its_region():
+    graph = _fixture()
+    _region_by_id(graph, "A")["overviewItemId"] = "Q2"
+    assert _errors(graph) == ["A.overviewItemId: overviewItemId 'Q2' must be one of its non-tradition genres"]
 
 
-def test_area_chain_gap_before_the_selector_window_is_not_an_error():
-    regions = [
-        _region(
-            "Z0", start=1500, parents=[_parent("world", "cultural", end=1550), _parent("world", "cultural", start=1560)]
-        ),
-        _region("Z", start=1500, parents=[_parent("Z0", "cultural")]),
-    ]
-
-    assert _errors(_graph(regions, minYear=1600, maxYear=2000)) == []
-
-
-def test_area_chain_broken_at_the_selector_start_is_reported_there():
-    regions = [
-        _region(
-            "Z0",
-            start=1500,
-            parents=[_parent("world", "cultural", end=1550), _parent("world", "political", start=1550)],
-        ),
-        _region("Z", start=1500, parents=[_parent("Z0", "cultural")]),
-    ]
-
-    assert _errors(_graph(regions, minYear=1600, maxYear=2000)) == [
-        "no cultural chain to world holds for area Z at 1600"
-    ]
+def test_duplicate_region_id_is_rejected():
+    graph = _fixture()
+    graph["regions"].append(_region("A", "country", parents=[_parent("M", "cultural")]))
+    assert "A.id: is listed twice" in _errors(graph)
 
 
 OSM_CREDIT = {
@@ -377,33 +362,29 @@ def _sources(credits: list[dict], database_license: dict | None = ODBL_LICENSE) 
     }
 
 
-def _transfer_graph(**overrides) -> dict:
-    return _graph(_transfer(_parent("A", end=1713), _parent("B", start=1713)), **overrides)
-
-
 def test_sources_are_required_in_version_two():
-    graph = _transfer_graph()
+    graph = _fixture()
     del graph["sources"]
     assert first_error("region_map_graph", graph) is not None
 
 
 def test_valid_sources_pass_in_version_two():
-    assert _errors(_transfer_graph(sources=_sources([OSM_CREDIT, NATURAL_EARTH_CREDIT]))) == []
+    assert _errors(_fixture() | {"sources": _sources([OSM_CREDIT, NATURAL_EARTH_CREDIT])}) == []
 
 
 def test_duplicate_source_credit_is_refused_in_version_two():
-    assert _errors(_transfer_graph(sources=_sources([OSM_CREDIT, OSM_CREDIT]))) == [
+    assert _errors(_fixture() | {"sources": _sources([OSM_CREDIT, OSM_CREDIT])}) == [
         "sources.geography.credits: duplicate credit © OpenStreetMap contributors"
     ]
 
 
 def test_source_credits_must_be_sorted_in_version_two():
-    assert _errors(_transfer_graph(sources=_sources([NATURAL_EARTH_CREDIT, OSM_CREDIT]))) == [
+    assert _errors(_fixture() | {"sources": _sources([NATURAL_EARTH_CREDIT, OSM_CREDIT])}) == [
         "sources.geography.credits: not sorted"
     ]
 
 
 def test_odbl_credit_requires_database_license_in_version_two():
-    assert _errors(_transfer_graph(sources=_sources([OSM_CREDIT], database_license=None))) == [
+    assert _errors(_fixture() | {"sources": _sources([OSM_CREDIT], database_license=None)}) == [
         "sources.geography.databaseLicense must be ODbL-1.0 iff an ODbL-1.0 credit is listed"
     ]

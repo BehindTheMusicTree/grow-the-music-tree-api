@@ -6,7 +6,7 @@ import { zRegionMapGraphRegion } from './zRegionMapGraphRegion.js';
 import { zRegionMapGraphSources } from './zRegionMapGraphSources.js';
 
 /**
- * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
+ * Region map graph (import, dated): the whole temporal graph with one fixed kind per entity, undated parent references, no reverse lists
  */
 export const zRegionMapGraph = z.object({
     sources: zRegionMapGraphSources,

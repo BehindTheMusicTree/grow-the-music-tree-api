@@ -3105,7 +3105,7 @@ export type RegionMapZone = unknown & {
 };
 
 /**
- * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
+ * Region map graph (import, dated): the whole temporal graph with one fixed kind per entity, undated parent references, no reverse lists
  */
 export type RegionMapGraph = {
     sources: RegionMapGraphSources;
@@ -3162,16 +3162,21 @@ export type RegionMapGraphGenre = {
     relation: 'global' | 'regional' | 'tradition';
 };
 
+/**
+ * An undated parent reference: the link holds while both regions exist. Bounds are never stored on a link.
+ */
 export type RegionMapGraphParent = {
     id: string;
     relation: 'political' | 'cultural' | 'point';
-    startYear: number | null;
-    endYear: number | null;
 };
 
 export type RegionMapGraphRegion = {
     id: string;
     name: string;
+    /**
+     * Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession.
+     */
+    kind: 'macro_region' | 'country' | 'subdivision' | 'cultural_region' | 'city';
     isoCode?: string;
     startYear: number | null;
     endYear: number | null;
@@ -5805,7 +5810,7 @@ export type GrowResponseCriteriaDetailed = {
 };
 
 /**
- * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
+ * Region map graph (import, dated): the whole temporal graph with one fixed kind per entity, undated parent references, no reverse lists
  */
 export type GrowResponseRegionMapGraph = {
     sources: GrowResponseRegionMapGraphSources;
@@ -5853,6 +5858,10 @@ export type GrowResponseRegionMapGraphSources = {
 export type GrowResponseRegionMapGraphRegion = {
     id: string;
     name: string;
+    /**
+     * Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession.
+     */
+    kind: string;
     isoCode?: string;
     startYear: number | null;
     endYear: number | null;
@@ -5879,11 +5888,12 @@ export type GrowResponseRegionMapGraphRegion = {
     drawingId: string | null;
 };
 
+/**
+ * An undated parent reference: the link holds while both regions exist. Bounds are never stored on a link.
+ */
 export type GrowResponseRegionMapGraphParent = {
     id: string;
     relation: string;
-    startYear: number | null;
-    endYear: number | null;
 };
 
 export type GrowResponseRegionMapGraphLineageMember = {

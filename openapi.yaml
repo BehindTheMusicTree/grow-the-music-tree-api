@@ -12997,8 +12997,8 @@ components:
             centroid:
               type: array
     RegionMapGraph:
-      title: 'Region map graph (import, dated): the whole temporal graph; no intrinsic
-        region kind, no reverse lists'
+      title: 'Region map graph (import, dated): the whole temporal graph with one
+        fixed kind per entity, undated parent references, no reverse lists'
       type: object
       additionalProperties: false
       required:
@@ -13163,11 +13163,11 @@ components:
     RegionMapGraph_parent:
       type: object
       additionalProperties: false
+      description: 'An undated parent reference: the link holds while both regions
+        exist. Bounds are never stored on a link.'
       required:
       - id
       - relation
-      - startYear
-      - endYear
       properties:
         id:
           type: string
@@ -13178,14 +13178,6 @@ components:
           - political
           - cultural
           - point
-        startYear:
-          type:
-          - integer
-          - 'null'
-        endYear:
-          type:
-          - integer
-          - 'null'
     RegionMapGraph_region:
       type: object
       additionalProperties: false
@@ -13198,6 +13190,7 @@ components:
       - genres
       - id
       - inheritedOverviewItemId
+      - kind
       - name
       - overviewItemId
       - parents
@@ -13210,6 +13203,16 @@ components:
         name:
           type: string
           minLength: 1
+        kind:
+          type: string
+          enum:
+          - macro_region
+          - country
+          - subdivision
+          - cultural_region
+          - city
+          description: Fixed for the entity's lifespan; a change of kind needs distinct
+            dated entities linked by succession.
         isoCode:
           type: string
           pattern: ^[A-Z]{2}$
@@ -13223,6 +13226,7 @@ components:
           - 'null'
         parents:
           type: array
+          uniqueItems: true
           items:
             $ref: '#/components/schemas/RegionMapGraph_parent'
         periodIds:
