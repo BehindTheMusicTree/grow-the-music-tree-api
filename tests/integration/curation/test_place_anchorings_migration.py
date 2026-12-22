@@ -151,6 +151,24 @@ class TestPlaceAnchoringsFromRegional(TestCase):
 
         assert self.entries.filter(list_name=migration.TARGET_LIST).count() == 1
 
+    def test_backwards_keeps_a_prohibition_that_predates_0221_and_a_curator_rewrote(self):
+        self._snapshot([{"id": PLACE, "overviewItemId": OVERVIEW, "note": "rewritten prohibit"}])
+        self._regional("Q1", OVERVIEW)
+        rule = self.rules.create(
+            relation="classification", item_id="Q1", target_item_id=OVERVIEW, action="prohibit", decision_id="curator-0"
+        )
+        migration.forwards(self.apps, None)
+        before = json.dumps({"decision_id": rule.decision_id, "reason": rule.reason})
+        self.rules.filter(pk=rule.pk).update(decision_id="curator-1", reason="curator decision")
+        HistoryEntry.objects.record(
+            GenreEdgeRule.objects.get(pk=rule.pk), action=HistoryAction.UPDATED, actor=None, old_value=before
+        )
+
+        migration.backwards(self.apps, self.editor)
+
+        assert not self.entries.filter(list_name=migration.TARGET_LIST).exists()
+        assert self.rules.filter(decision_id="curator-1", action="prohibit").exists()
+
 
 class TestPlaceAnchoringsReversal(TestCase):
     """Each field the reversal relies on: a change to any of them refuses it, and nothing is removed."""
