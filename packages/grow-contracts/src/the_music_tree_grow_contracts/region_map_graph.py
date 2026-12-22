@@ -102,6 +102,8 @@ def _check_lineage(region: dict[str, Any], nodes: dict[str, dict[str, Any]], rep
         if period_id not in nodes:
             report(region_id, "periodIds", f"period {period_id!r} is not a region")
     members = region.get("members", [])
+    if len({member["id"] for member in members}) != len(members):
+        report(region_id, "members", "lists a member twice")
     for member in members:
         node = nodes.get(member["id"])
         if node is None:
@@ -138,8 +140,7 @@ def _check_edges(nodes: dict[str, dict[str, Any]], report: Report) -> list[_Edge
             if parent_id == WORLD:
                 if relation != CULTURAL:
                     report(region_id, field, f"the world only takes cultural parents, got {relation}")
-                    continue
-                if kind not in WORLD_KINDS:
+                elif kind not in WORLD_KINDS:
                     report(region_id, field, f"a {kind} must not be a child of world")
             if relation == POINT and kind != CITY:
                 report(region_id, field, f"relation point is reserved for cities, not {kind}")

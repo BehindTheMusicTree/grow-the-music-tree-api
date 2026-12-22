@@ -152,7 +152,7 @@ def test_world_takes_only_macro_regions_and_cultural_regions():
 def test_world_takes_no_political_parent():
     graph = _fixture()
     _region_by_id(graph, "M")["parents"] = [_parent("world", "political")]
-    assert "M.parents[0]: the world only takes cultural parents, got political" in _errors(graph)
+    assert _errors(graph) == ["M.parents[0]: the world only takes cultural parents, got political"]
 
 
 def test_point_relation_is_reserved_for_cities():
@@ -177,6 +177,7 @@ def test_undrawn_and_end_only_regions_are_valid():
     graph = _fixture()
     assert _region_by_id(graph, "S")["drawingId"] is None
     _region_by_id(graph, "A")["startYear"] = None
+    _region_by_id(graph, "A")["endYear"] = 2000
     assert _errors(graph) == []
 
 
@@ -208,9 +209,10 @@ def test_higher_parent_kept_next_to_a_nearer_one_is_valid():
 
 def test_gap_between_two_parents_is_rejected():
     graph = _fixture()
-    _region_by_id(graph, "A")["endYear"] = 1700
-    graph["regions"].append(_region("D", "subdivision", start=1600, parents=[_parent("A")]))
-    assert "D.parents: no parent covers [1700, 2027)" in _errors(graph)
+    graph["regions"].append(_region("E", "subdivision", start=1600, end=1700, parents=[_parent("M", "cultural")]))
+    graph["regions"].append(_region("F", "subdivision", start=1750, parents=[_parent("M", "cultural")]))
+    graph["regions"].append(_region("D", "subdivision", start=1600, parents=[_parent("E"), _parent("F")]))
+    assert _errors(graph) == ["D.parents: no parent covers [1700, 1750)"]
 
 
 def test_cycle_through_nodes_is_rejected_whatever_the_years():
@@ -284,6 +286,16 @@ def test_errors_do_not_depend_on_region_order():
     assert _errors(graph) == forward
 
 
+def test_lineage_member_listed_twice_is_rejected():
+    graph = _fixture()
+    _region_by_id(graph, "C@1713")["members"] = [
+        _region_by_id(graph, "C@1713")["members"][0],
+        _region_by_id(graph, "C@1713")["members"][0],
+        _region_by_id(graph, "C@1713")["members"][1],
+    ]
+    assert _errors(graph) == ["C@1713.members: lists a member twice"]
+
+
 def test_lineage_members_must_match_their_regions_and_end_with_the_region():
     graph = _fixture()
     _region_by_id(graph, "C@1713")["members"][1]["endYear"] = 1800
@@ -292,6 +304,12 @@ def test_lineage_members_must_match_their_regions_and_end_with_the_region():
     assert "C@1713.members: member 'C@1713' dates differ from its region" in errors
     assert "C@1713.members: the last member must be the region itself" in errors
     assert "C@1713.members: members are not in chronological order" in errors
+
+
+def test_valid_period_reference_is_accepted():
+    graph = _fixture()
+    _region_by_id(graph, "C@1713")["periodIds"] = ["C"]
+    assert _errors(graph) == []
 
 
 def test_unresolved_period_reference_is_rejected():
