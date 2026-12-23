@@ -399,6 +399,17 @@ def test_does_not_wait_for_another_run(tmp_path, monkeypatch, capsys):
     assert "develop: skip (last run is in_progress)" in capsys.readouterr().out
 
 
+def test_fails_when_the_source_run_chain_expired_before_the_retry(tmp_path, monkeypatch, capsys):
+    gh = FakeGh(tmp_path, monkeypatch)
+    source_run(monkeypatch, gh, run())
+    gh.marker(marker(since="2000-01-01T00:00:00Z"))
+
+    assert retry.main() == 1
+
+    assert gh.posts() == []
+    assert "::error::develop: deferred since 2000-01-01T00:00:00Z, over 24 hours ago" in capsys.readouterr().out
+
+
 def test_fails_fast_on_a_non_numeric_source_run_id(tmp_path, monkeypatch, capsys):
     FakeGh(tmp_path, monkeypatch)
     monkeypatch.setenv("SOURCE_RUN_ID", "abc")

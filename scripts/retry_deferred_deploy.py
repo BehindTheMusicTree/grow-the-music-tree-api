@@ -125,7 +125,11 @@ def decide(repo: str, branch: str, now: datetime, source_run_id: int | None = No
     except ValueError:
         raise Skip("marker deferred_since is not a YYYY-MM-DDTHH:MM:SSZ timestamp") from None
     if now - first_deferral > CHAIN_MAX_AGE:
-        raise Skip(f"deferred since {since}, over 24 hours ago: retry by hand")
+        reason = f"deferred since {since}, over 24 hours ago: retry by hand"
+        # The run that started this retry expired between its record and now: only a failed retry alerts it.
+        if run["id"] == source_run_id:
+            raise RuntimeError(reason)
+        raise Skip(reason)
     expected = {"branch": branch, "sha": head, "run_id": run["id"], "run_attempt": run["run_attempt"]}
     if {k: v for k, v in marker.items() if k != "deferred_since"} != expected:
         raise Skip(f"marker {marker} does not match the last run {expected}")
