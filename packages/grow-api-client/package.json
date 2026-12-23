@@ -13,7 +13,8 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./root-contract.json": "./dist/root-contract.json"
   },
   "files": [
     "dist"
@@ -32,7 +33,7 @@
   },
   "scripts": {
     "generate": "tsc --ignoreConfig --strict --types node --skipLibCheck --module NodeNext --target ES2022 --noEmit openapi-ts.config.ts && tsc --ignoreConfig --strict --types node --skipLibCheck --module NodeNext --target ES2022 --noEmit --allowImportingTsExtensions split-zod.ts && openapi-ts && node split-zod.ts",
-    "build": "tsc && node --input-type=module -e \"import { copyFileSync } from 'node:fs'; copyFileSync('../../LICENSE', 'dist/LICENSE')\"",
+    "build": "tsc && node --input-type=module -e \"import { copyFileSync } from 'node:fs'; copyFileSync('../../LICENSE', 'dist/LICENSE'); copyFileSync('root-contract.json', 'dist/root-contract.json')\"",
     "typecheck": "tsc --noEmit",
     "test": "node --test"
   }

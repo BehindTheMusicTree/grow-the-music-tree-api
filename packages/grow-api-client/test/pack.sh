@@ -15,6 +15,7 @@ import {
   zV1GenealogyRetrieveResponse,
   zV1GenresHistoryListResponse,
 } from "@behindthemusictree/grow-api";
+import rootContract from "@behindthemusictree/grow-api/root-contract.json" with { type: "json" };
 
 const lineage: CriteriaAscendant = zCriteriaAscendant.parse({
   ascendant: { uuid: "1df64597-541c-41d8-9d0b-a8c7c25e9a29", name: "Rock music" },
@@ -30,6 +31,9 @@ const regionLabel: string | undefined = genealogy.regions[0]?.label;
 // @ts-expect-error A genealogy response requires arrays for its regions.
 const invalid: V1GenealogyRetrieveResponse = { ...genealogy, regions: 1 };
 if (history.length !== 0 || typeof zV1GenealogyRetrieveResponse.parse !== "function") throw new Error("Package exports failed");
+if (rootContract.schemaVersion !== 1 || !rootContract.roots.some((root) => root.role === "world")) {
+  throw new Error("Root contract export failed");
+}
 TS
 # Use the package's compiler against the installed package and its declarations.
 pnpm exec tsc --ignoreConfig --strict --module NodeNext --noEmit "$destination/consumer/contract.mts"

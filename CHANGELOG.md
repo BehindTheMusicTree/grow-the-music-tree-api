@@ -121,6 +121,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- `@behindthemusictree/grow-api` exports `root-contract.json`, a versioned snapshot of the official roots of the reference tree generated from `GET /v1/genres/graph/roots/` by `packages/grow-api-client/release/root-contract.mjs`, which refuses a missing or invalid root (#840). Covered by `test/root-contract.test.mjs` and `test/pack.sh`.
 - Public `GET /v1/genres/graph/roots/` lists the official roots of the reference tree by `tmtId`: the graph's global roots (`role: global`) and World music (`role: world`), with the official roots the tree lacks (`missingRoots`) and the other roots it has (`unexpectedRoots`) (#840).
 - CI job `api-schema` fails when `openapi.yaml` breaks the contract of the last release and the client release plan does not announce a new major; removing a route, parameter or field counts, deprecated or not, while new response fields and enum values pass (#785, `tests/unit/test_openapi_breaking.py`, procedure in `CONTRIBUTING.md`).
 - `/health/` reports the development version of a `develop` build (`19.0.0-dev.g<sha7>` ahead of the release plan, `<pyproject>+dev.g<sha7>` otherwise), and `main` builds keep the pyproject version. A release-version job on PRs to `main` fails unless `pyproject.toml`, `.github/api-client-release-plan.json` and the client package agree (#918).
