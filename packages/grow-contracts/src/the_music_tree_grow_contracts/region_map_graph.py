@@ -10,7 +10,7 @@ for cities). The world takes only cultural parents, and only macro-regions and c
 """
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from math import inf
 from typing import Any
@@ -67,7 +67,7 @@ def region_map_graph_errors(graph: dict[str, Any]) -> list[str]:
         if _is_empty(region["startYear"], region["endYear"]):
             report(region["id"], "span", _span_message("lifespan", region["startYear"], region["endYear"]))
     edges = _check_edges(nodes, report)
-    _check_coverage(graph, nodes, edges, report)
+    _check_coverage(graph, nodes, report)
     _check_cycles(edges, report)
     findings.sort(key=lambda finding: finding[0])
     return [message for _, message in findings] + region_map_sources_errors(graph["sources"])
@@ -146,13 +146,7 @@ def _check_edges(nodes: dict[str, dict[str, Any]], report: Report) -> list[_Edge
                 report(region_id, field, f"relation point is reserved for cities, not {kind}")
             if kind == CITY and relation != POINT:
                 report(region_id, field, f"a city takes only point parents, got {relation}")
-            starts = [region["startYear"]]
-            ends = [region["endYear"]]
-            if parent_id != WORLD:
-                starts.append(nodes[parent_id]["startYear"])
-                ends.append(nodes[parent_id]["endYear"])
-            start = max((s for s in starts if s is not None), default=-inf)
-            end = min((e for e in ends if e is not None), default=inf)
+            start, end = _active_interval(region, None if parent_id == WORLD else nodes[parent_id])
             if start >= end:
                 report(region_id, field, f"effective interval [{_year(start)}, {_year(end)}) to {parent_id} is empty")
                 continue
@@ -160,31 +154,64 @@ def _check_edges(nodes: dict[str, dict[str, Any]], report: Report) -> list[_Edge
     return edges
 
 
-def _check_coverage(
-    graph: dict[str, Any], nodes: dict[str, dict[str, Any]], edges: list[_Edge], report: Report
-) -> None:
+def parent_coverage_gaps(
+    regions: Iterable[Mapping[str, Any]], *, min_year: int, max_year: int
+) -> dict[str, list[tuple[int, int]]]:
+    """The `[start, end)` year ranges of each region without an active parent, chronological, by region id.
+
+    Only `id`, `startYear`, `endYear` and `parents[].id` are read, so it applies before a graph exists. A link holds
+    while both regions exist. The selector bounds are inclusive, so coverage runs to `max_year + 1`. Self links, unknown
+    parents and empty intervals cover nothing. Regions without a gap are absent; a duplicate id raises `ValueError`.
+    """
+    nodes: dict[str, Mapping[str, Any]] = {}
+    for region in regions:
+        if region["id"] in nodes:
+            raise ValueError(f"region {region['id']!r} is listed twice")
+        nodes[region["id"]] = region
+    gaps: dict[str, list[tuple[int, int]]] = {}
+    for region_id, region in nodes.items():
+        cursor = min_year if region["startYear"] is None else max(region["startYear"], min_year)
+        end = max_year + 1 if region["endYear"] is None else min(region["endYear"], max_year + 1)
+        intervals = sorted(
+            _active_interval(region, None if parent["id"] == WORLD else nodes[parent["id"]])
+            for parent in region["parents"]
+            if parent["id"] != region_id and (parent["id"] == WORLD or parent["id"] in nodes)
+        )
+        ranges: list[tuple[int, int]] = []
+        for start, stop in intervals:
+            if start >= stop:
+                continue
+            if cursor >= end or start >= end:
+                break
+            if start > cursor:
+                ranges.append((cursor, int(start)))
+            cursor = int(min(max(cursor, stop), end))
+        if cursor < end:
+            ranges.append((cursor, end))
+        if ranges:
+            gaps[region_id] = ranges
+    return gaps
+
+
+def _active_interval(child: Mapping[str, Any], parent: Mapping[str, Any] | None) -> tuple[float, float]:
+    """The years a link holds: the intersection of both lifespans, `parent` being None for the world."""
+    ends = [child] if parent is None else [child, parent]
+    return (
+        max((region["startYear"] for region in ends if region["startYear"] is not None), default=-inf),
+        min((region["endYear"] for region in ends if region["endYear"] is not None), default=inf),
+    )
+
+
+def _check_coverage(graph: dict[str, Any], nodes: dict[str, dict[str, Any]], report: Report) -> None:
     """Each selectable year a region exists must have a parent: at least one of its parent edges holds then.
 
-    The selector bounds are inclusive, so coverage runs to `maxYear + 1`, past years included. A gap is curated upstream
-    (attach the region to the nearest entity that exists then), never tolerated by the contract.
+    A gap is curated upstream (attach the region to the nearest entity that exists then), never tolerated by the
+    contract. All gaps of a region go in one message: the importer shows only the first error.
     """
-    by_child: dict[str, list[tuple[float, float]]] = defaultdict(list)
-    for edge in edges:
-        by_child[edge.child].append((edge.start, edge.end))
-    for region_id, region in nodes.items():
-        start = max(region["startYear"] if region["startYear"] is not None else -inf, graph["minYear"])
-        end = min(region["endYear"] if region["endYear"] is not None else inf, graph["maxYear"] + 1)
-        if start >= end:
-            continue
-        intervals = sorted(by_child[region_id])
-        cursor = start
-        for edge_start, edge_end in intervals:
-            if cursor >= end or edge_start > cursor:
-                break
-            cursor = max(cursor, edge_end)
-        if cursor < end:
-            gap_end = min([end, *(edge_start for edge_start, _ in intervals if edge_start > cursor)])
-            report(region_id, "parents", f"no parent covers [{_year(cursor)}, {_year(gap_end)})")
+    gaps = parent_coverage_gaps(nodes.values(), min_year=graph["minYear"], max_year=graph["maxYear"])
+    for region_id, ranges in gaps.items():
+        listed = ", ".join(f"[{start}, {end})" for start, end in ranges)
+        report(region_id, "parents", f"no parent covers {listed}")
 
 
 def _check_cycles(edges: list[_Edge], report: Report) -> None:
