@@ -20,6 +20,8 @@ to another identity, answer 400 and change nothing.
 
 A stale `expectedRevision` answers 409, except when the body's graph and retirements equal those of the current revision (a retry of the import that produced it, whatever its `expectedRevision`): that retry answers with the current revisions and writes nothing. Restores and initial imports (`expectedRevision: null`) never take this path.
 
+The import answers 400 and writes nothing while a genre, excluded ones included, would be left without a node in the graph (its `genre_graph_id` unset and not bound by the graph). The check runs before the retry path above, so such a retry is refused too. The response lists those genres, up to a fixed number, with the rest counted.
+
 A genre created in the admin without a `wikidata_id` is adopted as a local node: it gets `wikidata_id`
 `LOCAL:<slug>`, a `genre_additions` row and a parent edge, so the pipelines recreate the node under the
 same id and this import binds it. Creating a regional or excluded genre, or a root without a parent, answers 400
