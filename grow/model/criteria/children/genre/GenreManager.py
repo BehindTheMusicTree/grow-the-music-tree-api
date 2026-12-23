@@ -34,7 +34,7 @@ from grow.curation.edges import (
 )
 from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
 from grow.curation.rows import EDGES_FILE, KEY_SEPARATOR, POP_SIDE_LIST, InvalidRow, lock_writes
-from grow.curation.rule_set import MERGE_LIST, known_kinds, merged_overviews
+from grow.curation.rule_set import MERGE_LIST, known_kinds
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
@@ -733,14 +733,10 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             .filter(active | legacy, item_id__in=item_ids)
         )
 
-    def region_lexicon(self, item_ids: set[str]) -> list[dict[str, Any]]:
+    def region_lexicon(self, item_ids: set[str], merged_overviews: dict[str, str]) -> list[dict[str, Any]]:
         """The map's resolved genres for client-side search, excluding genres under an unaccepted root. A generated
         overview merged since the map was published also serves its target under its own id."""
-        merged = {
-            source: target
-            for source, target in merged_overviews(CurationEntry.objects.all()).items()
-            if source in item_ids
-        }
+        merged = {source: target for source, target in merged_overviews.items() if source in item_ids}
         rows = list(
             self.region_map_genres(item_ids | set(merged.values()))
             .exclude(root__genre__is_unaccepted_root=True)

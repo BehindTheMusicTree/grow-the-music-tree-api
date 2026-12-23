@@ -132,10 +132,18 @@ def find_root_parent_conflicts(
     ]
 
 
+def merge_keys(entries: models.QuerySet) -> models.QuerySet:
+    """The stored keys of the merge list, unevaluated so a caller can read them within another query."""
+    return entries.filter(list_name=MERGE_LIST).values_list("key", flat=True)
+
+
+def _split_merge_keys(keys: Iterable[str]) -> list[tuple[str, str]]:
+    return [(source, target) for source, target in (key.split(KEY_SEPARATOR, 1) for key in keys)]
+
+
 def merge_pairs(entries: models.QuerySet) -> list[tuple[str, str]]:
     """Merge (source, target) pairs as stored, one read of the merge list."""
-    keys = entries.filter(list_name=MERGE_LIST).values_list("key", flat=True)
-    return [(source, target) for source, target in (key.split(KEY_SEPARATOR, 1) for key in keys)]
+    return _split_merge_keys(merge_keys(entries))
 
 
 def resolved_merges(entries: models.QuerySet) -> Resolution:
@@ -146,7 +154,12 @@ def resolved_merges(entries: models.QuerySet) -> Resolution:
 def merged_overviews(entries: models.QuerySet) -> dict[str, str]:
     """Generated overview -> the identity it was merged into. The published region map keeps naming the generated
     overview until the next pipeline run."""
-    targets = resolved_merges(entries).targets
+    return merged_overviews_from_keys(merge_keys(entries))
+
+
+def merged_overviews_from_keys(keys: Iterable[str]) -> dict[str, str]:
+    """`merged_overviews` of merge keys already read."""
+    targets = resolve_pairs(_split_merge_keys(keys)).targets
     return {source: target for source, target in targets.items() if source.startswith(GENERATED_OVERVIEW_PREFIX)}
 
 

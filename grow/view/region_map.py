@@ -2,6 +2,7 @@ import gzip
 import hashlib
 import json
 
+from django.contrib.postgres.expressions import ArraySubquery
 from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse, HttpResponseNotModified, JsonResponse
 from django.utils.http import parse_etags
@@ -11,7 +12,9 @@ from rest_framework import viewsets
 from grow.authentication.ApiKeyAuthentication import ApiKeyAuthentication
 from grow.authentication.GoogleIdTokenAuthentication import GoogleIdTokenAuthentication
 from grow.bulk_import.BulkImportRun import BulkImportRun
+from grow.curation.rule_set import merge_keys, merged_overviews_from_keys
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.region_map.RegionMapFile import RegionMapFile
@@ -125,11 +128,18 @@ class RegionMapGenresView(View):
             return HttpResponseNotModified(headers=headers)
         payload = cache.get(key)
         if payload is None:
-            body = RegionMapFile.objects.filter(pk=snapshot.checksum).values_list("body", flat=True).first()
-            if body is None:
+            # The merges come with the file: the perf gate allows no query of their own.
+            row = (
+                RegionMapFile.objects.filter(pk=snapshot.checksum)
+                .annotate(merge_keys=ArraySubquery(merge_keys(CurationEntry.objects.all())))
+                .values_list("body", "merge_keys")
+                .first()
+            )
+            if row is None:
                 return JsonResponse({"detail": "No region map file has this sha256."}, status=404)
+            body, keys = row
             item_ids = genre_item_ids(json.loads(gzip.decompress(bytes(body))))
-            payload = serialize_lexicon(Genre.objects.region_lexicon(item_ids))
+            payload = serialize_lexicon(Genre.objects.region_lexicon(item_ids, merged_overviews_from_keys(keys)))
             cache.set(key, payload, LEXICON_TTL_SECONDS)
         return JsonResponse(payload, safe=False, headers=headers)
 

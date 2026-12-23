@@ -211,13 +211,14 @@ class TestCase(AppTestCase):
     def test_merge_overview_then_lexicon_serves_target_under_both_ids(self):
         self._install()
         self._alert(candidateItemIds=[TARGET])
+        _snapshot(json.dumps(_index([_region("Q41", genres=[], overviewItemId=LOCAL)])).encode())
         assert self._merge().status_code == status.HTTP_200_OK
 
-        rows = Genre.objects.region_lexicon({LOCAL})
+        response = self.api_client.get(reverse("region-map-genres"))
 
-        assert [(row["item_id"], row["uuid"]) for row in rows] == [
-            (LOCAL, self.target.uuid),
-            (TARGET, self.target.uuid),
+        assert [(row["itemId"], row["uuid"]) for row in response.json()] == [
+            (LOCAL, str(self.target.uuid)),
+            (TARGET, str(self.target.uuid)),
         ]
 
     def test_merge_overview_then_memoised_place_graph_names_target(self):
