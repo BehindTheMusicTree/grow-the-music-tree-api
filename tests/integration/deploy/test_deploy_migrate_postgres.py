@@ -170,7 +170,7 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 sys.exit(module.main(
     [], lock_path=pathlib.Path(sys.argv[2]), manage_py=pathlib.Path(sys.argv[3]),
-    state_path=pathlib.Path(sys.argv[4]), require_mount=False, timeouts=(30.0, 10.0),
+    state_path=pathlib.Path(sys.argv[4]), require_mount=False, timeouts=(30.0, 10.0), lock_wait=0.0,
 ))
 """
 
