@@ -187,9 +187,6 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         errors["parent_entity_id"] = "Must differ from child_entity_id"
     if not errors and list_name == REGION_PARENT_LIST and parsed["child_id"] == parsed["parent_id"]:
         errors["parent_id"] = "Must differ from child_id"
-    if not errors and list_name == REGION_PARENT_LIST and parsed["start_year"] and parsed["end_year"]:
-        if int(parsed["end_year"]) <= int(parsed["start_year"]):
-            errors["end_year"] = "Must be after start_year"
     if not errors and list_name == "historical_periods" and parsed["period_entity_id"] == parsed["region_entity_id"]:
         errors["region_entity_id"] = "Must differ from period_entity_id"
     if not errors and list_name == "synthetic_overview_resolutions":
@@ -248,6 +245,15 @@ def lock_writes(queryset: models.QuerySet, *, projects_names: bool = False) -> N
     connection = connections[queryset.db]
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(%s)", [WRITE_LOCK_ID])
+
+
+LOCK_WAIT_MS = 3000
+
+
+def bound_lock_wait(queryset: models.QuerySet) -> None:
+    """Curation web writes wait at most LOCK_WAIT_MS for the write lock, then fail with CurationBusy (503)."""
+    with connections[queryset.db].cursor() as cursor:
+        cursor.execute("SELECT set_config('lock_timeout', %s, true)", [f"{LOCK_WAIT_MS}ms"])
 
 
 def find_exclusivity_conflict(
@@ -530,6 +536,28 @@ def _check_location_alias_edit(entries: models.QuerySet, parsed: ParsedRow) -> N
         raise RowConflict(str(e)) from e
 
 
+PLACE_ANCHORINGS_LIST = "place_anchorings"
+FROZEN_LISTS = {"regional_anchorings": "Frozen: use place_anchorings (#910)"}
+
+
+def find_place_anchor_errors(entries: models.QuerySet, list_name: str, parsed: ParsedRow) -> dict[str, str]:
+    """Why a `place_anchorings` row is refused: no region map yet, an unknown place, or an overview as the item."""
+    if list_name != PLACE_ANCHORINGS_LIST:
+        return {}
+    from grow.curation.place_anchoring import load_place_graph
+    from grow.curation.rule_set import known_kinds
+
+    loaded = load_place_graph()
+    if loaded is None:
+        return {"place_id": "No region map imported yet"}
+    item_id, place_id = parsed.key.split(KEY_SEPARATOR)
+    if place_id not in loaded.graph:
+        return {"place_id": f"Unknown place {place_id}"}
+    if known_kinds(entries, [item_id]).get(item_id) == "overview":
+        return {"item_id": f"{item_id} is an overview: anchor a genre on a place"}
+    return {}
+
+
 def check_upsert(
     entries: models.QuerySet,
     list_name: str,
@@ -541,8 +569,13 @@ def check_upsert(
     """Validates `row` for an upsert into `entries`: the parsed row, and the entry with its key to update, if any.
 
     Migrations pass `check_edges=False`: the edge table may not exist at their point in history."""
+    if check_edges and list_name in FROZEN_LISTS:
+        raise InvalidRow({"row": FROZEN_LISTS[list_name]})
     parsed = parse_row(list_name, row)
     lock_writes(entries, projects_names=list_name == "label_overrides")
+    anchor_errors = find_place_anchor_errors(entries, list_name, parsed)
+    if anchor_errors:
+        raise InvalidRow(anchor_errors)
     conflict = find_exclusivity_conflict(entries, list_name, parsed.key)
     if conflict:
         raise InvalidRow(
@@ -587,6 +620,11 @@ def check_edit(entries: models.QuerySet, list_name: str, row: dict[str, Any], ex
     lock_writes(entries, projects_names=list_name == "label_overrides")
     if entries.filter(list_name=list_name, key=parsed.key).exclude(pk=exclude_pk).exists():
         raise RowConflict(f"An entry with this key already exists in {list_name}")
+    if list_name in FROZEN_LISTS:
+        raise RowConflict(FROZEN_LISTS[list_name])
+    anchor_errors = find_place_anchor_errors(entries, list_name, parsed)
+    if anchor_errors:
+        raise InvalidRow(anchor_errors)
     if list_name == LOCATION_ALIASES_LIST:
         _check_location_alias_edit(entries.exclude(pk=exclude_pk), parsed)
     conflict = find_exclusivity_conflict(entries, list_name, parsed.key, exclude_pk)

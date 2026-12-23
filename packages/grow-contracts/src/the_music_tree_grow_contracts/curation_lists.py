@@ -46,11 +46,15 @@ ENTITY_ID_COLUMNS = frozenset(
         "successor_entity_id",
         "period_entity_id",
         "region_entity_id",
+        "place_id",
+        "child_id",
+        "parent_id",
     }
 )
 TRADITION_ID_COLUMNS = frozenset({"wikidata_id", "from_wikidata_id", "to_wikidata_id"})
 """Columns holding the QID of a Wikidata music tradition."""
 ISO_3166_QIDS_LIST = "iso_3166_qids"
+REGION_PARENT_LIST = "region_parent_overrides"
 QID_ENTITY_LISTS = frozenset({"entity_additions"})
 """Entity lists whose `entity_id` is always a QID: a Glottocode already comes from Glottolog."""
 COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
@@ -65,6 +69,7 @@ COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
     "entity_additions": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
     "entity_period_splits": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
     ISO_3166_QIDS_LIST: {"decision": ("map", "unmapped")},
+    REGION_PARENT_LIST: {"action": ("add", "remove")},
 }
 """Per list, the closed set of values of its enumerated columns."""
 INT_COLUMNS = frozenset({"start_year", "end_year"})
@@ -94,11 +99,7 @@ SHA256_PATTERN = r"[0-9a-f]{64}"
 """An ISO 3166-1 alpha-2 country code or an ISO 3166-2 subdivision code. Shape only: the code's existence is checked by the pipelines against the iso-codes inventory."""
 # `wikidata_id` is a tradition column elsewhere, so this list narrows it to a QID of its own: a stricter, optional one.
 LIST_OPTIONAL_COLUMNS: dict[str, frozenset[str]] = {ISO_3166_QIDS_LIST: frozenset({"wikidata_id"})}
-REGION_PARENT_LIST = "region_parent_overrides"
-LIST_QID_COLUMNS: dict[str, frozenset[str]] = {
-    ISO_3166_QIDS_LIST: frozenset({"wikidata_id"}),
-    REGION_PARENT_LIST: frozenset({"child_id", "parent_id"}),
-}
+LIST_QID_COLUMNS: dict[str, frozenset[str]] = {ISO_3166_QIDS_LIST: frozenset({"wikidata_id"})}
 
 
 def validate_location_aliases(pairs: Iterable[tuple[str, object]]) -> dict[str, str]:
@@ -237,7 +238,13 @@ CURATION_LISTS: dict[str, CurationList] = {
     "regional_anchorings": _graph_list(
         ("item_id", "overview_item_id"),
         (),
-        "Regional overview an item is anchored to.",
+        "Frozen: replaced by `place_anchorings` (#910), removed once production pipelines read it.",
+    ),
+    "place_anchorings": _graph_list(
+        ("item_id", "place_id"),
+        (),
+        "Place a genre is anchored on: any region map node (`QID` or `QID@year`); Gold resolves the overviews "
+        "with the-music-tree-geography's `resolve_place_anchors`.",
     ),
     "genre_merges": _graph_list(
         ("source_item_id", "target_item_id"),
@@ -383,11 +390,10 @@ CURATION_LISTS: dict[str, CurationList] = {
     REGION_PARENT_LIST: CurationList(
         "geohistory",
         ("child_id", "parent_id"),
-        ("child_id", "parent_id", "start_year", "end_year"),
-        "Dated parent of a region on the region map, winning over Wikidata's P131/P361 links: the child lies under the "
-        "parent from `start_year` to `end_year`. A blank bound is open (the pipelines intersect the lifespans of child "
-        "and parent with the explicit bounds). A transfer is two rows for one child sharing the transition year; a row "
-        "with both bounds blank is an unbounded link.",
+        ("child_id", "parent_id", "action", "reason"),
+        "Undated parent of a region on the region map: `add` attaches the child to one more parent, `remove` drops a "
+        "sourced link. A link holds while both regions exist. A transfer between coexisting parents is a split of the "
+        "child (`entity_period_splits`), one row per period.",
     ),
     "entity_lineage_overrides": CurationList(
         "geohistory",
@@ -487,6 +493,7 @@ GRAPH_LISTS = frozenset(
         "genre_additions",
         "global_roots",
         "regional_anchorings",
+        "place_anchorings",
         "genre_merges",
         "regional_overview_types",
     }

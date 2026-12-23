@@ -10,6 +10,13 @@ import { zRegionMapGraphParent } from './zRegionMapGraphParent.js';
 export const zRegionMapGraphRegion = z.object({
     id: z.string().min(1),
     name: z.string().min(1),
+    kind: z.enum([
+        'macro_region',
+        'country',
+        'subdivision',
+        'cultural_region',
+        'city'
+    ]),
     isoCode: z.string().regex(/^[A-Z]{2}$/).optional(),
     startYear: z.int().nullable(),
     endYear: z.int().nullable(),

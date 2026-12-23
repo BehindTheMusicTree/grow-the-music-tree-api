@@ -1,5 +1,7 @@
 from typing import Any
 
+from .region_map_sources import region_map_sources_errors
+
 LISTED_MAX = 20
 
 
@@ -20,6 +22,7 @@ def region_map_index_errors(index: dict[str, Any]) -> list[str]:
         errors.append("regions list the same id twice")
     _check_years(index, by_id, errors)
     _check_periods(index, by_id, errors)
+    errors.extend(region_map_sources_errors(index["sources"]))
     return errors
 
 

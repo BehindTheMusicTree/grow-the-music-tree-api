@@ -107,6 +107,7 @@ def apply_wikidata_resolutions(remaps: list[dict[str, Any]], review: list[dict[s
             *CurationReviewItem.SYNTHETIC_OVERVIEW_REASONS,
             *CurationReviewItem.GENRE_ALIAS_REASONS,
             *CurationReviewItem.GRAPH_REASONS,
+            *CurationReviewItem.PLACE_ANCHOR_REASONS,
         )
     ).delete()
     review_items = [item for item in map(_review_item, review) if item is not None]

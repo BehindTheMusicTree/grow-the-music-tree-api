@@ -587,3 +587,12 @@ def test_genre_playlist_summaries_are_declared(schema, component, declared):
         assert set(body["required"]) >= _SUMMARY_FIELDS
     else:
         assert present <= {"tracksCount"}
+
+
+def test_graph_roots_are_public_with_a_closed_role(schema):
+    path = "/v1/genres/graph/roots/"
+    operation = schema["paths"][path]["get"]
+    assert {} in operation["security"]
+    assert "400" in operation["responses"]
+    assert schema["components"]["schemas"]["GenreRootRoleEnum"]["enum"] == ["global", "world"]
+    assert "admin" in schema["components"]["schemas"]["RoleEnum"]["enum"]

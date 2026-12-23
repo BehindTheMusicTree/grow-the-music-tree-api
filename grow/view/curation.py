@@ -39,12 +39,19 @@ from grow.curation.genre_aliases import prepare_alias_write, search_alias_target
 from grow.curation.history import FORMER_LIST_NAMES, HISTORY_ITEM_ID_COLUMNS
 from grow.curation.labels import item_ids, resolve_item_labels, snapshot_item_ids
 from grow.curation.local_genres import find_local_genre_removal_error, stored_entry_keys
+from grow.curation.place_anchoring import LIST_NAME as PLACE_ANCHORINGS_LIST
+from grow.curation.place_anchoring import (
+    item_resolution_payload,
+    load_place_graph,
+    report_place_anchors,
+)
 from grow.curation.resolutions import apply_wikidata_resolutions
 from grow.curation.rows import (
     KEY_SEPARATOR,
     InvalidRow,
     ParsedRow,
     RowConflict,
+    bound_lock_wait,
     check_edit,
     find_graph_removal_error,
     find_item_rules,
@@ -73,7 +80,9 @@ from grow.serializer.schema.curation import (
     CurationRuleSerializer,
     CurationRulesSerializer,
     CurationStatusSerializer,
+    CurationWrittenEntrySerializer,
     GenreAliasTargetsSerializer,
+    PlaceAnchorResolutionSerializer,
     WikidataItemsResultSerializer,
     WikidataResolutionsResultSerializer,
 )
@@ -94,6 +103,18 @@ def _entries():
 
 def _serialize(entry: CurationEntry) -> dict[str, Any]:
     return {"uuid": entry.uuid, "row": entry.row, "created_on": entry.created_on, "updated_on": entry.updated_on}
+
+
+def _written(list_name: str, entry: CurationEntry) -> dict[str, Any]:
+    """A write's response. A place anchoring also gets its placement, computed after the write, and refreshes the alerts."""
+    payload = _serialize(entry)
+    if list_name != PLACE_ANCHORINGS_LIST:
+        return {**payload, "place_anchor_resolution": None}
+    loaded = load_place_graph()
+    if loaded is None:
+        raise RuntimeError("a place anchoring was written without a region map")
+    report_place_anchors(loaded)
+    return {**payload, "place_anchor_resolution": item_resolution_payload(loaded, entry.row["item_id"])}
 
 
 def _check_list(list_name: str) -> None:
@@ -168,6 +189,8 @@ def _query(name: str, type_: Any = str, **kwargs: Any) -> OpenApiParameter:
 _ITEM_ID_QUERY = _query("item_id", description="A Wikidata QID or a `LOCAL:<slug>` id.")
 _SEARCH_QUERY = _query("q", required=True, description="Matched against ids and names.")
 _DELETED = {status.HTTP_204_NO_CONTENT: None}
+# The write lock wait is bounded (bound_lock_wait): a held lock answers 503 and nothing is written.
+_BUSY = {status.HTTP_503_SERVICE_UNAVAILABLE: OpenApiResponse(description="Curation temporarily busy; retry shortly.")}
 
 
 class CurationView(APIView):
@@ -223,10 +246,14 @@ class CurationEntriesView(CurationView):
         response.data["labels"] = _labels(entries)
         return response
 
-    @extend_schema(request=CurationRowRequestSerializer, responses={status.HTTP_201_CREATED: CurationRuleSerializer})
+    @extend_schema(
+        request=CurationRowRequestSerializer,
+        responses={status.HTTP_201_CREATED: CurationWrittenEntrySerializer, **_BUSY},
+    )
     @transaction.atomic
     def post(self, request: Request, list_name: str) -> Response:
         _check_list(list_name)
+        bound_lock_wait(_entries())
         row = _row(request)
         if list_name == GENRE_ALIAS_LIST:
             row = prepare_alias_write(row)
@@ -242,7 +269,7 @@ class CurationEntriesView(CurationView):
         except InvalidRow as e:
             raise ValidationError({"row": e.errors}) from e
         _apply_essential_songs(list_name, entry.row.get("item_id"), written_key=entry.key)
-        return Response(_serialize(entry), status=status.HTTP_201_CREATED)
+        return Response(_written(list_name, entry), status=status.HTTP_201_CREATED)
 
 
 class CurationEntryView(CurationView):
@@ -258,9 +285,13 @@ class CurationEntryView(CurationView):
         _check_list(list_name)
         return Response(_serialize(get_object_or_404(_entries(), list_name=list_name, uuid=uuid)))
 
-    @extend_schema(request=CurationRowRequestSerializer, responses=CurationRuleSerializer)
+    @extend_schema(
+        request=CurationRowRequestSerializer,
+        responses={status.HTTP_200_OK: CurationWrittenEntrySerializer, **_BUSY},
+    )
     @transaction.atomic
     def patch(self, request: Request, list_name: str, uuid: str) -> Response:
+        bound_lock_wait(_entries())
         if list_name == GENRE_ALIAS_LIST:
             lock_writes(_entries())
         entry = self._get(list_name, uuid)
@@ -275,11 +306,12 @@ class CurationEntryView(CurationView):
         except InvalidRow as e:
             raise ValidationError({"row": e.errors}) from e
         _apply_essential_songs(list_name, old_item_id, entry.row.get("item_id"), written_key=entry.key)
-        return Response(_serialize(entry))
+        return Response(_written(list_name, entry))
 
-    @extend_schema(responses=_DELETED)
+    @extend_schema(responses={**_DELETED, **_BUSY})
     @transaction.atomic
     def delete(self, request: Request, list_name: str, uuid: str) -> Response:
+        bound_lock_wait(_entries())
         if list_name == GENRE_ALIAS_LIST:
             lock_writes(_entries())
         entry = self._get(list_name, uuid)
@@ -288,6 +320,8 @@ class CurationEntryView(CurationView):
         if graph_error:
             raise ValidationError({"row": graph_error})
         CurationEntry.objects.delete_instance(entry, actor=request.user)
+        if list_name == PLACE_ANCHORINGS_LIST:
+            report_place_anchors(load_place_graph())
         _apply_essential_songs(list_name, item_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -377,9 +411,10 @@ class CurationEdgesView(CurationView):
         response.data["labels"] = _edge_labels(rules)
         return response
 
-    @extend_schema(request=_EdgeSerializer, responses={status.HTTP_201_CREATED: CurationRuleSerializer})
+    @extend_schema(request=_EdgeSerializer, responses={status.HTTP_201_CREATED: CurationRuleSerializer, **_BUSY})
     @transaction.atomic
     def post(self, request: Request) -> Response:
+        bound_lock_wait(edge_rules())
         serializer = _EdgeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -403,6 +438,7 @@ class CurationEdgeView(CurationView):
     permission_classes = [IsCuratorOrAdmin]
 
     def _get(self, uuid: str) -> GenreEdgeRule:
+        bound_lock_wait(edge_rules())
         lock_writes(edge_rules())
         return get_object_or_404(edge_rules(), uuid=uuid)
 
@@ -410,7 +446,7 @@ class CurationEdgeView(CurationView):
     def get(self, request: Request, uuid: str) -> Response:
         return Response(_serialize_edge(get_object_or_404(edge_rules(), uuid=uuid)))
 
-    @extend_schema(request=_EdgePatchSerializer, responses=CurationRuleSerializer)
+    @extend_schema(request=_EdgePatchSerializer, responses={status.HTTP_200_OK: CurationRuleSerializer, **_BUSY})
     @transaction.atomic
     def patch(self, request: Request, uuid: str) -> Response:
         rule = self._get(uuid)
@@ -425,7 +461,7 @@ class CurationEdgeView(CurationView):
             raise ValidationError(_edge_errors(e)) from e
         return Response(_serialize_edge(rule))
 
-    @extend_schema(responses=_DELETED)
+    @extend_schema(responses={**_DELETED, **_BUSY})
     @transaction.atomic
     def delete(self, request: Request, uuid: str) -> Response:
         rule = self._get(uuid)
@@ -752,6 +788,31 @@ def _review_list(item: CurationReviewItem) -> str | None:
 
 def _review_key(item: CurationReviewItem) -> str | None:
     return item.rule.decision_id if item.rule else item.key
+
+
+class PlaceAnchorResolutionView(CurationView):
+    """The placement a genre's anchors would get, with `place_id` counted as added: shown before a curator writes it."""
+
+    permission_classes = [IsCuratorOrAdmin]
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("item_id", OpenApiTypes.STR, required=True),
+            OpenApiParameter("place_id", OpenApiTypes.STR, required=False, description="A place to preview as added."),
+        ],
+        responses=PlaceAnchorResolutionSerializer,
+    )
+    def get(self, request: Request) -> Response:
+        item_id = request.query_params.get("item_id")
+        if not item_id:
+            raise ValidationError({"item_id": "Required"})
+        place_id = request.query_params.get("place_id") or None
+        loaded = load_place_graph()
+        if loaded is None:
+            raise ValidationError({"place_id": "No region map imported yet"})
+        if place_id is not None and place_id not in loaded.graph:
+            raise ValidationError({"place_id": f"Unknown place {place_id}"})
+        return Response(item_resolution_payload(loaded, item_id, add=place_id))
 
 
 def _review_reason(item: CurationReviewItem) -> str:

@@ -73,6 +73,17 @@ class TestCase(AppTestCase):
         )
         assert [h.action for h in history] == [HistoryAction.UPDATED]
 
+    def test_import_command_rejects_frozen_regional_anchorings(self):
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d)
+            for path in SEED_DIR.glob("*.csv"):
+                shutil.copy(path, directory)
+            with (directory / "regional_anchorings.csv").open("a", encoding="utf-8") as f:
+                f.write("Q11399,LOCAL:x,d-frozen,gold,testing\n")
+
+            with pytest.raises(CommandError, match="Frozen: use place_anchorings"):
+                call_command("import_curation_csvs", str(directory), stdout=StringIO())
+
     def test_import_command_bad_row_then_error_and_rollback(self):
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)

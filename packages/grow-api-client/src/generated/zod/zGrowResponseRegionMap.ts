@@ -6,9 +6,11 @@ import { zGrowResponseRegionMapAdminUnit } from './zGrowResponseRegionMapAdminUn
 import { zGrowResponseRegionMapCity } from './zGrowResponseRegionMapCity.js';
 import { zGrowResponseRegionMapCountry } from './zGrowResponseRegionMapCountry.js';
 import { zGrowResponseRegionMapIds } from './zGrowResponseRegionMapIds.js';
+import { zGrowResponseRegionMapSources } from './zGrowResponseRegionMapSources.js';
 import { zGrowResponseRegionMapZone } from './zGrowResponseRegionMapZone.js';
 
 export const zGrowResponseRegionMap = z.looseObject({
+    sources: zGrowResponseRegionMapSources,
     genreHomes: z.record(z.string(), z.array(z.string().min(1)).min(1)),
     tileset: z.string().regex(/^[0-9a-f]{64}$/),
     worldChildIds: zGrowResponseRegionMapIds,

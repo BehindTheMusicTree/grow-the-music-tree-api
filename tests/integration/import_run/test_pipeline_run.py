@@ -460,6 +460,8 @@ class TestPipelineRun(AppTestCase):
             {"variant": "bronze_only", "wikidata": [step, {**step, "stage": "ingesting_geohistory"}]},
             {"variant": "bronze_only", "foreground": [{**step, "stage": "unknown"}]},
             {"variant": "bronze_only", "wikidataRetry": {"attempt": 3, "reason": "timeout", "httpStatus": 503}},
+            {"variant": "legacy_silver"},
+            {"variant": "split_silver", "wikidata": [{**step, "stage": "building_wikidata_silver"}]},
         ):
             response = self._patch(uuid, {"stepTelemetry": patch})
             assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content

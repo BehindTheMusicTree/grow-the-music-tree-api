@@ -61,6 +61,10 @@ class _NoLastPage:
 class OptionalTotalPagination(AppPagination):
     """`?withTotal=false` (seen as `with_total` after CamelToSnakeMiddleware) skips the COUNT(*): fetches one extra row to know whether a next page exists."""
 
+    # A view that knows the total without a COUNT(*) (the playback total of a selection) sets it before paginating;
+    # None means count the queryset.
+    precomputed_total: int | None = None
+
     def paginate_queryset(self, queryset, request, view=None):
         self._cursor_mode = wants_cursor(request)
         with_total = wants_total(request)
@@ -88,7 +92,10 @@ class OptionalTotalPagination(AppPagination):
         ordering = cursor_ordering(request.query_params)  # already validated by the filterset
         keyed = ordering != PK_ORDERING
         playable_first = wants_playable_first(request)
-        self._total = queryset.count() if wants_total(request) else None
+        if not wants_total(request):
+            self._total = None
+        else:
+            self._total = self.precomputed_total if self.precomputed_total is not None else queryset.count()
         raw_cursor = request.query_params.get(CURSOR_PARAM)
         cursor = SongCursor.decode(raw_cursor, ordering, playable_first=playable_first) if raw_cursor else None
         parts: list[bool | None] = [None]

@@ -46,6 +46,7 @@ from grow.genre_graph.overview_transfers import (
     overview_replacements,
 )
 from grow.genre_graph.parents import project_classification_parents
+from grow.genre_graph.roots import partition_roots
 from grow.genre_graph.song_materialization import SongMaterialization, membership_maintenance
 from grow.genre_graph.tmt_ids import assign_tmt_ids
 from grow.genre_music.source_gate import lock_catalogue_sources
@@ -386,6 +387,38 @@ def _report_cardinality_violations(graph: GenreGraph) -> None:
     )
 
 
+def _report_root_mismatches(payload: dict) -> None:
+    """Replace the `unexpected_root` and `missing_root` alerts by those of this graph, which is published all the same."""
+    reasons = (CurationReviewItem.Reason.UNEXPECTED_ROOT, CurationReviewItem.Reason.MISSING_ROOT)
+    CurationReviewItem.objects.filter(reason__in=reasons).delete()
+    partition = partition_roots(payload)
+    names = {node["id"]: node["name"] for node in payload["nodes"]}
+    items = [
+        CurationReviewItem(
+            column="item_id",
+            item_id=node_id,
+            reason=CurationReviewItem.Reason.UNEXPECTED_ROOT,
+            evidence={"name": names[node_id]},
+        )
+        for node_id in sorted(partition.unexpected)
+    ]
+    for node_id in sorted(partition.missing):
+        parents = sorted(
+            relation["parentId"]
+            for relation in payload["relations"]
+            if relation["type"] == "classification" and relation["childId"] == node_id
+        )
+        evidence = {"role": partition.roles[node_id], "parentIds": parents}
+        if node_id in names:
+            evidence["name"] = names[node_id]
+        items.append(
+            CurationReviewItem(
+                column="item_id", item_id=node_id, reason=CurationReviewItem.Reason.MISSING_ROOT, evidence=evidence
+            )
+        )
+    CurationReviewItem.objects.bulk_create(items)
+
+
 def _project_overview_names(nodes: list[dict]) -> dict[str, str]:
     curated = dict(
         CurationEntry.objects.filter(list_name="label_overrides").values_list("key", "values__display_label")
@@ -546,6 +579,7 @@ def _publish_revision(
     if placed is not None:
         _report_kept_genres(placed)
     _report_cardinality_violations(graph)
+    _report_root_mismatches(payload)
     state.applied_export_on = exported_on
     state.save(update_fields=["applied_export_on"])
     GenreTreeVersion.objects.filter(pk=1).update(token=uuid4())

@@ -1,0 +1,35 @@
+name: Retry deferred deploy
+
+# Re-dispatches build-and-deploy for a branch whose deploy was deferred by the pipeline lock
+# (scripts/deploy-migrate.py). The script itself decides; see its docstring for the rules.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: retry-deferred-deploy
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Only the script is checked out: the branches it re-dispatches are never executed here.
+      - name: Checkout the retry script
+        uses: actions/checkout@v5.0.1
+        with:
+          sparse-checkout: scripts/retry_deferred_deploy.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Retry deferred deploys
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/retry_deferred_deploy.py

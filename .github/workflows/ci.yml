@@ -70,6 +70,9 @@ jobs:
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@v5.0.1
+        with:
+          # The compatibility check reads openapi.yaml at the last release tag.
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.14"
@@ -78,6 +81,24 @@ jobs:
         run: uv run --frozen django-admin spectacular --file openapi.yaml --validate --fail-on-warn
       - name: Committed openapi.yaml is current
         run: git diff --exit-code openapi.yaml
+      - name: Install oasdiff
+        env:
+          OASDIFF_VERSION: "1.46.0"
+          OASDIFF_SHA256: f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9
+        run: |
+          archive="$RUNNER_TEMP/oasdiff.tar.gz"
+          curl -fsSL --max-time 120 -o "$archive" \
+            "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          echo "${OASDIFF_SHA256}  ${archive}" | sha256sum -c --quiet
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/bin" oasdiff
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: The compatibility check detects breaking changes
+        env:
+          OASDIFF_REQUIRED: "1"
+        run: uv run --frozen --all-extras pytest tests/unit/test_openapi_breaking.py --no-cov
+      - name: openapi.yaml is compatible with the last release, or a major is planned
+        run: python3 scripts/openapi_breaking.py
       - uses: actions/setup-node@v5
         with:
           node-version: '26'
@@ -94,6 +115,16 @@ jobs:
           pnpm build
           pnpm test
           bash test/pack.sh "${{ runner.temp }}/grow-api-client"
+
+  # Not in `Tests success`: it runs only on PRs to main, and that aggregate requires every job it lists to pass.
+  release-version:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5.0.1
+      - name: pyproject, client release plan and client package agree
+        run: python3 scripts/build_version.py check
 
   coverage:
     needs: [route, pytest]

@@ -8,6 +8,8 @@ from typing import Any
 from jsonschema import Draft7Validator, Draft202012Validator
 from jsonschema.protocols import Validator
 
+from .place_graph import place_graph_parts as place_graph_parts
+from .region_map_graph import parent_coverage_gaps as parent_coverage_gaps
 from .region_map_graph import region_map_graph_errors as region_map_graph_errors
 from .region_map_index import region_map_index_errors as region_map_index_errors
 

@@ -47,6 +47,8 @@ RUN chmod +x scripts/entrypoint.sh scripts/start-server.sh scripts/wait-for-post
 # overrides that one at runtime (with "HEAD" for image-based apps).
 ARG GIT_COMMIT
 ENV GIT_COMMIT=$GIT_COMMIT
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION
 
 # Workers share the image with the web service but have no HTTP listener.
 HEALTHCHECK --interval=10s --timeout=6s --retries=5 --start-period=60s \

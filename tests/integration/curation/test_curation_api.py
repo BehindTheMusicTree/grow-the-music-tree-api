@@ -782,13 +782,13 @@ class TestCase(AppTestCase):
         assert export["regional_overview_types"] == [OVERVIEW_TYPE]
         assert "overview_status_overrides" not in export
 
-    def test_b13_undeclared_local_then_rejected_without_substitution(self):
+    def test_b13_regional_anchoring_creation_is_frozen_then_rejected(self):
         anchoring = {"item_id": "Q1", "overview_item_id": "LOCAL:ghost", **PROVENANCE}
 
         response = self._create(anchoring, "regional_anchorings")
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "LOCAL:ghost" in str(response.json())
+        assert "Frozen: use place_anchorings" in str(response.json())
 
     def test_r21_contradicting_pair_then_rejected(self):
         added = self._edge("Q1", "Q2")
@@ -1007,7 +1007,6 @@ class TestCase(AppTestCase):
         rows = {
             "genre_additions": {"item_id": "LOCAL:x", "is_overview": True, "label": "X", **PROVENANCE},
             "global_roots": {"item_id": "Q1", **PROVENANCE},
-            "regional_anchorings": {"item_id": "Q4", "overview_item_id": "LOCAL:x", **PROVENANCE},
         }
         for index, (name, row) in enumerate(rows.items()):
             assert self._create({**row, "decision_id": f"ok-{index}"}, name).status_code == status.HTTP_201_CREATED
@@ -1020,12 +1019,6 @@ class TestCase(AppTestCase):
             ).status_code
             == status.HTTP_400_BAD_REQUEST
         )
-        for name in ("regional_anchorings",):
-            row = rows[name]
-            first_column = CURATION_LISTS[name].key[0]
-            second_column = CURATION_LISTS[name].key[1]
-            same = {**row, second_column: row[first_column], "decision_id": "same"}
-            assert self._create(same, name).status_code == status.HTTP_400_BAD_REQUEST
 
     def test_classification_edges_contradiction_cycle_and_undeclared_local_rejected(self):
         assert self._edge("Q1", "Q2").status_code == status.HTTP_201_CREATED

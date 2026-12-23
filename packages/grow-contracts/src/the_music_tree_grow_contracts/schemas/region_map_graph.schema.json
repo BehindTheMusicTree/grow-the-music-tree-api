@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://raw.githubusercontent.com/BehindTheMusicTree/grow-the-music-tree-api/main/packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/region_map_graph.schema.json",
-  "title": "Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists",
+  "title": "Region map graph (import, dated): the whole temporal graph with one fixed kind per entity, undated parent references, no reverse lists",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -11,9 +11,13 @@
     "minYear",
     "regions",
     "schemaVersion",
+    "sources",
     "tileset"
   ],
   "properties": {
+    "sources": {
+      "$ref": "#/definitions/sources"
+    },
     "schemaVersion": {
       "const": 2
     },
@@ -57,6 +61,54 @@
     }
   },
   "definitions": {
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["geography"],
+      "properties": {
+        "geography": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["notice", "databaseLicense", "dataOffer", "credits"],
+          "properties": {
+            "notice": {"type": "string", "minLength": 1},
+            "databaseLicense": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["name", "url"],
+              "properties": {
+                "name": {"const": "ODbL-1.0"},
+                "url": {"type": "string", "pattern": "^https://"}
+              }
+            },
+            "dataOffer": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["url", "version"],
+              "properties": {
+                "url": {"type": "string", "pattern": "^https://"},
+                "version": {"type": "string", "minLength": 1}
+              }
+            },
+            "credits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["credit", "license", "licenseUrl", "sourceUrl", "citation"],
+                "properties": {
+                  "credit": {"type": "string", "minLength": 1},
+                  "license": {"type": "string", "minLength": 1},
+                  "licenseUrl": {"type": ["string", "null"], "pattern": "^https://"},
+                  "sourceUrl": {"type": ["string", "null"], "pattern": "^https://"},
+                  "citation": {"type": ["string", "null"], "minLength": 1}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "box": {
       "type": "array",
       "items": [
@@ -108,11 +160,10 @@
     "parent": {
       "type": "object",
       "additionalProperties": false,
+      "description": "An undated parent reference: the link holds while both regions exist. Bounds are never stored on a link.",
       "required": [
         "id",
-        "relation",
-        "startYear",
-        "endYear"
+        "relation"
       ],
       "properties": {
         "id": {
@@ -125,18 +176,6 @@
             "political",
             "cultural",
             "point"
-          ]
-        },
-        "startYear": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "endYear": {
-          "type": [
-            "integer",
-            "null"
           ]
         }
       }
@@ -153,6 +192,7 @@
         "genres",
         "id",
         "inheritedOverviewItemId",
+        "kind",
         "name",
         "overviewItemId",
         "parents",
@@ -167,6 +207,17 @@
         "name": {
           "type": "string",
           "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "macro_region",
+            "country",
+            "subdivision",
+            "cultural_region",
+            "city"
+          ],
+          "description": "Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession."
         },
         "isoCode": {
           "type": "string",
@@ -186,6 +237,7 @@
         },
         "parents": {
           "type": "array",
+          "uniqueItems": true,
           "items": {
             "$ref": "#/definitions/parent"
           }

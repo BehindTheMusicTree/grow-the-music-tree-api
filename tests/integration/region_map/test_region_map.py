@@ -81,12 +81,32 @@ def _index(regions: list[dict] | None = None, **overrides) -> dict:
         "worldChildIds": [],
         "worldZoneIds": [],
         "genreHomes": {},
+        "sources": _sources(),
         **overrides,
     }
 
 
 def _line(path: str, document: dict) -> dict:
     return {"path": path, "sha256": _sha256(document), "document": document}
+
+
+def _sources(data_offer: dict | None = None) -> dict:
+    return {
+        "geography": {
+            "notice": "Region geography contains information from © OpenStreetMap contributors.",
+            "databaseLicense": {"name": "ODbL-1.0", "url": "https://opendatacommons.org/licenses/odbl/1-0/"},
+            "dataOffer": data_offer,
+            "credits": [
+                {
+                    "credit": "© OpenStreetMap contributors",
+                    "license": "ODbL-1.0",
+                    "licenseUrl": "https://www.openstreetmap.org/copyright",
+                    "sourceUrl": None,
+                    "citation": None,
+                }
+            ],
+        }
+    }
 
 
 def _parts(index: dict | None = None, hidden: list[dict] | None = None, alerts: list[dict] | None = None):
@@ -439,13 +459,22 @@ class TestRegionMapImportRun(AppTestCase):
 
         result = self._sync([lines])
 
-        assert result == {"imported": 4, "skipped": 0}
+        assert result == {"imported": 8, "skipped": 0}
         response = APIClient().get(INDEX)
         assert json.loads(response.content) == graph
         assert response.content == canonical_bytes(graph)
         snapshot = RegionMapSnapshot.objects.get()
-        assert [region["id"] for region in json.loads(response.content)["regions"]] == ["A", "B", "X", "Z"]
-        assert self._sync([lines]) == {"imported": 0, "skipped": 4}
+        assert [region["id"] for region in json.loads(response.content)["regions"]] == [
+            "A",
+            "C@1600",
+            "C@1713",
+            "M",
+            "P",
+            "R",
+            "S",
+            "V",
+        ]
+        assert self._sync([lines]) == {"imported": 0, "skipped": 8}
         assert RegionMapSnapshot.objects.get() == snapshot
 
     def test_v2_integers_outside_the_javascript_safe_range_are_refused(self):
@@ -474,6 +503,30 @@ class TestRegionMapImportRun(AppTestCase):
 
     def _refused(self, parts: list[list[dict]]) -> None:
         assert self._commit(parts).status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+
+    def test_v1_sources_are_imported_and_served(self):
+        index = _index()
+
+        assert self._sync(_parts(index)) == {"imported": 1, "skipped": 0}
+        response = APIClient().get(INDEX)
+        assert json.loads(response.content) == index
+        assert_response_matches_schema(response, INDEX)
+
+    def test_v2_sources_are_imported_and_served(self):
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        lines = [_line("index.json", graph), _line("synthesized_overview_alerts.json", {"alerts": []})]
+
+        assert self._sync([lines]) == {"imported": 8, "skipped": 0}
+        assert json.loads(APIClient().get(INDEX).content) == graph
+
+    def test_sources_without_their_database_license_are_refused(self):
+        self._sync(_parts())
+        snapshot = RegionMapSnapshot.objects.get()
+        sources = _sources()
+        sources["geography"]["databaseLicense"] = None
+
+        self._refused(_parts(_index() | {"sources": sources}))
+        assert RegionMapSnapshot.objects.get() == snapshot
 
     def test_invalid_run_fails_and_keeps_snapshot(self):
         self._sync(_parts())
@@ -775,6 +828,6 @@ class TestRegionMapImportRun(AppTestCase):
         targets = response.json()
         assert_response_matches_schema(response, reverse("region-map-attachable"))
 
-        assert [target["id"] for target in targets] == ["A", "B", "X", "Z"]
+        assert [target["id"] for target in targets] == ["A", "C@1600", "C@1713", "M", "P", "R", "S", "V"]
         assert all(set(target) == {"id", "name", "startYear", "endYear"} for target in targets)
-        assert targets[2] == {"id": "X", "name": "X", "startYear": 1600, "endYear": None}
+        assert targets[2] == {"id": "C@1713", "name": "C@1713", "startYear": 1713, "endYear": 1900}

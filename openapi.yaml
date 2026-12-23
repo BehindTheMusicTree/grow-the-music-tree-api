@@ -583,8 +583,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CurationRule'
+                $ref: '#/components/schemas/CurationWrittenEntry'
           description: ''
+        '503':
+          description: Curation temporarily busy; retry shortly.
   /v1/curation/{list_name}/entries/{uuid}/:
     get:
       operationId: v1_curation_entries_retrieve
@@ -647,8 +649,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CurationRule'
+                $ref: '#/components/schemas/CurationWrittenEntry'
           description: ''
+        '503':
+          description: Curation temporarily busy; retry shortly.
     delete:
       operationId: v1_curation_entries_destroy
       parameters:
@@ -671,6 +675,8 @@ paths:
       responses:
         '204':
           description: No response body
+        '503':
+          description: Curation temporarily busy; retry shortly.
   /v1/curation/edges/:
     get:
       operationId: v1_curation_edges_list
@@ -745,6 +751,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/CurationRule'
           description: ''
+        '503':
+          description: Curation temporarily busy; retry shortly.
   /v1/curation/edges/{uuid}/:
     get:
       operationId: v1_curation_edges_retrieve
@@ -799,6 +807,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/CurationRule'
           description: ''
+        '503':
+          description: Curation temporarily busy; retry shortly.
     delete:
       operationId: v1_curation_edges_destroy
       parameters:
@@ -816,6 +826,8 @@ paths:
       responses:
         '204':
           description: No response body
+        '503':
+          description: Curation temporarily busy; retry shortly.
   /v1/curation/export/:
     get:
       operationId: v1_curation_export_retrieve
@@ -977,6 +989,34 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/CurationList'
+          description: ''
+  /v1/curation/place-anchorings/resolution/:
+    get:
+      operationId: v1_curation_place_anchorings_resolution_retrieve
+      description: 'The placement a genre''s anchors would get, with `place_id` counted
+        as added: shown before a curator writes it.'
+      parameters:
+      - in: query
+        name: item_id
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: place_id
+        schema:
+          type: string
+        description: A place to preview as added.
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceAnchorResolution'
           description: ''
   /v1/curation/review/:
     get:
@@ -1996,6 +2036,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GraphRevision'
+          description: ''
+  /v1/genres/graph/roots/:
+    get:
+      operationId: v1_genres_graph_roots_retrieve
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceGraphRoots'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
           description: ''
   /v1/genres/name-conflicts/:
     get:
@@ -6389,6 +6451,7 @@ components:
       - overview_reclassifications
       - global_roots
       - regional_anchorings
+      - place_anchorings
       - genre_merges
       - regional_overview_types
       - synthetic_overview_resolutions
@@ -6440,6 +6503,7 @@ components:
         * `overview_reclassifications` - overview_reclassifications
         * `global_roots` - global_roots
         * `regional_anchorings` - regional_anchorings
+        * `place_anchorings` - place_anchorings
         * `genre_merges` - genre_merges
         * `regional_overview_types` - regional_overview_types
         * `synthetic_overview_resolutions` - synthetic_overview_resolutions
@@ -6620,6 +6684,36 @@ components:
       required:
       - appliedExportOn
       - pendingCount
+    CurationWrittenEntry:
+      type: object
+      description: 'A curation write''s response: the placement preview is null for
+        every list but `place_anchorings`.'
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        row:
+          type: object
+          additionalProperties: {}
+        createdOn:
+          type: string
+          format: date-time
+        updatedOn:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Null until the first edit.
+        placeAnchorResolution:
+          oneOf:
+          - $ref: '#/components/schemas/PlaceAnchorResolution'
+          - type: 'null'
+      required:
+      - createdOn
+      - placeAnchorResolution
+      - row
+      - updatedOn
+      - uuid
     Detail:
       type: object
       properties:
@@ -7455,6 +7549,27 @@ components:
       - isOverview
       - name
       - uuid
+    GenreRoot:
+      type: object
+      properties:
+        tmtId:
+          type: string
+        name:
+          type: string
+        role:
+          $ref: '#/components/schemas/GenreRootRoleEnum'
+      required:
+      - name
+      - role
+      - tmtId
+    GenreRootRoleEnum:
+      enum:
+      - global
+      - world
+      type: string
+      description: |-
+        * `global` - global
+        * `world` - world
     GenreScopedCounts:
       type: object
       properties:
@@ -8248,6 +8363,16 @@ components:
       - name
       - tracksCount
       - uuid
+    MissingGenreRoot:
+      type: object
+      properties:
+        nodeId:
+          type: string
+        role:
+          $ref: '#/components/schemas/GenreRootRoleEnum'
+      required:
+      - nodeId
+      - role
     NullEnum:
       type: 'null'
     PaginatedAlbumSimpleList:
@@ -9121,6 +9246,57 @@ components:
         * `superseded` - Superseded
         * `cancelled` - Cancelled
         * `expired` - Expired
+    PlaceAnchorRedundant:
+      type: object
+      properties:
+        placeId:
+          type: string
+        keptPlaceIds:
+          type: array
+          items:
+            type: string
+        curated:
+          type: boolean
+      required:
+      - curated
+      - keptPlaceIds
+      - placeId
+    PlaceAnchorResolution:
+      type: object
+      description: Where a genre's place anchors land, and which anchors a more specific
+        one makes redundant.
+      properties:
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaceAnchorTarget'
+        redundant:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaceAnchorRedundant'
+      required:
+      - redundant
+      - targets
+    PlaceAnchorTarget:
+      type: object
+      properties:
+        placeId:
+          type: string
+        overviewId:
+          type:
+          - string
+          - 'null'
+          description: Null when Gold generates the overview.
+        generated:
+          type: boolean
+        curated:
+          type: boolean
+          description: True when a curator anchored the place, not the region map.
+      required:
+      - curated
+      - generated
+      - overviewId
+      - placeId
     PlayDetailed:
       type: object
       description: |-
@@ -9316,6 +9492,36 @@ components:
       - mapping
       - membershipRevision
       - revision
+    ReferenceGraphRoots:
+      type: object
+      properties:
+        revision:
+          type: string
+          format: uuid
+        curationExportedOn:
+          type: string
+          format: date-time
+        roots:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreRoot'
+          description: Official roots of the reference tree, global before world.
+        missingRoots:
+          type: array
+          items:
+            $ref: '#/components/schemas/MissingGenreRoot'
+          description: Official roots that are not roots of the tree.
+        unexpectedRoots:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnexpectedGenreRoot'
+          description: Roots of the tree that are not official.
+      required:
+      - curationExportedOn
+      - missingRoots
+      - revision
+      - roots
+      - unexpectedRoots
     RegionMapImportRunStatus:
       type: object
       properties:
@@ -10404,6 +10610,21 @@ components:
         * `choir` - Choir
         * `character` - Character
         * `other` - Other
+    UnexpectedGenreRoot:
+      type: object
+      properties:
+        nodeId:
+          type: string
+        tmtId:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+      required:
+      - name
+      - nodeId
+      - tmtId
     UnresolvedGenreTagsReport:
       type: object
       properties:
@@ -10417,12 +10638,10 @@ components:
     VariantEnum:
       enum:
       - bronze_only
-      - legacy_silver
       - split_silver
       type: string
       description: |-
         * `bronze_only` - bronze_only
-        * `legacy_silver` - legacy_silver
         * `split_silver` - split_silver
     WarningEnum:
       enum:
@@ -10498,7 +10717,6 @@ components:
       enum:
       - ingesting_geohistory
       - ingesting_wikidata
-      - building_wikidata_silver
       - building_geohistory_silver
       - resolving_wikidata_silver
       - anchoring_wikidata_silver
@@ -10506,7 +10724,6 @@ components:
       description: |-
         * `ingesting_geohistory` - ingesting_geohistory
         * `ingesting_wikidata` - ingesting_wikidata
-        * `building_wikidata_silver` - building_wikidata_silver
         * `building_geohistory_silver` - building_geohistory_silver
         * `resolving_wikidata_silver` - resolving_wikidata_silver
         * `anchoring_wikidata_silver` - anchoring_wikidata_silver
@@ -10648,6 +10865,8 @@ components:
       - not_in_tree
       - invalid_rule
       - unreached_genre
+      - redundant_place_anchor
+      - unknown_place_anchor
       - redirect_self_edge
       type: string
       description: |-
@@ -10656,6 +10875,8 @@ components:
         * `not_in_tree` - Not In Tree
         * `invalid_rule` - Invalid Rule
         * `unreached_genre` - Unreached Genre
+        * `redundant_place_anchor` - Redundant Place Anchor
+        * `unknown_place_anchor` - Unknown Place Anchor
         * `redirect_self_edge` - Redirect Self Edge
     _WikidataItem:
       type: object
@@ -11122,6 +11343,33 @@ components:
             required:
             - item_id
             - overview_item_id
+            - decision_id
+            - decision_source
+            - reason
+            additionalProperties: false
+        place_anchorings:
+          type: array
+          items:
+            type: object
+            properties:
+              item_id:
+                type: string
+                pattern: ^(?:Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*)$
+              place_id:
+                type: string
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$
+              decision_id:
+                type: string
+                minLength: 1
+              decision_source:
+                type: string
+                minLength: 1
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - item_id
+            - place_id
             - decision_id
             - decision_source
             - reason
@@ -11654,21 +11902,23 @@ components:
             properties:
               child_id:
                 type: string
-                pattern: ^(?:Q[1-9][0-9]*(?![\s\S]))$
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$
               parent_id:
                 type: string
-                pattern: ^(?:Q[1-9][0-9]*(?![\s\S]))$
-              start_year:
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$
+              action:
                 type: string
-                pattern: ^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$
-              end_year:
+                enum:
+                - add
+                - remove
+              reason:
                 type: string
-                pattern: ^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$
+                minLength: 1
             required:
             - child_id
             - parent_id
-            - start_year
-            - end_year
+            - action
+            - reason
             additionalProperties: false
         entity_lineage_overrides:
           type: array
@@ -12022,6 +12272,7 @@ components:
       - overview_reclassifications
       - global_roots
       - regional_anchorings
+      - place_anchorings
       - genre_merges
       - regional_overview_types
       - synthetic_overview_resolutions
@@ -12288,10 +12539,13 @@ components:
       required:
       - genreHomes
       - regions
+      - sources
       - tileset
       - worldChildIds
       - worldZoneIds
       properties:
+        sources:
+          $ref: '#/components/schemas/RegionMap_sources'
         genreHomes:
           description: 'The regions selecting a genre selects, by genre itemId: a
             global genre''s countries of origin, a regional genre''s own anchor places
@@ -12324,6 +12578,86 @@ components:
             - $ref: '#/components/schemas/RegionMap_zone'
             discriminator:
               propertyName: kind
+    RegionMap_sources:
+      type: object
+      additionalProperties: false
+      required:
+      - geography
+      properties:
+        geography:
+          type: object
+          additionalProperties: false
+          required:
+          - notice
+          - databaseLicense
+          - dataOffer
+          - credits
+          properties:
+            notice:
+              type: string
+              minLength: 1
+            databaseLicense:
+              type:
+              - object
+              - 'null'
+              additionalProperties: false
+              required:
+              - name
+              - url
+              properties:
+                name:
+                  const: ODbL-1.0
+                url:
+                  type: string
+                  pattern: ^https://
+            dataOffer:
+              type:
+              - object
+              - 'null'
+              additionalProperties: false
+              required:
+              - url
+              - version
+              properties:
+                url:
+                  type: string
+                  pattern: ^https://
+                version:
+                  type: string
+                  minLength: 1
+            credits:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                - credit
+                - license
+                - licenseUrl
+                - sourceUrl
+                - citation
+                properties:
+                  credit:
+                    type: string
+                    minLength: 1
+                  license:
+                    type: string
+                    minLength: 1
+                  licenseUrl:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^https://
+                  sourceUrl:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^https://
+                  citation:
+                    type:
+                    - string
+                    - 'null'
+                    minLength: 1
     RegionMap_box:
       type: array
       minItems: 4
@@ -12763,8 +13097,8 @@ components:
             centroid:
               type: array
     RegionMapGraph:
-      title: 'Region map graph (import, dated): the whole temporal graph; no intrinsic
-        region kind, no reverse lists'
+      title: 'Region map graph (import, dated): the whole temporal graph with one
+        fixed kind per entity, undated parent references, no reverse lists'
       type: object
       additionalProperties: false
       required:
@@ -12774,8 +13108,11 @@ components:
       - minYear
       - regions
       - schemaVersion
+      - sources
       - tileset
       properties:
+        sources:
+          $ref: '#/components/schemas/RegionMapGraph_sources'
         schemaVersion:
           const: 2
         buildYear:
@@ -12810,6 +13147,86 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/RegionMapGraph_region'
+    RegionMapGraph_sources:
+      type: object
+      additionalProperties: false
+      required:
+      - geography
+      properties:
+        geography:
+          type: object
+          additionalProperties: false
+          required:
+          - notice
+          - databaseLicense
+          - dataOffer
+          - credits
+          properties:
+            notice:
+              type: string
+              minLength: 1
+            databaseLicense:
+              type:
+              - object
+              - 'null'
+              additionalProperties: false
+              required:
+              - name
+              - url
+              properties:
+                name:
+                  const: ODbL-1.0
+                url:
+                  type: string
+                  pattern: ^https://
+            dataOffer:
+              type:
+              - object
+              - 'null'
+              additionalProperties: false
+              required:
+              - url
+              - version
+              properties:
+                url:
+                  type: string
+                  pattern: ^https://
+                version:
+                  type: string
+                  minLength: 1
+            credits:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                - credit
+                - license
+                - licenseUrl
+                - sourceUrl
+                - citation
+                properties:
+                  credit:
+                    type: string
+                    minLength: 1
+                  license:
+                    type: string
+                    minLength: 1
+                  licenseUrl:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^https://
+                  sourceUrl:
+                    type:
+                    - string
+                    - 'null'
+                    pattern: ^https://
+                  citation:
+                    type:
+                    - string
+                    - 'null'
+                    minLength: 1
     RegionMapGraph_box:
       type: array
       minItems: 4
@@ -12846,11 +13263,11 @@ components:
     RegionMapGraph_parent:
       type: object
       additionalProperties: false
+      description: 'An undated parent reference: the link holds while both regions
+        exist. Bounds are never stored on a link.'
       required:
       - id
       - relation
-      - startYear
-      - endYear
       properties:
         id:
           type: string
@@ -12861,14 +13278,6 @@ components:
           - political
           - cultural
           - point
-        startYear:
-          type:
-          - integer
-          - 'null'
-        endYear:
-          type:
-          - integer
-          - 'null'
     RegionMapGraph_region:
       type: object
       additionalProperties: false
@@ -12881,6 +13290,7 @@ components:
       - genres
       - id
       - inheritedOverviewItemId
+      - kind
       - name
       - overviewItemId
       - parents
@@ -12893,6 +13303,16 @@ components:
         name:
           type: string
           minLength: 1
+        kind:
+          type: string
+          enum:
+          - macro_region
+          - country
+          - subdivision
+          - cultural_region
+          - city
+          description: Fixed for the entity's lifespan; a change of kind needs distinct
+            dated entities linked by succession.
         isoCode:
           type: string
           pattern: ^[A-Z]{2}$
@@ -12906,6 +13326,7 @@ components:
           - 'null'
         parents:
           type: array
+          uniqueItems: true
           items:
             $ref: '#/components/schemas/RegionMapGraph_parent'
         periodIds:

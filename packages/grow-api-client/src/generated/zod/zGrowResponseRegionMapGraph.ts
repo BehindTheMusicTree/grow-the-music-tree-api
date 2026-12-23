@@ -3,11 +3,13 @@
 import * as z from 'zod';
 
 import { zGrowResponseRegionMapGraphRegion } from './zGrowResponseRegionMapGraphRegion.js';
+import { zGrowResponseRegionMapGraphSources } from './zGrowResponseRegionMapGraphSources.js';
 
 /**
- * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
+ * Region map graph (import, dated): the whole temporal graph with one fixed kind per entity, undated parent references, no reverse lists
  */
 export const zGrowResponseRegionMapGraph = z.object({
+    sources: zGrowResponseRegionMapGraphSources,
     schemaVersion: z.literal(2),
     buildYear: z.int(),
     minYear: z.int(),

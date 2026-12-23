@@ -19,6 +19,30 @@ Operation response schemas accept new object properties and preserve unknown str
 
 Adding response fields or enum values is compatible. To rename a field, ship both names, deprecate the old one, and migrate consumers before removing it in a coordinated breaking release. A newly required request field or narrower accepted input is also a breaking change.
 
+## Root contract
+
+`@behindthemusictree/grow-api/root-contract.json` lists the official roots of the reference tree, so a consumer can check them without querying a live environment:
+
+```json
+{
+  "schemaVersion": 1,
+  "source": {"environment": "staging", "revision": "…", "curationExportedOn": "…"},
+  "roots": [{"tmtId": "tmtg_…", "name": "…", "role": "global"}]
+}
+```
+
+`role` is `global` or `world` (exactly one `world`). Roots are ordered by role, then `tmtId`. Pin an exact package version: any change to the file publishes a new one.
+
+To refresh the file, run this from the package directory with operator access and open a reviewed PR:
+
+```sh
+set -o pipefail
+~/git/infrastructure/scripts/grow-api-call.sh staging GET genres/graph/roots/ \
+  | node release/root-contract.mjs --environment staging
+```
+
+The command writes nothing when an official root is missing or a root is invalid, and warns about each unexpected root, which it leaves out. To detect curation drift, compare `roots` (`tmtId` and `role`) with `GET /v1/genres/graph/roots/`. `source.revision` changes at every graph import and is not a drift by itself.
+
 ## Develop
 
 From this directory, run `pnpm install --frozen-lockfile`, `pnpm generate`, `pnpm build`, and `pnpm test` on Node 26. Commit the generated files with each OpenAPI change. `pnpm generate` then splits the Zod schemas into one module per schema under `src/generated/zod/`, so bundlers can drop the unused ones. The test fixtures come from the API’s wire contract tests. Zod readers validate the generated representation. The source OpenAPI document defines the full schema, including conditional JSON Schema constraints.
