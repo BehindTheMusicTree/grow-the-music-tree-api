@@ -2,7 +2,7 @@
 
 [![Test](https://github.com/BehindTheMusicTree/the-music-tree-genre-graph/actions/workflows/ci.yml/badge.svg)](https://github.com/BehindTheMusicTree/the-music-tree-genre-graph/actions/workflows/ci.yml)
 
-Shared genre/tag/criteria/tree library for `hear-the-music-tree-api` and `grow-the-music-tree-api`. Installable Python package (Django abstract base classes, managers, serializer fields) — not a deployable service.
+Shared genre/tag/criteria/tree library for `grow-the-music-tree-api`. Installable Python package (Django abstract base classes, managers, serializer fields) — not a deployable service.
 
 ## Multiple parents
 
@@ -18,7 +18,7 @@ This package has no concrete, queryable `Criteria` model — only `AbstractCrite
       def __init__(self, input_types: list[CriteriaFieldInputType], **kwargs):
           super().__init__(queryset=Genre.objects.all(), input_types=input_types, **kwargs)
   ```
-- **Input serializers analogous to hear-api's `criteria/input/post.py` and `put.py`**: these bind a `DescendantAwareField(queryset=Criteria.objects.all())` and a `UniquePerUserNameField(model=Criteria)` against your local concrete `Criteria` model.
+- **Criteria create and update input serializers**: these bind a `DescendantAwareField(queryset=Criteria.objects.all())` and a `UniquePerUserNameField(model=Criteria)` against your local concrete `Criteria` model.
 - **`CriteriaDetailedSerializer`-style output serializers that embed domain data** (e.g. uploaded tracks, playlists): these belong entirely in the consuming service, since that data isn't part of this package's scope.
 
 `CriteriaField` itself (shipped here) always requires an explicit `queryset` argument for this reason — see its docstring.
