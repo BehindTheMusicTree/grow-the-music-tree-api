@@ -20,6 +20,7 @@ SKIP_FILES = frozenset(
         ".github/workflows/org-conformance.yml",
         ".github/workflows/release-tag.yml",
         ".github/workflows/build-and-deploy.yml",
+        ".github/workflows/retry-deferred-deploy.yml",
     }
 )
 # `benchmarks/` is imported by `export_perf_catalogue`, so only its unittest-only subtree and the manual staging tool are skippable.
