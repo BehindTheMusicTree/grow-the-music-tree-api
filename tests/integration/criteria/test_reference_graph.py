@@ -36,6 +36,8 @@ from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict, 
 
 from grow.authentication.ApiKeyAuthentication import PipelineUser
 from grow.authentication.Principal import Principal
+from grow.curation.admin_rules import admin_provenance, upsert_admin_rule
+from grow.curation.local_genres import ADDITIONS, ROOTS, find_local_genre_removal_error, held_local_genres
 from grow.curation.rows import lock_writes
 from grow.filtering.set.song.SongFilterSet import SongFilterSet
 from grow.genre_graph import service
@@ -68,6 +70,7 @@ from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
+from grow.model.song.SongCurationManager import SongCurationManager
 from grow.model.user.UserProfile import UserProfile
 from tests.integration.criteria.playlist.test_catalogue_projection_concurrency import in_connection
 from tests.utils.curation_export import record_export, record_graph_export
@@ -543,6 +546,57 @@ def test_publication_writes_wikidata_id_on_a_bound_genre_without_one(payload):
             node["name"] = "Renamed dub"
     import_graph(changed, GenreGraphImport.objects.get(pk=dataset.revision).mapping, dataset.revision)
     assert Genre.objects.get(genre_graph_id="LOCAL:dub").wikidata_id == "LOCAL:dub"
+
+
+def _curator():
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    return actor
+
+
+def _declare_local_genres(actor, *item_ids, is_overview=False):
+    for item_id in item_ids:
+        row = {"item_id": item_id, "is_overview": is_overview, "label": f"music of {item_id}", "reason": "test"}
+        upsert_admin_rule("genre_additions", row, actor, provenance=admin_provenance(actor, "genre-addition"))
+
+
+def test_bound_local_overview_is_not_a_held_genre(payload):
+    import_graph(payload)
+    held = held_local_genres()
+    assert "LOCAL:dub" in held
+    assert "LOCAL:france" not in held
+    assert find_local_genre_removal_error({ADDITIONS: set(), ROOTS: set()}, [], ["LOCAL:france"]) is None
+
+
+def test_reparent_under_a_bound_local_overview_is_refused(payload):
+    import_graph(payload)
+    genre = Genre.objects.get(genre_graph_id="LOCAL:roots")
+    overview = Genre.objects.get(genre_graph_id="LOCAL:france")
+    actor = _curator()
+    _declare_local_genres(actor, "LOCAL:roots")
+    _declare_local_genres(actor, "LOCAL:france", is_overview=True)
+    with pytest.raises(AppValidationException, match="regional or excluded genre can't become a new parent"):
+        Genre.objects.update_instance(genre, actor=actor, parent=overview)
+    assert not GenreEdgeRule.objects.filter(item_id="LOCAL:roots").exists()
+
+
+def test_local_genre_with_a_classification_edge_can_still_be_excluded(payload):
+    import_graph(payload)
+    actor = _curator()
+    _declare_local_genres(actor, "LOCAL:roots", "LOCAL:reggae")
+    GenreEdgeRule.objects.upsert("classification", "LOCAL:roots", "LOCAL:reggae", action="assert", reason="test")
+    genre = Genre.objects.get(genre_graph_id="LOCAL:roots")
+    Genre.objects.exclude_instance(genre, "theme", actor=actor)
+    genre.refresh_from_db()
+    assert genre.is_excluded
+
+
+def test_local_overview_cannot_be_assigned_to_a_song(payload):
+    import_graph(payload)
+    song = ModelFixtureFactory(None).create_song("Song", None, musicbrainz_recording_id=uuid4())
+    overview = Genre.objects.get(genre_graph_id="LOCAL:france")
+    with pytest.raises(AppValidationException, match="overview"):
+        SongCurationManager().assign_genre([song], overview, actor=_curator())
 
 
 def test_e02_unmapped_genre_kept_with_alert(payload):

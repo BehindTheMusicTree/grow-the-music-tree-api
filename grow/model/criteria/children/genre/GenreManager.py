@@ -105,10 +105,10 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     def _ensure_pipeline_item(self, genre: Genre, actor: Any) -> str:
         """The genre's pipeline item id. An app-created genre is adopted as a curated `LOCAL:` grouping node (and,
         recursively, so are its app-created ancestors), so the edge rules can name it and the next run rebuilds it."""
-        if self._is_pipeline_item(genre):
-            return genre.wikidata_id
         if genre.tree_name != CriteriaTreeName.GLOBAL or genre.is_excluded:
             raise self._invalid("parent", "A regional or excluded genre can't become a new parent")
+        if self._is_pipeline_item(genre):
+            return genre.wikidata_id
         # `parent` is the base `Criteria` row: the adoption reads the `Genre` fields.
         parent_item_id = (
             self._ensure_pipeline_item(self.get(pk=genre.parent_id), actor) if genre.parent_id is not None else None
@@ -468,7 +468,8 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         was_required_root = self._is_required_root(instance)
         instance.is_excluded = True
         instance.save(update_fields=["is_excluded"])
-        if actor is not None and self._is_pipeline_item(instance):
+        # Only a Wikidata item gets an exclusion rule, so only its edges can conflict with one.
+        if actor is not None and self._is_wikidata_item(instance):
             rule = find_edge_parent_rule(instance.wikidata_id)
             if rule is not None:
                 raise self._invalid(

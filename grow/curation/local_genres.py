@@ -32,11 +32,13 @@ def is_declared_local_item(item_id: str) -> bool:
 
 
 def held_local_genres(item_ids: Iterable[str] | None = None) -> dict[str, HeldGenre]:
-    """The canonical `LOCAL:` genres by item id, generated regional overviews excluded."""
+    """The canonical `LOCAL:` genres by item id, overviews excluded: they are not held by a non-overview addition."""
     from grow.model.criteria.children.genre.Genre import Genre
 
-    genres = Genre.objects.filter(wikidata_id__startswith="LOCAL:").exclude(
-        wikidata_id__startswith=GENERATED_OVERVIEW_PREFIX
+    genres = (
+        Genre.objects.filter(wikidata_id__startswith="LOCAL:")
+        .exclude(wikidata_id__startswith=GENERATED_OVERVIEW_PREFIX)
+        .exclude(graph_node__is_overview=True)
     )
     if item_ids is not None:
         genres = genres.filter(wikidata_id__in=set(item_ids))
