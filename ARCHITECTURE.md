@@ -1,6 +1,6 @@
 # Architecture
 
-This is a from-scratch walkthrough of how the pieces fit together — the domain model, the two kit dependencies, and a full request lifecycle. `CLAUDE.md` is the Claude-facing operational doc (commands, gotchas, conventions); `README.md` is the setup/API-consumer doc (env vars, routes, features). This file is for understanding the system's shape, not for either of those jobs — where a detail already lives correctly in one of them, this file links to it instead of restating it.
+This is a from-scratch walkthrough of how the pieces fit together — the domain model, the two kit dependencies, and a full request lifecycle. `AGENTS.md` is the agent operational doc (commands, gotchas, conventions); `README.md` is the setup/API-consumer doc (env vars, routes, features). This file is for understanding the system's shape, not for either of those jobs — where a detail already lives correctly in one of them, this file links to it instead of restating it.
 
 ## System summary
 
@@ -13,7 +13,7 @@ Two internal packages sit underneath `grow`. They are vendored in this repo's uv
 - **`the-music-tree-genre-kit`** (`packages/genre-kit`) — a **direct** dependency. Provides the shared `Track`/`Playlist` MTI parent models, `AbstractCriteria`/`AbstractCriteriaManager`, and `TrackMixin`. Song import lives in `grow/track/bulk_import/`, not in the kit.
 - **`the-music-tree-api-kit`** (`packages/api-kit`) — a **direct** dependency too, and genre-kit depends on it. Provides `BaseModel`/`BaseManager` (the `.save()` pipeline every model ultimately runs through), `AppModelViewSet` (the real CRUD/pagination/filtering scaffolding `GrowModelViewSet` sits on), the FK/serializer field types (`PrivateForeignKey`, `PrivateOneToOneField`, `PrivateUuidField`, `AppCharField`), the exception handler, and middleware (`CamelToSnakeMiddleware`, `HostValidationMiddleware`).
 
-Sibling app `hear-the-music-tree-api` consumes both kits too — a kit-facing change here may need the equivalent change there (see `CLAUDE.md`).
+Sibling app `hear-the-music-tree-api` consumes both kits too — a kit-facing change here may need the equivalent change there (see `AGENTS.md`).
 
 ## Directory layout
 
@@ -56,7 +56,7 @@ It is deliberately **never** enforced on `create()`. A tree is legitimately inco
 
 ## Track model
 
-Single concrete track type: `Song(KitTrack)` (`grow/model/song/Song.py`, table `grow_song`; formerly `Recording`, earlier `YoutubeTrack`), MTI onto the kit's `Track` via `track = PrivateOneToOneField(KitTrack, on_delete=models.CASCADE, parent_link=True, ...)`. `settings.TRACK_MODEL = "grow.Song"` points directly at the concrete child — see `CLAUDE.md`'s Architecture section for why (no downcasting/`resolve_concrete` needed since there's only one child).
+Single concrete track type: `Song(KitTrack)` (`grow/model/song/Song.py`, table `grow_song`; formerly `Recording`, earlier `YoutubeTrack`), MTI onto the kit's `Track` via `track = PrivateOneToOneField(KitTrack, on_delete=models.CASCADE, parent_link=True, ...)`. `settings.TRACK_MODEL = "grow.Song"` points directly at the concrete child — see `AGENTS.md`'s Architecture section for why (no downcasting/`resolve_concrete` needed since there's only one child).
 
 The kit's `Track` deliberately has no `playlists` M2M field. `Song.playlists_with_positions` reconstructs membership at query time via `TrackPlaylistRel.objects.filter(user=self.user, track=self)`.
 
@@ -93,11 +93,11 @@ ALBUM_MODEL = "grow.Album"
 
 There's no `PLAYLIST_MODEL` or `TAG_MODEL`/`GENRE_MODEL` — Tag/Genre are proxy models of `Criteria` (see above), and Playlist variants resolve through `CRITERIA_MODEL`'s FK graph rather than their own setting.
 
-`tests/settings.py` is independently maintained, not inherited from `grow/settings.py` (see `CLAUDE.md` for the general warning about this). Concrete divergences: a fixed test database (the host and port come from the testcontainers fixture) instead of `DATABASE_URL`, no CORS/Host-validation/CamelCase middleware, hardcoded dummy secrets (`SECRET_KEY`, `PIPELINE_API_KEY`, `CURATION_API_KEY`), and no `GIT_COMMIT` build arg.
+`tests/settings.py` is independently maintained, not inherited from `grow/settings.py` (see `AGENTS.md` for the general warning about this). Concrete divergences: a fixed test database (the host and port come from the testcontainers fixture) instead of `DATABASE_URL`, no CORS/Host-validation/CamelCase middleware, hardcoded dummy secrets (`SECRET_KEY`, `PIPELINE_API_KEY`, `CURATION_API_KEY`), and no `GIT_COMMIT` build arg.
 
 ## Exception handling
 
-See `CLAUDE.md`'s Architecture section for the full behavior (JSON-forcing under pytest, unlogged fallthrough to a generic 500) — wired identically in both settings modules via `REST_FRAMEWORK["EXCEPTION_HANDLER"] = "the_music_tree_api_kit.view.error.exception_handler.custom_exception_handler"`.
+See `AGENTS.md`'s Architecture section for the full behavior (JSON-forcing under pytest, unlogged fallthrough to a generic 500) — wired identically in both settings modules via `REST_FRAMEWORK["EXCEPTION_HANDLER"] = "the_music_tree_api_kit.view.error.exception_handler.custom_exception_handler"`.
 
 ## Migrations
 

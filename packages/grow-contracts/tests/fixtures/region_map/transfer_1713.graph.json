@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "buildYear": 2026,
-  "minYear": 1700,
-  "maxYear": 1720,
+  "minYear": 1600,
+  "maxYear": 2026,
   "tileset": "0000000000000000000000000000000000000000000000000000000000000000",
   "genreHomes": {},
   "sources": {
@@ -35,14 +35,13 @@
     {
       "id": "A",
       "name": "A",
+      "kind": "country",
       "startYear": 1600,
       "endYear": null,
       "parents": [
         {
-          "id": "world",
-          "relation": "political",
-          "startYear": null,
-          "endYear": null
+          "id": "M",
+          "relation": "cultural"
         }
       ],
       "drawingId": "drawing-A",
@@ -63,55 +62,18 @@
       "genreCount": 0
     },
     {
-      "id": "B",
-      "name": "B",
+      "id": "C",
+      "name": "C",
+      "kind": "subdivision",
       "startYear": 1600,
-      "endYear": null,
-      "parents": [
-        {
-          "id": "world",
-          "relation": "political",
-          "startYear": null,
-          "endYear": null
-        }
-      ],
-      "drawingId": "drawing-B",
-      "bbox": [
-        0,
-        0,
-        1,
-        1
-      ],
-      "centroid": [
-        0.5,
-        0.5
-      ],
-      "overviewItemId": null,
-      "inheritedOverviewItemId": null,
-      "genres": [],
-      "songCount": 0,
-      "genreCount": 0
-    },
-    {
-      "id": "X",
-      "name": "X",
-      "startYear": 1600,
-      "endYear": null,
+      "endYear": 1713,
       "parents": [
         {
           "id": "A",
-          "relation": "political",
-          "startYear": null,
-          "endYear": 1713
-        },
-        {
-          "id": "B",
-          "relation": "political",
-          "startYear": 1713,
-          "endYear": null
+          "relation": "political"
         }
       ],
-      "drawingId": "drawing-X",
+      "drawingId": "drawing-C",
       "bbox": [
         0,
         0,
@@ -129,19 +91,177 @@
       "genreCount": 0
     },
     {
-      "id": "Z",
-      "name": "Z (memberless area)",
-      "startYear": 1600,
+      "id": "C@1713",
+      "name": "C@1713",
+      "kind": "subdivision",
+      "startYear": 1713,
+      "endYear": 1900,
+      "parents": [
+        {
+          "id": "V",
+          "relation": "political"
+        }
+      ],
+      "drawingId": "drawing-C@1713",
+      "bbox": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "centroid": [
+        0.5,
+        0.5
+      ],
+      "overviewItemId": null,
+      "inheritedOverviewItemId": null,
+      "genres": [],
+      "songCount": 0,
+      "genreCount": 0,
+      "members": [
+        {
+          "id": "C",
+          "name": "C",
+          "startYear": 1600,
+          "endYear": 1713
+        },
+        {
+          "id": "C@1713",
+          "name": "C@1713",
+          "startYear": 1713,
+          "endYear": 1900
+        }
+      ]
+    },
+    {
+      "id": "M",
+      "name": "M",
+      "kind": "macro_region",
+      "startYear": null,
       "endYear": null,
       "parents": [
         {
           "id": "world",
-          "relation": "cultural",
-          "startYear": null,
-          "endYear": null
+          "relation": "cultural"
         }
       ],
-      "drawingId": "drawing-Z",
+      "drawingId": "drawing-M",
+      "bbox": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "centroid": [
+        0.5,
+        0.5
+      ],
+      "overviewItemId": null,
+      "inheritedOverviewItemId": null,
+      "genres": [],
+      "songCount": 0,
+      "genreCount": 0
+    },
+    {
+      "id": "P",
+      "name": "P",
+      "kind": "city",
+      "startYear": 1600,
+      "endYear": 1900,
+      "parents": [
+        {
+          "id": "C",
+          "relation": "point"
+        },
+        {
+          "id": "C@1713",
+          "relation": "point"
+        }
+      ],
+      "drawingId": "drawing-P",
+      "bbox": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "centroid": [
+        0.5,
+        0.5
+      ],
+      "overviewItemId": null,
+      "inheritedOverviewItemId": null,
+      "genres": [],
+      "songCount": 0,
+      "genreCount": 0
+    },
+    {
+      "id": "R",
+      "name": "R",
+      "kind": "cultural_region",
+      "startYear": null,
+      "endYear": null,
+      "parents": [
+        {
+          "id": "world",
+          "relation": "cultural"
+        }
+      ],
+      "drawingId": "drawing-R",
+      "bbox": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "centroid": [
+        0.5,
+        0.5
+      ],
+      "overviewItemId": null,
+      "inheritedOverviewItemId": null,
+      "genres": [],
+      "songCount": 0,
+      "genreCount": 0
+    },
+    {
+      "id": "S",
+      "name": "S",
+      "kind": "subdivision",
+      "startYear": 1600,
+      "endYear": null,
+      "parents": [
+        {
+          "id": "M",
+          "relation": "cultural"
+        },
+        {
+          "id": "R",
+          "relation": "cultural"
+        }
+      ],
+      "drawingId": null,
+      "bbox": null,
+      "centroid": null,
+      "overviewItemId": null,
+      "inheritedOverviewItemId": null,
+      "genres": [],
+      "songCount": 0,
+      "genreCount": 0
+    },
+    {
+      "id": "V",
+      "name": "V",
+      "kind": "country",
+      "startYear": 1600,
+      "endYear": null,
+      "parents": [
+        {
+          "id": "M",
+          "relation": "cultural"
+        }
+      ],
+      "drawingId": "drawing-V",
       "bbox": [
         0,
         0,

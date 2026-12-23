@@ -37,6 +37,8 @@ SPECTACULAR_SETTINGS = {
         "ImportRunModeEnum": "grow.bulk_import.BulkImportRun.BulkImportRun.Mode",
         "GenreEdgeActionEnum": "grow.model.curation.GenreEdgeRule.GenreEdgeRule.Action",
         "CurationListNameEnum": "grow.view.curation.CURATION_LIST_NAMES",
+        "GenreRootRoleEnum": "grow.genre_graph.roots.ROOT_ROLES",
+        "RoleEnum": ["admin", "viewer", "pipeline", "curator"],
         "ImportRunKindEnum": "grow.model.import_run.ImportRun.ImportRun.Kind",
         "PipelineRunKindEnum": "grow.model.pipeline_run.PipelineRunRequest.PipelineRunRequest.Kind",
         "PipelineRunStatusEnum": "grow.model.pipeline_run.PipelineRunRequest.PipelineRunRequest.Status",

@@ -459,13 +459,22 @@ class TestRegionMapImportRun(AppTestCase):
 
         result = self._sync([lines])
 
-        assert result == {"imported": 4, "skipped": 0}
+        assert result == {"imported": 8, "skipped": 0}
         response = APIClient().get(INDEX)
         assert json.loads(response.content) == graph
         assert response.content == canonical_bytes(graph)
         snapshot = RegionMapSnapshot.objects.get()
-        assert [region["id"] for region in json.loads(response.content)["regions"]] == ["A", "B", "X", "Z"]
-        assert self._sync([lines]) == {"imported": 0, "skipped": 4}
+        assert [region["id"] for region in json.loads(response.content)["regions"]] == [
+            "A",
+            "C",
+            "C@1713",
+            "M",
+            "P",
+            "R",
+            "S",
+            "V",
+        ]
+        assert self._sync([lines]) == {"imported": 0, "skipped": 8}
         assert RegionMapSnapshot.objects.get() == snapshot
 
     def test_v2_integers_outside_the_javascript_safe_range_are_refused(self):
@@ -507,7 +516,7 @@ class TestRegionMapImportRun(AppTestCase):
         graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
         lines = [_line("index.json", graph), _line("synthesized_overview_alerts.json", {"alerts": []})]
 
-        assert self._sync([lines]) == {"imported": 4, "skipped": 0}
+        assert self._sync([lines]) == {"imported": 8, "skipped": 0}
         assert json.loads(APIClient().get(INDEX).content) == graph
 
     def test_sources_without_their_database_license_are_refused(self):
@@ -819,6 +828,6 @@ class TestRegionMapImportRun(AppTestCase):
         targets = response.json()
         assert_response_matches_schema(response, reverse("region-map-attachable"))
 
-        assert [target["id"] for target in targets] == ["A", "B", "X", "Z"]
+        assert [target["id"] for target in targets] == ["A", "C", "C@1713", "M", "P", "R", "S", "V"]
         assert all(set(target) == {"id", "name", "startYear", "endYear"} for target in targets)
-        assert targets[2] == {"id": "X", "name": "X", "startYear": 1600, "endYear": None}
+        assert targets[2] == {"id": "C@1713", "name": "C@1713", "startYear": 1713, "endYear": 1900}

@@ -23,13 +23,19 @@ its lineage of states in chronological order, the last one being the head itself
 former state: it has an `endYear`, no children and no zone, and may be a member of several heads. `admin_unit` and `city`
 may carry `startYear`/`endYear`; a `zone` has no dates.
 
-Version 2 (`region_map_graph`) is the dated graph: no `kind`, no reverse lists. Each region
-parents itself through dated `parents` entries `{id, relation, startYear, endYear}`, where `relation` is `political`
-(administrative; `political` to `world` is independence), `cultural` (area membership; a top-level area links to
-`world`) or `point` (city attachment). `region_map_graph_errors(graph)` checks what the schema cannot: effective
-intervals, coverage of every selectable year (`minYear` to `maxYear`, both inclusive), overlaps, cycles and area chains.
-Hidden regions are not part of version 2: a tradition attaches only to a region of the graph. Several political parents may hold at the same time (a transfer, a shared administration): only overlaps of the same parent edge, political versus point, and world versus non-world are errors. Shared fixtures for the pipelines and the frontend, read from the repository (not shipped in the wheel): `tests/fixtures/region_map/transfer_1713.*.json`
-(X is A in 1712 and B in 1713).
+Version 2 (`region_map_graph`) is the dated graph: no reverse lists. Each region has a `kind` (`macro_region`, `country`,
+`subdivision`, `cultural_region` or `city`) and its own `startYear`/`endYear`, and parents itself through `parents`
+entries `{id, relation}` without dates: a link holds exactly while both regions exist (`world` always does). `relation`
+is `political` (administrative), `cultural` (area membership) or `point` (city attachment). Only `macro_region` and
+`cultural_region` may take `world` as a parent, always with `cultural`; a `city` takes only `point` parents, and `point`
+is reserved for cities. `region_map_graph_errors(graph)` checks what the schema cannot: these rules, effective
+intervals, coverage (every region has an active parent in every selectable year it exists, `minYear` to `maxYear`, both
+inclusive), cycles, `buildYear` within the selector bounds, and the lineage: `members` lists each member once, as a region of the graph, in chronological
+order, with the dates of those regions, and ends with the region itself; `periodIds` names regions of the graph (metadata,
+oldest first by convention; the order is not checked). A message about a region reads `<id>.<field>: ...`. Hidden regions are not part of version 2: a
+tradition attaches only to a region of the graph. Shared fixture for the pipelines and the frontend, read from the
+repository (not shipped in the wheel): `tests/fixtures/region_map/transfer_1713.graph.json` (subdivision C belongs to
+country A until 1713 and, as the region `C@1713`, to country V from then).
 
 `curation_export.schema.json` is generated from `curation_lists.py`. After changing a list, regenerate it from the
 repository root:
@@ -60,6 +66,10 @@ lineages. The semantic validator returns all diagnostic strings in validation
 order, or an empty list. It accepts schema-valid indexes and leaves them intact.
 For a version 2 graph, use `first_error("region_map_graph", graph)` followed by
 `region_map_graph_errors(graph)`.
+
+`parent_coverage_gaps(regions, min_year=..., max_year=...)` is the coverage check of that function as data: it maps each
+region id with a gap to its chronological `(start, end)` ranges, `end` excluded. It only reads `id`, `startYear`,
+`endYear` and `parents[].id`, so a pipeline can run it before a graph exists.
 
 Both versions require a `sources.geography` block with a notice,
 `databaseLicense`, `dataOffer` and dataset credits. Credits must be unique and

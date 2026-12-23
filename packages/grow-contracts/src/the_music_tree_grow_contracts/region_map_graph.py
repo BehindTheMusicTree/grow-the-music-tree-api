@@ -1,14 +1,16 @@
 """Semantic checks of the dated region map graph: what the `region_map_graph` schema cannot express.
 
-Intervals are `[startYear, endYear)`, null being open. An edge holds for the intersection of its own interval with both
-regions' intervals (the effective interval), and an empty effective interval is an error.
+Intervals are `[startYear, endYear)`, null being open. Only entities carry dates: a parent link holds exactly while both
+its endpoints do, so its effective interval is the intersection of the two regions' intervals (`world` is always
+active). An empty effective interval is an error, and so is a selectable year in which a region exists without any
+active parent.
 
-Relations: `political` (administrative parentage; `political -> world` is independence), `cultural` (area membership;
-a top-level area links to the world) and `point` (city attachment). The world takes only political and cultural edges.
+Relations: `political` (administrative parentage), `cultural` (area membership) and `point` (city attachment, reserved
+for cities). The world takes only cultural parents, and only macro-regions and cultural regions may take it.
 """
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from math import inf
 from typing import Any
@@ -19,6 +21,8 @@ WORLD = "world"
 POLITICAL = "political"
 CULTURAL = "cultural"
 POINT = "point"
+CITY = "city"
+WORLD_KINDS = frozenset({"macro_region", "cultural_region"})
 
 Report = Callable[[str, str, str], None]
 
@@ -34,14 +38,19 @@ class _Edge:
 
 
 def region_map_graph_errors(graph: dict[str, Any]) -> list[str]:
-    """Collect semantic errors from a schema-valid dated graph, ordered by the ids they concern, then by field."""
+    """Collect semantic errors from a schema-valid dated graph, ordered by the ids they concern, then by field.
+
+    A message about a region starts with `<id>.<field>: `; a document-level one has no prefix.
+    """
     findings: list[tuple[tuple[str, str], str]] = []
 
     def report(owner: str, field: str, message: str) -> None:
-        findings.append(((owner, field), message))
+        findings.append(((owner, field), f"{owner}.{field}: {message}" if owner else message))
 
     if graph["minYear"] > graph["maxYear"]:
         report("", "minYear", f"minYear {graph['minYear']} is after maxYear {graph['maxYear']}")
+    if not graph["minYear"] <= graph["buildYear"] <= graph["maxYear"]:
+        report("", "buildYear", f"buildYear {graph['buildYear']} is outside [minYear, maxYear]")
     nodes: dict[str, dict[str, Any]] = {}
     for region in graph["regions"]:
         region_id = region["id"]
@@ -54,13 +63,12 @@ def region_map_graph_errors(graph: dict[str, Any]) -> list[str]:
     _check_homes_and_overviews(graph, nodes, report)
     for region in graph["regions"]:
         _check_drawing(region, report)
-    for region in graph["regions"]:
+        _check_lineage(region, nodes, report)
         if _is_empty(region["startYear"], region["endYear"]):
             report(region["id"], "span", _span_message("lifespan", region["startYear"], region["endYear"]))
     edges = _check_edges(nodes, report)
-    _check_coverage(graph, nodes, edges, report)
-    _check_overlaps_and_cycles(edges, report)
-    _check_area_chains(edges, graph["minYear"], graph["maxYear"] + 1, report)
+    _check_coverage(graph, nodes, report)
+    _check_cycles(edges, report)
     findings.sort(key=lambda finding: finding[0])
     return [message for _, message in findings] + region_map_sources_errors(graph["sources"])
 
@@ -86,10 +94,40 @@ def _check_drawing(region: dict[str, Any], report: Report) -> None:
         report(region["id"], "drawingId", "drawingId, bbox and centroid must be all null (undrawn) or all set")
 
 
+def _check_lineage(region: dict[str, Any], nodes: dict[str, dict[str, Any]], report: Report) -> None:
+    """Period references and lineage members name existing regions, with the dates of those regions, and the lineage
+    ends with the region itself, in chronological order."""
+    region_id = region["id"]
+    for period_id in region.get("periodIds", []):
+        if period_id not in nodes:
+            report(region_id, "periodIds", f"period {period_id!r} is not a region")
+    members = region.get("members", [])
+    if len({member["id"] for member in members}) != len(members):
+        report(region_id, "members", "lists a member twice")
+    for member in members:
+        node = nodes.get(member["id"])
+        if node is None:
+            report(region_id, "members", f"member {member['id']!r} is not a region")
+        elif (node["startYear"], node["endYear"]) != (member["startYear"], member["endYear"]):
+            report(region_id, "members", f"member {member['id']!r} dates differ from its region")
+    if not members:
+        return
+    if members[-1]["id"] != region_id:
+        report(region_id, "members", "the last member must be the region itself")
+    starts = [member["startYear"] if member["startYear"] is not None else -inf for member in members]
+    if starts != sorted(starts):
+        report(region_id, "members", "members are not in chronological order")
+
+
 def _check_edges(nodes: dict[str, dict[str, Any]], report: Report) -> list[_Edge]:
-    """Every parent entry names an existing region or the world, and its effective interval is not empty."""
+    """Every parent entry names an existing region or the world, and its effective interval is not empty.
+
+    A link with a kind error is still reported as an edge, so that it counts for coverage and no second error follows
+    from its absence.
+    """
     edges: list[_Edge] = []
     for region_id, region in nodes.items():
+        kind = region["kind"]
         for index, parent in enumerate(region["parents"]):
             field = f"parents[{index}]"
             parent_id, relation = parent["id"], parent["relation"]
@@ -99,19 +137,16 @@ def _check_edges(nodes: dict[str, dict[str, Any]], report: Report) -> list[_Edge
             if parent_id != WORLD and parent_id not in nodes:
                 report(region_id, field, f"parent {parent_id!r} is not a region")
                 continue
-            if parent_id == WORLD and relation not in (POLITICAL, CULTURAL):
-                report(region_id, field, f"the world only takes political or cultural parents, got {relation}")
-                continue
-            if _is_empty(parent["startYear"], parent["endYear"]):
-                report(region_id, field, _span_message("edge", parent["startYear"], parent["endYear"]))
-                continue
-            starts = [region["startYear"], parent["startYear"]]
-            ends = [region["endYear"], parent["endYear"]]
-            if parent_id != WORLD:
-                starts.append(nodes[parent_id]["startYear"])
-                ends.append(nodes[parent_id]["endYear"])
-            start = max((s for s in starts if s is not None), default=-inf)
-            end = min((e for e in ends if e is not None), default=inf)
+            if parent_id == WORLD:
+                if relation != CULTURAL:
+                    report(region_id, field, f"the world only takes cultural parents, got {relation}")
+                elif kind not in WORLD_KINDS:
+                    report(region_id, field, f"a {kind} must not be a child of world")
+            if relation == POINT and kind != CITY:
+                report(region_id, field, f"relation point is reserved for cities, not {kind}")
+            if kind == CITY and relation != POINT:
+                report(region_id, field, f"a city takes only point parents, got {relation}")
+            start, end = _active_interval(region, None if parent_id == WORLD else nodes[parent_id])
             if start >= end:
                 report(region_id, field, f"effective interval [{_year(start)}, {_year(end)}) to {parent_id} is empty")
                 continue
@@ -119,116 +154,81 @@ def _check_edges(nodes: dict[str, dict[str, Any]], report: Report) -> list[_Edge
     return edges
 
 
-def _check_coverage(
-    graph: dict[str, Any], nodes: dict[str, dict[str, Any]], edges: list[_Edge], report: Report
-) -> None:
-    """Each selectable year a region exists must have a role: at least one of its parent edges holds then.
+def parent_coverage_gaps(
+    regions: Iterable[Mapping[str, Any]], *, min_year: int, max_year: int
+) -> dict[str, list[tuple[int, int]]]:
+    """The `[start, end)` year ranges of each region without an active parent, chronological, by region id.
 
-    The selector bounds are inclusive, so coverage runs to `maxYear + 1`. A gap is missing evidence, never an implicit
-    country: independence is an explicit political edge to the world.
+    Only `id`, `startYear`, `endYear` and `parents[].id` are read, so it applies before a graph exists. A link holds
+    while both regions exist. The selector bounds are inclusive, so coverage runs to `max_year + 1`. Self links, unknown
+    parents and empty intervals cover nothing. Regions without a gap are absent; a duplicate id raises `ValueError`.
     """
-    by_child: dict[str, list[tuple[float, float]]] = defaultdict(list)
-    for edge in edges:
-        by_child[edge.child].append((edge.start, edge.end))
+    nodes: dict[str, Mapping[str, Any]] = {}
+    for region in regions:
+        if region["id"] in nodes:
+            raise ValueError(f"region {region['id']!r} is listed twice")
+        nodes[region["id"]] = region
+    gaps: dict[str, list[tuple[int, int]]] = {}
     for region_id, region in nodes.items():
-        start = max(region["startYear"] if region["startYear"] is not None else -inf, graph["minYear"])
-        end = min(region["endYear"] if region["endYear"] is not None else inf, graph["maxYear"] + 1)
-        if start >= end:
-            continue
-        intervals = sorted(by_child[region_id])
-        cursor = start
-        for edge_start, edge_end in intervals:
-            if cursor >= end or edge_start > cursor:
+        cursor = min_year if region["startYear"] is None else max(region["startYear"], min_year)
+        end = max_year + 1 if region["endYear"] is None else min(region["endYear"], max_year + 1)
+        intervals = sorted(
+            _active_interval(region, None if parent["id"] == WORLD else nodes[parent["id"]])
+            for parent in region["parents"]
+            if parent["id"] != region_id and (parent["id"] == WORLD or parent["id"] in nodes)
+        )
+        ranges: list[tuple[int, int]] = []
+        for start, stop in intervals:
+            if start >= stop:
+                continue
+            if cursor >= end or start >= end:
                 break
-            cursor = max(cursor, edge_end)
+            if start > cursor:
+                ranges.append((cursor, int(start)))
+            cursor = int(min(max(cursor, stop), end))
         if cursor < end:
-            gap_end = min([end, *(edge_start for edge_start, _ in intervals if edge_start > cursor)])
-            report(region_id, "parents", f"no parent covers [{_year(cursor)}, {_year(gap_end)})")
+            ranges.append((cursor, end))
+        if ranges:
+            gaps[region_id] = ranges
+    return gaps
 
 
-def _check_overlaps_and_cycles(edges: list[_Edge], report: Report) -> None:
-    """Sweep the change years, ends before starts, over the edges.
+def _active_interval(child: Mapping[str, Any], parent: Mapping[str, Any] | None) -> tuple[float, float]:
+    """The years a link holds: the intersection of both lifespans, `parent` being None for the world."""
+    ends = [child] if parent is None else [child, parent]
+    return (
+        max((region["startYear"] for region in ends if region["startYear"] is not None), default=-inf),
+        min((region["endYear"] for region in ends if region["endYear"] is not None), default=inf),
+    )
 
-    A (child, parent, relation) may not overlap itself; a child may not hold a world and a non-world political parent at
-    once, nor a political and a point parent; and no parent chain may lead back to its child through active edges of
-    any relation (disjoint cycles across years are fine).
+
+def _check_coverage(graph: dict[str, Any], nodes: dict[str, dict[str, Any]], report: Report) -> None:
+    """Each selectable year a region exists must have a parent: at least one of its parent edges holds then.
+
+    A gap is curated upstream (attach the region to the nearest entity that exists then), never tolerated by the
+    contract. All gaps of a region go in one message: the importer shows only the first error.
     """
+    gaps = parent_coverage_gaps(nodes.values(), min_year=graph["minYear"], max_year=graph["maxYear"])
+    for region_id, ranges in gaps.items():
+        listed = ", ".join(f"[{start}, {end})" for start, end in ranges)
+        report(region_id, "parents", f"no parent covers {listed}")
+
+
+def _check_cycles(edges: list[_Edge], report: Report) -> None:
+    """No parent chain may lead back to its child through active edges of any relation. Disjoint cycles across years
+    are fine."""
     events: list[tuple[float, int, int]] = []
     for index, edge in enumerate(edges):
         events.append((edge.start, 1, index))
         if edge.end != inf:
             events.append((edge.end, 0, index))
     events.sort()
-    active: dict[tuple[str, str, str], int] = defaultdict(int)
     linked: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    political: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    roles: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    contradicted: set[tuple[str, str]] = set()
     for year, kind, index in events:
         edge = edges[index]
-        key = (edge.child, edge.parent, edge.relation)
-        delta = -1 if kind == 0 else 1
-        if kind == 0:
-            active[key] -= 1
-        else:
-            if active[key] > 0:
-                report(edge.child, edge.field, f"overlaps another {edge.relation} parent edge to {edge.parent}")
-            if _reaches(linked, edge.parent, edge.child):
-                report(edge.child, edge.field, f"{edge.relation} parent {edge.parent} makes a cycle at {_year(year)}")
-            active[key] += 1
-        linked[edge.child][edge.parent] += delta
-        if edge.relation == POLITICAL:
-            political[edge.child][edge.parent] += delta
-        if edge.relation in (POLITICAL, POINT):
-            other = POINT if edge.relation == POLITICAL else POLITICAL
-            if kind == 1 and roles[edge.child][other] > 0 and (edge.child, "role") not in contradicted:
-                contradicted.add((edge.child, "role"))
-                report(edge.child, "parents", f"political and point parents overlap at {_year(year)}")
-            roles[edge.child][edge.relation] += delta
-        if edge.relation == POLITICAL and kind == 1:
-            held = political[edge.child]
-            if held.get(WORLD, 0) > 0 and any(count > 0 for parent, count in held.items() if parent != WORLD):
-                if (edge.child, "world") not in contradicted:
-                    contradicted.add((edge.child, "world"))
-                    report(edge.child, "parents", f"political world and non-world parents overlap at {_year(year)}")
-
-
-def _check_area_chains(edges: list[_Edge], window_start: int, window_end: int, report: Report) -> None:
-    """An area is a region whose only active parents are cultural. Each such area must reach the world through active
-    cultural links at every selectable year it holds one (`[window_start, window_end)`). A chain that ends at a political
-    or point node is missing evidence. A state already in force at `window_start` is checked there.
-    """
-    events: list[tuple[float, int, int]] = []
-    for index, edge in enumerate(edges):
-        events.append((edge.start, 1, index))
-        if edge.end != inf:
-            events.append((edge.end, 0, index))
-    events.sort()
-    cultural: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    roles: dict[str, int] = defaultdict(int)
-    reported: set[str] = set()
-    position = 0
-    while position < len(events):
-        year = events[position][0]
-        while position < len(events) and events[position][0] == year:
-            _, kind, index = events[position]
-            edge = edges[index]
-            delta = -1 if kind == 0 else 1
-            if edge.relation == CULTURAL:
-                cultural[edge.child][edge.parent] += delta
-            else:
-                roles[edge.child] += delta
-            position += 1
-        next_year = events[position][0] if position < len(events) else inf
-        if year >= window_end or next_year <= window_start:
-            continue
-        check_year = max(year, window_start)
-        for child, parents in cultural.items():
-            if child in reported or roles[child] > 0 or not any(count > 0 for count in parents.values()):
-                continue
-            if not _reaches(cultural, child, WORLD):
-                reported.add(child)
-                report(child, "parents", f"no cultural chain to world holds for area {child} at {_year(check_year)}")
+        if kind == 1 and _reaches(linked, edge.parent, edge.child):
+            report(edge.child, edge.field, f"{edge.relation} parent {edge.parent} makes a cycle at {_year(year)}")
+        linked[edge.child][edge.parent] += -1 if kind == 0 else 1
 
 
 def _reaches(parents: dict[str, dict[str, int]], start: str, target: str) -> bool:

@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "environment": "staging",
+    "revision": "56dc4725-affe-41b6-b5a6-b5bf5376a8da",
+    "curationExportedOn": "2026-12-15T21:54:51.664935Z"
+  },
+  "roots": [
+    {
+      "tmtId": "tmtg_59cc5f3nsp",
+      "name": "Rhythm and blues",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_76mdb52ay6",
+      "name": "Electronic music",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_7k8et68zp4",
+      "name": "Experimental music",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_d9ap92jedt",
+      "name": "Jazz",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_gma585mc9s",
+      "name": "Blues",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_hw54bzjfyf",
+      "name": "Hip-hop",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_jx06zmm8s9",
+      "name": "Art music",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_ng3qktqkta",
+      "name": "Folk music",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_rkdj1mzqsb",
+      "name": "Disco/Funk (grouping)",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_s0s0qe2xn6",
+      "name": "Mainstream Pop",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_wqey5t99x2",
+      "name": "Ska",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_xhcsnez3sq",
+      "name": "Reggae/Dub (grouping)",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_zs7ty43dt0",
+      "name": "Rock music",
+      "role": "global"
+    },
+    {
+      "tmtId": "tmtg_bz9a7g6k3w",
+      "name": "world music",
+      "role": "world"
+    }
+  ]
+}

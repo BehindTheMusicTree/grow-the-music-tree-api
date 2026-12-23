@@ -1184,6 +1184,18 @@ export type GenreRelative = {
     readonly isOverview: boolean;
 };
 
+export type GenreRoot = {
+    tmtId: string;
+    name: string;
+    role: GenreRootRoleEnum;
+};
+
+/**
+ * * `global` - global
+ * * `world` - world
+ */
+export type GenreRootRoleEnum = 'global' | 'world';
+
 export type GenreScopedCounts = {
     genreOnlyTracksCount: number;
     genreAndSubgenresTracksCount: GenreCountsByScope;
@@ -1505,6 +1517,11 @@ export type ManualPlaylistSimple = {
     name: string;
     tracksCount: number;
     readonly createdOn: string;
+};
+
+export type MissingGenreRoot = {
+    nodeId: string;
+    role: GenreRootRoleEnum;
 };
 
 export type NullEnum = null;
@@ -1996,6 +2013,23 @@ export type ReferenceGraph = {
     };
 };
 
+export type ReferenceGraphRoots = {
+    revision: string;
+    curationExportedOn: string;
+    /**
+     * Official roots of the reference tree, global before world.
+     */
+    roots: Array<GenreRoot>;
+    /**
+     * Official roots that are not roots of the tree.
+     */
+    missingRoots: Array<MissingGenreRoot>;
+    /**
+     * Roots of the tree that are not official.
+     */
+    unexpectedRoots: Array<UnexpectedGenreRoot>;
+};
+
 export type RegionMapImportRunStatus = {
     status: ImportRunStatusEnum;
     /**
@@ -2417,6 +2451,12 @@ export type TriggerEnum = 'manual' | 'scheduled';
  * * `other` - Other
  */
 export type TypeEnum = 'person' | 'group' | 'orchestra' | 'choir' | 'character' | 'other';
+
+export type UnexpectedGenreRoot = {
+    nodeId: string;
+    tmtId: string | null;
+    name: string;
+};
 
 export type UnresolvedGenreTagsReport = {
     unresolvedGenreTagCount: number;
@@ -3105,7 +3145,7 @@ export type RegionMapZone = unknown & {
 };
 
 /**
- * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
+ * Region map graph (import, dated): the whole temporal graph with one fixed kind per entity, undated parent references, no reverse lists
  */
 export type RegionMapGraph = {
     sources: RegionMapGraphSources;
@@ -3162,16 +3202,21 @@ export type RegionMapGraphGenre = {
     relation: 'global' | 'regional' | 'tradition';
 };
 
+/**
+ * An undated parent reference: the link holds while both regions exist. Bounds are never stored on a link.
+ */
 export type RegionMapGraphParent = {
     id: string;
     relation: 'political' | 'cultural' | 'point';
-    startYear: number | null;
-    endYear: number | null;
 };
 
 export type RegionMapGraphRegion = {
     id: string;
     name: string;
+    /**
+     * Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession.
+     */
+    kind: 'macro_region' | 'country' | 'subdivision' | 'cultural_region' | 'city';
     isoCode?: string;
     startYear: number | null;
     endYear: number | null;
@@ -5071,6 +5116,46 @@ export type GrowResponseGraphRevision = {
     revision: string | null;
 };
 
+export type GrowResponseReferenceGraphRoots = {
+    revision: string;
+    curationExportedOn: string;
+    /**
+     * Official roots of the reference tree, global before world.
+     */
+    roots: Array<GrowResponseGenreRoot>;
+    /**
+     * Official roots that are not roots of the tree.
+     */
+    missingRoots: Array<GrowResponseMissingGenreRoot>;
+    /**
+     * Roots of the tree that are not official.
+     */
+    unexpectedRoots: Array<GrowResponseUnexpectedGenreRoot>;
+};
+
+export type GrowResponseGenreRoot = {
+    tmtId: string;
+    name: string;
+    role: GrowResponseGenreRootRoleEnum;
+};
+
+/**
+ * * `global` - global
+ * * `world` - world
+ */
+export type GrowResponseGenreRootRoleEnum = string;
+
+export type GrowResponseMissingGenreRoot = {
+    nodeId: string;
+    role: GrowResponseGenreRootRoleEnum;
+};
+
+export type GrowResponseUnexpectedGenreRoot = {
+    nodeId: string;
+    tmtId: string | null;
+    name: string;
+};
+
 export type GrowResponseGenreNameConflictGroup = {
     name: string;
     genres: Array<GrowResponseGenreSimple>;
@@ -5805,7 +5890,7 @@ export type GrowResponseCriteriaDetailed = {
 };
 
 /**
- * Region map graph (import, dated): the whole temporal graph; no intrinsic region kind, no reverse lists
+ * Region map graph (import, dated): the whole temporal graph with one fixed kind per entity, undated parent references, no reverse lists
  */
 export type GrowResponseRegionMapGraph = {
     sources: GrowResponseRegionMapGraphSources;
@@ -5853,6 +5938,10 @@ export type GrowResponseRegionMapGraphSources = {
 export type GrowResponseRegionMapGraphRegion = {
     id: string;
     name: string;
+    /**
+     * Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession.
+     */
+    kind: string;
     isoCode?: string;
     startYear: number | null;
     endYear: number | null;
@@ -5879,11 +5968,12 @@ export type GrowResponseRegionMapGraphRegion = {
     drawingId: string | null;
 };
 
+/**
+ * An undated parent reference: the link holds while both regions exist. Bounds are never stored on a link.
+ */
 export type GrowResponseRegionMapGraphParent = {
     id: string;
     relation: string;
-    startYear: number | null;
-    endYear: number | null;
 };
 
 export type GrowResponseRegionMapGraphLineageMember = {
@@ -6584,6 +6674,12 @@ export type GenrePlaylistTreeRowWritable = {
     updatedOn: string | null;
     songsCount: number;
 };
+
+/**
+ * * `global` - global
+ * * `world` - world
+ */
+export type GenreRootRoleEnumWritable = 'global' | 'world';
 
 /**
  * `primary_parents` are the genre's parents in the published graph, read once per batch of serialized siblings
@@ -7834,6 +7930,12 @@ export type GrowResponseCriteriaOverviewWritable = {
 export type GrowResponseGenreGraphIdentityWritable = string;
 
 export type GrowResponseLegacyGenreGraphIdentityWritable = string;
+
+/**
+ * * `global` - global
+ * * `world` - world
+ */
+export type GrowResponseGenreRootRoleEnumWritable = string;
 
 export type GrowResponseGenreNameConflictGroupWritable = {
     name: string;
@@ -9481,6 +9583,25 @@ export type V1GenresGraphRevisionRetrieveResponses = {
 };
 
 export type V1GenresGraphRevisionRetrieveResponse = V1GenresGraphRevisionRetrieveResponses[keyof V1GenresGraphRevisionRetrieveResponses];
+
+export type V1GenresGraphRootsRetrieveData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/v1/genres/graph/roots/';
+};
+
+export type V1GenresGraphRootsRetrieveErrors = {
+    400: GrowResponseDetail;
+};
+
+export type V1GenresGraphRootsRetrieveError = V1GenresGraphRootsRetrieveErrors[keyof V1GenresGraphRootsRetrieveErrors];
+
+export type V1GenresGraphRootsRetrieveResponses = {
+    200: GrowResponseReferenceGraphRoots;
+};
+
+export type V1GenresGraphRootsRetrieveResponse = V1GenresGraphRootsRetrieveResponses[keyof V1GenresGraphRootsRetrieveResponses];
 
 export type V1GenresNameConflictsListData = {
     body?: never;

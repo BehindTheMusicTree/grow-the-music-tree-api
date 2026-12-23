@@ -26,6 +26,7 @@ from grow.view.genre_graph import (
     ReferenceGraphImportRunsView,
     ReferenceGraphRestoreView,
     ReferenceGraphRevisionView,
+    ReferenceGraphRootsView,
     ReferenceGraphView,
     SongAttributionsRestoreView,
     SongAttributionsView,
@@ -90,6 +91,11 @@ urlpatterns += [
         f"{settings.API_ROOT_BASE}genres/graph/revision/",
         ReferenceGraphRevisionView.as_view(),
         name="reference-graph-revision",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}genres/graph/roots/",
+        ReferenceGraphRootsView.as_view(),
+        name="reference-graph-roots",
     ),
     path(
         f"{settings.API_ROOT_BASE}genres/graph/import-runs/",

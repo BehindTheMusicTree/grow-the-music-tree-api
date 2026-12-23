@@ -387,6 +387,12 @@ returns HTTP 200 with `{"revision": "<uuid>"}`, or `{"revision": null}` before
 the first publication, and sets `Cache-Control: no-store`. Reviewed song imports
 still use both revisions returned by the graph write or its task result.
 
+The public `GET /v1/genres/graph/roots/` returns the official roots of the reference tree, so a client does not
+hardcode them: `roots` lists `{tmtId, name, role}` with `role` `global` (the graph's global roots) or `world`
+(World music). `missingRoots` holds the official roots that are not roots of the current tree, `unexpectedRoots`
+the other nodes without a classification parent; both are empty on a conforming graph. It also returns `revision`
+and `curationExportedOn`, sets `Cache-Control: no-store`, and answers 400 before the first publication.
+
 Pipeline/admin `PUT` accepts
 `graph`, a complete `mapping` (existing genre UUID or `null`),
 and `expectedRevision` (`null` for the initial import). The graph must carry the

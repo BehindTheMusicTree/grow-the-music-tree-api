@@ -2037,6 +2037,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/GraphRevision'
           description: ''
+  /v1/genres/graph/roots/:
+    get:
+      operationId: v1_genres_graph_roots_retrieve
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceGraphRoots'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
   /v1/genres/name-conflicts/:
     get:
       operationId: v1_genres_name_conflicts_list
@@ -7527,6 +7549,27 @@ components:
       - isOverview
       - name
       - uuid
+    GenreRoot:
+      type: object
+      properties:
+        tmtId:
+          type: string
+        name:
+          type: string
+        role:
+          $ref: '#/components/schemas/GenreRootRoleEnum'
+      required:
+      - name
+      - role
+      - tmtId
+    GenreRootRoleEnum:
+      enum:
+      - global
+      - world
+      type: string
+      description: |-
+        * `global` - global
+        * `world` - world
     GenreScopedCounts:
       type: object
       properties:
@@ -8320,6 +8363,16 @@ components:
       - name
       - tracksCount
       - uuid
+    MissingGenreRoot:
+      type: object
+      properties:
+        nodeId:
+          type: string
+        role:
+          $ref: '#/components/schemas/GenreRootRoleEnum'
+      required:
+      - nodeId
+      - role
     NullEnum:
       type: 'null'
     PaginatedAlbumSimpleList:
@@ -9439,6 +9492,36 @@ components:
       - mapping
       - membershipRevision
       - revision
+    ReferenceGraphRoots:
+      type: object
+      properties:
+        revision:
+          type: string
+          format: uuid
+        curationExportedOn:
+          type: string
+          format: date-time
+        roots:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreRoot'
+          description: Official roots of the reference tree, global before world.
+        missingRoots:
+          type: array
+          items:
+            $ref: '#/components/schemas/MissingGenreRoot'
+          description: Official roots that are not roots of the tree.
+        unexpectedRoots:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnexpectedGenreRoot'
+          description: Roots of the tree that are not official.
+      required:
+      - curationExportedOn
+      - missingRoots
+      - revision
+      - roots
+      - unexpectedRoots
     RegionMapImportRunStatus:
       type: object
       properties:
@@ -10527,6 +10610,21 @@ components:
         * `choir` - Choir
         * `character` - Character
         * `other` - Other
+    UnexpectedGenreRoot:
+      type: object
+      properties:
+        nodeId:
+          type: string
+        tmtId:
+          type:
+          - string
+          - 'null'
+        name:
+          type: string
+      required:
+      - name
+      - nodeId
+      - tmtId
     UnresolvedGenreTagsReport:
       type: object
       properties:
@@ -12997,8 +13095,8 @@ components:
             centroid:
               type: array
     RegionMapGraph:
-      title: 'Region map graph (import, dated): the whole temporal graph; no intrinsic
-        region kind, no reverse lists'
+      title: 'Region map graph (import, dated): the whole temporal graph with one
+        fixed kind per entity, undated parent references, no reverse lists'
       type: object
       additionalProperties: false
       required:
@@ -13163,11 +13261,11 @@ components:
     RegionMapGraph_parent:
       type: object
       additionalProperties: false
+      description: 'An undated parent reference: the link holds while both regions
+        exist. Bounds are never stored on a link.'
       required:
       - id
       - relation
-      - startYear
-      - endYear
       properties:
         id:
           type: string
@@ -13178,14 +13276,6 @@ components:
           - political
           - cultural
           - point
-        startYear:
-          type:
-          - integer
-          - 'null'
-        endYear:
-          type:
-          - integer
-          - 'null'
     RegionMapGraph_region:
       type: object
       additionalProperties: false
@@ -13198,6 +13288,7 @@ components:
       - genres
       - id
       - inheritedOverviewItemId
+      - kind
       - name
       - overviewItemId
       - parents
@@ -13210,6 +13301,16 @@ components:
         name:
           type: string
           minLength: 1
+        kind:
+          type: string
+          enum:
+          - macro_region
+          - country
+          - subdivision
+          - cultural_region
+          - city
+          description: Fixed for the entity's lifespan; a change of kind needs distinct
+            dated entities linked by succession.
         isoCode:
           type: string
           pattern: ^[A-Z]{2}$
@@ -13223,6 +13324,7 @@ components:
           - 'null'
         parents:
           type: array
+          uniqueItems: true
           items:
             $ref: '#/components/schemas/RegionMapGraph_parent'
         periodIds:
