@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0222_repair_place_anchoring_decisions"),
+        ("grow", "0223_region_parent_overrides_action"),
     ]
 
     operations = [
