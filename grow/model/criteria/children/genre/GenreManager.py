@@ -414,7 +414,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             raise self._invalid(
                 "genre",
                 f"Can't delete a genre bound to the reference graph: {', '.join(bound)}. "
-                "Exclude it instead, or alias it into the genre it duplicates",
+                "Exclude it instead, or merge it with a genre_merges curation entry",
             )
 
     @transaction.atomic
@@ -651,72 +651,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         if source.graph_node_id is None:
             return 0
         return source.graph_node.attributions.count()
-
-    def alias_counts(self, source: Genre, target: Genre) -> dict[str, int]:
-        """What aliasing `source` onto `target` moves; a 400 when the pair isn't an allowed alias."""
-        if (source.genre_graph_id or "").startswith(GENERATED_OVERVIEW_PREFIX):
-            raise self._invalid("genre", "Merge a generated overview with its merge-overview action")
-        if source.wikidata_id is not None:
-            raise self._invalid("genre", "Only a genre without a wikidata id can be an alias")
-        if target.wikidata_id is None:
-            raise self._invalid("target", "The alias target must have a wikidata id")
-        from grow.genre_graph.lineage import genre_ascendants
-
-        if any(uuid == source.pk for uuid, _, _ in genre_ascendants(target.pk, using=self.db)):
-            raise self._invalid("target", "The alias target can't be a descendant of the alias; it would loop the tree")
-        return {
-            "songs": self._attributed_songs_count(source),
-            "essential_songs": source.essential_songs.count(),
-            "children": self.filter(parent=source).count(),
-        }
-
-    @transaction.atomic
-    def alias_instance(self, source: Genre, target: Genre, actor: Any) -> Genre:
-        """Merges a MusicBrainz-only genre into the wikidata genre it names: the rule lets the next import match
-        them, and the source's songs, essential songs and children move to the target before it is deleted."""
-        lock_catalogue_sources(using=self.db)
-        self._lock_curation_writes(actor)
-        self.alias_counts(source, target)
-        upsert_admin_rule(
-            "genre_alias",
-            {
-                "musicbrainz_genre_name": source.name.lower(),
-                "wikidata_genre_name": target.name,
-                "target_item_id": target.wikidata_id,
-            },
-            actor,
-        )
-        from grow.genre_graph.service import merge_reference_genres, reference_dataset
-
-        reference_dataset()
-        provenance = admin_provenance(actor, "alias")
-        if source.genre_graph_id is not None:
-            # The identity belongs to the graph: one revision moves relations and attributions, and the source's
-            # row stays bound to its now inactive node.
-            merge_reference_genres(source=source, target=target, provenance=provenance, operation="merge")
-            upsert_admin_rule(
-                "genre_merges",
-                {
-                    "source_item_id": source.genre_graph_id,
-                    "target_item_id": target.genre_graph_id,
-                    "operation": "merge",
-                },
-                actor,
-                provenance=provenance,
-            )
-        else:
-            # Without a graph node the source has no song to move.
-            for child in list(self.filter(parent=source)):
-                self.update_instance(child, actor=actor, parent=target)
-        target.refresh_from_db()
-        pks = self._essential_track_pks(target)
-        pks += [pk for pk in self._essential_track_pks(source) if pk not in pks]
-        songs = self.model.essential_songs.field.related_model.objects.in_bulk(pks)
-        self.update_instance(target, actor=actor, essential_songs=[songs[pk] for pk in pks])
-        if source.genre_graph_id is None:
-            self.delete_instance(source, actor=actor)
-        self._lock(target)
-        return target
 
     def region_map_genres(self, item_ids: set[str]) -> QuerySet[Genre]:
         """Resolve published graph identities, with a fallback for genres that have never been graph-bound."""

@@ -32,6 +32,7 @@ class TestCase(GenreTestCase):
         plain = self.model_fixture_factory.create_genre("Folk", parent=france)
         flagged = self.model_fixture_factory.create_genre("Folk (Q1)", parent=france)
         type(flagged).objects.filter(pk=flagged.pk).update(has_name_conflict=True, wikidata_id="Q1")
+        flagged.refresh_from_db()
         install_song_graph({france: [], plain: [], flagged: []}, classifications=[(plain, france), (flagged, france)])
 
         response = self.api_client.get(reverse("genre-name-conflicts"))

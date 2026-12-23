@@ -23,7 +23,7 @@ export const zGrowResponseGenreSimple = z.object({
         zGrowResponseBlankEnum,
         zGrowResponseNullEnum
     ]),
-    wikidataId: z.string().max(32).nullable(),
+    wikidataId: z.string().max(255).nullable(),
     summary: z.string().nullable(),
     treeName: zGrowResponseTreeNameEnum,
     primaryParents: z.array(zGrowResponseCriteriaMinimum).readonly(),

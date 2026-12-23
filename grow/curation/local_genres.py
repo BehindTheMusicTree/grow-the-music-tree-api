@@ -90,7 +90,7 @@ def find_local_genre_violations(
                 Violation(
                     "local_genre_undeclared",
                     f"{label} exists but would have no {ADDITIONS} entry: delete the genre "
-                    "(this removes its rules) or alias it",
+                    "(this removes its rules) or merge it with a genre_merges curation entry",
                     frozenset({item_id}),
                 )
             )
@@ -99,7 +99,7 @@ def find_local_genre_violations(
                 Violation(
                     "local_genre_unplaced",
                     f"{label} exists but would have neither a global parent nor a {ROOTS} entry: delete the genre "
-                    "(this removes its rules) or alias it",
+                    "(this removes its rules) or merge it with a genre_merges curation entry",
                     frozenset({item_id}),
                 )
             )

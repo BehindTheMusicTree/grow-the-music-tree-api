@@ -906,16 +906,6 @@ export type GenreAliasConflict = {
     paths: Array<Array<string>>;
 };
 
-export type GenreAliasCounts = {
-    songs: number;
-    essentialSongs: number;
-    children: number;
-};
-
-export type GenreAliasOf = {
-    target: string;
-};
-
 export type GenreAliasTargetItem = {
     id: string;
     label: string;
@@ -4900,21 +4890,6 @@ export type GrowResponseGenreAncestorEdge = {
     childUuid: string;
 };
 
-export type GrowResponseGenreAliasConflict = {
-    detail: string;
-    paths: Array<Array<string>>;
-};
-
-export type GrowResponseDetail = {
-    detail: string;
-};
-
-export type GrowResponseGenreAliasCounts = {
-    songs: number;
-    essentialSongs: number;
-    children: number;
-};
-
 export type GrowResponseHistoryEntryDetailed = {
     readonly uuid: string;
     action: GrowResponseHistoryAction;
@@ -4960,6 +4935,15 @@ export type GrowResponseGenreLinkSuggestion = {
      * Artists the song shares with the genre's songs.
      */
     sharedArtists: number;
+};
+
+export type GrowResponseGenreAliasConflict = {
+    detail: string;
+    paths: Array<Array<string>>;
+};
+
+export type GrowResponseDetail = {
+    detail: string;
 };
 
 export type GrowResponseGenreOverviewMergeCounts = {
@@ -9406,51 +9390,6 @@ export type V1GenresUpdateResponses = {
 };
 
 export type V1GenresUpdateResponse = V1GenresUpdateResponses[keyof V1GenresUpdateResponses];
-
-export type V1GenresAliasOfCreateData = {
-    body: GenreAliasOf;
-    path: {
-        /**
-         * A UUID string identifying this genre.
-         */
-        uuid: string;
-    };
-    query?: never;
-    url: '/v1/genres/{uuid}/alias-of/';
-};
-
-export type V1GenresAliasOfCreateErrors = {
-    400: GrowResponseGenreAliasConflict;
-    409: GrowResponseDetail;
-};
-
-export type V1GenresAliasOfCreateError = V1GenresAliasOfCreateErrors[keyof V1GenresAliasOfCreateErrors];
-
-export type V1GenresAliasOfCreateResponses = {
-    200: GrowResponseGenreDetailed;
-};
-
-export type V1GenresAliasOfCreateResponse = V1GenresAliasOfCreateResponses[keyof V1GenresAliasOfCreateResponses];
-
-export type V1GenresAliasOfPreviewRetrieveData = {
-    body?: never;
-    path: {
-        /**
-         * A UUID string identifying this genre.
-         */
-        uuid: string;
-    };
-    query: {
-        target: string;
-    };
-    url: '/v1/genres/{uuid}/alias-of/preview/';
-};
-
-export type V1GenresAliasOfPreviewRetrieveResponses = {
-    200: GrowResponseGenreAliasCounts;
-};
-
-export type V1GenresAliasOfPreviewRetrieveResponse = V1GenresAliasOfPreviewRetrieveResponses[keyof V1GenresAliasOfPreviewRetrieveResponses];
 
 export type V1GenresExcludeCreateData = {
     body: GenreExclude;

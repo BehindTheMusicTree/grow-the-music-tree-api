@@ -3,6 +3,7 @@ from django.db import models
 from the_music_tree_api_kit.commons_image.CommonsImage import commons_image_complete_constraint
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_api_kit.exception.validation.FieldValidationErrorCode import FieldValidationErrorCode
+from the_music_tree_api_kit.field.AppCharField import AppCharField
 from the_music_tree_api_kit.field.foreign_key.PrivateManyToManyField import PrivateManyToManyField
 from the_music_tree_api_kit.field.foreign_key.PrivateOneToOneField import PrivateOneToOneField
 from the_music_tree_genre_kit.criteria.children.genre.AbstractGenreCriteria import AbstractGenreCriteria
@@ -26,6 +27,8 @@ class Genre(AbstractGenreCriteria, Criteria):  # type: ignore[django-manager-mis
         through="grow.GenreEssentialSong",
     )
     """Curated per-genre, not inherited from or propagated to subgenres."""
+    # Wider than the kit's: a `LOCAL:` graph identity can be as long as `Criteria.genre_graph_id`.
+    wikidata_id = AppCharField(max_length=255, null=True, blank=True, db_column=Fields.WIKIDATA_ID)
 
     objects: GenreManager = GenreManager()
 

@@ -533,8 +533,9 @@ def _publish_revision(
                 genre = genres[pk]
                 genre.graph_node = nodes[identity]
                 genre.genre_graph_id = identity
+                genre.wikidata_id = identity
                 bound.append(genre)
-        Genre.objects.bulk_update(bound, ["graph_node", "genre_graph_id"], batch_size=250)
+        Genre.objects.bulk_update(bound, ["graph_node", "genre_graph_id", "wikidata_id"], batch_size=250)
         metadata = []
         playlist_criteria = set(
             CriteriaPlaylist.objects.filter(criteria_id__in=bindings.values()).values_list("criteria_id", flat=True)
@@ -549,6 +550,7 @@ def _publish_revision(
                     criteria_ptr_id=pk,
                     graph_node=nodes[identity],
                     genre_graph_id=identity,
+                    wikidata_id=identity,
                     _name=names.get(identity, data["name"]),
                     tree_name=tree_name,
                     is_umbrella=data.get("isUmbrella", False),

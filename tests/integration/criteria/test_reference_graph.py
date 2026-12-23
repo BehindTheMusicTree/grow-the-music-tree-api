@@ -523,6 +523,28 @@ def test_null_mapping_refuses_a_genre_owned_by_another_identity(payload):
         service._legacy_genres(["LOCAL:new"])
 
 
+def test_import_writes_the_node_identity_as_wikidata_id(payload):
+    long_identity = "LOCAL:french-bluegrass-from-a-very-long-region-name"
+    renamed = json.dumps(payload).replace('"LOCAL:dub"', '"Q9759"')
+    payload = json.loads(renamed.replace('"LOCAL:french-bluegrass"', f'"{long_identity}"'))
+    import_graph(payload)
+    stored = dict(
+        Genre.objects.filter(genre_graph_id__in=["Q9759", long_identity]).values_list("genre_graph_id", "wikidata_id")
+    )
+    assert stored == {"Q9759": "Q9759", long_identity: long_identity}
+
+
+def test_publication_writes_wikidata_id_on_a_bound_genre_without_one(payload):
+    dataset = import_graph(payload)
+    Genre.objects.filter(genre_graph_id="LOCAL:dub").update(wikidata_id=None)
+    changed = deepcopy(payload)
+    for node in changed["nodes"]:
+        if node["id"] == "LOCAL:dub":
+            node["name"] = "Renamed dub"
+    import_graph(changed, GenreGraphImport.objects.get(pk=dataset.revision).mapping, dataset.revision)
+    assert Genre.objects.get(genre_graph_id="LOCAL:dub").wikidata_id == "LOCAL:dub"
+
+
 def test_e02_unmapped_genre_kept_with_alert(payload):
     orphan = ModelFixtureFactory(None).create_genre("Orphan")
     child = ModelFixtureFactory(None).create_genre("Child", parent=orphan)
@@ -1611,8 +1633,7 @@ def test_overview_replacement_hands_essential_songs_to_a_target_the_graph_binds(
             )
 
     case = _replacement_case(payload, before)
-    # The graph binds the target without a Wikidata id: a lookup by wikidata_id cannot find it.
-    assert Genre.objects.get(genre_graph_id=TARGET).wikidata_id is None
+    assert Genre.objects.get(genre_graph_id=TARGET).wikidata_id == TARGET
 
     _replace(case)
 
