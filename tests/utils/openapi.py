@@ -37,6 +37,7 @@ EMBEDDED_CONTRACT_PREFIXES = ("GenreGraph_", "LegacyGenreGraph_", "RegionMap_", 
 CONDITIONAL_RESPONSE_FIELDS: dict[str, frozenset[str]] = {
     "CatalogueImportRunStatus": frozenset({"error", "progress", "result"}),
     "CatalogueMergeResult": frozenset({"stepTimings"}),
+    "CurationColumnSpec": frozenset({"choices"}),
     "GenreCountsByScope": frozenset({"global", "regional"}),
     "GenreGraphImportRunStatus": frozenset({"error", "progress", "result"}),
     "GenrePlaylistTreeRow": frozenset({"viewsCount"}),
