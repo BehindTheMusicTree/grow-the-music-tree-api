@@ -33,6 +33,12 @@ class CurationReviewItem(models.Model):
         CLASSIFICATION_CARDINALITY = "classification_cardinality"
         """A genre of the imported graph with too many lineage parents: a global genre has at most one (none for a
         global root) and a regional genre at most one global parent. Reported, never rejected."""
+        UNEXPECTED_ROOT = "unexpected_root"
+        """A node of the published graph with no classification parent that is neither a declared global root nor World
+        music. Reported, never rejected."""
+        MISSING_ROOT = "missing_root"
+        """A declared global root, or World music, that is absent from the published graph or has a classification parent;
+        `evidence` carries its role and parents. Reported, never rejected."""
 
         ALIAS_TARGET_MISSING = "alias_target_missing"
         ALIAS_TARGET_INELIGIBLE = "alias_target_ineligible"
@@ -45,7 +51,13 @@ class CurationReviewItem(models.Model):
         Reason.ALIAS_TARGET_INELIGIBLE,
         Reason.ALIAS_SOURCE_AUTO_RESOLVED,
     )
-    GRAPH_REASONS = (Reason.GENRE_NOT_IN_GRAPH, Reason.CLASSIFICATION_CARDINALITY, Reason.OVERVIEW_NAME_AMBIGUOUS)
+    GRAPH_REASONS = (
+        Reason.GENRE_NOT_IN_GRAPH,
+        Reason.CLASSIFICATION_CARDINALITY,
+        Reason.OVERVIEW_NAME_AMBIGUOUS,
+        Reason.UNEXPECTED_ROOT,
+        Reason.MISSING_ROOT,
+    )
     """Alerts grow computes when it imports the reference graph; the pipeline's reports neither send nor clear them."""
     PLACE_ANCHOR_REASONS = (Reason.REDUNDANT_PLACE_ANCHOR, Reason.UNKNOWN_PLACE_ANCHOR)
     """Recomputed by grow from the region map and the place anchorings (`curation/place_anchoring.py`)."""
@@ -80,7 +92,13 @@ class CurationReviewItem(models.Model):
                     & (
                         models.Q(reason__startswith="synthetic_overview_")
                         | models.Q(
-                            reason__in=["genre_not_in_graph", "classification_cardinality", "overview_name_ambiguous"]
+                            reason__in=[
+                                "genre_not_in_graph",
+                                "classification_cardinality",
+                                "overview_name_ambiguous",
+                                "unexpected_root",
+                                "missing_root",
+                            ]
                         )
                     )
                 ),
