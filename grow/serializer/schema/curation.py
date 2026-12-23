@@ -64,6 +64,11 @@ class CurationColumnSpecSerializer(serializers.Serializer):
     name = serializers.CharField()
     kind = serializers.ChoiceField(choices=["item_id", "tradition_id", "qid", "entity_id", "int", "bool", "text"])
     optional = serializers.BooleanField()
+    choices = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        help_text="Accepted values, present only on a column with a closed value set.",
+    )
 
 
 class CurationListSerializer(serializers.Serializer):
