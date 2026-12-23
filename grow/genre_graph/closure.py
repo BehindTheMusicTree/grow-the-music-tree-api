@@ -117,8 +117,8 @@ def closures_from_access(
 ) -> dict[UUID, dict[SubgenreScope, frozenset[UUID]]]:
     """Genre closures from `(ancestor, scope, descendant)` access rows, which include the node itself.
 
-    A genre with access rows rolls up its descendants; one without (kept genres without an active node) stays
-    visible alone. The regional scope also includes the genre, which the expressions scope excludes.
+    A genre with access rows rolls up its descendants; one without (a genre without an active node, such as a retired one)
+    stays visible alone. The regional scope also includes the genre, which the expressions scope excludes.
     """
     descendants: dict = defaultdict(lambda: defaultdict(set))
     for ancestor, scope, descendant in rows:

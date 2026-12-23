@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from dataclasses import asdict, dataclass
 from uuid import UUID, uuid4
@@ -61,8 +62,11 @@ from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlayl
 from grow.model.song.Song import Song
 
 DATASET_KEY = "grow"
+NODELESS_GENRES_SHOWN = 20
 MERGE_OPERATIONS = COLUMN_CHOICES["genre_merges"]["operation"]
 _NO_REFERENCE_DATASET = "Import the reference graph with an explicit identity mapping first"
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -189,6 +193,23 @@ def _bindings(graph: GenreGraph, mapping: dict, existing: dict) -> dict:
     return result
 
 
+def _refuse_genres_without_node(genres: dict[UUID, Genre], bindings: dict[str, UUID]) -> None:
+    """Refuse the import while a genre, excluded ones included, would be left without a node in the graph."""
+    bound = set(bindings.values())
+    nodeless = sorted(
+        (genre.name, str(pk)) for pk, genre in genres.items() if genre.genre_graph_id is None and pk not in bound
+    )
+    if not nodeless:
+        return
+    labels = [f"{name} ({pk})" for name, pk in nodeless]
+    prefix = f"Genres without a node in the reference graph ({len(labels)}); map or delete them: "
+    logger.error("%s%s", prefix, ", ".join(labels))
+    # The message ends up in the pipeline's alert, which cannot hold a whole catalogue.
+    hidden = len(labels) - NODELESS_GENRES_SHOWN
+    more = f", and {hidden} more" if hidden > 0 else ""
+    raise GraphValidationError(prefix + ", ".join(labels[:NODELESS_GENRES_SHOWN]) + more)
+
+
 def _validate_provenance(provenance) -> None:
     if (
         not isinstance(provenance, dict)
@@ -313,63 +334,6 @@ def _project_display_tree(graph, bindings: dict) -> dict:
             root = next_parent
         projected[pk] = (bindings[parent] if parent else None, bindings[root] if root else pk)
     return projected
-
-
-@dataclass(frozen=True)
-class KeptGenre:
-    genre: Genre
-    kept_parent_id: UUID | None
-    root_accepted: bool
-
-
-def _place_kept_genres(genres: dict, kept: set, nodes: dict) -> list[KeptGenre]:
-    """Keep each unbound genre grow holds in the tree under its parent, if that parent is still in the graph.
-
-    A kept genre whose parent is gone becomes a root that no `global_roots` entry accepts: the alert tells the
-    curator, and grow never edits the curation. Only kept genres move: bound genres were projected from the graph."""
-    inactive_nodes = {node.pk for node in nodes.values() if not node.is_active}
-    placed = []
-    for pk in kept:
-        genre = genres[pk]
-        parent = genres.get(genre.parent_id) if genre.parent_id else None
-        if parent is None or parent.graph_node_id in inactive_nodes:
-            genre.parent_id = None
-        placed.append(genre)
-    for genre in placed:
-        visited = {genre.pk}
-        root = genre
-        while root.parent_id is not None:
-            if root.parent_id in visited:
-                genre.parent_id = None
-                root = genre
-                break
-            visited.add(root.parent_id)
-            root = genres[root.parent_id]
-        genre.root_id = root.pk
-    Genre.objects.bulk_update(placed, ["parent", "root"], batch_size=250)
-    return [KeptGenre(genre, genre.parent_id, False) for genre in placed]
-
-
-def _report_kept_genres(kept: list[KeptGenre]) -> None:
-    """Replace the `genre_not_in_graph` alerts by those of the genres kept now, so a fixed one disappears.
-
-    A kept genre has no graph node, so no song can resolve to it: the alert carries no song count."""
-    reason = CurationReviewItem.Reason.GENRE_NOT_IN_GRAPH
-    CurationReviewItem.objects.filter(reason=reason).delete()
-    CurationReviewItem.objects.bulk_create(
-        CurationReviewItem(
-            column="item_id",
-            item_id=k.genre.wikidata_id or "",
-            reason=reason,
-            evidence={
-                "genreUuid": str(k.genre.pk),
-                "name": k.genre.name,
-                "keptParentUuid": str(k.kept_parent_id) if k.kept_parent_id else None,
-                "rootAccepted": k.root_accepted,
-            },
-        )
-        for k in kept
-    )
 
 
 def _report_cardinality_violations(graph: GenreGraph) -> None:
@@ -508,7 +472,6 @@ def _publish_revision(
     retirements: dict,
     exported_on,
     state,
-    kept: frozenset | None = None,
 ) -> None:
     """Record the receipt of a graph revision just written and project it onto the genre rows.
 
@@ -573,11 +536,8 @@ def _publish_revision(
             genre.root_id = root_id
             projection.append(genre)
         Genre.objects.bulk_update(projection, ["parent", "root"], batch_size=250)
-        placed = _place_kept_genres(genres, set(kept), nodes) if kept is not None else None
         project_classification_parents(payload)
         project_genre_closures(DATASET_KEY)
-    if placed is not None:
-        _report_kept_genres(placed)
     _report_cardinality_violations(graph)
     _report_root_mismatches(payload)
     state.applied_export_on = exported_on
@@ -671,12 +631,12 @@ def import_reference_graph(
     if not replay:
         _validate_retirements(retirements, retired, graph)
     genres = dict(Genre.objects.all().in_bulk())
-    kept = frozenset({pk for pk, genre in genres.items() if genre.genre_graph_id is None} - set(bindings.values()))
     for identity, value in mapping.items():
         if value is not None and bindings[identity] not in genres:
             raise GraphValidationError(f"Mapping must reference an existing ownerless genre: {identity}")
         if bindings[identity] in genres and genres[bindings[identity]].genre_graph_id not in (None, identity):
             raise GraphValidationError(f"Genre UUID already belongs to another semantic identity: {identity}")
+    _refuse_genres_without_node(genres, bindings)
     if current is not None and current_payload(current) == graph.to_payload():
         if bindings != active:
             raise GraphValidationError("An unchanged graph cannot change its bindings")
@@ -717,7 +677,6 @@ def import_reference_graph(
             retirements=retirements,
             exported_on=exported_on,
             state=state,
-            kept=kept,
         )
         # The retired sources keep their row, so their essential songs are cleared by key, not deleted.
         for pk in cleared_sources.values():

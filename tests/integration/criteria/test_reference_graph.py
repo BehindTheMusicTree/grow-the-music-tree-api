@@ -523,59 +523,60 @@ def test_null_mapping_refuses_a_genre_owned_by_another_identity(payload):
         service._legacy_genres(["LOCAL:new"])
 
 
-def test_e02_unmapped_genre_kept_with_alert(payload):
+def _nodeless_message(*genres):
+    listed = ", ".join(f"{genre.name} ({genre.pk})" for genre in genres)
+    return f"Genres without a node in the reference graph ({len(genres)}); map or delete them: {listed}"
+
+
+@pytest.mark.parametrize("is_excluded", [False, True])
+def test_genre_without_node_refuses_the_first_import(payload, is_excluded):
     orphan = ModelFixtureFactory(None).create_genre("Orphan")
+    Genre.objects.filter(pk=orphan.pk).update(is_excluded=is_excluded)
     child = ModelFixtureFactory(None).create_genre("Child", parent=orphan)
-    import_graph(payload)
-    orphan.refresh_from_db()
-    child.refresh_from_db()
-    assert orphan.graph_node_id is None
-    assert orphan.parent_id is None and orphan.root_id == orphan.pk
-    assert child.parent_id == orphan.pk and child.root_id == orphan.pk
-    items = CurationReviewItem.objects.filter(reason="genre_not_in_graph")
-    evidence = {i.evidence["genreUuid"]: i.evidence for i in items}
-    assert evidence[str(orphan.pk)]["rootAccepted"] is False
-    assert evidence[str(child.pk)]["keptParentUuid"] == str(orphan.pk)
+
+    with pytest.raises(GraphValidationError) as error:
+        import_graph(payload)
+
+    assert str(error.value) == _nodeless_message(child, orphan)
+    assert not GenreGraphImport.objects.exists()
+    assert not GenreGraphDataset.objects.exists()
+    assert set(Genre.objects.values_list("pk", "parent_id", "graph_node_id")) == {
+        (orphan.pk, None, None),
+        (child.pk, orphan.pk, None),
+    }
 
 
-def test_e02_song_on_kept_genre_has_no_effective_genre(payload):
-    kept = ModelFixtureFactory(None).create_genre("Kept")
-    song = ModelFixtureFactory(None).create_song("On kept", kept)
-    import_graph(payload)
-    song.refresh_from_db()
-    kept.refresh_from_db()
-    assert song.membership_genre_id is None
-    assert kept.graph_node_id is None
-
-
-def test_e02_kept_genre_keeps_parent_in_graph(payload):
+@pytest.mark.parametrize("renamed", [True, False])
+def test_genre_without_node_refuses_a_later_import_without_any_change(payload, renamed):
     dataset = import_graph(payload)
-    parent = Genre.objects.get(graph_node__identity="LOCAL:reggae")
-    kept = ModelFixtureFactory(None).create_genre("Kept", parent=parent)
     mapping = GenreGraphImport.objects.get(pk=dataset.revision).mapping
+    orphan = ModelFixtureFactory(None).create_genre("Orphan")
     changed = deepcopy(payload)
-    changed["nodes"][0]["name"] = "Renamed"
-    import_graph(changed, mapping, dataset.revision)
-    kept.refresh_from_db()
-    assert kept.parent_id == parent.pk
-    assert kept.root_id == Genre.objects.get(pk=parent.pk).root_id
-    assert CurationReviewItem.objects.filter(reason="genre_not_in_graph").count() == 1
+    if renamed:
+        changed["nodes"][0]["name"] = "Renamed"
+    names = dict(Genre.objects.values_list("pk", "_name"))
+    published = current_payload(dataset)
+
+    with pytest.raises(GraphValidationError) as error:
+        import_graph(changed, mapping, dataset.revision)
+
+    assert str(error.value) == _nodeless_message(orphan)
+    dataset.refresh_from_db()
+    assert GenreGraphImport.objects.get().revision == dataset.revision
+    assert current_payload(dataset) == published
+    assert dict(Genre.objects.values_list("pk", "_name")) == names
 
 
-def test_e02_alert_disappears_once_genre_is_gone(payload):
-    dataset = import_graph(payload)
-    kept = ModelFixtureFactory(None).create_genre("Kept")
-    mapping = GenreGraphImport.objects.get(pk=dataset.revision).mapping
-    changed = deepcopy(payload)
-    changed["nodes"][0]["name"] = "Renamed"
-    dataset = import_graph(changed, mapping, dataset.revision)
-    assert CurationReviewItem.objects.filter(reason="genre_not_in_graph").count() == 1
-    Genre.objects.get(pk=kept.pk).delete()
-    mapping = GenreGraphImport.objects.get(pk=dataset.revision).mapping
-    changed = deepcopy(changed)
-    changed["nodes"][0]["name"] = "Renamed again"
-    import_graph(changed, mapping, dataset.revision)
-    assert not CurationReviewItem.objects.filter(reason="genre_not_in_graph").exists()
+def test_nodeless_genres_are_listed_up_to_the_limit_and_all_logged(payload, caplog):
+    genres = [ModelFixtureFactory(None).create_genre(f"Orphan {n:02}") for n in range(21)]
+
+    with pytest.raises(GraphValidationError) as error:
+        import_graph(payload)
+
+    message = str(error.value)
+    assert message.startswith("Genres without a node in the reference graph (21); map or delete them: ")
+    assert message.endswith(f"Orphan 19 ({genres[19].pk}), and 1 more")
+    assert f"Orphan 20 ({genres[20].pk})" in caplog.text
 
 
 def test_e03_identity_cannot_be_rebound(payload):

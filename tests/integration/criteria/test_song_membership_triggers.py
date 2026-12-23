@@ -69,10 +69,10 @@ def test_dataset_creation_switches_to_semantic_genre_and_deletion_is_protected()
 def test_drift_check_ignores_genres_outside_the_graph_for_unattributed_songs():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Semantic")
-    factory.create_genre("Outside the graph")
     song = factory.create_song("Song", None)
     unattributed = factory.create_song("Unattributed", None)
     install_song_graph({genre: [song]})
+    factory.create_genre("Outside the graph")
     assert stored(unattributed) is None
     assert song_membership_drift() == {}
 

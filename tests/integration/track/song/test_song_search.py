@@ -354,7 +354,7 @@ class TestSongSearch(AppTestCase):
         rock = self.factory.create_genre("Assigned Genre")
         assigned = self.song("Assigned", genre=legacy)
         unassigned = self.song("Unassigned", genre=legacy)
-        install_song_graph({legacy: [], rock: [assigned]})
+        install_song_graph({self.rock: [], legacy: [], rock: [assigned]})
         rebuild_song_search()
 
         assert SongSearch.objects.get(pk=assigned.pk).has_genre is True

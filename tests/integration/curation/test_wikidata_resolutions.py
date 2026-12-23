@@ -176,7 +176,6 @@ class TestWikidataResolutions(AppTestCase):
 
     def test_report_then_keeps_graph_alerts_listed_without_rule(self):
         reasons = [
-            CurationReviewItem.Reason.GENRE_NOT_IN_GRAPH,
             CurationReviewItem.Reason.UNEXPECTED_ROOT,
             CurationReviewItem.Reason.MISSING_ROOT,
         ]

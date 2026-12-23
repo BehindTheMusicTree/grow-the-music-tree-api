@@ -399,7 +399,9 @@ and `expectedRevision` (`null` for the initial import). The graph must carry the
 current curation export timestamp. A `null` identity keeps its existing
 binding; otherwise it adopts the ownerless genre whose `wikidata_id` equals the
 identity (the Gold id), or gets a new genre when there is none. Ambiguous
-`wikidata_id`s and genres already bound to another identity answer 400. Missing
+`wikidata_id`s and genres already bound to another identity answer 400. So does a
+genre, excluded or not, that would be left without a node in the graph once the
+mapping is applied, even on a replay. Missing
 mappings and stale revisions fail, except a body whose graph and retirements equal those of the current revision (a retry of the import that
 produced it, whatever its `expectedRevision`), which answers with that revision without writing. Curator/admin `POST /v1/genres/graph/restore/` accepts
 the archived `revision` and the current `expectedRevision`.
