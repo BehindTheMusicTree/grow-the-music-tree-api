@@ -34,8 +34,8 @@ inclusive), cycles, `buildYear` within the selector bounds, and the lineage: `me
 order, with the dates of those regions, and ends with the region itself; `periodIds` names regions of the graph (metadata,
 oldest first by convention; the order is not checked). A message about a region reads `<id>.<field>: ...`. Hidden regions are not part of version 2: a
 tradition attaches only to a region of the graph. Shared fixture for the pipelines and the frontend, read from the
-repository (not shipped in the wheel): `tests/fixtures/region_map/transfer_1713.graph.json` (subdivision C belongs to
-country A until 1713 and, as the region `C@1713`, to country V from then).
+repository (not shipped in the wheel): `tests/fixtures/region_map/transfer_1713.graph.json` (a subdivision belongs to
+country A until 1713, as the region `C@1600`, and to country V from then, as `C@1713`).
 
 `curation_export.schema.json` is generated from `curation_lists.py`. After changing a list, regenerate it from the
 repository root:
