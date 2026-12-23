@@ -122,10 +122,16 @@ def reference_graph_import_is_stale(*, payload: dict, expected_revision: UUID | 
 
 
 def reference_dataset() -> GenreGraphDataset:
-    try:
-        dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
-    except GenreGraphDataset.DoesNotExist as error:
-        raise GraphValidationError(_NO_REFERENCE_DATASET) from error
+    dataset = _reference_dataset_or_none()
+    if dataset is None:
+        raise GraphValidationError(_NO_REFERENCE_DATASET)
+    return dataset
+
+
+def _reference_dataset_or_none() -> GenreGraphDataset | None:
+    dataset = GenreGraphDataset.objects.filter(pk=DATASET_KEY).first()
+    if dataset is None:
+        return None
     # The v8 projections remain readable until Gold replaces them. Never parse a v8 archive as v9.
     if dataset.contract_version not in (8, GRAPH_CONTRACT_VERSION):
         raise GraphValidationError(
@@ -138,9 +144,8 @@ def reference_overview_flags(identities: Iterable[str]) -> dict[str, bool]:
     """`identities` that are active nodes of the stored reference graph -> isOverview, empty before its first import.
     Read from the `is_overview` column: since contract 6 an overview's node state is "regional", like a regional
     genre's. Only the asked nodes: curation writes call this several times, and the graph holds thousands."""
-    if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
+    if _reference_dataset_or_none() is None:
         return {}
-    reference_dataset()
     nodes = GenreGraphNode.objects.filter(dataset_id=DATASET_KEY, is_active=True, identity__in=set(identities))
     return dict(nodes.values_list("identity", "is_overview"))
 

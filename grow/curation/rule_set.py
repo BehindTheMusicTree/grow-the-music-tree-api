@@ -55,7 +55,7 @@ def addition_keys(entries: models.QuerySet, *, overview: bool, items: Iterable[s
     rows = entries.filter(list_name=ADDITIONS_LIST)
     if items is not None:
         rows = rows.filter(key__in=set(items))
-    return {e.key for e in rows if bool(e.values.get("is_overview")) is overview}
+    return {key for key, values in rows.values_list("key", "values") if bool(values.get("is_overview")) is overview}
 
 
 @dataclass(frozen=True)
@@ -73,32 +73,39 @@ def known_kinds(entries: models.QuerySet, items: Iterable[str]) -> dict[str, str
     from grow.genre_graph.service import reference_overview_flags
 
     items = set(items)
+    if not items:
+        return {}
     kinds = {i: "overview" if flag else "genre" for i, flag in reference_overview_flags(items).items()}
-    kinds.update(dict.fromkeys(known_global_genres(entries, items), "genre"))
-    kinds.update(
-        dict.fromkeys(
-            entries.filter(list_name__in=OVERVIEW_LISTS, key__in=items).values_list("key", flat=True), "overview"
-        )
-    )
-    kinds.update(dict.fromkeys(addition_keys(entries, overview=True, items=items), "overview"))
-    anchors = entries.filter(list_name="regional_anchorings", values__overview_item_id__in=items)
-    kinds.update(dict.fromkeys((e.values["overview_item_id"] for e in anchors), "overview"))
+    listed = models.Q(list_name__in=(*GLOBAL_GENRE_LISTS, *OVERVIEW_LISTS, ADDITIONS_LIST), key__in=items)
+    anchored = models.Q(list_name="regional_anchorings", values__overview_item_id__in=items)
+    rows = list(entries.filter(listed | anchored).values_list("list_name", "key", "values"))
+    kinds.update(dict.fromkeys(_global_genres(items, rows), "genre"))
+    for list_name, key, values in rows:
+        if list_name in OVERVIEW_LISTS or (list_name == ADDITIONS_LIST and bool(values.get("is_overview"))):
+            kinds[key] = "overview"
+        elif list_name == "regional_anchorings":
+            kinds[values["overview_item_id"]] = "overview"
     kinds.update(dict.fromkeys((i for i in items if i.startswith(GENERATED_OVERVIEW_PREFIX)), "overview"))
     return kinds
 
 
 def known_global_genres(entries: models.QuerySet, items: Iterable[str]) -> set[str]:
     """The items among `items` that are global genres, in the live tree or in a global curation list."""
+    items = set(items)
+    listed = entries.filter(list_name__in=(*GLOBAL_GENRE_LISTS, ADDITIONS_LIST), key__in=items)
+    return _global_genres(items, listed.values_list("list_name", "key", "values"))
+
+
+def _global_genres(items: set[str], rows: Iterable[tuple[str, str, dict[str, Any]]]) -> set[str]:
+    """`known_global_genres` over curation rows already read, as (list_name, key, values)."""
     from grow.model.criteria.children.genre.Genre import Genre
 
-    items = set(items)
     genres = Genre.objects.filter(tree_name=CriteriaTreeName.GLOBAL, wikidata_id__in=items)
-    listed = entries.filter(list_name__in=GLOBAL_GENRE_LISTS, key__in=items)
-    return (
-        set(genres.values_list("wikidata_id", flat=True))
-        | set(listed.values_list("key", flat=True))
-        | addition_keys(entries, overview=False, items=items)
-    )
+    return set(genres.values_list("wikidata_id", flat=True)) | {
+        key
+        for list_name, key, values in rows
+        if list_name in GLOBAL_GENRE_LISTS or (list_name == ADDITIONS_LIST and not values.get("is_overview"))
+    }
 
 
 def _classification_asserts(edges: Iterable[GenreEdgeRule]) -> list[GenreEdgeRule]:
@@ -190,10 +197,15 @@ def find_merge_conflict_violations(conflicts: Mapping[str, tuple[str, ...]]) -> 
     ]
 
 
-def _global_parent_pairs(
+ParentPairs = set[tuple[str, str]]
+"""The (item, global parent) placements of `global_parent_pairs`."""
+
+
+def global_parent_pairs(
     entries: models.QuerySet, edges: Iterable[GenreEdgeRule], resolution: Resolution
-) -> set[tuple[str, str]]:
-    """The (item, global parent) placements the classification asserts make, by effective identity.
+) -> ParentPairs:
+    """The (item, global parent) placements the classification asserts make, by effective identity. It reads the
+    evidence of every placement, so a caller running several checks on the same edges computes it once.
 
     A placement under a merged source counts for its target, so the global evidence is read for both ends. A
     placement whose two ends are one identity is a self loop, reported by `find_effective_self_loops` instead."""
@@ -230,14 +242,12 @@ def find_effective_self_loops(edges: Iterable[GenreEdgeRule], resolution: Resolu
     ]
 
 
-def find_second_global_parents(
-    entries: models.QuerySet, edges: Iterable[GenreEdgeRule], resolution: Resolution
-) -> list[Violation]:
+def find_second_global_parents(pairs: ParentPairs) -> list[Violation]:
     """An item that classification asserts place under several global genres: a genre has at most one.
 
     Read by effective identity, so a merged source and its target are one genre."""
     parents: dict[str, set[str]] = {}
-    for item, parent in _global_parent_pairs(entries, edges, resolution):
+    for item, parent in pairs:
         parents.setdefault(item, set()).add(parent)
     return [
         Violation(
@@ -529,9 +539,7 @@ def _find_replacement_donors(rows: list[GraphRow]) -> list[Violation]:
     return violations
 
 
-def scene_violations(
-    entries: models.QuerySet, scenes: dict[str, str], edges: Iterable[GenreEdgeRule], resolution: Resolution
-) -> list[Violation]:
+def scene_violations(scenes: dict[str, str], pairs: ParentPairs, resolution: Resolution) -> list[Violation]:
     """Scene conflicts and scene splits by effective identity. `scenes` maps the raw scene keys to their scenes.
 
     A merged source stands for its target: its scene and its placements count for the target. A split is checked
@@ -561,7 +569,7 @@ def scene_violations(
         identity: min(found) for identity, found in scenes_by_identity.items() if identity not in conflicted
     }
     children: dict[str, set[str]] = {}
-    for item, parent in _global_parent_pairs(entries, edges, resolution):
+    for item, parent in pairs:
         if item not in conflicted:
             children.setdefault(parent, set()).add(item)
     for parent in sorted(children):
@@ -569,12 +577,6 @@ def scene_violations(
         if message:
             violations.append(Violation("scene_split", message, frozenset({parent, *children[parent]}), parent))
     return violations
-
-
-def find_scene_split_violations(
-    entries: models.QuerySet, edges: Iterable[GenreEdgeRule], resolution: Resolution
-) -> list[Violation]:
-    return scene_violations(entries, scene_map(entries), edges, resolution)
 
 
 def find_merge_cycle_violations(looping: set[str]) -> list[Violation]:
@@ -666,8 +668,9 @@ def find_rule_set_violations(entries: models.QuerySet, edges: Iterable[GenreEdge
     violations += find_merge_conflict_violations(resolution.conflicts)
     violations += find_merge_cycle_violations(resolution.looping)
     violations += find_effective_self_loops(edges, resolution)
-    violations += find_scene_split_violations(entries, edges, resolution)
-    violations += find_second_global_parents(entries, edges, resolution)
+    pairs = global_parent_pairs(entries, edges, resolution)
+    violations += scene_violations(scene_map(entries), pairs, resolution)
+    violations += find_second_global_parents(pairs)
     violations += find_classification_cycles(edges)
     violations += find_effective_classification_cycles(edges, resolution)
     kinds = known_kinds(entries, {item for e in edges for item in (e.item_id, e.target_item_id)})

@@ -34,7 +34,7 @@ from grow.curation.edges import (
 )
 from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
 from grow.curation.rows import EDGES_FILE, KEY_SEPARATOR, POP_SIDE_LIST, InvalidRow, lock_writes
-from grow.curation.rule_set import MERGE_LIST, known_kinds
+from grow.curation.rule_set import MERGE_LIST, global_parent_map, known_kinds
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
@@ -182,9 +182,9 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     ) -> None:
         roots = CurationEntry.objects.filter(list_name=GLOBAL_ROOTS_LIST, key=item_id)
         asserts = list(classification_asserts().filter(item_id=item_id))
-        kinds = known_kinds(CurationEntry.objects.all(), {rule.target_item_id for rule in asserts})
         try:
             if parent_item_id is None:
+                kinds = known_kinds(CurationEntry.objects.all(), {rule.target_item_id for rule in asserts})
                 # Memberships of overviews stay; a root has no classification under a genre.
                 for rule in asserts:
                     if kinds.get(rule.target_item_id) != "overview":
@@ -197,7 +197,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 return
             for root in roots:
                 CurationEntry.objects.delete_instance(root, actor=actor)
-            replaced = {global_parents().get(item_id)} - {parent_item_id, None}
+            replaced = {global_parent_map(CurationEntry.objects.all(), asserts).get(item_id)} - {parent_item_id, None}
             for rule in asserts:
                 if rule.target_item_id in replaced:
                     GenreEdgeRule.objects.delete_instance(rule, actor=actor)
