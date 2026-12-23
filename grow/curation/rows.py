@@ -184,9 +184,6 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         errors["parent_entity_id"] = "Must differ from child_entity_id"
     if not errors and list_name == REGION_PARENT_LIST and parsed["child_id"] == parsed["parent_id"]:
         errors["parent_id"] = "Must differ from child_id"
-    if not errors and list_name == REGION_PARENT_LIST and parsed["start_year"] and parsed["end_year"]:
-        if int(parsed["end_year"]) <= int(parsed["start_year"]):
-            errors["end_year"] = "Must be after start_year"
     if not errors and list_name == "historical_periods" and parsed["period_entity_id"] == parsed["region_entity_id"]:
         errors["region_entity_id"] = "Must differ from period_entity_id"
     if not errors and list_name == "synthetic_overview_resolutions":

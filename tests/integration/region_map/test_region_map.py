@@ -466,7 +466,7 @@ class TestRegionMapImportRun(AppTestCase):
         snapshot = RegionMapSnapshot.objects.get()
         assert [region["id"] for region in json.loads(response.content)["regions"]] == [
             "A",
-            "C",
+            "C@1600",
             "C@1713",
             "M",
             "P",
@@ -837,6 +837,6 @@ class TestRegionMapImportRun(AppTestCase):
         targets = response.json()
         assert_response_matches_schema(response, reverse("region-map-attachable"))
 
-        assert [target["id"] for target in targets] == ["A", "C", "C@1713", "M", "P", "R", "S", "V"]
+        assert [target["id"] for target in targets] == ["A", "C@1600", "C@1713", "M", "P", "R", "S", "V"]
         assert all(set(target) == {"id", "name", "startYear", "endYear"} for target in targets)
         assert targets[2] == {"id": "C@1713", "name": "C@1713", "startYear": 1713, "endYear": 1900}

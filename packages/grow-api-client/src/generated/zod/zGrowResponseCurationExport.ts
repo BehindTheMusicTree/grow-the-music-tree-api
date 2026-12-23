@@ -191,10 +191,10 @@ export const zGrowResponseCurationExport = z.object({
         reason: z.string().min(1)
     })),
     region_parent_overrides: z.array(z.object({
-        child_id: z.string().regex(/^(?:Q[1-9][0-9]*(?![\s\S]))$/),
-        parent_id: z.string().regex(/^(?:Q[1-9][0-9]*(?![\s\S]))$/),
-        start_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
-        end_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/)
+        child_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        parent_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        action: z.string(),
+        reason: z.string().min(1)
     })),
     entity_lineage_overrides: z.array(z.object({
         member_entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),

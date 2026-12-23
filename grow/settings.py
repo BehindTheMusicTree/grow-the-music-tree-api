@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 from the_music_tree_api_kit.utils.allowed_hosts import add_loopback_hosts
 
 from grow.app_version import resolve_app_version
-from grow.database_settings import postgres_database
+from grow.database_settings import CONNECTION_OPTIONS, postgres_database
 from grow.middleware_settings import MIDDLEWARE
 from grow.rest_framework_settings import (
     JSON_CAMEL_CASE,
@@ -60,8 +60,7 @@ WSGI_APPLICATION = "grow.wsgi.application"
 DATABASES = {
     "default": postgres_database("DATABASE_URL", conn_max_age=600),
 }
-# The tracks-count subquery's inflated cost estimate makes Postgres JIT-compile the tree query (~3-4 s, ~0.6 s real work).
-DATABASES["default"]["OPTIONS"] = {"options": "-c jit=off"}
+DATABASES["default"]["OPTIONS"] = {"options": CONNECTION_OPTIONS}
 
 _redis_url = urlparse(os.environ["REDIS_URL"])
 

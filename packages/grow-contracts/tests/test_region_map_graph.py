@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from the_music_tree_grow_contracts import first_error, region_map_graph_errors
+from the_music_tree_grow_contracts import first_error, parent_coverage_gaps, region_map_graph_errors
 
 FIXTURES = Path(__file__).parent / "fixtures" / "region_map"
 TRANSFER = json.loads((FIXTURES / "transfer_1713.graph.json").read_text(encoding="utf-8"))
@@ -83,11 +83,11 @@ def test_shared_transfer_fixture_is_valid():
 
 def test_shared_transfer_fixture_projects_both_sides_of_the_transfer():
     graph = _fixture()
-    assert _active_parents(graph, "C", 1712) == ["C→A"]
+    assert _active_parents(graph, "C@1600", 1712) == ["C@1600→A"]
     assert _active_parents(graph, "C@1713", 1712) == []
     assert _active_parents(graph, "C@1713", 1713) == ["C@1713→V"]
-    assert _active_parents(graph, "C", 1713) == []
-    assert _active_parents(graph, "P", 1712) == ["P→C"]
+    assert _active_parents(graph, "C@1600", 1713) == []
+    assert _active_parents(graph, "P", 1712) == ["P→C@1600"]
     assert _active_parents(graph, "P", 1713) == ["P→C@1713"]
     assert _active_parents(graph, "S", 1899) == ["S→M", "S→R"]
     assert _active_parents(graph, "V", 2026) == ["V→M"]
@@ -127,12 +127,12 @@ def test_parent_reference_with_a_bound_is_rejected_even_when_null(bound, value):
 def test_combined_errors_come_in_a_stable_order():
     graph = _fixture()
     _region_by_id(graph, "A")["parents"] = [_parent("world", "cultural")]
-    _region_by_id(graph, "C@1713")["parents"] = [_parent("C")]
+    _region_by_id(graph, "C@1713")["parents"] = [_parent("C@1600")]
     _region_by_id(graph, "S")["parents"] = []
     assert _errors(graph) == [
         "A.parents[0]: a country must not be a child of world",
         "C@1713.parents: no parent covers [1713, 1900)",
-        "C@1713.parents[0]: effective interval [1713, 1713) to C is empty",
+        "C@1713.parents[0]: effective interval [1713, 1713) to C@1600 is empty",
         "S.parents: no parent covers [1600, 2027)",
     ]
 
@@ -145,8 +145,8 @@ def test_duplicate_parent_entry_is_rejected_by_the_schema():
 
 def test_world_takes_only_macro_regions_and_cultural_regions():
     graph = _fixture()
-    _region_by_id(graph, "C")["parents"] = [_parent("world", "cultural")]
-    assert "C.parents[0]: a subdivision must not be a child of world" in _errors(graph)
+    _region_by_id(graph, "C@1600")["parents"] = [_parent("world", "cultural")]
+    assert "C@1600.parents[0]: a subdivision must not be a child of world" in _errors(graph)
 
 
 def test_world_takes_no_political_parent():
@@ -163,7 +163,7 @@ def test_point_relation_is_reserved_for_cities():
 
 def test_city_takes_only_point_parents():
     graph = _fixture()
-    _region_by_id(graph, "P")["parents"] = [_parent("C", "point"), _parent("C@1713", "political")]
+    _region_by_id(graph, "P")["parents"] = [_parent("C@1600", "point"), _parent("C@1713", "political")]
     assert _errors(graph) == ["P.parents[1]: a city takes only point parents, got political"]
 
 
@@ -189,8 +189,8 @@ def test_drawing_must_be_all_null_or_all_set():
 
 def test_inverted_lifespan_is_rejected():
     graph = _fixture()
-    _region_by_id(graph, "C")["endYear"] = 1500
-    assert "C.span: lifespan [1600, 1500) is empty or reversed" in _errors(graph)
+    _region_by_id(graph, "C@1600")["endYear"] = 1500
+    assert "C@1600.span: lifespan [1600, 1500) is empty or reversed" in _errors(graph)
 
 
 def test_region_without_a_parent_in_a_past_year_is_rejected():
@@ -213,6 +213,46 @@ def test_gap_between_two_parents_is_rejected():
     graph["regions"].append(_region("F", "subdivision", start=1750, parents=[_parent("M", "cultural")]))
     graph["regions"].append(_region("D", "subdivision", start=1600, parents=[_parent("E"), _parent("F")]))
     assert _errors(graph) == ["D.parents: no parent covers [1700, 1750)"]
+
+
+def test_every_gap_of_a_region_is_reported_in_one_message():
+    graph = _fixture()
+    graph["regions"].append(_region("E", "subdivision", start=1650, end=1700, parents=[_parent("M", "cultural")]))
+    graph["regions"].append(_region("F", "subdivision", start=1750, end=1800, parents=[_parent("M", "cultural")]))
+    graph["regions"].append(_region("D", "subdivision", start=None, parents=[_parent("F"), _parent("E")]))
+    assert _errors(graph) == ["D.parents: no parent covers [1600, 1650), [1700, 1750), [1800, 2027)"]
+
+
+def _node(region_id: str, start: int | None, end: int | None, *parent_ids: str) -> dict:
+    return {"id": region_id, "startYear": start, "endYear": end, "parents": [{"id": p} for p in parent_ids]}
+
+
+def test_parent_coverage_gaps_reads_minimal_regions():
+    regions = [
+        _node("E", 1650, 1700, "world"),
+        _node("F", 1750, 1800, "world"),
+        _node("D", None, None, "F", "E", "D", "Unknown"),
+        _node("G", 1650, 1690, "E", "world"),
+    ]
+    assert parent_coverage_gaps(regions, min_year=1600, max_year=2026) == {
+        "D": [(1600, 1650), (1700, 1750), (1800, 2027)]
+    }
+
+
+def test_parent_coverage_gaps_ignores_empty_effective_intervals_and_accepts_overlaps():
+    regions = [
+        _node("A", 1600, 1800, "world"),
+        _node("B", 1700, None, "world"),
+        _node("C", 1900, 1950, "world"),
+        _node("D", 1600, 1900, "A", "B"),
+        _node("E", 1600, 1700, "C"),
+    ]
+    assert parent_coverage_gaps(regions, min_year=1600, max_year=2026) == {"E": [(1600, 1700)]}
+
+
+def test_parent_coverage_gaps_refuses_a_duplicate_region():
+    with pytest.raises(ValueError, match="'A' is listed twice"):
+        parent_coverage_gaps([_node("A", None, None), _node("A", None, None)], min_year=1600, max_year=2026)
 
 
 def test_cycle_through_nodes_is_rejected_whatever_the_years():
@@ -308,14 +348,14 @@ def test_lineage_members_must_match_their_regions_and_end_with_the_region():
 
 def test_valid_period_reference_is_accepted():
     graph = _fixture()
-    _region_by_id(graph, "C@1713")["periodIds"] = ["C"]
+    _region_by_id(graph, "C@1713")["periodIds"] = ["C@1600"]
     assert _errors(graph) == []
 
 
 def test_unresolved_period_reference_is_rejected():
     graph = _fixture()
-    _region_by_id(graph, "C")["periodIds"] = ["C@1500"]
-    assert _errors(graph) == ["C.periodIds: period 'C@1500' is not a region"]
+    _region_by_id(graph, "C@1600")["periodIds"] = ["C@1500"]
+    assert _errors(graph) == ["C@1600.periodIds: period 'C@1500' is not a region"]
 
 
 def test_build_year_must_be_inside_the_selector_window():

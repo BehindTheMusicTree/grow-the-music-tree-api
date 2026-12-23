@@ -106,7 +106,9 @@ class TestCase(AppTestCase):
         assert CurationEntry.objects.get(list_name="song_genre").values["genre_item_id"] == TARGET
         rule = CurationEntry.objects.get(list_name="genre_merges", key=f"{LOCAL}\t{TARGET}")
         assert rule.values["decision_id"].startswith("overview-merge-")
-        actors = HistoryEntry.objects.filter(content_uuid__in=[rule.uuid, alias.uuid]).values_list("actor_id", flat=True)
+        actors = HistoryEntry.objects.filter(content_uuid__in=[rule.uuid, alias.uuid]).values_list(
+            "actor_id", flat=True
+        )
         assert set(actors) == {self.admin.pk}
         assert not CurationReviewItem.objects.exists()
 

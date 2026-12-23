@@ -2530,3 +2530,82 @@ def test_roots_read_a_stored_contract_8_graph(payload):
 def test_roots_without_a_graph_are_refused():
     response, _ = _read_roots()
     assert response.status_code == 400
+
+
+def _classified(payload, child, parent):
+    provenance = {"decisionId": f"test-{child}", "source": "test", "rationale": "placement"}
+    payload["relations"].append(
+        {"childId": child, "parentId": parent, "type": "classification", "provenance": provenance}
+    )
+
+
+def _exact_roots(payload):
+    exact = _with_world(payload)
+    _classified(exact, "LOCAL:ancient-rome", WORLD_ROOT_ID)
+    return exact
+
+
+def _substituted_root(payload):
+    """World under an overview that takes its place: as many roots as the exact set."""
+    changed = _with_world(payload)
+    next(node for node in changed["nodes"] if node["id"] == "LOCAL:ancient-rome")["isUmbrella"] = True
+    _classified(changed, WORLD_ROOT_ID, "LOCAL:ancient-rome")
+    return changed
+
+
+def _root_alerts():
+    reasons = ("unexpected_root", "missing_root")
+    items = CurationReviewItem.objects.filter(reason__in=reasons).order_by("reason", "item_id")
+    return list(items.values_list("reason", "item_id"))
+
+
+@pytest.mark.parametrize(
+    "build, expected",
+    [
+        (_exact_roots, []),
+        (_with_world, [("unexpected_root", "LOCAL:ancient-rome")]),
+        (
+            lambda payload: payload,
+            [
+                ("missing_root", WORLD_ROOT_ID),
+                ("unexpected_root", "LOCAL:ancient-rome"),
+                ("unexpected_root", "LOCAL:world"),
+            ],
+        ),
+        (_substituted_root, [("missing_root", WORLD_ROOT_ID), ("unexpected_root", "LOCAL:ancient-rome")]),
+    ],
+    ids=["exact", "extra-overview", "missing", "same-count-substitution"],
+)
+def test_root_mismatches_are_reported_on_publication(payload, build, expected):
+    import_graph(build(payload))
+    assert _root_alerts() == expected
+
+
+def test_root_alert_evidence_names_the_node_and_its_parents(payload):
+    import_graph(_substituted_root(payload))
+    missing = CurationReviewItem.objects.get(reason="missing_root")
+    assert missing.evidence == {
+        "role": "world",
+        "parentIds": ["LOCAL:ancient-rome"],
+        "name": "Regional groupings",
+    }
+    unexpected = CurationReviewItem.objects.get(reason="unexpected_root")
+    assert unexpected.evidence == {"name": "Music of Ancient Rome"}
+
+
+def test_missing_root_absent_from_the_graph_has_no_parent_nor_name(payload):
+    import_graph(payload)
+    missing = CurationReviewItem.objects.get(reason="missing_root")
+    assert missing.evidence == {"role": "world", "parentIds": []}
+
+
+def test_root_alerts_follow_each_publication(payload):
+    dataset = import_graph(_with_world(payload))
+    original = dataset.revision
+    assert _root_alerts() == [("unexpected_root", "LOCAL:ancient-rome")]
+    mapping = GenreGraphImport.objects.get(pk=original).mapping
+    fixed = _exact_roots(payload)
+    dataset = import_graph(fixed, mapping, original)
+    assert _root_alerts() == []
+    restore_reference_graph(revision=original, expected_revision=dataset.revision)
+    assert _root_alerts() == [("unexpected_root", "LOCAL:ancient-rome")]

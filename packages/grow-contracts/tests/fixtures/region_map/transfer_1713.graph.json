@@ -62,8 +62,8 @@
       "genreCount": 0
     },
     {
-      "id": "C",
-      "name": "C",
+      "id": "C@1600",
+      "name": "C@1600",
       "kind": "subdivision",
       "startYear": 1600,
       "endYear": 1713,
@@ -73,7 +73,7 @@
           "relation": "political"
         }
       ],
-      "drawingId": "drawing-C",
+      "drawingId": "drawing-C@1600",
       "bbox": [
         0,
         0,
@@ -120,8 +120,8 @@
       "genreCount": 0,
       "members": [
         {
-          "id": "C",
-          "name": "C",
+          "id": "C@1600",
+          "name": "C@1600",
           "startYear": 1600,
           "endYear": 1713
         },
@@ -170,7 +170,7 @@
       "endYear": 1900,
       "parents": [
         {
-          "id": "C",
+          "id": "C@1600",
           "relation": "point"
         },
         {

@@ -2870,8 +2870,8 @@ export type CurationExport = {
     region_parent_overrides: Array<{
         child_id: string;
         parent_id: string;
-        start_year: string;
-        end_year: string;
+        action: 'add' | 'remove';
+        reason: string;
     }>;
     entity_lineage_overrides: Array<{
         member_entity_id: string;
@@ -4211,8 +4211,8 @@ export type GrowResponseCurationExport = {
     region_parent_overrides: Array<{
         child_id: string;
         parent_id: string;
-        start_year: string;
-        end_year: string;
+        action: string;
+        reason: string;
     }>;
     entity_lineage_overrides: Array<{
         member_entity_id: string;
