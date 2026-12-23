@@ -67,6 +67,10 @@ order, or an empty list. It accepts schema-valid indexes and leaves them intact.
 For a version 2 graph, use `first_error("region_map_graph", graph)` followed by
 `region_map_graph_errors(graph)`.
 
+`parent_coverage_gaps(regions, min_year=..., max_year=...)` is the coverage check of that function as data: it maps each
+region id with a gap to its chronological `(start, end)` ranges, `end` excluded. It only reads `id`, `startYear`,
+`endYear` and `parents[].id`, so a pipeline can run it before a graph exists.
+
 Both versions require a `sources.geography` block with a notice,
 `databaseLicense`, `dataOffer` and dataset credits. Credits must be unique and
 sorted by `(license, credit, licenseUrl, sourceUrl, citation)`, with null values
