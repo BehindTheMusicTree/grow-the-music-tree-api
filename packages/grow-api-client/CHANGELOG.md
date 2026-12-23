@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add the `@behindthemusictree/grow-api/root-contract.json` export: a versioned snapshot of the official roots of the reference tree (`tmtId`, `name`, `global` or `world` role) with its source revision.
 - Add `GET /v1/genres/graph/roots/` with the `ReferenceGraphRoots`, `GenreRoot`, `MissingGenreRoot`, `UnexpectedGenreRoot` and `GenreRootRoleEnum` types: the official roots of the reference tree and their differences with the current graph.
 - Breaking for readers of the version 2 region map graph: `RegionMapGraphRegion.kind` is required, and `RegionMapGraphParent` drops `startYear` and `endYear` (a parent link holds while both regions exist).
 - Client prereleases are numbered after the planned API version (`.github/api-client-release-plan.json`), not the `0.1.x` line; the manifest `growApi` field records that version and `graphContractVersion`, read from `openapi.yaml`; stable releases carry `dist/contract-map.json` listing the develop commits they include.
