@@ -73,8 +73,7 @@ def known_kinds(entries: models.QuerySet, items: Iterable[str]) -> dict[str, str
     from grow.genre_graph.service import reference_overview_flags
 
     items = set(items)
-    flags = reference_overview_flags()
-    kinds = {i: "overview" if flags[i] else "genre" for i in items if i in flags}
+    kinds = {i: "overview" if flag else "genre" for i, flag in reference_overview_flags(items).items()}
     kinds.update(dict.fromkeys(known_global_genres(entries, items), "genre"))
     kinds.update(
         dict.fromkeys(

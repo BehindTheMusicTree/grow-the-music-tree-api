@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from uuid import UUID, uuid4
 
@@ -133,15 +134,15 @@ def reference_dataset() -> GenreGraphDataset:
     return dataset
 
 
-def reference_overview_flags() -> dict[str, bool]:
-    """Active node id -> isOverview in the stored reference graph, empty before its first import. Read from the
-    `is_overview` column: since contract 6 an overview's node state is "regional", like a regional genre's."""
+def reference_overview_flags(identities: Iterable[str]) -> dict[str, bool]:
+    """`identities` that are active nodes of the stored reference graph -> isOverview, empty before its first import.
+    Read from the `is_overview` column: since contract 6 an overview's node state is "regional", like a regional
+    genre's. Only the asked nodes: curation writes call this several times, and the graph holds thousands."""
     if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
         return {}
     reference_dataset()
-    return dict(
-        GenreGraphNode.objects.filter(dataset_id=DATASET_KEY, is_active=True).values_list("identity", "is_overview")
-    )
+    nodes = GenreGraphNode.objects.filter(dataset_id=DATASET_KEY, is_active=True, identity__in=set(identities))
+    return dict(nodes.values_list("identity", "is_overview"))
 
 
 def _legacy_genres(identities) -> dict[str, UUID]:
@@ -204,7 +205,7 @@ def _validate_overview_replacement(identity: str, decision: dict, graph: GenreGr
     target = decision["target"]
     provenance = decision["provenance"]
     # The source is the active stored overview: a generated node with an unknown namespace is not replaceable.
-    if not identity.startswith(GENERATED_OVERVIEW_PREFIX) or not reference_overview_flags().get(identity):
+    if not identity.startswith(GENERATED_OVERVIEW_PREFIX) or not reference_overview_flags({identity}).get(identity):
         raise GraphValidationError(f"Overview replacement must retire a generated regional overview: {identity}")
     if target is None or not re.fullmatch(QID_PATTERN, target):
         raise GraphValidationError(f"Overview replacement must target a Wikidata genre (QID): {identity}")

@@ -434,7 +434,7 @@ def test_v8_reads_and_replacement_with_retirement_and_stale_replay(payload, monk
     result = assert_response_matches_schema(loaded, url)
     assert result["graph"] == archived
     assert graph_client("pipeline").get(reverse("curation-export")).status_code == 200
-    assert service.reference_overview_flags()["LOCAL:france"]
+    assert service.reference_overview_flags({"LOCAL:france"})["LOCAL:france"]
     song = ModelFixtureFactory(None).create_song("French dub", None)
     move_song_genre(song, Genre.objects.get(genre_graph_id="LOCAL:french-dub"))
     changed = _without_identity(_homonyms(payload), "LOCAL:french-dub")
