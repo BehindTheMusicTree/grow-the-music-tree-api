@@ -21,6 +21,9 @@ permissions:
 concurrency:
   group: retry-deferred-deploy
   cancel-in-progress: false
+  # By default GitHub keeps one pending run: a deferral of main would replace the one of develop, which nothing
+  # else would then wait for.
+  queue: max
 
 jobs:
   retry:

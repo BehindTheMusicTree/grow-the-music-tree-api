@@ -251,6 +251,11 @@ def test_retry_workflow_takes_the_source_run_and_alerts():
     declared = retry_workflow[True]["workflow_dispatch"]["inputs"]["source_run_id"]
     assert declared["type"] == "string"
     assert declared["default"] == ""
+    assert retry_workflow["concurrency"] == {
+        "group": "retry-deferred-deploy",
+        "cancel-in-progress": False,
+        "queue": "max",
+    }
     steps = retry_workflow["jobs"]["retry"]["steps"]
     retrying = next(s for s in steps if s.get("name") == "Retry deferred deploys")
     assert retrying["env"]["SOURCE_RUN_ID"] == "${{ inputs.source_run_id }}"
