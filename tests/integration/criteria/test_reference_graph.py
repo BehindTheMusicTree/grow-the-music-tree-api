@@ -2345,6 +2345,89 @@ def test_local_replaced_by_an_existing_wikidata_item_hands_over_its_id(payload):
     assert GenreTmtIdRedirect.objects.get(tmt_id=ids["Q222"]).genre.genre_graph_id == "Q222"
 
 
+def _merge_rule(source, target, operation, provenance):
+    return CurationEntry.objects.create(
+        list_name="genre_merges",
+        key=f"{source}\t{target}",
+        values={
+            "operation": operation,
+            "decision_id": provenance["decisionId"],
+            "decision_source": provenance["source"],
+        },
+        reason=provenance["rationale"],
+    )
+
+
+def _curated_retirement(payload, source, operation):
+    """An import that retires `source` into `Q222` under its stored `genre_merges` rule."""
+    renamed = _renamed(payload, {"LOCAL:dub": "Q222", **({"LOCAL:french-dub": source} if source == "Q111" else {})})
+    first = import_graph(renamed)
+    decision = {**_retirement("Q222"), "operation": operation}
+    _merge_rule(source, "Q222", operation, decision["provenance"])
+    changed = _without_identity(renamed, source)
+    mapping = _mapping_of(first.revision)
+    del mapping[source]
+    return SimpleNamespace(
+        original=first, changed=changed, mapping=mapping, retirements={source: decision}, ids=_tmt_ids()
+    )
+
+
+def _redirects():
+    return {row.tmt_id: row.genre.genre_graph_id for row in GenreTmtIdRedirect.objects.select_related("genre")}
+
+
+@pytest.mark.parametrize("operation", ["merge", "replace"])
+@pytest.mark.parametrize("source", ["LOCAL:french-dub", "Q111"])
+def test_curated_retirement_operation_decides_the_surviving_tmt_id(payload, source, operation):
+    state = _curated_retirement(payload, source, operation)
+
+    updated = _replay(state)
+
+    kept, redirected = state.ids["Q222"], state.ids[source]
+    if operation == "replace":
+        kept, redirected = redirected, kept
+    assert _tmt_ids()["Q222"] == kept
+    assert Genre.objects.get(genre_graph_id=source).tmt_id is None
+    assert _redirects() == {redirected: "Q222"}
+    target = Genre.objects.get(genre_graph_id="Q222")
+    for tmt_id in (kept, redirected):
+        response = APIClient().get(reverse("genre-by-tmt-id", kwargs={"tmt_id": tmt_id}))
+        assert response.status_code == 200
+        assert response.json()["uuid"] == str(target.pk)
+
+    ids, redirects = _tmt_ids(), _redirects()
+    assert _replay(state).revision == updated.revision
+    assert (_tmt_ids(), _redirects()) == (ids, redirects)
+
+    later = _with_own_export(deepcopy(state.changed))
+    import_reference_graph(
+        payload=later,
+        mapping=_mapping_of(updated.revision),
+        expected_revision=updated.revision,
+        curation_exported_on=later["curationExportedOn"],
+    )
+    assert (_tmt_ids(), _redirects()) == (ids, redirects)
+
+
+@pytest.mark.parametrize("operation", ["merge", "replace"])
+def test_curated_retirement_of_a_source_with_two_targets_is_refused(payload, operation):
+    state = _curated_retirement(payload, "LOCAL:french-dub", operation)
+    _merge_rule(
+        "LOCAL:french-dub",
+        "LOCAL:reggae",
+        operation,
+        {"decisionId": "second", "source": "fixture", "rationale": "Conflicting rule"},
+    )
+    revision = service.reference_dataset().revision
+
+    with pytest.raises(GraphValidationError, match="Curated retirement must match its genre_merges rule"):
+        _replay(state)
+
+    assert service.reference_dataset().revision == revision
+    assert _tmt_ids() == state.ids
+    assert not GenreTmtIdRedirect.objects.exists()
+
+
 def test_two_local_sources_into_one_target_leave_redirects_and_keep_the_target_id(payload):
     renamed = _renamed(payload, {"LOCAL:dub": "Q222"})
     first = import_graph(renamed)

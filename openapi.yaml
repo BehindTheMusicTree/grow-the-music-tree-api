@@ -6295,6 +6295,8 @@ components:
           type: array
           items:
             type: string
+          description: Accepted values, present only on a column with a closed value
+            set.
       required:
       - kind
       - name

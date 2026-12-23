@@ -179,8 +179,9 @@ class CurationList:
     def column_specs(self, list_name: str) -> tuple[CurationColumnSpec, ...]:
         qids = qid_columns(list_name)
         choices = COLUMN_CHOICES.get(list_name, {})
-        return tuple(
-            {
+
+        def spec(c: str) -> CurationColumnSpec:
+            result: CurationColumnSpec = {
                 "name": c,
                 "kind": "item_id"
                 if c in ITEM_ID_COLUMNS
@@ -196,10 +197,12 @@ class CurationList:
                 if c in BOOL_COLUMNS
                 else "text",
                 "optional": is_optional_column(c, list_name) and c not in self.key,
-                **({"choices": list(choices[c])} if c in choices else {}),
             }
-            for c in self.columns
-        )
+            if c in choices:
+                result["choices"] = list(choices[c])
+            return result
+
+        return tuple(spec(c) for c in self.columns)
 
 
 def _item_list(description: str, *extra: str, source: Source = "wikidata") -> CurationList:

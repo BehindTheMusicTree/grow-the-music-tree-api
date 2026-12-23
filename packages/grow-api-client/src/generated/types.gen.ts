@@ -612,6 +612,9 @@ export type CurationColumnSpec = {
     name: string;
     kind: CurationColumnSpecKindEnum;
     optional: boolean;
+    /**
+     * Accepted values, present only on a column with a closed value set.
+     */
     choices?: Array<string>;
 };
 
@@ -4383,6 +4386,9 @@ export type GrowResponseCurationColumnSpec = {
     name: string;
     kind: GrowResponseCurationColumnSpecKindEnum;
     optional: boolean;
+    /**
+     * Accepted values, present only on a column with a closed value set.
+     */
     choices?: Array<string>;
 };
 
