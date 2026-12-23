@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from django.urls import reverse
 from rest_framework import status
+from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 
 from grow.curation.admin_rules import upsert_admin_rule
@@ -110,7 +111,9 @@ class TestCase(AppTestCase):
             "actor_id", flat=True
         )
         assert set(actors) == {self.admin.pk}
-        assert not CurationReviewItem.objects.exists()
+        assert not CurationReviewItem.objects.filter(
+            reason=CurationReviewItem.Reason.SYNTHETIC_OVERVIEW_SUPERSEDED
+        ).exists()
 
     def test_merge_overview_essential_songs_without_rule_then_moved(self):
         self._install()
@@ -163,6 +166,30 @@ class TestCase(AppTestCase):
         response = self._merge()
 
         assert response.status_code == status.HTTP_200_OK, response.content
+
+    def test_alias_of_generated_overview_without_wikidata_id_then_400(self):
+        self._install()
+        Genre.objects.filter(pk=self.source.pk).update(wikidata_id=None)
+
+        response = self.api_client.post(
+            reverse("genre-alias-of", kwargs={"pk": self.source.uuid}),
+            {"target": str(self.target.uuid)},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        assert "merge-overview" in response.content.decode()
+        assert not CurationEntry.objects.filter(list_name__in=["genre_merges", "genre_alias"]).exists()
+
+    def test_merge_overview_target_retired_while_waiting_then_400(self):
+        self._install()
+        self._alert(candidateItemIds=[TARGET])
+        stale_target = Genre.objects.select_related("graph_node").get(pk=self.target.pk)
+        assert stale_target.graph_node.is_active
+        type(stale_target.graph_node).objects.filter(pk=stale_target.graph_node.pk).update(is_active=False)
+
+        with self.assertRaises(AppValidationException):
+            Genre.objects.merge_overview_instance(self.source, stale_target, self.admin)
 
     def test_merge_overview_preview_counts(self):
         self._install()

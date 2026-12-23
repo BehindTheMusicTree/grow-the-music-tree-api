@@ -654,6 +654,8 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
     def alias_counts(self, source: Genre, target: Genre) -> dict[str, int]:
         """What aliasing `source` onto `target` moves; a 400 when the pair isn't an allowed alias."""
+        if (source.genre_graph_id or "").startswith(GENERATED_OVERVIEW_PREFIX):
+            raise self._invalid("genre", "Merge a generated overview with its merge-overview action")
         if source.wikidata_id is not None:
             raise self._invalid("genre", "Only a genre without a wikidata id can be an alias")
         if target.wikidata_id is None:
@@ -778,6 +780,8 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             raise self._invalid(
                 "genre", f"The alert on {source_id} carries no candidates; run a full pipeline run and try again"
             )
+        if target.graph_node is None or not target.graph_node.is_active:
+            raise self._invalid("target", "The target must be an active genre of the reference graph")
         if target.genre_graph_id not in candidates:
             raise self._invalid("target", f"The target must be one of {', '.join(candidates)}")
         moved: Counter[str] = Counter()
@@ -812,7 +816,9 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         rows naming it, then the graph, move to the target at once, and the merge rule makes the next run keep it."""
         lock_catalogue_sources(using=self.db)
         self._lock_curation_writes(actor)
-        source.refresh_from_db()
+        # Re-read under the lock: an import may have retired either node while this request waited.
+        source = self.select_related("graph_node").get(pk=source.pk)
+        target = self.select_related("graph_node").get(pk=target.pk)
         blocking = self.overview_merge_counts(source, target)["blocking_rows"]
         if blocking:
             rows = ", ".join(f"{row['list_name']} {row['uuid']}" for row in blocking)
