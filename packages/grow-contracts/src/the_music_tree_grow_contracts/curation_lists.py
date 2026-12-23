@@ -206,9 +206,9 @@ CURATION_LISTS: dict[str, CurationList] = {
         "wikidata",
         ("item_id",),
         ("item_id", "is_overview", ADDITION_LABEL_COLUMN, *PROVENANCE_COLUMNS),
-        "Genre nodes Wikidata lacks: a global parent (`LOCAL:` id, `is_overview` false) or a regional overview "
-        "(`LOCAL:` id or QID, `is_overview` true, label `music of ...`). Listed first so a CSV import declares an "
-        "item before the graph lists use it.",
+        "Genre nodes Wikidata lacks: global parents (`LOCAL:` id, `is_overview` false). Regional overview rows "
+        "(`is_overview` true) are legacy, kept editable and removable; new overviews come from `place_anchorings`. "
+        "Listed first so a CSV import declares an item before the graph lists use it.",
     ),
     "capitalized_words": CurationList(
         "wikidata",
@@ -228,7 +228,9 @@ CURATION_LISTS: dict[str, CurationList] = {
         "Genres kept global although a parent is regional; their own regional sources are ignored."
     ),
     "out_of_scope_genres": _item_list("Items that aren't a music genre at all (Wikidata misclassification), pruned."),
-    "overview_reclassifications": _item_list("Genre items reclassified as regional overview items."),
+    "overview_reclassifications": _item_list(
+        "Genre items reclassified as regional overview items; the item must be an existing Wikidata item."
+    ),
     "global_roots": _graph_list(
         ("item_id",),
         (),

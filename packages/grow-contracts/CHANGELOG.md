@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `genre_additions` and `overview_reclassifications` descriptions: regional overview rows are legacy and a reclassified item must be an existing Wikidata item. No schema change.
 - `synthesized_overview_alerts` accepts an optional `candidateItemIds`: the Wikidata overviews a generated `LOCAL:region-*` overview can be merged into.
 - Breaking: `curation_export` lists `region_parent_overrides` as `child_id, parent_id, action, reason` (`action`: `add` or `remove`), without `start_year`/`end_year`; `child_id` and `parent_id` are entity ids (`QID`, `QID@year` or Glottocode). The `transfer_1713` fixture names the first period `C@1600`.
 - Adds `parent_coverage_gaps(regions, *, min_year, max_year)`: every year range in which a region has no active parent, from each region's `id`, `startYear`, `endYear` and `parents[].id` only. `region_map_graph_errors` now names all ranges of a region in one `no parent covers` message instead of the first; accepted and rejected graphs are unchanged.

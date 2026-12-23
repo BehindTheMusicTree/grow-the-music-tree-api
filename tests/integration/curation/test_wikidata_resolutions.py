@@ -59,6 +59,23 @@ class TestWikidataResolutions(AppTestCase):
         assert history.actor is None
         assert OLD in history.old_value and NEW in history.new_value
 
+    def test_remap_stored_overview_then_rewritten(self):
+        entry = _entry(
+            "genre_additions",
+            OLD,
+            item_id=OLD,
+            is_overview=True,
+            label="music of X",
+            decision_id="d",
+            decision_source="gold",
+        )
+
+        response = self._report([_remap("genre_additions", OLD)])
+
+        assert response.json() == {"remappedCount": 1, "reviewCount": 0}, response.content
+        entry.refresh_from_db()
+        assert entry.key == NEW
+
     def test_remap_value_and_composite_key_then_rewritten(self):
         main = GenreEdgeRule.objects.create(
             relation="classification", item_id="Q999999001", target_item_id=OLD, action="assert"
