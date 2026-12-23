@@ -89,7 +89,7 @@ def test_deploy_job_targets_its_branch_and_environment(workflow, spec):
     assert job["if"] == f"github.ref == 'refs/heads/{spec.branch}'"
     assert job["environment"] == spec.environment
     assert job["needs"] == ["build"]
-    assert job["timeout-minutes"] == 180
+    assert job["timeout-minutes"] == 120
     assert job["permissions"]["actions"] == "write"
 
 
@@ -117,13 +117,17 @@ def test_migration_runs_under_the_lock_within_the_job_timeout(workflow, spec):
         with_["command"]
         == "python3 scripts/deploy-migrate.py${{ inputs.skip_import_drain && ' --skip-import-drain' || '' }}"
     )
-    assert with_["timeout_minutes"] == 170
+    assert with_["timeout_minutes"] == 110
     assert with_["timeout_minutes"] < job["timeout-minutes"]
-    # The script's phase timeouts fire first, so they stop cleanly and clean up before the step is killed.
+    # The script's phase timeouts fire first, so they stop cleanly and clean up before the step is killed. The lock
+    # wait is not added: it is taken off the drain.
     source = (ROOT / "scripts" / "deploy-migrate.py").read_text()
     phases = re.search(r"^PHASE_TIMEOUTS = \((\d+)\.0, (\d+)\.0\)", source, re.MULTILINE)
     lock_wait = int(re.search(r"^LOCK_WAIT = (\d+)\.0", source, re.MULTILINE).group(1))
-    assert (lock_wait + sum(map(int, phases.groups()))) / 60 < with_["timeout_minutes"] - 5
+    drain_timeout = int(re.search(r"^DRAIN_TIMEOUT = (\d+)", source, re.MULTILINE).group(1))
+    assert sum(map(int, phases.groups())) / 60 < with_["timeout_minutes"] - 5
+    # Even after the longest wait, imports keep at least 15 minutes to finish.
+    assert drain_timeout - lock_wait >= 900
     # Each link of the retry chain lasts at least this long, which is what keeps it from spinning.
     assert lock_wait >= 1800
     assert with_["discord_webhook_url"] == f"${{{{ secrets.{spec.discord_secret} }}}}"

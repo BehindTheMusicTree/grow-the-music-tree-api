@@ -195,7 +195,11 @@ def test_lock_released_during_the_wait_runs_every_phase(env):
     _, err = finish(deploy)
     assert deploy.returncode == 0, err
     assert "lock obtained" in err
-    assert calls(env) == [cleanup_call(app_name(env)), DRAIN, MIGRATE]
+    preflight, drain, migrate = calls(env)
+    assert (preflight, migrate) == (cleanup_call(app_name(env)), MIGRATE)
+    assert drain[:2] == DRAIN[:2]
+    # The time spent waiting for the lock comes out of the drain's budget.
+    assert int(DRAIN[2]) - 30 <= int(drain[2]) < int(DRAIN[2])
 
 
 def test_lock_held_for_the_whole_wait_defers(env):

@@ -13,6 +13,7 @@ or once terminate_backends confirms that no backend of the token is left. Pipeli
 anything but `idle` needs an operator.
 
 A busy lock is polled for up to LOCK_WAIT seconds: the host's other holders leave only short gaps between runs.
+The time waited comes out of the drain's budget, so wait, drain and migrate still end before the workflow step timeout.
 Exit 75 means the lock stayed busy for the whole wait and nothing ran. Any child failure, 75 included, is a plain
 error.
 Stdlib only: it runs in the image before the migrations.
@@ -35,12 +36,12 @@ DEFAULT_LOCK = Path("/run/deploy-pipeline.lock")
 DEFAULT_STATE = Path("/run/deploy-migration.state")
 MANAGE_PY = Path(__file__).resolve().parent.parent / "manage.py"
 CONTENTION = 75
-# The longest hold of an infrastructure Server setup apply (MAX_SECONDS in its server-setup-lock.sh).
-LOCK_WAIT = 3600.0
+# The job must stay within the organisation's 120-minute cap; a longer hold defers the deploy, which then retries.
+LOCK_WAIT = 1800.0
 LOCK_POLL = 2.0
-DRAIN_ARGS = ("wait_for_import_drain", "--timeout", "2700")
+DRAIN_TIMEOUT = 2700
 MIGRATE_ARGS = ("migrate", "--no-input")
-PHASE_TIMEOUTS = (2880.0, 3300.0)  # drain: 48 min, migrate: 55 min; both fire before the workflow step timeout.
+PHASE_TIMEOUTS = (2880.0, 3300.0)  # drain: 48 min less the lock wait, migrate: 55 min.
 STOP_GRACE = 30.0
 # A failed phase's Postgres backends outlive its client unless terminated; see terminate_backends.
 APP_PREFIX = "grow-deploy-migrate-"
@@ -326,6 +327,7 @@ def main(
     signal.signal(signal.SIGTERM, relay)
     signal.signal(signal.SIGINT, relay)
 
+    wait_started = time.monotonic()
     try:
         fd = wait_for_lock(lock_path, require_mount=require_mount, lock_wait=lock_wait, state=state)
     except LockBusy:
@@ -336,6 +338,7 @@ def main(
         return 1
     if fd is None:
         return 128 + state["signal"]
+    waited = int(time.monotonic() - wait_started)
 
     try:
         state_fd = open_state(state_path, require_mount=require_mount)
@@ -346,7 +349,8 @@ def main(
 
     name = APP_PREFIX + uuid.uuid4().hex[:12]
     phase_env = {**os.environ, "PGAPPNAME": name}
-    phases = [] if options.skip_import_drain else [(DRAIN_ARGS, timeouts[0])]
+    drain_args = ("wait_for_import_drain", "--timeout", str(DRAIN_TIMEOUT - waited))
+    phases = [] if options.skip_import_drain else [(drain_args, timeouts[0] - waited)]
     phases.append((MIGRATE_ARGS, timeouts[1]))
     try:
         return run_fenced(
