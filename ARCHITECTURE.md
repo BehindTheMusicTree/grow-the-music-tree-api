@@ -101,7 +101,7 @@ See `AGENTS.md`'s Architecture section for the full behavior (JSON-forcing under
 
 ## Migrations
 
-Migrations are a release phase, not part of container startup. `.github/workflows/build-and-deploy.yml` runs `scripts/deploy-migrate.py` as a single one-off container from the exact image digest being deployed, under the host's pipeline lock: it drains running imports, then runs `manage.py migrate`, before triggering Coolify (`run-coolify-oneshot`, 115-minute timeout). A busy lock defers the deploy, and `retry-deferred-deploy.yml` retries it. `scripts/start-server.sh` only runs `migrate --check` and fails fast if the schema is behind, so a slow migration can no longer eat Coolify's healthcheck window and roll the deploy back.
+Migrations are a release phase, not part of container startup. `.github/workflows/build-and-deploy.yml` runs `scripts/deploy-migrate.py` as a single one-off container from the exact image digest being deployed, under the host's pipeline lock: it drains running imports, then runs `manage.py migrate`, before triggering Coolify (`run-coolify-oneshot`, 170-minute timeout). The script waits up to 60 minutes for a busy lock; after that the deploy is deferred and starts `retry-deferred-deploy.yml`, which retries it. `scripts/start-server.sh` only runs `migrate --check` and fails fast if the schema is behind, so a slow migration can no longer eat Coolify's healthcheck window and roll the deploy back.
 
 Consequences for migration authors:
 

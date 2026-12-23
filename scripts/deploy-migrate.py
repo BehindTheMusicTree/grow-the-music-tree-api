@@ -12,7 +12,9 @@ fences admission instead: it holds `active <token>` from before each child, and 
 or once terminate_backends confirms that no backend of the token is left. Pipelines check it under the same lock;
 anything but `idle` needs an operator.
 
-Exit 75 means the lock was busy and nothing ran. Any child failure, 75 included, is a plain error.
+A busy lock is polled for up to LOCK_WAIT seconds: the host's other holders leave only short gaps between runs.
+Exit 75 means the lock stayed busy for the whole wait and nothing ran. Any child failure, 75 included, is a plain
+error.
 Stdlib only: it runs in the image before the migrations.
 """
 
@@ -24,6 +26,7 @@ import signal
 import stat
 import subprocess
 import sys
+import time
 import uuid
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -32,6 +35,9 @@ DEFAULT_LOCK = Path("/run/deploy-pipeline.lock")
 DEFAULT_STATE = Path("/run/deploy-migration.state")
 MANAGE_PY = Path(__file__).resolve().parent.parent / "manage.py"
 CONTENTION = 75
+# The longest hold of an infrastructure Server setup apply (MAX_SECONDS in its server-setup-lock.sh).
+LOCK_WAIT = 3600.0
+LOCK_POLL = 2.0
 DRAIN_ARGS = ("wait_for_import_drain", "--timeout", "2700")
 MIGRATE_ARGS = ("migrate", "--no-input")
 PHASE_TIMEOUTS = (2880.0, 3300.0)  # drain: 48 min, migrate: 55 min; both fire before the workflow step timeout.
@@ -92,6 +98,29 @@ def acquire(lock_path: Path, *, require_mount: bool) -> int:
         os.close(fd)
         raise
     return fd
+
+
+def wait_for_lock(lock_path: Path, *, require_mount: bool, lock_wait: float, state: dict) -> int | None:
+    """Poll until the lock is taken; None when a signal ended the wait, LockBusy when `lock_wait` is spent."""
+    started = time.monotonic()
+    waiting = False
+    while not state["signal"]:
+        try:
+            # Each busy attempt closes its descriptor: the host names whoever has the file open as a lock holder.
+            fd = acquire(lock_path, require_mount=require_mount)
+        except LockBusy:
+            remaining = started + lock_wait - time.monotonic()
+            if remaining <= 0:
+                raise
+            if not waiting:
+                print(f"Deploy pipeline lock busy: waiting up to {lock_wait:.0f}s.", file=sys.stderr, flush=True)
+                waiting = True
+            time.sleep(min(LOCK_POLL, remaining))
+            continue
+        if waiting:
+            print(f"Deploy pipeline lock obtained after {time.monotonic() - started:.0f}s.", file=sys.stderr)
+        return fd
+    return None
 
 
 def read_state(fd: int) -> bytes:
@@ -277,6 +306,7 @@ def main(
     require_mount: bool = True,
     timeouts: tuple[float, float] = PHASE_TIMEOUTS,
     cleanup_timeout: float = CLEANUP_TIMEOUT,
+    lock_wait: float = LOCK_WAIT,
 ) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -297,13 +327,15 @@ def main(
     signal.signal(signal.SIGINT, relay)
 
     try:
-        fd = acquire(lock_path, require_mount=require_mount)
+        fd = wait_for_lock(lock_path, require_mount=require_mount, lock_wait=lock_wait, state=state)
     except LockBusy:
         print("Deploy pipeline lock busy: nothing run.", file=sys.stderr)
         return CONTENTION
     except LockError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
+    if fd is None:
+        return 128 + state["signal"]
 
     try:
         state_fd = open_state(state_path, require_mount=require_mount)

@@ -6,8 +6,8 @@
 # health_check_origin_ip (APP_ORIGIN_IP) to curl --resolve straight to the origin, bypassing
 # Cloudflare's Bot Fight Mode.
 # The deploy drains imports and migrates under the host's deploy pipeline lock (scripts/deploy-migrate.py). When
-# the lock is busy the run succeeds with a deferred marker, and retry-deferred-deploy.yml re-dispatches it with
-# `retry_sha`. The moving tag is promoted only after the migration succeeded, so it never points at an unmigrated image.
+# the lock stays busy for the script's whole wait, the run succeeds with a deferred marker and starts
+# retry-deferred-deploy.yml, which re-dispatches it with `retry_sha`. The moving tag is promoted only after the migration succeeded, so it never points at an unmigrated image.
 name: Build and deploy
 
 on:
@@ -130,9 +130,10 @@ jobs:
     if: github.ref == 'refs/heads/develop'
     needs: [build]
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     environment: STAGING
     permissions:
+      actions: write # gh workflow run: starts the retry of a deferral
       contents: read
       packages: write
     steps:
@@ -165,7 +166,7 @@ jobs:
           command: python3 scripts/deploy-migrate.py${{ inputs.skip_import_drain && ' --skip-import-drain' || '' }}
           pipeline_lock: 'true'
           migration_state: 'true'
-          timeout_minutes: 110
+          timeout_minutes: 170
           server_host: ${{ vars.DEPLOY_SSH_HOST }}
           server_deploy_username: ${{ secrets.SERVER_DEPLOY_USERNAME }}
           server_deploy_ssh_private_key: ${{ secrets.SERVER_DEPLOY_SSH_PRIVATE_KEY }}
@@ -211,6 +212,27 @@ jobs:
           path: ${{ runner.temp }}/deploy-deferred/deploy-deferred.json
           retention-days: 2
           if-no-files-found: error
+
+      # This run is still in progress: the retry waits for it to finish. develop holds the retry workflow for both
+      # branches.
+      - name: Start the deferred retry
+        if: ${{ steps.migration.outputs.deferred == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run retry-deferred-deploy.yml --repo "$GITHUB_REPOSITORY" --ref develop -f source_run_id="$GITHUB_RUN_ID"
+
+      # The one-off's own alert stays silent on a deferral, which is a success for it.
+      - name: Alert when the retry chain stops
+        if: ${{ failure() && steps.migration.outputs.deferred == 'true' }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL_STATUS_ALERTS }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -n --arg url "$RUN_URL" --arg ref "$GITHUB_REF_NAME" \
+            '{embeds: [{title: "Deferred deploy will not retry (\($ref))", url: $url, color: 15158332,
+            description: "Dispatch Build and deploy by hand — see the run for details."}]}' \
+            | curl -sf -o /dev/null -X POST -H "Content-Type: application/json" --data @- "$DISCORD_WEBHOOK_URL"
 
       # Promotes the exact digest that the migration ran from. Without --prefer-index=false, imagetools copies the
       # index unchanged, so the digest check below holds.
@@ -269,9 +291,10 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: [build]
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     environment: PROD
     permissions:
+      actions: write # gh workflow run: starts the retry of a deferral
       contents: read
       packages: write
     steps:
@@ -304,7 +327,7 @@ jobs:
           command: python3 scripts/deploy-migrate.py${{ inputs.skip_import_drain && ' --skip-import-drain' || '' }}
           pipeline_lock: 'true'
           migration_state: 'true'
-          timeout_minutes: 110
+          timeout_minutes: 170
           server_host: ${{ vars.DEPLOY_SSH_HOST }}
           server_deploy_username: ${{ secrets.SERVER_DEPLOY_USERNAME }}
           server_deploy_ssh_private_key: ${{ secrets.SERVER_DEPLOY_SSH_PRIVATE_KEY }}
@@ -350,6 +373,27 @@ jobs:
           path: ${{ runner.temp }}/deploy-deferred/deploy-deferred.json
           retention-days: 2
           if-no-files-found: error
+
+      # This run is still in progress: the retry waits for it to finish. develop holds the retry workflow for both
+      # branches.
+      - name: Start the deferred retry
+        if: ${{ steps.migration.outputs.deferred == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run retry-deferred-deploy.yml --repo "$GITHUB_REPOSITORY" --ref develop -f source_run_id="$GITHUB_RUN_ID"
+
+      # The one-off's own alert stays silent on a deferral, which is a success for it.
+      - name: Alert when the retry chain stops
+        if: ${{ failure() && steps.migration.outputs.deferred == 'true' }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL_STATUS_ALERTS_PROD }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -n --arg url "$RUN_URL" --arg ref "$GITHUB_REF_NAME" \
+            '{embeds: [{title: "Deferred deploy will not retry (\($ref))", url: $url, color: 15158332,
+            description: "Dispatch Build and deploy by hand — see the run for details."}]}' \
+            | curl -sf -o /dev/null -X POST -H "Content-Type: application/json" --data @- "$DISCORD_WEBHOOK_URL"
 
       # Promotes the exact digest that the migration ran from. Without --prefer-index=false, imagetools copies the
       # index unchanged, so the digest check below holds.

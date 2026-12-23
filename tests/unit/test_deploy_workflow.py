@@ -18,6 +18,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/build-and-deploy.yml"
 RETRY_SCRIPT = ROOT / "scripts/retry_deferred_deploy.py"
+RETRY_WORKFLOW = ROOT / ".github/workflows/retry-deferred-deploy.yml"
 
 _spec = importlib.util.spec_from_file_location("retry_deferred_deploy", RETRY_SCRIPT)
 retry = importlib.util.module_from_spec(_spec)
@@ -33,6 +34,8 @@ EXPECTED_ORDER = [
     "Check migration outcome",
     "Record deferred deploy",
     "Publish deferred marker",
+    "Start the deferred retry",
+    "Alert when the retry chain stops",
     "Log in to GHCR for promotion",
     "Promote migrated image",
     "Trigger gtmt-api deploy",
@@ -86,7 +89,8 @@ def test_deploy_job_targets_its_branch_and_environment(workflow, spec):
     assert job["if"] == f"github.ref == 'refs/heads/{spec.branch}'"
     assert job["environment"] == spec.environment
     assert job["needs"] == ["build"]
-    assert job["timeout-minutes"] == 120
+    assert job["timeout-minutes"] == 180
+    assert job["permissions"]["actions"] == "write"
 
 
 @pytest.mark.parametrize("spec", DEPLOY_JOBS, ids=lambda s: s.job_id)
@@ -113,12 +117,15 @@ def test_migration_runs_under_the_lock_within_the_job_timeout(workflow, spec):
         with_["command"]
         == "python3 scripts/deploy-migrate.py${{ inputs.skip_import_drain && ' --skip-import-drain' || '' }}"
     )
-    assert with_["timeout_minutes"] == 110
+    assert with_["timeout_minutes"] == 170
     assert with_["timeout_minutes"] < job["timeout-minutes"]
     # The script's phase timeouts fire first, so they stop cleanly and clean up before the step is killed.
     source = (ROOT / "scripts" / "deploy-migrate.py").read_text()
     phases = re.search(r"^PHASE_TIMEOUTS = \((\d+)\.0, (\d+)\.0\)", source, re.MULTILINE)
-    assert sum(map(int, phases.groups())) / 60 < with_["timeout_minutes"] - 5
+    lock_wait = int(re.search(r"^LOCK_WAIT = (\d+)\.0", source, re.MULTILINE).group(1))
+    assert (lock_wait + sum(map(int, phases.groups()))) / 60 < with_["timeout_minutes"] - 5
+    # Each link of the retry chain lasts at least this long, which is what keeps it from spinning.
+    assert lock_wait >= 1800
     assert with_["discord_webhook_url"] == f"${{{{ secrets.{spec.discord_secret} }}}}"
 
 
@@ -215,6 +222,41 @@ def test_retry_guard_rejects_a_malformed_deferred_since(workflow, tmp_path, retr
 
     assert result.returncode != 0
     assert message in result.stdout
+
+
+@pytest.mark.parametrize("spec", DEPLOY_JOBS, ids=lambda s: s.job_id)
+def test_a_deferral_starts_the_retry_workflow_on_the_default_branch(workflow, spec):
+    start_step = step(workflow, spec.job_id, "Start the deferred retry")
+
+    assert start_step["if"] == DEFERRED
+    assert start_step["env"] == {"GH_TOKEN": "${{ github.token }}"}
+    assert (
+        'gh workflow run retry-deferred-deploy.yml --repo "$GITHUB_REPOSITORY" --ref develop '
+        '-f source_run_id="$GITHUB_RUN_ID"'
+    ) in start_step["run"]
+
+
+@pytest.mark.parametrize("spec", DEPLOY_JOBS, ids=lambda s: s.job_id)
+def test_a_deferral_that_cannot_retry_alerts(workflow, spec):
+    alert = step(workflow, spec.job_id, "Alert when the retry chain stops")
+
+    assert alert["if"] == "${{ failure() && steps.migration.outputs.deferred == 'true' }}"
+    assert alert["env"]["DISCORD_WEBHOOK_URL"] == f"${{{{ secrets.{spec.discord_secret} }}}}"
+    assert "curl" in alert["run"]
+
+
+def test_retry_workflow_takes_the_source_run_and_alerts():
+    retry_workflow = yaml.safe_load(RETRY_WORKFLOW.read_text())
+
+    declared = retry_workflow[True]["workflow_dispatch"]["inputs"]["source_run_id"]
+    assert declared["type"] == "string"
+    assert declared["default"] == ""
+    steps = retry_workflow["jobs"]["retry"]["steps"]
+    retrying = next(s for s in steps if s.get("name") == "Retry deferred deploys")
+    assert retrying["env"]["SOURCE_RUN_ID"] == "${{ inputs.source_run_id }}"
+    alert = steps[-1]
+    assert alert["if"] == "${{ failure() }}"
+    assert alert["env"]["DISCORD_WEBHOOK_URL"] == "${{ secrets.DISCORD_WEBHOOK_URL_STATUS_ALERTS }}"
 
 
 def test_deferred_since_is_a_declared_string_input(workflow):

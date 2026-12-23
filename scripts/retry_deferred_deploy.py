@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Re-dispatch build-and-deploy for each branch whose last deploy was deferred by the pipeline lock.
 
-Runs from the cron in retry-deferred-deploy.yml, which checks out the default branch only: nothing from the branch it
+Runs from retry-deferred-deploy.yml (started by a deferred run, or by its cron), which checks out the default branch only: nothing from the branch it
 re-dispatches is executed here. A deferred run leaves a `deploy-deferred-<run_attempt>` artifact (see
 build-and-deploy.yml). A retry is dispatched only when the branch's last run succeeded, its head is still the commit
 it deployed, and its marker is fresh and matches that run exactly. Anything else is skipped, never retried.
@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -22,6 +23,9 @@ MARKER_FILE = "deploy-deferred.json"
 MARKER_MAX_AGE = timedelta(hours=24)
 # The chain's window starts at its first deferral: retries do not extend it.
 CHAIN_MAX_AGE = timedelta(hours=24)
+# The deferred run that started the retry is still finishing when the retry reads it.
+SOURCE_WAIT = 300.0
+SOURCE_POLL = 5.0
 MARKER_KEYS = frozenset({"branch", "sha", "run_id", "run_attempt", "deferred_since"})
 SINCE_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 RETRY_EVENTS = ("push", "workflow_dispatch")
@@ -44,6 +48,18 @@ def latest_run(repo: str, branch: str) -> dict | None:
     )
     runs = data["workflow_runs"]
     return runs[0] if runs else None
+
+
+def settled_run(repo: str, branch: str, source_run_id: int | None) -> dict | None:
+    """The branch's last run, waited for while it is the unfinished run that started this retry."""
+    deadline = time.monotonic() + SOURCE_WAIT
+    run = latest_run(repo, branch)
+    while run is not None and run["id"] == source_run_id and run["status"] != "completed":
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"source run {source_run_id} is still {run['status']}")
+        time.sleep(SOURCE_POLL)
+        run = latest_run(repo, branch)
+    return run
 
 
 def branch_head(repo: str, branch: str) -> str:
@@ -83,9 +99,9 @@ def read_marker(repo: str, run: dict, attempt: int, now: datetime) -> dict:
             raise Skip(f"deferred marker is not valid JSON: {error}") from error
 
 
-def decide(repo: str, branch: str, now: datetime) -> tuple[str, str]:
+def decide(repo: str, branch: str, now: datetime, source_run_id: int | None = None) -> tuple[str, str]:
     """Return the commit to retry and the chain's first deferral; raise Skip with the reason otherwise."""
-    run = latest_run(repo, branch)
+    run = settled_run(repo, branch, source_run_id)
     if run is None:
         raise Skip("no run")
     if run["status"] != "completed":
@@ -133,11 +149,16 @@ def main() -> int:
     if not repo:
         print("ERROR: GITHUB_REPOSITORY is not set.", file=sys.stderr)
         return 1
+    source = os.environ.get("SOURCE_RUN_ID", "")
+    if source and not source.isdecimal():
+        print(f"ERROR: SOURCE_RUN_ID {source!r} is not a run id.", file=sys.stderr)
+        return 1
+    source_run_id = int(source) if source else None
     now = datetime.now(UTC)
     failed = False
     for branch in BRANCHES:
         try:
-            sha, since = decide(repo, branch, now)
+            sha, since = decide(repo, branch, now, source_run_id)
             dispatch_retry(repo, branch, sha, since)
             print(f"{branch}: retry of {sha} (deferred since {since}) dispatched")
         except Skip as reason:
