@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Breaking: `curation_export` lists `region_parent_overrides` as `child_id, parent_id, action, reason` (`action`: `add` or `remove`), without `start_year`/`end_year`; `child_id` and `parent_id` are entity ids (`QID`, `QID@year` or Glottocode). The `transfer_1713` fixture names the first period `C@1600`.
 - Adds `parent_coverage_gaps(regions, *, min_year, max_year)`: every year range in which a region has no active parent, from each region's `id`, `startYear`, `endYear` and `parents[].id` only. `region_map_graph_errors` now names all ranges of a region in one `no parent covers` message instead of the first; accepted and rejected graphs are unchanged.
 - Breaking for a strict consumer: `region_map_graph` (version 2) requires a `kind` on every region and `parents` entries without dates (`{id, relation}`: a link holds while both regions exist). `members` is the lineage of a region: each member is a region of the graph, listed at most once, in chronological order, with the dates of those regions, ending with the region itself. `periodIds` names regions of the graph. `world` takes only cultural parents of macro-regions and cultural regions.
 - Breaking for a strict consumer: `curation_export` carries a new required gold list `place_anchorings` (`item_id, place_id`, keyed by both): a genre is anchored on a region map node (`QID` or `QID@year`), and Gold resolves the overviews with the-music-tree-geography's `resolve_place_anchors`. `place_id` is an entity id. The `regional_anchorings` list is frozen (replaced by `place_anchorings`).

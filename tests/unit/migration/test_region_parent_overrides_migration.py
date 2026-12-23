@@ -20,6 +20,8 @@ class TestCase(TransactionTestCase):
 
     def tearDown(self):
         # The flush that follows only knows the current models: leave the schema at the leaf migration.
+        # 0223 refuses to apply over a stored region parent row.
+        self._clear()
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
         super().tearDown()
