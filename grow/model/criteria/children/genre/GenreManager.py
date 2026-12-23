@@ -91,6 +91,9 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
         )
         slug = slug.strip("-") or "genre"
+        # `LOCAL:region-*` is reserved for generated overviews; plain "region" would reach it through its suffix.
+        if slug == "region" or slug.startswith("region-"):
+            slug = f"genre-{slug}"
         taken = set(
             CurationEntry.objects.filter(list_name__in=(*ADDITION_LISTS, GLOBAL_ROOTS_LIST)).values_list(
                 "key", flat=True

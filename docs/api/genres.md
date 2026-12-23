@@ -21,7 +21,8 @@ to another identity, answer 400 and change nothing.
 A stale `expectedRevision` answers 409, except when the body's graph and retirements equal those of the current revision (a retry of the import that produced it, whatever its `expectedRevision`): that retry answers with the current revisions and writes nothing. Restores and initial imports (`expectedRevision: null`) never take this path.
 
 A genre created in the admin without a `wikidata_id` is adopted as a local node: it gets `wikidata_id`
-`LOCAL:<slug>`, a `genre_additions` row and a parent edge, so the pipelines recreate the node under the
+`LOCAL:<slug>` (`LOCAL:genre-<slug>` for a name starting with "Region": `LOCAL:region-*` is reserved for generated
+overviews), a `genre_additions` row and a parent edge, so the pipelines recreate the node under the
 same id and this import binds it. Creating a regional or excluded genre, or a root without a parent, answers 400
 (`treeName` and `parent` fields respectively), since neither can be expressed as a `LOCAL:` node. Migration `0154`
 adopts the existing app-created genres the same way; a genre whose chain has no adoptable parent is skipped and logged.

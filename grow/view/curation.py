@@ -59,6 +59,7 @@ from grow.curation.rows import (
     check_edit,
     find_graph_removal_error,
     find_item_rules,
+    find_manual_overview_errors,
     lock_writes,
 )
 from grow.curation.rule_set import MERGE_LIST, Violation, find_stored_violations
@@ -150,6 +151,9 @@ def _validate(list_name: str, row: dict[str, Any], exclude_pk: Any = None) -> Pa
 def _check_overview_write(list_name: str, parsed: ParsedRow, exclude_pk: Any) -> None:
     """Refuses the hand-written rows about a generated overview that only grow's own alerts can justify. Kept out of
     `check_edit`, which the Wikidata redirect resolutions also use."""
+    overview_errors = find_manual_overview_errors(_entries(), list_name, parsed)
+    if overview_errors:
+        raise ValidationError({"row": overview_errors})
     stored = None if exclude_pk is None else _entries().get(pk=exclude_pk).row
     if list_name == MERGE_LIST:
         source = parsed.key.split(KEY_SEPARATOR)[0]
