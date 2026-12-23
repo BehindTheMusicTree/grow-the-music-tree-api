@@ -53,6 +53,7 @@ from grow.pipeline_run.link import HEADER_PARAMETER, linked_pipeline_run
 from grow.search.cache import SearchCache, cached_search
 from grow.serializer.model.criteria.children.genre.input.alias_of import GenreAliasOfSerializer
 from grow.serializer.model.criteria.children.genre.input.exclude import GenreExcludeSerializer
+from grow.serializer.model.criteria.children.genre.input.merge_overview import GenreMergeOverviewSerializer
 from grow.serializer.model.criteria.children.genre.input.name_conflict_validate import (
     GenreNameConflictValidateSerializer,
 )
@@ -72,6 +73,7 @@ from grow.serializer.schema.genre import (
     GenreAliasConflictSerializer,
     GenreAliasCountsSerializer,
     GenreLinkSuggestionSerializer,
+    GenreOverviewMergeCountsSerializer,
 )
 from grow.serializer.schema.genre_selection import (
     GroupedSelectionCountSerializer,
@@ -128,6 +130,17 @@ GENRE_SEARCH_PAYLOAD_VERSION = 3
         },
     ),
     alias_of_preview=extend_schema(parameters=[GenreAliasOfSerializer], responses=GenreAliasCountsSerializer),
+    merge_overview=extend_schema(
+        request=GenreMergeOverviewSerializer,
+        responses={
+            status.HTTP_200_OK: GenreDetailedSerializer,
+            status.HTTP_400_BAD_REQUEST: GenreAliasConflictSerializer,
+            status.HTTP_409_CONFLICT: DetailSerializer,
+        },
+    ),
+    merge_overview_preview=extend_schema(
+        parameters=[GenreMergeOverviewSerializer], responses=GenreOverviewMergeCountsSerializer
+    ),
     by_tmt_id=extend_schema(
         parameters=[OpenApiParameter("tmt_id", str, OpenApiParameter.PATH)], responses=GenreDetailedSerializer
     ),
@@ -371,4 +384,32 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         serializer = GenreAliasOfSerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         counts = Genre.objects.alias_counts(self.get_object(), self._genre_by_uuid(serializer.validated_data["target"]))
+        return Response(counts)
+
+    @action(detail=True, methods=["post"], url_path="merge-overview", permission_classes=[IsAdmin])
+    def merge_overview(self, request: Request, *args, **kwargs) -> Response:
+        serializer = GenreMergeOverviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            target = Genre.objects.merge_overview_instance(
+                self.get_object(),
+                self._genre_by_uuid(serializer.validated_data["target"]),
+                **self._get_manager_write_kwargs(request),
+            )
+        except GraphRevisionConflict as error:
+            return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
+        except GraphValidationError as error:
+            return Response(
+                {"detail": str(error), "paths": [list(path) for path in getattr(error, "paths", [])]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return self._detailed(target)
+
+    @action(detail=True, methods=["get"], url_path="merge-overview/preview", permission_classes=[IsAdmin])
+    def merge_overview_preview(self, request: Request, *args, **kwargs) -> Response:
+        serializer = GenreMergeOverviewSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        counts = Genre.objects.overview_merge_counts(
+            self.get_object(), self._genre_by_uuid(serializer.validated_data["target"])
+        )
         return Response(counts)

@@ -35,7 +35,9 @@ def reject_scalar_genre_projection():
         cursor.execute(original_function)
 
 
-def install_song_graph(assignments, *, classifications=(), node_overrides=None, relations=(), regional=None):
+def install_song_graph(
+    assignments, *, classifications=(), node_overrides=None, relations=(), regional=None, identities=None
+):
     """Publish explicit test semantics through the real reference graph import.
 
     assignments maps each graph genre to its directly attributed songs, including
@@ -54,7 +56,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
     ]
 
     def identity(genre):
-        return f"LOCAL:{genre.pk}"
+        return (identities or {}).get(genre, f"LOCAL:{genre.pk}")
 
     def provenance(decision):
         return {"decisionId": decision, "source": "fixture:song-graph", "rationale": "Synthetic test decision."}
@@ -62,7 +64,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
     # Compared by primary key: ``genre.parent`` is a Criteria, which never equals a Genre instance.
     declared = {(child.pk, parent.pk) for child, parent, kind in relations if kind in {"classification", "succession"}}
     classified_parents = {parent.pk for _child, parent, kind in relations if kind == "classification"}
-    assigned = {genre.pk for genre in assignments}
+    assigned = {genre.pk: identity(genre) for genre in assignments}
     nodes = []
     for genre in assignments:
         node = {
@@ -74,7 +76,7 @@ def install_song_graph(assignments, *, classifications=(), node_overrides=None, 
         if genre.is_umbrella and genre.pk in classified_parents:
             node["isUmbrella"] = True
         if genre.parent_id in assigned and (genre.pk, genre.parent_id) in declared:
-            node["displayParentId"] = f"LOCAL:{genre.parent_id}"
+            node["displayParentId"] = assigned[genre.parent_id]
         nodes.append(node)
     non_roots = {child for child, _, kind in relations if kind == "classification"}
     roots = [

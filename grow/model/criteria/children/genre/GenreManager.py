@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
@@ -7,24 +8,38 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.postgres.search import TrigramWordSimilarity
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
-from django.db.models import CharField, Count, Exists, F, OuterRef, Q, QuerySet
-from django.db.models.functions import Coalesce
+from django.db.models import CharField, Count, Exists, F, OuterRef, Q, QuerySet, TextField
+from django.db.models.functions import Cast, Coalesce
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_api_kit.exception.validation.FieldValidationErrorCode import FieldValidationErrorCode
 from the_music_tree_genre_kit.criteria.children.genre.AbstractGenreManager import AbstractGenreManager
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
 from the_music_tree_genre_kit.criteria.Fields import Fields
-from the_music_tree_grow_contracts.curation_lists import ADDITION_LISTS, EXCLUDED_GENRE_LISTS, GLOBAL_ROOTS_LIST
+from the_music_tree_grow_contracts.curation_lists import (
+    ADDITION_LISTS,
+    EXCLUDED_GENRE_LISTS,
+    GENRE_ALIAS_LIST,
+    GLOBAL_ROOTS_LIST,
+    ITEM_ID_COLUMNS,
+)
 
 from grow.curation.admin_rules import admin_provenance, invalid, upsert_admin_rule
-from grow.curation.edges import classification_asserts, find_edge_parent_rule, find_edge_rules, global_parents
-from grow.curation.rows import KEY_SEPARATOR, POP_SIDE_LIST, InvalidRow, lock_writes
-from grow.curation.rule_set import known_kinds
+from grow.curation.edges import (
+    classification_asserts,
+    edge_rules,
+    find_edge_parent_rule,
+    find_edge_rules,
+    global_parents,
+)
+from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
+from grow.curation.rows import EDGES_FILE, KEY_SEPARATOR, POP_SIDE_LIST, InvalidRow, lock_writes
+from grow.curation.rule_set import MERGE_LIST, known_kinds
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationEntryManager import OverviewLabelClash, deferred_overview_labels
+from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
@@ -37,6 +52,8 @@ if TYPE_CHECKING:
 
 # Extension point: add future required root labels here (see ARCHITECTURE.md).
 REQUIRED_ROOT_GENRE_NAMES: frozenset[str] = frozenset({"Mainstream Pop"})
+# The lists whose rows an overview merge moves to the target; any other row naming the source blocks it.
+OVERVIEW_MERGE_MOVED_LISTS = frozenset({"song_genre", GENRE_ALIAS_LIST, "essential_songs"})
 
 
 class GenreManager(AbstractGenreManager, CriteriaManager):
@@ -637,6 +654,8 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
     def alias_counts(self, source: Genre, target: Genre) -> dict[str, int]:
         """What aliasing `source` onto `target` moves; a 400 when the pair isn't an allowed alias."""
+        if (source.genre_graph_id or "").startswith(GENERATED_OVERVIEW_PREFIX):
+            raise self._invalid("genre", "Merge a generated overview with its merge-overview action")
         if source.wikidata_id is not None:
             raise self._invalid("genre", "Only a genre without a wikidata id can be an alias")
         if target.wikidata_id is None:
@@ -714,10 +733,12 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             .filter(active | legacy, item_id__in=item_ids)
         )
 
-    def region_lexicon(self, item_ids: set[str]) -> list[dict[str, Any]]:
-        """The map's resolved genres for client-side search, excluding genres under an unaccepted root."""
-        return list(
-            self.region_map_genres(item_ids)
+    def region_lexicon(self, item_ids: set[str], merged_overviews: dict[str, str]) -> list[dict[str, Any]]:
+        """The map's resolved genres for client-side search, excluding genres under an unaccepted root. A generated
+        overview merged since the map was published also serves its target under its own id."""
+        merged = {source: target for source, target in merged_overviews.items() if source in item_ids}
+        rows = list(
+            self.region_map_genres(item_ids | set(merged.values()))
             .exclude(root__genre__is_unaccepted_root=True)
             .values(
                 "uuid",
@@ -728,8 +749,107 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 genre_playlist_uuid=F("criteria_playlist__uuid"),
                 views_count=Coalesce(F("criteria_playlist__views_count"), 0),
             )
-            .order_by("item_id", "uuid")
         )
+        rows += [
+            {**row, "item_id": source} for source, target in merged.items() for row in rows if row["item_id"] == target
+        ]
+        return sorted(rows, key=lambda row: (row["item_id"], str(row["uuid"])))
+
+    def overview_merge_counts(self, source: Genre, target: Genre) -> dict[str, Any]:
+        """What merging the generated overview `source` into `target` moves and what blocks it; a 400 when grow has
+        no open proposal for that pair."""
+        source_id = source.genre_graph_id
+        if (
+            source_id is None
+            or not source_id.startswith(GENERATED_OVERVIEW_PREFIX)
+            or source.graph_node is None
+            or not source.graph_node.is_active
+        ):
+            raise self._invalid("genre", "Only an active generated LOCAL:region-<slug> overview can be merged")
+        alert = CurationReviewItem.objects.filter(
+            reason=CurationReviewItem.Reason.SYNTHETIC_OVERVIEW_SUPERSEDED, item_id=source_id
+        ).first()
+        if alert is None:
+            raise self._invalid("genre", f"{source_id} has no open proposal to merge it into a Wikidata overview")
+        candidates = alert.evidence.get("candidateItemIds")
+        if candidates is None:
+            raise self._invalid(
+                "genre", f"The alert on {source_id} carries no candidates; run a full pipeline run and try again"
+            )
+        if target.graph_node is None or not target.graph_node.is_active:
+            raise self._invalid("target", "The target must be an active genre of the reference graph")
+        if target.genre_graph_id not in candidates:
+            raise self._invalid("target", f"The target must be one of {', '.join(candidates)}")
+        moved: Counter[str] = Counter()
+        blocking = []
+        naming = CurationEntry.objects.annotate(values_text=Cast("values", TextField())).filter(
+            Q(key__contains=source_id) | Q(values_text__contains=source_id)
+        )
+        for entry in naming.order_by("list_name", "key"):
+            row = entry.row
+            columns = {column for column in ITEM_ID_COLUMNS if row.get(column) == source_id}
+            if not columns:
+                continue
+            if entry.list_name in OVERVIEW_MERGE_MOVED_LISTS:
+                moved[entry.list_name] += 1
+            # A merge into the source is a chain, which both grow and Gold resolve.
+            elif entry.list_name != MERGE_LIST or columns != {"target_item_id"}:
+                blocking.append({"list_name": entry.list_name, "uuid": entry.uuid})
+        edges = edge_rules().filter(Q(item_id=source_id) | Q(target_item_id=source_id)).count()
+        if edges:
+            moved[EDGES_FILE] = edges
+        return {
+            "songs": self._attributed_songs_count(source),
+            "essential_songs": source.essential_songs.count(),
+            "children": self.filter(parent=source).count(),
+            "moved_rows": [{"list_name": name, "count": count} for name, count in sorted(moved.items())],
+            "blocking_rows": blocking,
+        }
+
+    @transaction.atomic
+    def merge_overview_instance(self, source: Genre, target: Genre, actor: Any) -> Genre:
+        """Merges a generated `LOCAL:region-*` overview into one of the Wikidata overviews Gold proposed: the curation
+        rows naming it, then the graph, move to the target at once, and the merge rule makes the next run keep it."""
+        lock_catalogue_sources(using=self.db)
+        self._lock_curation_writes(actor)
+        # Re-read under the lock: an import may have retired either node while this request waited.
+        source = self.select_related("graph_node").get(pk=source.pk)
+        target = self.select_related("graph_node").get(pk=target.pk)
+        blocking = self.overview_merge_counts(source, target)["blocking_rows"]
+        if blocking:
+            rows = ", ".join(f"{row['list_name']} {row['uuid']}" for row in blocking)
+            raise self._invalid("genre", f"Remove the curation rows naming {source.genre_graph_id} first: {rows}")
+        from grow.curation.essential_songs import apply_essential_songs
+        from grow.genre_graph.overview_transfers import apply_overview_transfers
+        from grow.genre_graph.service import merge_reference_genres, reference_graph_node_name
+
+        source_id, target_id = source.genre_graph_id, target.genre_graph_id
+        source_songs = self._essential_track_pks(source)
+        transferred = apply_overview_transfers(
+            {source_id: target_id}, {target_id: reference_graph_node_name(target_id)}, actor=actor
+        )
+        provenance = admin_provenance(actor, "overview-merge")
+        merge_reference_genres(source=source, target=target, provenance=provenance, operation="merge")
+        upsert_admin_rule(
+            "genre_merges",
+            {"source_item_id": source_id, "target_item_id": target_id, "operation": "merge"},
+            actor,
+            provenance=provenance,
+        )
+        self.set_essential_songs(source, [])
+        apply_essential_songs(sorted(transferred))
+        target.refresh_from_db()
+        # An admin's essential songs on a generated overview have no curation rule, so they move by song.
+        pks = self._essential_track_pks(target)
+        added = [pk for pk in source_songs if pk not in pks]
+        if added:
+            songs = self.model.essential_songs.field.related_model.objects.in_bulk(pks + added)
+            self.update_instance(target, actor=actor, essential_songs=[songs[pk] for pk in pks + added])
+        CurationReviewItem.objects.filter(
+            reason=CurationReviewItem.Reason.SYNTHETIC_OVERVIEW_SUPERSEDED, item_id=source_id
+        ).delete()
+        self._lock(target)
+        return target
 
     def search(self, query: str, limit: int, tree_name: str | None = None) -> list[dict[str, Any]]:
         """Canonical genres of both trees (or of `tree_name`) whose folded name trigram-matches `query`, best first:

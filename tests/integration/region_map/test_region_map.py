@@ -667,8 +667,17 @@ class TestRegionMapImportRun(AppTestCase):
             GENRE,
             None,
         )
+        assert item.evidence == {"regionId": "Q142"}
         self._sync(_parts())
         assert not CurationReviewItem.objects.exists()
+
+    def test_alert_candidates_are_stored_in_evidence(self):
+        self._sync(_parts(alerts=[{**ALERT, "candidateItemIds": [GENRE, TRADITION]}]))
+
+        assert CurationReviewItem.objects.get().evidence == {
+            "regionId": "Q142",
+            "candidateItemIds": [GENRE, TRADITION],
+        }
 
     def test_alerts_are_replaced_when_the_index_is_unchanged(self):
         self._sync(_parts(alerts=[ALERT]))

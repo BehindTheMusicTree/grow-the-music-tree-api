@@ -38,7 +38,11 @@ from grow.curation.export_snapshot import curation_export_body
 from grow.curation.genre_aliases import prepare_alias_write, search_alias_targets
 from grow.curation.history import FORMER_LIST_NAMES, HISTORY_ITEM_ID_COLUMNS
 from grow.curation.labels import item_ids, resolve_item_labels, snapshot_item_ids
-from grow.curation.local_genres import find_local_genre_removal_error, stored_entry_keys
+from grow.curation.local_genres import (
+    GENERATED_OVERVIEW_PREFIX,
+    find_local_genre_removal_error,
+    stored_entry_keys,
+)
 from grow.curation.place_anchoring import LIST_NAME as PLACE_ANCHORINGS_LIST
 from grow.curation.place_anchoring import (
     item_resolution_payload,
@@ -57,7 +61,7 @@ from grow.curation.rows import (
     find_item_rules,
     lock_writes,
 )
-from grow.curation.rule_set import Violation, find_stored_violations
+from grow.curation.rule_set import MERGE_LIST, Violation, find_stored_violations
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationExport import CurationExport
@@ -129,13 +133,39 @@ def _row(request: Request) -> dict[str, Any]:
     return row
 
 
+SYNTHETIC_RESOLUTIONS_LIST = "synthetic_overview_resolutions"
+
+
 def _validate(list_name: str, row: dict[str, Any], exclude_pk: Any = None) -> ParsedRow:
     try:
-        return check_edit(_entries(), list_name, row, exclude_pk)
+        parsed = check_edit(_entries(), list_name, row, exclude_pk)
     except InvalidRow as e:
         raise ValidationError({"row": e.errors}) from e
     except RowConflict as e:
         raise ValidationError({"row": str(e)}) from e
+    _check_overview_write(list_name, parsed, exclude_pk)
+    return parsed
+
+
+def _check_overview_write(list_name: str, parsed: ParsedRow, exclude_pk: Any) -> None:
+    """Refuses the hand-written rows about a generated overview that only grow's own alerts can justify. Kept out of
+    `check_edit`, which the Wikidata redirect resolutions also use."""
+    stored = None if exclude_pk is None else _entries().get(pk=exclude_pk).row
+    if list_name == MERGE_LIST:
+        source = parsed.key.split(KEY_SEPARATOR)[0]
+        if source.startswith(GENERATED_OVERVIEW_PREFIX):
+            raise ValidationError(
+                {"row": {"source_item_id": "Merge a generated overview with the merge-overview action of its genre"}}
+            )
+    if list_name == SYNTHETIC_RESOLUTIONS_LIST and parsed.values.get("action") == "remove":
+        item_id = parsed.key
+        # The alert is gone after the run that applied the removal, so editing only the reason stays possible.
+        if stored is not None and (stored["item_id"], stored["action"]) == (item_id, "remove"):
+            return
+        if not CurationReviewItem.objects.filter(
+            reason=CurationReviewItem.Reason.SYNTHETIC_OVERVIEW_ORPHANED, item_id=item_id
+        ).exists():
+            raise ValidationError({"row": {"action": f"{item_id} has no open orphaned overview alert"}})
 
 
 def _apply_essential_songs(list_name: str, *item_ids: str | None, written_key: str | None = None) -> None:

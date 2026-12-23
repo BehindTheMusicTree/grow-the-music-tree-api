@@ -20,7 +20,7 @@ class CurationReviewItem(models.Model):
         its parents: the admin adds a classification edge, accepts it in `global_roots` or prunes it."""
         SYNTHETIC_OVERVIEW_SUPERSEDED = "synthetic_overview_superseded"
         """A generated `LOCAL:region-*` overview is kept although Wikidata now has an overview for its region
-        (`target_item_id`): the admin chooses a `synthetic_overview_resolutions` entry."""
+        (`target_item_id` when there is one, `evidence.candidateItemIds`): the admin merges it into one of the candidates."""
         SYNTHETIC_OVERVIEW_ORPHANED = "synthetic_overview_orphaned"
         """A generated overview is kept although its region no longer has any genre."""
         SYNTHETIC_OVERVIEW_RENAMED = "synthetic_overview_renamed"

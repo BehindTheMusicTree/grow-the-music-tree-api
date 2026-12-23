@@ -131,7 +131,7 @@ def test_overview_names_are_one_projection_and_live_overrides_are_reversible(pay
     dataset = import_graph(_homonyms(payload))
     ids = {"LOCAL:france", "LOCAL:jamaica"}
     expected = {"music of Mesopotamia (country)", "music of Mesopotamia (cultural region)"}
-    assert {row["name"] for row in Genre.objects.region_lexicon(ids)} == expected
+    assert {row["name"] for row in Genre.objects.region_lexicon(ids, {})} == expected
     assert {row["name"] for row in Genre.objects.search("Mesopotamia", 2)} == expected
     assert {row["name"] for row in genre_tree(dataset.revision)["nodes"] if "Mesopotamia" in row["name"]} == expected
     token = GenreTreeVersion.objects.get(pk=1).token
@@ -143,12 +143,12 @@ def test_overview_names_are_one_projection_and_live_overrides_are_reversible(pay
     assert response.status_code == 201, response.content
     assert GenreTreeVersion.objects.get(pk=1).token != token
     curated = {"Ancient Mesopotamia", "music of Mesopotamia"}
-    assert {r["name"] for r in Genre.objects.region_lexicon(ids)} == curated
+    assert {r["name"] for r in Genre.objects.region_lexicon(ids, {})} == curated
     dataset = import_graph(_with_own_export(payload), revision=dataset.revision)
-    assert {r["name"] for r in Genre.objects.region_lexicon(ids)} == curated
+    assert {r["name"] for r in Genre.objects.region_lexicon(ids, {})} == curated
     entry = CurationEntry.objects.get(**kwargs, key="LOCAL:france")
     assert client.delete(reverse("curation-entry", kwargs={**kwargs, "uuid": entry.pk})).status_code == 204
-    assert {r["name"] for r in Genre.objects.region_lexicon(ids)} == expected
+    assert {r["name"] for r in Genre.objects.region_lexicon(ids, {})} == expected
 
 
 def test_curated_label_clashing_with_another_node_is_refused(payload):
