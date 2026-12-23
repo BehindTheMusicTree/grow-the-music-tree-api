@@ -11902,21 +11902,23 @@ components:
             properties:
               child_id:
                 type: string
-                pattern: ^(?:Q[1-9][0-9]*(?![\s\S]))$
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$
               parent_id:
                 type: string
-                pattern: ^(?:Q[1-9][0-9]*(?![\s\S]))$
-              start_year:
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$
+              action:
                 type: string
-                pattern: ^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$
-              end_year:
+                enum:
+                - add
+                - remove
+              reason:
                 type: string
-                pattern: ^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$
+                minLength: 1
             required:
             - child_id
             - parent_id
-            - start_year
-            - end_year
+            - action
+            - reason
             additionalProperties: false
         entity_lineage_overrides:
           type: array
