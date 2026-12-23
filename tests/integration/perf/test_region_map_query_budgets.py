@@ -63,4 +63,5 @@ def test_region_lexicon_exact_query_budget(region_snapshot, mode):
     with CaptureQueriesContext(connection) as queries:
         response = client.get(path, **headers)
     assert response.status_code == (304 if mode == "not-modified" else 200)
-    assert len(queries) == (4 if mode == "cold" else 2)
+    # Cold adds the genre_merges read that lets a merged generated overview keep resolving.
+    assert len(queries) == (5 if mode == "cold" else 2)

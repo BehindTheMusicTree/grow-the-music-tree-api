@@ -1861,6 +1861,82 @@ paths:
                 items:
                   $ref: '#/components/schemas/GenreLinkSuggestion'
           description: ''
+  /v1/genres/{uuid}/merge-overview/:
+    post:
+      operationId: v1_genres_merge_overview_create
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this genre.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenreMergeOverview'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GenreMergeOverview'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GenreMergeOverview'
+        required: true
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreDetailed'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreAliasConflict'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+  /v1/genres/{uuid}/merge-overview/preview/:
+    get:
+      operationId: v1_genres_merge_overview_preview_retrieve
+      parameters:
+      - in: query
+        name: target
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this genre.
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreOverviewMergeCounts'
+          description: ''
   /v1/genres/{uuid}/overview/:
     get:
       operationId: v1_genres_overview_retrieve
@@ -7186,6 +7262,14 @@ components:
       - youtubeUnplayableReason
       - youtubeVideo
       - youtubeVideoId
+    GenreMergeOverview:
+      type: object
+      properties:
+        target:
+          type: string
+          format: uuid
+      required:
+      - target
     GenreNameConflictGroup:
       type: object
       properties:
@@ -7219,6 +7303,51 @@ components:
             $ref: '#/components/schemas/GenreNameConflictName'
       required:
       - genres
+    GenreOverviewMergeBlockingRow:
+      type: object
+      properties:
+        listName:
+          type: string
+        uuid:
+          type: string
+          format: uuid
+      required:
+      - listName
+      - uuid
+    GenreOverviewMergeCounts:
+      type: object
+      properties:
+        songs:
+          type: integer
+        essentialSongs:
+          type: integer
+        children:
+          type: integer
+        movedRows:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreOverviewMergeRowCount'
+        blockingRows:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreOverviewMergeBlockingRow'
+          description: Curation rows that must be removed before the merge.
+      required:
+      - blockingRows
+      - children
+      - essentialSongs
+      - movedRows
+      - songs
+    GenreOverviewMergeRowCount:
+      type: object
+      properties:
+        listName:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - listName
     GenrePlaylistDetailed:
       type: object
       description: Backs the declared summary fields of genre playlist serializers;
@@ -13438,6 +13567,13 @@ components:
                 type:
                 - string
                 - 'null'
+              candidateItemIds:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+                minItems: 1
+                uniqueItems: true
     GenreGraph:
       title: Semantic genre graph, contract 9
       type: object

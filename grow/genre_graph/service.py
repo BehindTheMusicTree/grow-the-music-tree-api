@@ -696,6 +696,10 @@ def import_reference_graph(
     return dataset
 
 
+def reference_graph_node_name(identity: str) -> str:
+    return _normalized_graph(current_payload(reference_dataset())).node(identity)["name"]
+
+
 @transaction.atomic
 def merge_reference_genres(
     *, source: Genre, target: Genre, provenance: dict, operation: str = "merge"

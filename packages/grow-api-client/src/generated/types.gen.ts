@@ -1058,6 +1058,10 @@ export type GenreLinkSuggestion = {
     sharedArtists: number;
 };
 
+export type GenreMergeOverview = {
+    target: string;
+};
+
 export type GenreNameConflictGroup = {
     name: string;
     genres: Array<GenreSimple>;
@@ -1070,6 +1074,27 @@ export type GenreNameConflictName = {
 
 export type GenreNameConflictValidate = {
     genres: Array<GenreNameConflictName>;
+};
+
+export type GenreOverviewMergeBlockingRow = {
+    listName: string;
+    uuid: string;
+};
+
+export type GenreOverviewMergeCounts = {
+    songs: number;
+    essentialSongs: number;
+    children: number;
+    movedRows: Array<GenreOverviewMergeRowCount>;
+    /**
+     * Curation rows that must be removed before the merge.
+     */
+    blockingRows: Array<GenreOverviewMergeBlockingRow>;
+};
+
+export type GenreOverviewMergeRowCount = {
+    listName: string;
+    count: number;
 };
 
 /**
@@ -3259,6 +3284,7 @@ export type SynthesizedOverviewAlerts = {
         itemId: string;
         reason: 'superseded' | 'orphaned' | 'renamed';
         targetItemId: string | null;
+        candidateItemIds?: Array<string>;
     }>;
 };
 
@@ -4934,6 +4960,27 @@ export type GrowResponseGenreLinkSuggestion = {
      * Artists the song shares with the genre's songs.
      */
     sharedArtists: number;
+};
+
+export type GrowResponseGenreOverviewMergeCounts = {
+    songs: number;
+    essentialSongs: number;
+    children: number;
+    movedRows: Array<GrowResponseGenreOverviewMergeRowCount>;
+    /**
+     * Curation rows that must be removed before the merge.
+     */
+    blockingRows: Array<GrowResponseGenreOverviewMergeBlockingRow>;
+};
+
+export type GrowResponseGenreOverviewMergeRowCount = {
+    listName: string;
+    count: number;
+};
+
+export type GrowResponseGenreOverviewMergeBlockingRow = {
+    listName: string;
+    uuid: string;
 };
 
 /**
@@ -9458,6 +9505,51 @@ export type V1GenresLinkSuggestionsListResponses = {
 };
 
 export type V1GenresLinkSuggestionsListResponse = V1GenresLinkSuggestionsListResponses[keyof V1GenresLinkSuggestionsListResponses];
+
+export type V1GenresMergeOverviewCreateData = {
+    body: GenreMergeOverview;
+    path: {
+        /**
+         * A UUID string identifying this genre.
+         */
+        uuid: string;
+    };
+    query?: never;
+    url: '/v1/genres/{uuid}/merge-overview/';
+};
+
+export type V1GenresMergeOverviewCreateErrors = {
+    400: GrowResponseGenreAliasConflict;
+    409: GrowResponseDetail;
+};
+
+export type V1GenresMergeOverviewCreateError = V1GenresMergeOverviewCreateErrors[keyof V1GenresMergeOverviewCreateErrors];
+
+export type V1GenresMergeOverviewCreateResponses = {
+    200: GrowResponseGenreDetailed;
+};
+
+export type V1GenresMergeOverviewCreateResponse = V1GenresMergeOverviewCreateResponses[keyof V1GenresMergeOverviewCreateResponses];
+
+export type V1GenresMergeOverviewPreviewRetrieveData = {
+    body?: never;
+    path: {
+        /**
+         * A UUID string identifying this genre.
+         */
+        uuid: string;
+    };
+    query: {
+        target: string;
+    };
+    url: '/v1/genres/{uuid}/merge-overview/preview/';
+};
+
+export type V1GenresMergeOverviewPreviewRetrieveResponses = {
+    200: GrowResponseGenreOverviewMergeCounts;
+};
+
+export type V1GenresMergeOverviewPreviewRetrieveResponse = V1GenresMergeOverviewPreviewRetrieveResponses[keyof V1GenresMergeOverviewPreviewRetrieveResponses];
 
 export type V1GenresOverviewRetrieveData = {
     body?: never;

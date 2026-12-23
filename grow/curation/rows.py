@@ -86,13 +86,10 @@ def _parse_bool(value: Any) -> bool:
 def _check_synthetic_overview_resolution(parsed: dict[str, Any], errors: dict[str, str]) -> None:
     if not parsed["item_id"].startswith(GENERATED_OVERVIEW_PREFIX):
         errors["item_id"] = "Must be a generated LOCAL:region-<slug> overview"
-    replacement = parsed["replacement_item_id"]
-    if parsed["action"] == "replace" and not replacement:
-        errors["replacement_item_id"] = "Required to replace an overview"
-    elif parsed["action"] == "remove" and replacement:
+    if parsed["action"] == "replace":
+        errors["action"] = "Frozen: merge the overview with the merge-overview action of its genre"
+    elif parsed["action"] == "remove" and parsed["replacement_item_id"]:
         errors["replacement_item_id"] = "Must be empty to remove an overview"
-    elif replacement == parsed["item_id"]:
-        errors["replacement_item_id"] = "Must differ from item_id"
 
 
 def _is_overview_row(row: dict[str, Any]) -> bool:

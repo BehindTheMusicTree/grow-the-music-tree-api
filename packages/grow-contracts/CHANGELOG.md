@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `synthesized_overview_alerts` accepts an optional `candidateItemIds`: the Wikidata overviews a generated `LOCAL:region-*` overview can be merged into.
 - Breaking for a strict consumer: `region_map_graph` (version 2) requires a `kind` on every region and `parents` entries without dates (`{id, relation}`: a link holds while both regions exist). `members` is the lineage of a region: each member is a region of the graph, listed at most once, in chronological order, with the dates of those regions, ending with the region itself. `periodIds` names regions of the graph. `world` takes only cultural parents of macro-regions and cultural regions.
 - Breaking for a strict consumer: `curation_export` carries a new required gold list `place_anchorings` (`item_id, place_id`, keyed by both): a genre is anchored on a region map node (`QID` or `QID@year`), and Gold resolves the overviews with the-music-tree-geography's `resolve_place_anchors`. `place_id` is an entity id. The `regional_anchorings` list is frozen (replaced by `place_anchorings`).
 - Adds `place_graph_parts(index)`: the places, their dated edges, overview ids and listed genres of a version 1 or version 2 region map, read as the-music-tree-geography's `PlaceGraph` expects. Version 1 edges come from `parentId` (not `world`), the `zoneIds` of non-zone entries and `cityIds`. Another `schemaVersion` raises `ValueError`.

@@ -28,6 +28,23 @@ class GenreAliasCountsSerializer(serializers.Serializer):
     children = serializers.IntegerField()
 
 
+class GenreOverviewMergeRowCountSerializer(serializers.Serializer):
+    list_name = serializers.CharField()
+    count = serializers.IntegerField()
+
+
+class GenreOverviewMergeBlockingRowSerializer(serializers.Serializer):
+    list_name = serializers.CharField()
+    uuid = serializers.UUIDField()
+
+
+class GenreOverviewMergeCountsSerializer(GenreAliasCountsSerializer):
+    moved_rows = GenreOverviewMergeRowCountSerializer(many=True)
+    blocking_rows = GenreOverviewMergeBlockingRowSerializer(
+        many=True, help_text="Curation rows that must be removed before the merge."
+    )
+
+
 class GenreCataloguePlaylistSerializer(CriteriaPlaylistMinimumSerializer):
     name = serializers.CharField()
     genre_only_tracks_count = serializers.IntegerField()

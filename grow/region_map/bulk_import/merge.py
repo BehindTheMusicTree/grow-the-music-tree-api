@@ -161,7 +161,7 @@ def _replace_overview_alerts(alerts: list[dict[str, Any]]) -> None:
                 item_id=alert["itemId"],
                 reason=_ALERT_PREFIX + alert["reason"],
                 target_item_id=alert["targetItemId"],
-                evidence={"regionId": alert["regionId"]},
+                evidence={key: alert[key] for key in ("regionId", "candidateItemIds") if key in alert},
             )
             for alert in alerts
         ]

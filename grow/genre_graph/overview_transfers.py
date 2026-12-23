@@ -102,20 +102,20 @@ def _mbid(entry: CurationEntry) -> str:
     return entry.key.split(KEY_SEPARATOR)[1]
 
 
-def _move_song_genres(source: str, target: str) -> None:
+def _move_song_genres(source: str, target: str, actor: Any) -> None:
     for entry in list(CurationEntry.objects.filter(list_name="song_genre", values__genre_item_id=source)):
-        CurationEntry.objects.update_instance(entry, actor=None, values={**entry.values, "genre_item_id": target})
+        CurationEntry.objects.update_instance(entry, actor=actor, values={**entry.values, "genre_item_id": target})
 
 
-def _move_aliases(source: str, target: str, label: str) -> None:
+def _move_aliases(source: str, target: str, label: str, actor: Any) -> None:
     aliases = list(CurationEntry.objects.filter(list_name=GENRE_ALIAS_LIST, values__target_item_id=source))
     for alias in aliases:
         CurationEntry.objects.update_instance(
-            alias, actor=None, values={**alias.values, "target_item_id": target, "wikidata_genre_name": label}
+            alias, actor=actor, values={**alias.values, "target_item_id": target, "wikidata_genre_name": label}
         )
 
 
-def _move_essential_songs(source: str, target: str) -> bool:
+def _move_essential_songs(source: str, target: str, actor: Any) -> bool:
     """The target keeps its order and entries; the source's songs it lacks follow, in the source's order."""
     sources = _essential_entries(source)
     if not sources:
@@ -124,17 +124,17 @@ def _move_essential_songs(source: str, target: str) -> bool:
     held = {_mbid(entry) for entry in targets}
     incoming = []
     for entry in sources:
-        CurationEntry.objects.delete_instance(entry, actor=None)
+        CurationEntry.objects.delete_instance(entry, actor=actor)
         if _mbid(entry) not in held:
             held.add(_mbid(entry))
             incoming.append(entry)
     for position, entry in enumerate([*targets, *incoming], start=1):
         if entry.key.startswith(f"{target}{KEY_SEPARATOR}"):
             if int(entry.values["position"]) != position:
-                CurationEntry.objects.update_instance(entry, actor=None, values={**entry.values, "position": position})
+                CurationEntry.objects.update_instance(entry, actor=actor, values={**entry.values, "position": position})
         else:
             CurationEntry.objects.create(
-                actor=None,
+                actor=actor,
                 list_name=ESSENTIAL_SONGS_LIST,
                 key=f"{target}{KEY_SEPARATOR}{_mbid(entry)}",
                 values={**entry.values, "position": position},
@@ -143,7 +143,7 @@ def _move_essential_songs(source: str, target: str) -> bool:
     return True
 
 
-def _move_edges(source: str, target: str) -> None:
+def _move_edges(source: str, target: str, actor: Any) -> None:
     rules = sorted(
         edge_rules().filter(Q(item_id=source) | Q(target_item_id=source)),
         key=lambda rule: (rule.relation, rule.item_id, rule.target_item_id),
@@ -164,27 +164,32 @@ def _move_edges(source: str, target: str) -> None:
                     f"Overview replacement {source} -> {target} refused: {rule.relation} {item_id} -> {target_item_id} "
                     f"is {rule.action} from the source and {twin.action} on the target"
                 )
-            GenreEdgeRule.objects.delete_instance(rule, actor=None)
+            GenreEdgeRule.objects.delete_instance(rule, actor=actor)
             continue
         try:
-            GenreEdgeRule.objects.update_instance(rule, actor=None, item_id=item_id, target_item_id=target_item_id)
+            GenreEdgeRule.objects.update_instance(rule, actor=actor, item_id=item_id, target_item_id=target_item_id)
         except ValidationError as error:
             raise GraphValidationError(
                 f"Overview replacement {source} -> {target} refused: {'; '.join(error.messages)}"
             ) from error
 
 
-def _refuse_broken_rule_set(touched: set[str]) -> None:
+def _refuse_broken_rule_set(touched: set[str], sources: set[str]) -> None:
     from grow.curation.rule_set import find_rule_set_violations, involving
 
     violations = involving(find_rule_set_violations(CurationEntry.objects.all(), edge_rules()), touched)
+    # A source being merged is declared nowhere until the admin merge writes its rule, later in the same transaction.
+    violations = [v for v in violations if not (v.kind == "undeclared_local" and v.items <= sources)]
     if violations:
         raise GraphValidationError(f"Overview replacement refused: {violations[0].message}")
 
 
-def apply_overview_transfers(transfers: Mapping[str, str], target_labels: Mapping[str, str]) -> set[str]:
+def apply_overview_transfers(
+    transfers: Mapping[str, str], target_labels: Mapping[str, str], *, actor: Any = None
+) -> set[str]:
     """Moves the live references of each source onto its target, under the curation write lock and inside the import's
-    transaction. Returns the targets whose essential songs changed. Call after `check_overview_transfers`.
+    transaction. Returns the targets whose essential songs changed. The import calls `check_overview_transfers` first,
+    since it applies decisions taken on an export; the admin merge works on the live rows under the lock and doesn't.
     `target_labels` names each target from the incoming graph: the alias catalogue published before this import may
     not hold a target it has just created."""
     if not transfers:
@@ -193,10 +198,10 @@ def apply_overview_transfers(transfers: Mapping[str, str], target_labels: Mappin
         raise GraphValidationError("Overview replacement refused: a target is itself replaced")
     changed_targets: set[str] = set()
     for source, target in sorted(transfers.items()):
-        _move_song_genres(source, target)
-        _move_aliases(source, target, target_labels[target])
-        if _move_essential_songs(source, target):
+        _move_song_genres(source, target, actor)
+        _move_aliases(source, target, target_labels[target], actor)
+        if _move_essential_songs(source, target, actor):
             changed_targets.add(target)
-        _move_edges(source, target)
-    _refuse_broken_rule_set(set(transfers) | set(transfers.values()))
+        _move_edges(source, target, actor)
+    _refuse_broken_rule_set(set(transfers) | set(transfers.values()), set(transfers))
     return changed_targets
