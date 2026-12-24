@@ -171,7 +171,7 @@ Genre detail responses (`GET /v1/genres/{uuid}/`, `by-tmt-id` and the writes ret
 - `locations`: the genre's own geographic facts, `{kind, placeId, sources}` with `kind` `origin` or `anchor`, sorted by (`kind`, `placeId`). A parent's facts are never listed. A `placeId` may be absent from the region map.
 - `regions`: the region overviews the genre belongs to, `{uuid, name, isInherited}`, sorted by (name, uuid). `isInherited` is false when the genre has its own membership of the region. Empty for a global genre or an overview.
 
-The graph import accepts `locations` on non-overview nodes; they have no effect on the trees. Send them to an environment only once it runs this version, and re-import a graph without them before rolling back to an earlier one. Rolling back the image alone leaves the derived `grow_genre_region` table stale: run `migrate grow 0226` with the new image first, which drops both tables.
+The graph import accepts `locations` on non-overview nodes; they have no effect on the trees. Send them to an environment only once it runs this version, and re-import a graph without them before rolling back to an earlier one. Rolling back the image alone leaves the derived `grow_genre_region` table stale, and its foreign keys block deleting the genres it references (the older image does not know the table): run `migrate grow 0226` with the new image first, which drops both tables.
 
 ### Stable genre id (`tmtId`)
 

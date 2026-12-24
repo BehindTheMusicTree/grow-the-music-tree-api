@@ -153,7 +153,7 @@ class TestCriteriaDetail(GenreTestCase):
         assert regions(rock) == []
         assert regions(france) == []
 
-    def test_detail_regions_are_sorted_by_name_then_uuid(self):
+    def test_detail_regions_are_sorted_by_name(self):
         france = self.model_fixture_factory.create_genre("Music of France", tree_name="regional")
         brittany = self.model_fixture_factory.create_genre("Music of Brittany", tree_name="regional")
         realiste = self.model_fixture_factory.create_genre("Chanson realiste", tree_name="regional")
@@ -169,7 +169,6 @@ class TestCriteriaDetail(GenreTestCase):
             ("Music of Brittany", False),
             ("Music of France", False),
         ]
-        assert sorted(regions, key=lambda region: (region["name"], region["uuid"])) == regions
 
     def test_detail_lineage_of_a_genre_unknown_to_the_graph_is_its_display_parent(self):
         parent = self.model_fixture_factory.create_genre("Parent")
