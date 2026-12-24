@@ -4,6 +4,8 @@ Migration 0108 installed `lock_genre_membership_sources` on the track table with
 `DROP COLUMN ... CASCADE` (kit 0034) removes every trigger that names the column, so the gate would be lost with it,
 and its INSERT, DELETE and TRUNCATE coverage with it. This runs before kit 0034 and recreates the trigger on the
 columns that remain. Reversed after kit 0034 is reversed, the column is back and the 0108 definition is restored.
+
+`user_id` stays in the list as kit-only private scoping: Grow's CHECK keeps it NULL (#907).
 """
 
 from django.db import migrations

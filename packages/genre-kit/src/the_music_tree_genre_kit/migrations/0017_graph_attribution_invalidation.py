@@ -30,6 +30,7 @@ def install(apps, schema_editor):
             f"""CREATE TRIGGER graph_attribution_owner BEFORE INSERT OR UPDATE ON {ATTRIBUTION}
             FOR EACH ROW EXECUTE FUNCTION graph_attribution_owner()"""
         )
+        # Kit-only private scoping: an app that forbids track owners never makes this raise, and keeps it anyway.
         schema_editor.execute(
             f"""CREATE FUNCTION graph_track_owner() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN

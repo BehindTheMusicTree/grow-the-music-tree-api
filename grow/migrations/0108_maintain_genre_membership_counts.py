@@ -76,6 +76,7 @@ def postgres_statements():
     yield APPLY_DELTAS
     for table in GATED_TABLES:
         update = "UPDATE"
+        # `user_id` is kit-only private scoping on these two kit tables: Grow's CHECK keeps it NULL (#907).
         if table == TRACK:
             update = "UPDATE OF uuid, genre_id, user_id"
         elif table == PLAYLIST:

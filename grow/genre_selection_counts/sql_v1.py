@@ -146,6 +146,7 @@ def install():
             DELETE FROM {STATE}; DELETE FROM {BASE}; DELETE FROM {ADJUSTMENT}; RETURN NULL;
         END; $$"""
     for alias, table in SOURCES.items():
+        # `user_id` is kit-only private scoping: the projection skips owned tracks. Grow's CHECK keeps it NULL (#907).
         columns = {
             "s": "track_id, youtube_video_id, youtube_unplayable_reason, youtube_region_restriction",
             "t": "uuid, user_id",
