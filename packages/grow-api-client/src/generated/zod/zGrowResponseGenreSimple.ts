@@ -28,7 +28,6 @@ export const zGrowResponseGenreSimple = z.object({
     treeName: zGrowResponseTreeNameEnum,
     primaryParents: z.array(zGrowResponseCriteriaMinimum).readonly(),
     tmtId: z.string().readonly().nullable(),
-    hasNameConflict: z.boolean(),
     isUnacceptedRoot: z.boolean(),
     isUmbrella: z.boolean(),
     scene: z.union([

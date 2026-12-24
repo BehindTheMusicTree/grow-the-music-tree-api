@@ -22,7 +22,6 @@ export const zGenreSimpleWritable = z.object({
     wikidataId: z.string().max(255).nullable(),
     summary: z.string().nullable(),
     treeName: zTreeNameEnumWritable,
-    hasNameConflict: z.boolean(),
     isUnacceptedRoot: z.boolean(),
     isUmbrella: z.boolean(),
     scene: z.union([
