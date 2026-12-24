@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Curation refuses the write that would leave `genre_precedence`, `genre_disambiguation`, `genre_disambiguation_context` or `song_genre` naming a genre that a pruning list removes (the four exclusion lists and `umbrella_non_stylistic_genres`), in either order: these rows failed the pipelines Gold run. Excluding such a genre through the API answers 400 until the rule is removed, and the curation export answers 409 on a stored pair (BehindTheMusicTree/grow-the-music-tree-api#961).
 - Fix playable first-page timeouts in `GET /v1/library/songs/selection/` for large genres (BehindTheMusicTree/grow-the-music-tree-api#955): in pk order, pages and the `playback totals` predecessors look up each song's node instead of joining the whole selection, and counts keep the join. A `from` song in pk order now seeks on the primary key, on `library/songs/` too, instead of reading the song table from its start. The staging plan tool measures the selection reads (`--route selection`).
 - An artist's `tracksCount` and `playableTracksCount` include genreless songs (#934); `playableTracksCount` remains independent of the viewer's country and may differ from the viewer-filtered song list
 - Place anchoring previews follow the region map's navigation (`childIds` and `cityIds`) instead of every zone listed above a place, so a resolved place matches where the map puts it (#865).
