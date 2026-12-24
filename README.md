@@ -284,7 +284,7 @@ for f in 1_genre_graph 2_songs; do
 done
 ```
 
-**Staging selection plans.** `benchmarks/staging_plans/genre_selection.py` measures a genre's song selection on staging through each path (the id array below `SMALL_SELECTION_MAX_SONGS`; above it the semi-join, or for `/selection/` pages in pk order a per-song probe) and for each playable part, with `EXPLAIN (ANALYZE, BUFFERS)` through `vps-read.sh db-query` (read-only role, 30 s statement timeout). It is a manual tool, never run in CI: run it before and after a change to the selection or its threshold, and paste its table in the PR. `--route selection` measures the `/selection/` reads instead (`--paths semi,array,probe`, `--statements page,predecessors,count`, `--anchors` for a `from` song, `--country ""` for an unknown country), net of JIT. `GROW_VPS_READ` overrides the `vps-read.sh` path. Its unit tests run with `uv run python -m unittest discover -s benchmarks/staging_plans/tests -t .`.
+**Staging selection plans.** `benchmarks/staging_plans/genre_selection.py` measures a genre's song selection on staging through each path (the id array below `SMALL_SELECTION_MAX_SONGS`; above it the semi-join, or for `/selection/` pages in pk order a per-song probe) and for each playable part, with `EXPLAIN (ANALYZE, BUFFERS)` through `vps-read.sh db-query` (read-only role, 30 s statement timeout). It is a manual tool, never run in CI: run it before and after a change to the selection or its threshold, and paste its table in the PR. `--route selection` measures the `/selection/` reads instead (`--paths semi,array,probe`, `--statements page,predecessors,count`, `--anchors` for a `from` song, `--country ""` for an unknown country), reporting PostgreSQL execution time with JIT disabled as in the API. Page measurements include the serializer's album join, but not its separate prefetches or the anchor lookup. `GROW_VPS_READ` overrides the `vps-read.sh` path. Its unit tests run with `uv run python -m unittest discover -s benchmarks/staging_plans/tests -t .`.
 
 Staging measurements behind `SMALL_SELECTION_MAX_SONGS` (31.5 M songs, ms, warm runs; `array` is the id array, `semi` the semi-join; `timeout` is the 30 s `statement_timeout`):
 
@@ -298,17 +298,7 @@ Staging measurements behind `SMALL_SELECTION_MAX_SONGS` (31.5 M songs, ms, warm 
 
 The array costs about 1.2 µs per id, and the semi-join collapses between 100 k and ~300 k songs once filtered by playability.
 
-Past the threshold, `/selection/` pages in pk order and `playback totals` predecessors probe each song's node, so the plan does not depend on the planner's estimate (#955); counts keep the semi-join, since a probe would walk every song. Staging measurements (`extended` scope, unknown country, `from`/predecessors at `80000000-…`, ms net of JIT, warm runs, semi-join / probe; `—` not measured):
-
-| genre node | first page: all | first page: playable | `from` page: playable | predecessors |
-| --- | --- | --- | --- | --- |
-| 21354 | 1 323 / 48 | timeout / 107 | timeout / 87 | timeout / 593 |
-| 21068 | 2 044 / 24 | timeout / 100 | timeout / 236 | timeout / 692 |
-| 19650 | 3 644 / 28 | timeout / 90 | timeout / 70 | timeout / 336 |
-| 24240 | 33 / 27 | 75 / 63 | 67 / 72 | 2 268 / 290 |
-| 19665 | 8 / 11 | 16 / 50 | 20 / 53 | 176 / 111 |
-| 22299 | 140 / 93 | 333 / 286 | 263 / 529 | 1 913 / 2 245 |
-| 24472 | 25 / 21 | 685 / 195 | 645 / 171 | — / 1 436 |
+Past the threshold, `/selection/` pages in pk order and `playback totals` predecessors probe each song's node instead of joining and sorting the whole selection (#955). Counts keep the semi-join, since a probe would walk every song.
 
 A probe walks about 31.5 M × rows / playable songs, so predecessors (1 025 rows) of a sparse genre are the slowest read, and a cold one can exceed the 30 s timeout, as the semi-join does.
 

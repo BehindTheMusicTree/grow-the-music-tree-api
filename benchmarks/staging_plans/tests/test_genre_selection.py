@@ -61,6 +61,11 @@ class RouteStatementTest(unittest.TestCase):
         self.assertIn('"grow_song"."track_id" IN (SELECT', semi)
         self.assertNotIn("= ANY(ARRAY(", semi)
 
+    def test_page_includes_the_serializers_album_join(self):
+        sql = self._page("probe")
+        self.assertIn('LEFT OUTER JOIN "grow_album"', sql)
+        self.assertNotIn('"user_id" IS NULL', sql)
+
     def test_anchor_seeks_on_the_primary_key(self):
         sql = self._page("probe", ANCHOR)
         self.assertIn(f'"grow_song"."track_id" >= \'{ANCHOR}\'', sql)
@@ -71,6 +76,7 @@ class RouteStatementTest(unittest.TestCase):
         sql = tool.route_statement(21354, "probe", "predecessors", ANCHOR, "true", "FR")
         self.assertIn(f'"grow_song"."track_id" < \'{ANCHOR}\'', sql)
         self.assertIn("LIMIT 1025", sql)
+        self.assertNotIn('JOIN "grow_album"', sql)
 
     def test_count_counts_the_whole_part(self):
         sql = tool.route_statement(21354, "semi", "count", ANCHOR, "true", "FR")
@@ -95,16 +101,16 @@ class RouteStatementTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
-    def _main(self, argv: list[str], *outputs: subprocess.CompletedProcess[str]) -> list[str]:
+    def _main(self, argv: list[str], *outputs: subprocess.CompletedProcess[str]) -> tuple[list[str], list[str]]:
         stdout = io.StringIO()
         with mock.patch.object(tool, "Vps") as vps, contextlib.redirect_stdout(stdout):
             vps.return_value.run.side_effect = outputs
             with contextlib.redirect_stderr(io.StringIO()):
                 tool.main(argv)
-        return stdout.getvalue().splitlines()
+        return stdout.getvalue().splitlines(), [call.args[0] for call in vps.return_value.run.call_args_list]
 
     def test_list_route_output_is_unchanged(self):
-        lines = self._main(
+        lines, _ = self._main(
             ["--nodes", "21379", "--paths", "array", "--parts", "none", "--runs", "1"],
             _completed(stdout="state\nglobal\n"),
             _completed(stdout="size\n20000\n"),
@@ -121,13 +127,14 @@ class MainTest(unittest.TestCase):
 
     def test_selection_route_skips_predecessors_without_an_anchor(self):
         args = ["--route", "selection", "--nodes", "21354", "--paths", "probe", "--parts", "none", "--runs", "1"]
-        lines = self._main(
+        lines, queries = self._main(
             [*args, "--anchors", f"none,{ANCHOR}", "--statements", "predecessors", "--country", ""],
             _completed(stdout="size\n426000\n"),
             _completed(stdout="Execution Time: 500.0 ms\n"),
         )
         self.assertEqual(lines[-1], "| 21354 | >300,000 | probe | probe | predecessors | 80000000 | playable | 500 |")
         self.assertIn("country unknown", lines[0])
+        self.assertTrue(queries[-1].startswith("SET LOCAL jit = off; EXPLAIN (ANALYZE, BUFFERS) "))
 
     def test_list_route_refuses_the_probe(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
@@ -135,16 +142,6 @@ class MainTest(unittest.TestCase):
 
 
 class ExplainMsTest(unittest.TestCase):
-    def test_jit_total_is_subtracted(self):
-        output = _completed(
-            stdout='QUERY PLAN\nLimit\nJIT:\n  Functions: 8\n"  Options: Inlining true, Optimization true"\n'
-            '"  Timing: Generation 1.0 ms, Inlining 100.0 ms, Total 600.5 ms"\nExecution Time: 750.5 ms\n'
-        )
-        self.assertEqual(tool.net_of_jit_ms(output), 150.0)
-
-    def test_without_jit_the_execution_time_is_kept(self):
-        self.assertEqual(tool.net_of_jit_ms(_completed(stdout="Execution Time: 12.0 ms\n")), 12.0)
-
     def test_reads_the_execution_time(self):
         output = _completed(
             stdout="QUERY PLAN\nLimit  (cost=0.00..1.00)\nPlanning Time: 0.1 ms\nExecution Time: 221.534 ms\n"

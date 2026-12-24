@@ -603,11 +603,15 @@ def test_playback_total_counts_live_without_the_projection(songs, settings, monk
 def test_playback_total_counts_live_past_the_predecessor_cap(songs, settings, monkeypatch, country):
     client, params, headers, playable_ids = _playable_dub_setup(songs, settings, country)
     rebuild_genre_selection_counts()
+    monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
+    selection._fits_id_array.cache_clear()
     monkeypatch.setattr("grow.genre_graph.song_selection.PLAYBACK_PREDECESSOR_CAP", 0)
     for index, anchor in enumerate(playable_ids):
         with CaptureQueriesContext(connection) as queries:
             response = client.get(reverse("song-selection"), {**params, "from": anchor}, **headers)
         assert response.json()["overallTotal"] == len(playable_ids) - index, (country, index)
+        predecessors = [q["sql"] for q in queries if '"grow_song"."track_id" < ' in q["sql"]]
+        assert [_path(sql) for sql in predecessors] == ["probe"], (country, index)
         # Past the cap (an anchor with predecessors) the total must be counted live, not taken from the projection.
         counted = any(
             "count(" in q["sql"].lower() and "grow_song" in q["sql"].lower() for q in queries.captured_queries

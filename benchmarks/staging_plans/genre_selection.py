@@ -17,7 +17,8 @@ table to stdout (progress goes to stderr) for a PR description or the performanc
         [--statements page,predecessors,count] [--parts none,true] [--country ""]
 
 ``probe`` looks up each song's node in pk order (``_probe``), an anchor is a ``from`` song, ``predecessors`` the
-playable rows before it, and ``--country ""`` is an unknown country. Its timings are net of the ``JIT`` total.
+playable rows before it, and ``--country ""`` is an unknown country. Selection timings are PostgreSQL execution times
+with JIT disabled, as in the API. A page measures the primary query, not the anchor lookup or serializer prefetches.
 
 Statements are built with the API's own code from an in-memory genre graph node, so no local database is needed.
 ``GROW_VPS_READ`` overrides the path of ``vps-read.sh``.
@@ -49,8 +50,6 @@ DEFAULT_BUDGET = 200
 COMMAND_TIMEOUT_S = 180
 TIMEOUT_MARKER = "canceling statement due to statement timeout"
 EXECUTION_TIME = re.compile(r"^Execution Time: ([0-9.]+) ms$", re.MULTILINE)
-# vps-read.sh prints CSV, which quotes the plan lines holding a comma.
-JIT_TIME = re.compile(r'^JIT:$.*?^"?\s+Timing: .*\bTotal ([0-9.]+) ms"?$', re.MULTILINE | re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -152,7 +151,7 @@ def _selection_songs(node_id: int, path: str):
 
     node = GenreGraphNode(id=node_id, dataset_id="grow", is_active=True)
     parts = ((GraphScope.EXTENDED, True),)
-    songs = Song.objects.filter(user__isnull=True)
+    songs = Song.objects.all()
     if path == "probe":
         return _probe(songs, node, parts)
     track_ids = _selection_track_ids(node, parts)
@@ -164,21 +163,27 @@ def _selection_songs(node_id: int, path: str):
 def route_statement(node_id: int, path: str, statement: str, anchor: UUID | None, part: str, country: str) -> str:
     """One statement of a ``/selection/`` read: a page, the predecessors of ``anchor`` or a live count."""
     setup_django()
+    from django.db.models import F
+
     from grow.genre_graph.song_selection import PLAYBACK_PREDECESSOR_CAP
-    from grow.view.pagination.keyset import seek
+    from grow.serializer.schema.genre_selection import SelectionSongSerializer
+    from grow.view.pagination.keyset import SORT_KEY, seek
     from grow.youtube_regions import attemptable, with_region_status
 
     viewer = country or None
-    qs = with_region_status(_selection_songs(node_id, path), viewer)
+    qs = _selection_songs(node_id, path)
     if part != "none":
         predicate = attemptable(viewer)
-        qs = qs.filter(predicate if part == "true" else ~predicate)
+        qs = with_region_status(qs, viewer).filter(predicate if part == "true" else ~predicate)
     if statement == "predecessors":
         qs = qs.filter(pk__lt=anchor).order_by("pk").values_list("pk", flat=True)[: PLAYBACK_PREDECESSOR_CAP + 1]
     else:
         if anchor is not None:
-            qs = seek(qs, None, anchor, descending=False, inclusive=True, keyed=False)
-        qs = qs.order_by("pk")[:PAGE_LIMIT] if statement == "page" else qs.order_by().values("pk")
+            qs = seek(qs.annotate(**{SORT_KEY: F("pk")}), None, anchor, descending=False, inclusive=True, keyed=False)
+        if statement == "page":
+            qs = SelectionSongSerializer.setup_queryset(qs.order_by("pk"))[:PAGE_LIMIT]
+        else:
+            qs = qs.order_by().values("pk")
     sql = render_sql(*qs.query.sql_with_params())
     return f"SELECT count(*) FROM ({sql}) AS counted" if statement == "count" else sql
 
@@ -256,14 +261,6 @@ def explain_ms(output: subprocess.CompletedProcess[str]) -> float | None:
     raise RuntimeError(f"db-query failed (exit {output.returncode}): {output.stderr.strip()[-500:]}")
 
 
-def net_of_jit_ms(output: subprocess.CompletedProcess[str]) -> float | None:
-    """``explain_ms`` without JIT compilation: the API runs with ``jit=off``, ``vps-read.sh`` with ``jit=on``."""
-    total = explain_ms(output)
-    jit = JIT_TIME.search(output.stdout)
-    # Parallel workers add their own compile time to the JIT total, which can then exceed the elapsed time.
-    return total if total is None or jit is None else max(total - float(jit.group(1)), 0.0)
-
-
 def scalar_size(output: subprocess.CompletedProcess[str], node_id: int) -> int:
     lines = [line.strip() for line in output.stdout.splitlines() if line.strip()]
     if output.returncode != 0 or len(lines) != 2 or lines[0] != "size":
@@ -336,7 +333,7 @@ def _selection_cells(args: argparse.Namespace):
 def measure_selection(args: argparse.Namespace, vps: Vps) -> None:
     run_columns = " | ".join(f"run {index}" for index in range(1, args.runs + 1))
     country = args.country or "unknown"
-    print(f"`selection` route, `extended` scope, country {country}; ms net of JIT.\n")
+    print(f"`selection` route, `extended` scope, country {country}; execution time in ms (JIT off).\n")
     print(f"| node | songs | API path | path | statement | from | part | {run_columns} |")
     print("| --- | ---: | --- | --- | --- | --- | --- | " + " | ".join("---:" for _ in range(args.runs)) + " |")
     for node_id in args.nodes:
@@ -344,7 +341,9 @@ def measure_selection(args: argparse.Namespace, vps: Vps) -> None:
         for path, statement, anchor, part in _selection_cells(args):
             print(f"measuring node {node_id} {path} {statement} {anchor} {part}", file=sys.stderr)
             sql = route_statement(node_id, path, statement, anchor, part, args.country)
-            timings = [net_of_jit_ms(vps.run(f"EXPLAIN (ANALYZE, BUFFERS) {sql}")) for _ in range(args.runs)]
+            timings = [
+                explain_ms(vps.run(f"SET LOCAL jit = off; EXPLAIN (ANALYZE, BUFFERS) {sql}")) for _ in range(args.runs)
+            ]
             cells = " | ".join(_format_ms(timing) for timing in timings)
             api = route_api_path(size, statement)
             label = "-" if anchor is None else str(anchor)[:8]
