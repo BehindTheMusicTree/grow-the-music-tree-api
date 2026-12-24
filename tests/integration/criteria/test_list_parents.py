@@ -26,6 +26,7 @@ class TestCase(GenreTestCase):
         ]
         assert rows["France"]["primaryParents"] == []
         assert all("secondaryParents" not in row for row in rows.values())
+        assert all(row["hasNameConflict"] is False for row in rows.values())
 
     def test_name_conflicts_serialize_parents_of_grouped_genres(self):
         france = self.model_fixture_factory.create_genre("France")
