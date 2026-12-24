@@ -1,7 +1,7 @@
 [project]
 name = "the-music-tree-genre-kit"
 version = "0.82.0"
-description = "Shared genre/tag/criteria/tree Django library for hear-the-music-tree-api and grow-the-music-tree-api"
+description = "Shared genre/tag/criteria/tree Django library for grow-the-music-tree-api"
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [
@@ -21,12 +21,12 @@ requires = ["uv_build>=0.11.28,<0.12.0"]
 build-backend = "uv_build"
 
 [tool.ruff]
-# Shared rule set vendored from hear-the-music-tree-api/baselines/ruff.toml.
+# Shared rule set vendored in baselines/ruff.toml.
 extend = "baselines/ruff.toml"
 extend-exclude = ["**/migrations"]
 
 [tool.ruff.lint.per-file-ignores]
-# Deferred imports are used deliberately across Django models and serializers, mirroring hear-api.
+# Deferred imports are used deliberately across Django models and serializers.
 "src/**" = ["PLC0415"]
 
 [tool.mypy]

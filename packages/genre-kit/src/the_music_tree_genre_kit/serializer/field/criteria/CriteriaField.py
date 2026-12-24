@@ -15,9 +15,9 @@ class CriteriaField(AppField, PrimaryKeyRelatedField):
     A unified field that handles both UUID and name-based criteria inputs.
     Automatically detects input type and processes accordingly.
 
-    Unlike hear-api's CriteriaField, `queryset` has no default here: this
-    package ships no concrete criteria model, so callers must always pass
-    the queryset of their own concrete criteria model.
+    `queryset` has no default: this package ships no concrete criteria model,
+    so callers must always pass the queryset of their own concrete criteria
+    model.
     """
 
     def __init__(self, input_types: list[CriteriaFieldInputType], queryset: QuerySet, **kwargs):
