@@ -7851,8 +7851,6 @@ components:
           - string
           - 'null'
           readOnly: true
-        hasNameConflict:
-          type: boolean
         isUnacceptedRoot:
           type: boolean
         isUmbrella:
@@ -7866,7 +7864,6 @@ components:
       - classificationParents
       - classificationRoot
       - createdOn
-      - hasNameConflict
       - isUmbrella
       - isUnacceptedRoot
       - name

@@ -30,7 +30,6 @@ export const zGenreSimple = z.object({
     classificationParents: z.array(zClassificationParent).readonly(),
     classificationRoot: zCriteriaMinimum.nullable(),
     tmtId: z.string().readonly().nullable(),
-    hasNameConflict: z.boolean(),
     isUnacceptedRoot: z.boolean(),
     isUmbrella: z.boolean(),
     scene: z.union([

@@ -10,7 +10,8 @@ from grow.serializer.model.criteria.output.simple import CriteriaSimpleSerialize
 _GenreBaseSimpleSerializer = build_criteria_simple_serializer(Genre)
 
 
-@extend_schema_serializer(deprecate_fields=["parent", "primary_parents"])
+# `has_name_conflict` is out of the schema but still sent: clients that require the field run until they are bumped (#885).
+@extend_schema_serializer(exclude_fields=("has_name_conflict",), deprecate_fields=["parent", "primary_parents"])
 class GenreSimpleSerializer(GraphPrimaryParentsMixin, _GenreBaseSimpleSerializer):  # type: ignore[valid-type,misc]
     parent = CriteriaMinimumSerializer(allow_null=True)
     # Assigned by the graph import only: a read-only field keeps it out of the writable genre payload.
