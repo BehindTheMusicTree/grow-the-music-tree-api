@@ -65,7 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
-- An artist's `tracksCount` and `playableTracksCount` include genreless songs, so they match the totals of `GET /v1/library/songs/?artist=<uuid>` (#934)
+- An artist's `tracksCount` and `playableTracksCount` include genreless songs (#934); `playableTracksCount` remains independent of the viewer's country and may differ from the viewer-filtered song list
 - Place anchoring previews follow the region map's navigation (`childIds` and `cityIds`) instead of every zone listed above a place, so a resolved place matches where the map puts it (#865).
 - Deleting a row of the frozen `regional_anchorings` curation list is refused with 400, like the other writes to it, so reversing migration `0221` finds its source rows (#915)
 - A deferred deploy now retries on its own (BehindTheMusicTree/grow-the-music-tree-api#908 follow-up): `scripts/deploy-migrate.py` waits up to 30 minutes for the pipeline lock instead of trying once (the time waited comes out of the import drain's 45 minutes), and a deferred run starts `retry-deferred-deploy.yml`, which waits for that run to finish. The `*/30` cron, which GitHub rarely runs, is only a fallback; a chain that stops alerts Discord. Tests cover the wait, the chain and both workflows.
