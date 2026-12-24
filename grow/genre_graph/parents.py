@@ -151,7 +151,19 @@ def primary_parents() -> dict[UUID, list[dict]]:
 
 
 def classification_ids() -> tuple[list[tuple[UUID, UUID, str]], dict[UUID, UUID]]:
-    """Every `(parent, child, type)` edge and the unique root of each genre, by id: the genre tree serves thousands of
-    both and names neither."""
-    edges = GenreClassificationParent.objects.values_list("parent_id", "child_id", "type")
-    return list(edges), unique_roots(root_closures().values_list("descendant_id", "ancestor_id"))
+    """Every `(parent, child, type)` edge and the unique root of each genre, by id and in one statement: the genre tree
+    serves thousands of both and names neither."""
+    parents = GenreClassificationParent.objects.values_list("child_id", "parent_id", "type")
+    # No edge has an empty type: it marks the `(genre, root)` rows.
+    roots = (
+        root_closures()
+        .annotate(edge=Value("", output_field=CharField()))
+        .values_list("descendant_id", "ancestor_id", "edge")
+    )
+    edges, root_pairs = [], []
+    for genre, other, edge_type in parents.union(roots, all=True):
+        if edge_type:
+            edges.append((other, genre, edge_type))
+        else:
+            root_pairs.append((genre, other))
+    return edges, unique_roots(root_pairs)
