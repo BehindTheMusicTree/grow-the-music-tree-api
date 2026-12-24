@@ -4,13 +4,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.db import transaction
 from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict, current_payload
 
-from grow.curation.admin_rules import upsert_admin_rule
+from grow.curation.admin_rules import admin_provenance, upsert_admin_rule
 from grow.genre_graph.models import GenreGraphImport
 from grow.genre_graph.service import (
     DATASET_KEY,
@@ -18,6 +19,7 @@ from grow.genre_graph.service import (
     _validate_no_merged_source,
     _validate_retirements,
     import_reference_graph,
+    merge_reference_genres,
     restore_reference_graph,
     song_genre,
 )
@@ -53,6 +55,7 @@ class TestCase(AppTestCase):
         return install_song_graph(
             {self.root: [], self.target: [], self.source: [self.song], self.child: []},
             classifications=[(self.target, self.root), (self.source, self.root), (self.child, self.source)],
+            identities={genre: f"LOCAL:{genre.pk}" for genre in (self.root, self.target, self.source, self.child)},
             node_overrides={
                 self.target: {"displayParentId": f"LOCAL:{self.root.pk}"},
                 self.source: {"displayParentId": f"LOCAL:{self.root.pk}"},
@@ -60,20 +63,29 @@ class TestCase(AppTestCase):
             },
         )
 
-    def _alias(self, source=None, target=None):
-        return self.api_client.post(
-            reverse("genre-alias-of", kwargs={"pk": (source or self.source).uuid}),
-            {"target": str((target or self.target).uuid)},
-            format="json",
-        )
+    def _merge(self):
+        source = Genre.objects.get(pk=self.source.pk)
+        target = Genre.objects.get(pk=self.target.pk)
+        provenance = admin_provenance(self.admin, "merge")
+        with transaction.atomic():
+            merge_reference_genres(source=source, target=target, provenance=provenance, operation="merge")
+            upsert_admin_rule(
+                "genre_merges",
+                {
+                    "source_item_id": source.genre_graph_id,
+                    "target_item_id": target.genre_graph_id,
+                    "operation": "merge",
+                },
+                self.admin,
+                provenance=provenance,
+            )
 
-    def test_alias_of_then_node_retired_and_everything_moved(self):
+    def test_merge_then_node_retired_and_everything_moved(self):
         before = self._install()
         token = GenreTreeVersion.objects.get(pk=1).token
 
-        response = self._alias()
+        self._merge()
 
-        assert response.status_code == status.HTTP_200_OK, response.content
         source = Genre.objects.get(pk=self.source.pk)
         assert source.graph_node.is_active is False
         assert song_genre(Song.objects.get(pk=self.song.pk)) == self.target
@@ -81,8 +93,6 @@ class TestCase(AppTestCase):
         assert GenreGraphAttribution.objects.filter(node=source.graph_node).count() == 0
         self.child.refresh_from_db()
         assert self.child.parent.pk == self.target.pk
-        assert [s.pk for s in self.target.essential_songs.all()] == [self.song.pk]
-        assert CurationEntry.objects.filter(list_name="genre_alias").count() == 1
         assert CurationEntry.objects.filter(list_name="genre_merges").count() == 1
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
         assert dataset.revision != before.revision
@@ -98,16 +108,15 @@ class TestCase(AppTestCase):
             "rationale": rule.reason,
         } == receipt.retirements[source.genre_graph_id]["provenance"]
 
-    def test_alias_of_local_into_local_keeps_the_target_id_and_redirects_the_source(self):
+    def test_merge_of_local_into_local_keeps_the_target_id_and_redirects_the_source(self):
         self._install()
         source = Genre.objects.get(pk=self.source.pk)
         target = Genre.objects.get(pk=self.target.pk)
         source_id, target_id = source.tmt_id, target.tmt_id
         assert source_id == mint_tmt_id(source.genre_graph_id)
 
-        response = self._alias()
+        self._merge()
 
-        assert response.status_code == status.HTTP_200_OK, response.content
         source.refresh_from_db()
         target.refresh_from_db()
         assert target.tmt_id == target_id
@@ -120,29 +129,13 @@ class TestCase(AppTestCase):
     def test_absorbing_genre_cannot_be_deleted_while_its_redirect_holds(self):
         self._install()
         target = Genre.objects.get(pk=self.target.pk)
-        self._alias()
+        self._merge()
 
         response = self.api_client.delete(reverse("genre-detail", kwargs={"pk": target.pk}))
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
         assert Genre.objects.filter(pk=target.pk).exists()
         assert GenreTmtIdRedirect.objects.filter(genre_id=target.pk).exists()
-
-    def test_alias_of_writes_the_merge_rule_through_upsert_admin_rule_with_provenance(self):
-        self._install()
-        real = upsert_admin_rule
-
-        with patch("grow.model.criteria.children.genre.GenreManager.upsert_admin_rule", side_effect=real) as spy:
-            assert self._alias().status_code == status.HTTP_200_OK
-
-        merge_calls = [call for call in spy.call_args_list if call.args[0] == "genre_merges"]
-        assert len(merge_calls) == 1
-        row = merge_calls[0].args[1]
-        assert set(row) == {"source_item_id", "target_item_id", "operation"}
-        assert set(merge_calls[0].kwargs["provenance"]) == {"decisionId", "source", "rationale"}
-        rule = CurationEntry.objects.get(list_name="genre_merges")
-        assert set(rule.values) == {"operation", "decision_id", "decision_source"}
-        assert rule.reason == merge_calls[0].kwargs["provenance"]["rationale"]
 
     def _id_handover(self, operation):
         self._install()
@@ -235,16 +228,7 @@ class TestCase(AppTestCase):
                 graph,
             )
 
-    def test_alias_of_then_counts_follow_source_attributions(self):
-        self._install()
-
-        response = self.api_client.get(
-            reverse("genre-alias-of-preview", kwargs={"pk": self.source.uuid}), {"target": str(self.target.uuid)}
-        )
-
-        assert response.json() == {"songs": 1, "essentialSongs": 1, "children": 1}
-
-    def test_alias_of_other_kind_then_400_and_no_write(self):
+    def test_merge_of_other_kind_then_refused_and_no_write(self):
         install_song_graph(
             {self.root: [], self.target: [], self.source: [], self.child: []},
             classifications=[(self.target, self.root), (self.child, self.root)],
@@ -252,16 +236,15 @@ class TestCase(AppTestCase):
         )
         revision = GenreGraphDataset.objects.get(pk=DATASET_KEY).revision
 
-        response = self._alias()
+        with self.assertRaisesMessage(GraphValidationError, "overview and a non-overview"):
+            self._merge()
 
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "overview and a non-overview" in response.json()["detail"]
         assert GenreGraphDataset.objects.get(pk=DATASET_KEY).revision == revision
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is True
         self.song.refresh_from_db()
         assert self.song.membership_genre_id is None
 
-    def test_alias_of_into_regional_target_then_400_and_no_write(self):
+    def test_merge_into_regional_target_then_refused_and_no_write(self):
         overview = self.model_fixture_factory.create_genre("Region")
         install_song_graph(
             {self.root: [], self.target: [], self.source: [self.song], self.child: [], overview: []},
@@ -271,27 +254,26 @@ class TestCase(AppTestCase):
         )
         revision = GenreGraphDataset.objects.get(pk=DATASET_KEY).revision
 
-        response = self._alias()
+        with self.assertRaises(GraphValidationError) as raised:
+            self._merge()
 
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "paths" in response.json()
+        assert raised.exception.paths
         assert GenreGraphDataset.objects.get(pk=DATASET_KEY).revision == revision
 
-    def test_alias_of_stale_revision_then_409(self):
+    def test_merge_of_stale_revision_then_refused(self):
         self._install()
-        with patch("grow.genre_graph.service.merge_graph_nodes", side_effect=GraphRevisionConflict("stale")):
-            response = self._alias()
+        stale = patch("grow.genre_graph.service.merge_graph_nodes", side_effect=GraphRevisionConflict("stale"))
+        with stale, self.assertRaises(GraphRevisionConflict):
+            self._merge()
 
-        assert response.status_code == status.HTTP_409_CONFLICT
-
-    def _alias_then_receipt(self):
+    def _merge_then_receipt(self):
         before = self._install()
         with reject_scalar_genre_projection():
-            assert self._alias().status_code == status.HTTP_200_OK
+            self._merge()
         return before, GenreGraphDataset.objects.get(pk=DATASET_KEY).revision
 
     def test_restore_before_merge_while_rule_lives_then_refused(self):
-        before, current = self._alias_then_receipt()
+        before, current = self._merge_then_receipt()
 
         with self.assertRaises(GraphValidationError) as raised:
             restore_reference_graph(revision=before.revision, expected_revision=current)
@@ -301,7 +283,7 @@ class TestCase(AppTestCase):
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is False
 
     def test_restore_before_merge_after_rule_deleted_then_source_active_again(self):
-        before, current = self._alias_then_receipt()
+        before, current = self._merge_then_receipt()
         CurationEntry.objects.filter(list_name="genre_merges").delete()
 
         restore_reference_graph(revision=before.revision, expected_revision=current)
@@ -309,7 +291,7 @@ class TestCase(AppTestCase):
         assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is True
 
     def test_restore_revision_produced_by_merge(self):
-        _, merged = self._alias_then_receipt()
+        _, merged = self._merge_then_receipt()
         archived = GenreGraphImport.objects.get(pk=merged)
         source_identity = f"LOCAL:{self.source.pk}"
         payload = deepcopy(current_payload(GenreGraphDataset.objects.get(pk=DATASET_KEY)))
@@ -343,7 +325,7 @@ class TestCase(AppTestCase):
         assert GenreGraphDataset.objects.get(pk=DATASET_KEY).revision == restored.revision
 
     def test_import_graph_naming_merged_source_then_refused(self):
-        before, current = self._alias_then_receipt()
+        before, current = self._merge_then_receipt()
         receipt = GenreGraphImport.objects.get(pk=before.revision)
 
         with self.assertRaises(GraphValidationError):
@@ -355,7 +337,7 @@ class TestCase(AppTestCase):
             )
 
     def test_import_graph_without_merged_source_then_accepted(self):
-        _, current = self._alias_then_receipt()
+        _, current = self._merge_then_receipt()
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
         payload = current_payload(dataset)
         source_identity = f"LOCAL:{self.source.pk}"
@@ -418,39 +400,3 @@ class TestCase(AppTestCase):
             with self.assertRaises(GraphValidationError):
                 _validate_no_merged_source(SimpleNamespace(node_ids=named))
         _validate_no_merged_source(SimpleNamespace(node_ids={c}))
-
-    def test_alias_of_target_without_identity_then_400(self):
-        self._install()
-        bare = self.model_fixture_factory.create_genre("Bare", parent=self.root)
-
-        response = self._alias(target=bare)
-
-        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
-        assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is True
-        assert not CurationEntry.objects.filter(list_name="genre_merges").exists()
-
-    def test_alias_of_without_dataset_then_400_and_nothing_moved(self):
-        response = self._alias()
-
-        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
-        assert Genre.objects.filter(pk=self.source.pk).exists()
-        assert not CurationEntry.objects.filter(list_name="genre_merges").exists()
-
-    def test_alias_of_merge_rule_write_fails_then_graph_rolled_back(self):
-        before = self._install()
-        real = upsert_admin_rule
-
-        def failing(list_name, *args, **kwargs):
-            if list_name == "genre_merges":
-                raise RuntimeError("boom")
-            return real(list_name, *args, **kwargs)
-
-        with patch("grow.model.criteria.children.genre.GenreManager.upsert_admin_rule", side_effect=failing):
-            response = self._alias()
-
-        # The API's exception handler turns the error into a 500 and the request transaction rolls back.
-        assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
-
-        assert GenreGraphDataset.objects.get(pk=DATASET_KEY).revision == before.revision
-        assert Genre.objects.get(pk=self.source.pk).graph_node.is_active is True
-        assert not CurationEntry.objects.filter(list_name__in=["genre_alias", "genre_merges"]).exists()

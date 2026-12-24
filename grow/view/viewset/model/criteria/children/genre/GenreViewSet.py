@@ -51,7 +51,6 @@ from grow.model.song.SongCurationManager import SongCurationManager
 from grow.openapi.documents import component_ref, object_schema
 from grow.pipeline_run.link import HEADER_PARAMETER, linked_pipeline_run
 from grow.search.cache import SearchCache, cached_search
-from grow.serializer.model.criteria.children.genre.input.alias_of import GenreAliasOfSerializer
 from grow.serializer.model.criteria.children.genre.input.exclude import GenreExcludeSerializer
 from grow.serializer.model.criteria.children.genre.input.merge_overview import GenreMergeOverviewSerializer
 from grow.serializer.model.criteria.children.genre.input.name_conflict_validate import (
@@ -121,15 +120,6 @@ GENRE_SEARCH_PAYLOAD_VERSION = 3
         request=GenreUnacceptedRootAcceptSerializer, responses={status.HTTP_204_NO_CONTENT: None}
     ),
     link_suggestions=extend_schema(responses=GenreLinkSuggestionSerializer(many=True), filters=False),
-    alias_of=extend_schema(
-        request=GenreAliasOfSerializer,
-        responses={
-            status.HTTP_200_OK: GenreDetailedSerializer,
-            status.HTTP_400_BAD_REQUEST: GenreAliasConflictSerializer,
-            status.HTTP_409_CONFLICT: DetailSerializer,
-        },
-    ),
-    alias_of_preview=extend_schema(parameters=[GenreAliasOfSerializer], responses=GenreAliasCountsSerializer),
     merge_overview=extend_schema(
         request=GenreMergeOverviewSerializer,
         responses={
@@ -359,32 +349,6 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         return Response(
             [{**item, "shared_artists": song.shared_artists} for item, song in zip(data, songs, strict=True)]
         )
-
-    @action(detail=True, methods=["post"], url_path="alias-of", permission_classes=[IsAdmin])
-    def alias_of(self, request: Request, *args, **kwargs) -> Response:
-        serializer = GenreAliasOfSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        try:
-            target = Genre.objects.alias_instance(
-                self.get_object(),
-                self._genre_by_uuid(serializer.validated_data["target"]),
-                **self._get_manager_write_kwargs(request),
-            )
-        except GraphRevisionConflict as error:
-            return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
-        except GraphValidationError as error:
-            return Response(
-                {"detail": str(error), "paths": [list(path) for path in getattr(error, "paths", [])]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return self._detailed(target)
-
-    @action(detail=True, methods=["get"], url_path="alias-of/preview", permission_classes=[IsAdmin])
-    def alias_of_preview(self, request: Request, *args, **kwargs) -> Response:
-        serializer = GenreAliasOfSerializer(data=request.query_params)
-        serializer.is_valid(raise_exception=True)
-        counts = Genre.objects.alias_counts(self.get_object(), self._genre_by_uuid(serializer.validated_data["target"]))
-        return Response(counts)
 
     @action(detail=True, methods=["post"], url_path="merge-overview", permission_classes=[IsAdmin])
     def merge_overview(self, request: Request, *args, **kwargs) -> Response:

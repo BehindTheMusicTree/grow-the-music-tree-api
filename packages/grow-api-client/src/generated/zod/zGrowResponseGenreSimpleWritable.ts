@@ -19,7 +19,7 @@ export const zGrowResponseGenreSimpleWritable = z.object({
         zGrowResponseBlankEnumWritable,
         zGrowResponseNullEnumWritable
     ]),
-    wikidataId: z.string().max(32).nullable(),
+    wikidataId: z.string().max(255).nullable(),
     summary: z.string().nullable(),
     treeName: zGrowResponseTreeNameEnumWritable,
     hasNameConflict: z.boolean(),

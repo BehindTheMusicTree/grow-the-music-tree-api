@@ -1,4 +1,4 @@
 {
   "apiVersion": "19.0.0",
-  "reason": "Breaking API changes under [Unreleased]: legacy tree routes removed, umbrella genre assignment accepted, graph imports require contract 9. Major over 18.0.1."
+  "reason": "Breaking API changes under [Unreleased]: legacy tree routes removed, umbrella genre assignment accepted, graph imports require contract 9, the genre alias-of routes are removed. Major over 18.0.1."
 }

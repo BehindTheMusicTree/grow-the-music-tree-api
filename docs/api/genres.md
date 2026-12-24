@@ -16,7 +16,8 @@ single-tenant service — this is the canonical reference dataset, not scoped pe
 `PUT {base}graph/` (pipeline or admin) takes `graph`, `mapping` and `expectedRevision`. A `null` mapping
 keeps the identity's existing binding; otherwise it adopts the ownerless genre whose `wikidata_id` equals the
 identity (never by label), or creates a genre. Several genres sharing that `wikidata_id`, or one already bound
-to another identity, answer 400 and change nothing.
+to another identity, answer 400 and change nothing. Publication sets every bound genre's `wikidata_id` to its
+graph identity, a Wikidata QID or a `LOCAL:` key.
 
 A stale `expectedRevision` answers 409, except when the body's graph and retirements equal those of the current revision (a retry of the import that produced it, whatever its `expectedRevision`): that retry answers with the current revisions and writes nothing. Restores and initial imports (`expectedRevision: null`) never take this path.
 
