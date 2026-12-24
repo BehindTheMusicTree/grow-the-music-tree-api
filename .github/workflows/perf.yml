@@ -96,11 +96,11 @@ jobs:
 
       - name: Latency on prod Gold data (base/head A/B)
         run: |
-          # Use the same graph on both sides so a fixture refresh does not skew the A/B. The base may not accept
-          # another contract version: it then keeps its own graph.
+          # A fixture change to the relations alone would skew the A/B: use the head graph on both sides. With another
+          # contract or other nodes, the base keeps its own graph, the one its code and its genre name pins match.
           graph=perf/fixtures/1_genre_graph.json.gz
-          contract() { gunzip -c "$1/$graph" | jq -e .contractVersion; }
-          if [ "$(contract head)" = "$(contract base)" ]; then cp "head/$graph" "base/$graph"; fi
+          nodes() { gunzip -c "$1/$graph" | jq -cS '[.contractVersion, .nodes]' | sha256sum; }
+          if [ "$(nodes head)" = "$(nodes base)" ]; then cp "head/$graph" "base/$graph"; fi
           head/scripts/perf_ab.sh base head "$RUNNER_TEMP/perf"
 
       - name: Job summary
