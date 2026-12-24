@@ -283,6 +283,11 @@ export const zCurationExport = z.object({
         entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         reason: z.string().min(1)
     })),
+    genre_origins: z.array(z.object({
+        item_id: z.string().regex(/^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$/),
+        place_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        reason: z.string().min(1)
+    })),
     tradition_link_overrides: z.array(z.object({
         from_wikidata_id: z.string().regex(/^(?:Q[0-9]+)$/),
         to_wikidata_id: z.string().regex(/^(?:Q[0-9]+)$/),
