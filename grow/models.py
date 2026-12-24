@@ -42,6 +42,7 @@ from grow.model.playlist.children.manual.ManualPlaylist import ManualPlaylist
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.playlist.GenreMembershipCount import GenreMembershipCount
 from grow.model.region_map.RegionMapFile import RegionMapFile
+from grow.model.region_map.RegionMapPlace import RegionMapPlace
 from grow.model.region_map.RegionMapSnapshot import RegionMapSnapshot
 from grow.model.song.Song import Song
 from grow.model.song.SongGenreUndo import SongGenreUndo
@@ -98,6 +99,7 @@ __all__ = [
     "Playlist",
     "RegionMapFile",
     "RegionMapFileStaging",
+    "RegionMapPlace",
     "RegionMapSnapshot",
     "Song",
     "SongAssignmentStaging",

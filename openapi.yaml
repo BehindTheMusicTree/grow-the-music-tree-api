@@ -6694,8 +6694,9 @@ components:
       - pendingCount
     CurationWrittenEntry:
       type: object
-      description: 'A curation write''s response: the placement preview is null for
-        every list but `place_anchorings`.'
+      description: |-
+        A curation write's response: the placement preview is null for every list but `place_anchorings`, and the place
+        check for every list but `genre_origins`.
       properties:
         uuid:
           type: string
@@ -6716,9 +6717,20 @@ components:
           oneOf:
           - $ref: '#/components/schemas/PlaceAnchorResolution'
           - type: 'null'
+        placeCheck:
+          description: |-
+            How the origin place was verified: `known`, `pending_addition` (in `entity_additions`, waiting for the next pipeline run) or `unverified` (no accepted places imported).
+
+            * `known` - known
+            * `pending_addition` - pending_addition
+            * `unverified` - unverified
+          oneOf:
+          - $ref: '#/components/schemas/PlaceCheckEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - createdOn
       - placeAnchorResolution
+      - placeCheck
       - row
       - updatedOn
       - uuid
@@ -9390,6 +9402,16 @@ components:
       - generated
       - overviewId
       - placeId
+    PlaceCheckEnum:
+      enum:
+      - known
+      - pending_addition
+      - unverified
+      type: string
+      description: |-
+        * `known` - known
+        * `pending_addition` - pending_addition
+        * `unverified` - unverified
     PlayDetailed:
       type: object
       description: |-
@@ -12646,6 +12668,29 @@ components:
               parentId:
                 type: string
                 minLength: 1
+    AcceptedPlaces:
+      title: Accepted origin places
+      type: object
+      additionalProperties: false
+      required:
+      - places
+      properties:
+        places:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - identifier
+            - placeId
+            properties:
+              identifier:
+                type: string
+                pattern: \S
+              placeId:
+                type: string
+                pattern: \S
     RegionMap:
       type: object
       additionalProperties: false
@@ -14272,6 +14317,19 @@ components:
             pattern: ^[0-9a-f]{64}$
           document:
             $ref: '#/components/schemas/RegionMapGraph'
+        required:
+        - path
+        - sha256
+        - document
+      - type: object
+        properties:
+          path:
+            const: places.json
+          sha256:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+          document:
+            $ref: '#/components/schemas/AcceptedPlaces'
         required:
         - path
         - sha256

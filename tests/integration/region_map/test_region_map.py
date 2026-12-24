@@ -20,6 +20,7 @@ from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.region_map.RegionMapFile import RegionMapFile
+from grow.model.region_map.RegionMapPlace import RegionMapPlace
 from grow.model.region_map.RegionMapSnapshot import RegionMapSnapshot
 from grow.region_map.bulk_import.merge import _unsafe_integers
 from grow.region_map.bulk_import.part_loader import canonical_bytes
@@ -109,15 +110,22 @@ def _sources(data_offer: dict | None = None) -> dict:
     }
 
 
-def _parts(index: dict | None = None, hidden: list[dict] | None = None, alerts: list[dict] | None = None):
-    """One part with the three files every run carries."""
-    return [
-        [
-            _line("index.json", index or _index()),
-            _line("hidden_regions.json", {"regions": hidden or []}),
-            _line("synthesized_overview_alerts.json", {"alerts": alerts or []}),
-        ]
+def _parts(
+    index: dict | None = None,
+    hidden: list[dict] | None = None,
+    alerts: list[dict] | None = None,
+    places: dict[str, str] | None = None,
+):
+    """One part with the three files every run carries, plus `places.json` (identifier to place id) when given."""
+    lines = [
+        _line("index.json", index or _index()),
+        _line("hidden_regions.json", {"regions": hidden or []}),
+        _line("synthesized_overview_alerts.json", {"alerts": alerts or []}),
     ]
+    if places is not None:
+        rows = [{"identifier": identifier, "placeId": place_id} for identifier, place_id in places.items()]
+        lines.append(_line("places.json", {"places": rows}))
+    return [lines]
 
 
 def _gzip_ndjson(lines: list[dict]) -> bytes:
@@ -476,6 +484,19 @@ class TestRegionMapImportRun(AppTestCase):
         ]
         assert self._sync([lines]) == {"imported": 0, "skipped": 8}
         assert RegionMapSnapshot.objects.get() == snapshot
+
+    def test_v2_places_are_stored_apart_from_the_graph(self):
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        lines = [
+            _line("index.json", graph),
+            _line("synthesized_overview_alerts.json", {"alerts": []}),
+            _line("places.json", {"places": [{"identifier": "Q10", "placeId": "Q10"}]}),
+        ]
+
+        self._sync([lines])
+
+        assert list(RegionMapPlace.objects.values_list("identifier", "place_id")) == [("Q10", "Q10")]
+        assert RegionMapFile.objects.count() == 1
 
     def test_v2_integers_outside_the_javascript_safe_range_are_refused(self):
         graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))

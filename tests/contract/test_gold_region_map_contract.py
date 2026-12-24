@@ -48,6 +48,7 @@ SAMPLES = {
     ),
     "hidden_regions": {"regions": [HIDDEN]},
     "synthesized_overview_alerts": {"alerts": [{**ALERT, "candidateItemIds": [GENRE]}]},
+    "places": {"places": [{"identifier": "Q10", "placeId": "Q10"}]},
 }
 
 

@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from grow.curation.edges import edge_field, edge_rules
+from grow.curation.origin_places import report_origin_places
 from grow.curation.rows import InvalidRow, RowConflict, check_edit, lock_writes
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationReviewItem import CurationReviewItem
@@ -108,10 +109,12 @@ def apply_wikidata_resolutions(remaps: list[dict[str, Any]], review: list[dict[s
             *CurationReviewItem.GENRE_ALIAS_REASONS,
             *CurationReviewItem.GRAPH_REASONS,
             *CurationReviewItem.PLACE_ANCHOR_REASONS,
+            *CurationReviewItem.ORIGIN_PLACE_REASONS,
         )
     ).delete()
     review_items = [item for item in map(_review_item, review) if item is not None]
     CurationReviewItem.objects.bulk_create(review_items)
+    report_origin_places()
     return {"remapped_count": remapped, "review_count": len(review_items)}
 
 
