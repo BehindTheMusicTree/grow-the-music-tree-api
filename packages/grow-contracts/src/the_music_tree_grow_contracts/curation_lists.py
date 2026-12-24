@@ -496,6 +496,13 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("wikidata_id", "entity_id", "reason"),
         "Further places a music tradition is listed on beside its anchor (a successor state's heirs).",
     ),
+    "genre_origins": CurationList(
+        "geohistory",
+        ("item_id", "place_id"),
+        ("item_id", "place_id", "reason"),
+        "Places where a genre was born, replacing its country of origin claims. One row per place. An origin neither "
+        "anchors the genre nor makes it regional, and stays on a state that no longer exists.",
+    ),
     "tradition_link_overrides": CurationList(
         "geohistory",
         ("from_wikidata_id", "to_wikidata_id", "kind"),
