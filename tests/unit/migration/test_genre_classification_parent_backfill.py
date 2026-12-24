@@ -6,9 +6,9 @@ from django.db import connection
 from django.db.migrations.loader import MigrationLoader
 
 from grow.genre_graph.models import GenreClassificationParent
-from grow.genre_graph.parents import classification_parents
+from grow.genre_graph.parents import classification_links
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
-from tests.utils.song_graph import install_graph_from_parents, link_extra_parents
+from tests.utils.song_graph import install_song_graph
 
 migration = import_module("grow.migrations.0178_genre_classification_parent")
 
@@ -23,8 +23,11 @@ def test_backfill_projects_the_published_payload_like_publication():
     root = factory.create_genre("Root")
     other_root = factory.create_genre("Other root")
     child = factory.create_genre("Child", parent=root)
-    link_extra_parents(child, other_root)
-    install_graph_from_parents()
+    install_song_graph(
+        {child: [], root: [], other_root: []},
+        classifications=[(child, root), (child, other_root)],
+        node_overrides={root: {"isOverview": True}, other_root: {"isOverview": True}},
+    )
     published = set(GenreClassificationParent.objects.values_list("child_id", "parent_id"))
     assert published
 
@@ -33,4 +36,4 @@ def test_backfill_projects_the_published_payload_like_publication():
     migration.backfill(apps, SimpleNamespace(connection=connection))
 
     assert set(GenreClassificationParent.objects.values_list("child_id", "parent_id")) == published
-    assert [p["uuid"] for p in classification_parents()[child.pk]] == [other_root.pk, root.pk]
+    assert [p["uuid"] for p in classification_links().parents[child.pk]] == [other_root.pk, root.pk]

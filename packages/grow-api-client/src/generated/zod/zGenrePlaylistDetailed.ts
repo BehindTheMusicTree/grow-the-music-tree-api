@@ -2,9 +2,9 @@
 
 import * as z from 'zod';
 
-import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaPlaylistMinimum } from './zCriteriaPlaylistMinimum.js';
 import { zGenreCountsByScope } from './zGenreCountsByScope.js';
+import { zGenrePlaylistCriteria } from './zGenrePlaylistCriteria.js';
 import { zGenreTreeCatalogue } from './zGenreTreeCatalogue.js';
 
 /**
@@ -14,7 +14,7 @@ export const zGenrePlaylistDetailed = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
     tracksCount: z.int().readonly(),
-    criteria: zCriteriaMinimum.nullable(),
+    criteria: zGenrePlaylistCriteria.nullable(),
     parent: zCriteriaPlaylistMinimum.nullable(),
     root: zCriteriaPlaylistMinimum,
     createdOn: z.iso.datetime({ offset: true }).readonly(),

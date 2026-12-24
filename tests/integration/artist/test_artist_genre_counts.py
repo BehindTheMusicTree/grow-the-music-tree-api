@@ -183,11 +183,15 @@ class TestCase(AppTestCase):
     def test_artist_tree_keeps_two_classification_parents_of_a_genre(self):
         song = self.song("Song", self.punk)
         genres = {self.rock: [], self.punk: [song], self.hardcore: [], self.jazz: []}
-        # A display parent must be a transmitting parent of the import, so the rock link is a classification too.
-        install_song_graph(genres, classifications=[(self.punk, self.jazz), (self.punk, self.rock)])
+        overview = {"isOverview": True}
+        install_song_graph(
+            genres,
+            classifications=[(self.punk, self.jazz), (self.punk, self.rock)],
+            node_overrides={self.rock: overview, self.jazz: overview},
+        )
 
         path = reverse("genre-playlist-list") + "tree/"
-        response = self.api_client.get(path, {"tree_name": "global", "artist": str(self.artist.uuid)})
+        response = self.api_client.get(path, {"tree_name": "regional", "artist": str(self.artist.uuid)})
 
         rows = response.json()
         assert {row["name"] for row in rows} == {"Rock", "Punk", "Jazz"}

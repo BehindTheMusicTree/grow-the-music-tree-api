@@ -1,4 +1,4 @@
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 
@@ -58,13 +58,19 @@ class GenreCataloguePlaylistSerializer(CriteriaPlaylistMinimumSerializer):
         ]
 
 
+@extend_schema_serializer(deprecate_fields=["parent", "primary_parents"])
 class GenrePlaylistTreeCriteriaSerializer(CriteriaSimpleSerializer):
-    """The tree rows are built from `.values()` and leave out the genre summary, a long text."""
+    """The tree rows are built from `.values()`, without the summary (long text) or the classification (`genres/tree/`)."""
 
     class Meta(CriteriaSimpleSerializer.Meta):  # type: ignore[name-defined]
-        fields = [field for field in CriteriaSimpleSerializer.Meta.fields if field != "summary"]  # type: ignore[name-defined]
+        fields = [
+            field
+            for field in CriteriaSimpleSerializer.Meta.fields  # type: ignore[name-defined]
+            if field not in {"summary", "classification_parents", "classification_root"}
+        ]
 
 
+@extend_schema_serializer(deprecate_fields=["parent", "root"])
 class GenrePlaylistTreeRowSerializer(GenrePlaylistSimpleSerializer):
     """`genre-playlists/tree/` rows are built from `.values()`: counts the list serializer lacks, no `views_count` with `artist`."""
 

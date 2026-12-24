@@ -10,6 +10,7 @@ import { zGrowResponseCriteriaSimpleWritable } from './zGrowResponseCriteriaSimp
 export const zGrowResponseGenrePlaylistSimpleWritable = z.object({
     criteria: zGrowResponseCriteriaSimpleWritable.nullable(),
     parent: z.null(),
+    root: z.unknown(),
     viewsCount: z.int(),
     updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

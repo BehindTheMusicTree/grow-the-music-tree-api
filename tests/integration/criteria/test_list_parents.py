@@ -14,6 +14,7 @@ class TestCase(GenreTestCase):
         install_song_graph(
             {france: [], occitan: [], overview: [], folk: []},
             classifications=[(occitan, france), (overview, france), (folk, occitan), (folk, overview)],
+            node_overrides={france: {"isOverview": True}},
         )
 
         response = self.api_client.get(reverse("genre-list"), {"page_size": 100})

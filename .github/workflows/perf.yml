@@ -95,7 +95,14 @@ jobs:
           (cd base && uv sync --all-extras)
 
       - name: Latency on prod Gold data (base/head A/B)
-        run: head/scripts/perf_ab.sh base head "$RUNNER_TEMP/perf"
+        run: |
+          # When the head edits only the relations of the pinned graph, seed both sides with it, or the A/B compares
+          # two graphs. After any other change (Gold refresh, contract, nodes, roots) the base keeps the graph its
+          # code and genre name pins match. A relation edit that changes those pins fails at the base seed.
+          graph=perf/fixtures/1_genre_graph.json.gz
+          pinned() { gunzip -c "$1/$graph" | jq -cS 'del(.relations)' | sha256sum; }
+          if [ "$(pinned head)" = "$(pinned base)" ]; then cp "head/$graph" "base/$graph"; fi
+          head/scripts/perf_ab.sh base head "$RUNNER_TEMP/perf"
 
       - name: Job summary
         if: always()

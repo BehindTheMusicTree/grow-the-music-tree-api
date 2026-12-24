@@ -51,3 +51,8 @@ def test_only_classification_gives_a_parent(kind):
     partition = partition_roots(_payload(NODES, (*PARENTS, (kind, "jazz", "rock"))))
     assert partition.missing == frozenset()
     assert partition.unexpected == frozenset()
+
+
+def test_overview_under_its_successor_is_not_unexpected():
+    partition = partition_roots(_payload(NODES, (PARENTS[0], ("succession", "celtic", "rock"))))
+    assert partition.unexpected == frozenset()

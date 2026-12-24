@@ -5724,6 +5724,43 @@ components:
         * `technique` - technique
         * `out_of_scope` - out_of_scope
         * `duplicate` - duplicate
+    ClassificationEdgeTypeEnum:
+      enum:
+      - classification
+      - succession
+      type: string
+      description: |-
+        * `classification` - Classification
+        * `succession` - Succession
+    ClassificationParent:
+      type: object
+      description: |-
+        Base serializer class for input validation (POST, PUT, etc.).
+
+        This serializer extends Django REST Framework's Serializer to provide input validation features:
+        - Consistent error handling using AppValidationException
+        - Multipart form data normalization and validation
+        - Duplicate field detection
+        - Unknown field detection
+        - List field handling with [] suffix for multipart requests
+
+        Note: This serializer is specialized for INPUT validation. Output serializers
+        (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
+        from serializers.ModelSerializer.
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        type:
+          $ref: '#/components/schemas/ClassificationEdgeTypeEnum'
+      required:
+      - name
+      - type
+      - uuid
     ColumnEnum:
       enum:
       - context_item_id
@@ -6215,9 +6252,8 @@ components:
         * `pop` - Pop
     CriteriaSimple:
       type: object
-      description: |-
-        `primary_parents` are the genre's parents in the published graph, read once per batch of serialized siblings
-        and shared through the request context (genre playlist summaries fill the same key).
+      description: Adds the deprecated `primary_parents`, the classification parents
+        without their type.
       properties:
         uuid:
           type: string
@@ -6255,12 +6291,25 @@ components:
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
+          deprecated: true
+        classificationParents:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassificationParent'
+          readOnly: true
+        classificationRoot:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
+          readOnly: true
         tmtId:
           type:
           - string
           - 'null'
           readOnly: true
       required:
+      - classificationParents
+      - classificationRoot
       - createdOn
       - name
       - parent
@@ -7025,13 +7074,16 @@ components:
           - $ref: '#/components/schemas/GenreRelative'
           - type: 'null'
           readOnly: true
+          deprecated: true
         ascendants:
           type: array
           items:
             $ref: '#/components/schemas/CriteriaAscendant'
           readOnly: true
         root:
-          $ref: '#/components/schemas/CriteriaRoot'
+          allOf:
+          - $ref: '#/components/schemas/CriteriaRoot'
+          deprecated: true
         children:
           type: array
           items:
@@ -7063,6 +7115,16 @@ components:
           - string
           - 'null'
           format: date-time
+        classificationParents:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassificationParent'
+          readOnly: true
+        classificationRoot:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
+          readOnly: true
         isOverview:
           type: boolean
           readOnly: true
@@ -7097,6 +7159,8 @@ components:
       - ascendants
       - catalogue
       - children
+      - classificationParents
+      - classificationRoot
       - createdOn
       - criteriaPlaylist
       - essentialSongs
@@ -7377,6 +7441,34 @@ components:
       required:
       - count
       - listName
+    GenrePlaylistCriteria:
+      type: object
+      description: |-
+        The genre's parents and root in the published graph, read once per batch of serialized siblings and shared
+        through the request context (genre playlist summaries fill the same key).
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        classificationParents:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassificationParent'
+          readOnly: true
+        classificationRoot:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
+          readOnly: true
+      required:
+      - classificationParents
+      - classificationRoot
+      - name
+      - uuid
     GenrePlaylistDetailed:
       type: object
       description: Backs the declared summary fields of genre playlist serializers;
@@ -7394,14 +7486,17 @@ components:
           readOnly: true
         criteria:
           oneOf:
-          - $ref: '#/components/schemas/CriteriaMinimum'
+          - $ref: '#/components/schemas/GenrePlaylistCriteria'
           - type: 'null'
         parent:
           oneOf:
           - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
           - type: 'null'
+          deprecated: true
         root:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          allOf:
+          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          deprecated: true
         createdOn:
           type: string
           format: date-time
@@ -7454,8 +7549,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
           - type: 'null'
+          deprecated: true
         root:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          allOf:
+          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          deprecated: true
         tracksCount:
           type: integer
           readOnly: true
@@ -7510,8 +7608,8 @@ components:
       - viewsCount
     GenrePlaylistTreeCriteria:
       type: object
-      description: The tree rows are built from `.values()` and leave out the genre
-        summary, a long text.
+      description: The tree rows are built from `.values()`, without the summary (long
+        text) or the classification (`genres/tree/`).
       properties:
         uuid:
           type: string
@@ -7524,6 +7622,7 @@ components:
           oneOf:
           - $ref: '#/components/schemas/CriteriaMinimum'
           - type: 'null'
+          deprecated: true
         createdOn:
           type: string
           format: date-time
@@ -7545,6 +7644,7 @@ components:
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
+          deprecated: true
         tmtId:
           type:
           - string
@@ -7580,8 +7680,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
           - type: 'null'
+          deprecated: true
         root:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          allOf:
+          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
+          deprecated: true
         tracksCount:
           type: integer
           readOnly: true
@@ -7753,6 +7856,17 @@ components:
       required:
       - genreAndSubgenresTracksCount
       - genreOnlyTracksCount
+    GenreSearchClassificationRoot:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - name
+      - uuid
     GenreSearchResult:
       type: object
       description: Built from `GenreManager.search` rows. `root` tells apart same-named
@@ -7781,10 +7895,17 @@ components:
         isUmbrella:
           type: boolean
         root:
-          $ref: '#/components/schemas/GenreSearchRoot'
+          allOf:
+          - $ref: '#/components/schemas/GenreSearchRoot'
+          deprecated: true
+        classificationRoot:
+          oneOf:
+          - $ref: '#/components/schemas/GenreSearchClassificationRoot'
+          - type: 'null'
         viewsCount:
           type: integer
       required:
+      - classificationRoot
       - genrePlaylistUuid
       - isUmbrella
       - name
@@ -7807,9 +7928,8 @@ components:
       - uuid
     GenreSimple:
       type: object
-      description: |-
-        `primary_parents` are the genre's parents in the published graph, read once per batch of serialized siblings
-        and shared through the request context (genre playlist summaries fill the same key).
+      description: Adds the deprecated `primary_parents`, the classification parents
+        without their type.
       properties:
         uuid:
           type: string
@@ -7822,6 +7942,7 @@ components:
           oneOf:
           - $ref: '#/components/schemas/CriteriaMinimum'
           - type: 'null'
+          deprecated: true
         createdOn:
           type: string
           format: date-time
@@ -7847,6 +7968,17 @@ components:
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
+          deprecated: true
+        classificationParents:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassificationParent'
+          readOnly: true
+        classificationRoot:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
+          readOnly: true
         tmtId:
           type:
           - string
@@ -7862,6 +7994,8 @@ components:
           - $ref: '#/components/schemas/BlankEnum'
           - $ref: '#/components/schemas/NullEnum'
       required:
+      - classificationParents
+      - classificationRoot
       - createdOn
       - isUmbrella
       - isUnacceptedRoot
@@ -9940,9 +10074,14 @@ components:
         childId:
           type: string
           format: uuid
+        type:
+          oneOf:
+          - $ref: '#/components/schemas/ClassificationEdgeTypeEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - childId
       - parentId
+      - type
     SelectionTreeNode:
       type: object
       properties:
@@ -9958,7 +10097,14 @@ components:
           - string
           - 'null'
           format: uuid
+          deprecated: true
         rootId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          deprecated: true
+        classificationRootId:
           type:
           - string
           - 'null'
@@ -9987,6 +10133,7 @@ components:
           type: integer
           minimum: 0
       required:
+      - classificationRootId
       - displayParentId
       - isUmbrella
       - isUnacceptedRoot

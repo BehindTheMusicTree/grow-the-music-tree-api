@@ -124,15 +124,17 @@ def test_genre_tree_and_grouped_counts(songs):
     assert len(tree_queries) <= 8
     assert len(count_queries) <= 9
     tree_playlist_sql = [q["sql"].lower() for q in tree_queries if "playlist" in q["sql"].lower()]
-    assert len(tree_playlist_sql) == 1 and "grow_criteria_playlist" in tree_playlist_sql[0]
+    assert len(tree_playlist_sql) == 2
+    assert any("grow_genre_classification_root" in sql and "grow_genre_closure" in sql for sql in tree_playlist_sql)
     assert "track_playlist_rel" not in " ".join(q["sql"].lower() for q in tree_queries)
     assert not any("playlist" in q["sql"].lower() for q in count_queries)
     assert tree.status_code == counts.status_code == 200
     dub, french_dub = [str(_genre(identity).pk) for identity in ("LOCAL:dub", "LOCAL:french-dub")]
     assert {node["uuid"] for node in tree.json()["nodes"]} >= {dub, french_dub}
     # v9: french dub is an expression of dub, not a tree edge; its tree edge is its display parent, france.
-    assert {"parentId": dub, "childId": french_dub} not in tree.json()["edges"]
-    assert {"parentId": str(_genre("LOCAL:france").pk), "childId": french_dub} in tree.json()["edges"]
+    edges = {(edge["parentId"], edge["childId"]): edge["type"] for edge in tree.json()["edges"]}
+    assert (dub, french_dub) not in edges
+    assert edges[(str(_genre("LOCAL:france").pk), french_dub)] == "classification"
     for result in counts.json()["results"]:
         genre = result["genreId"] or "genreless"
         assert client.get(reverse("genre-selection-counts"), {"genre": genre}).json() == result
@@ -201,29 +203,26 @@ def test_genre_tree_keeps_one_node_per_genre_and_every_parent_edge(songs):
 
 def test_selection_uses_all_published_paths_without_duplicate_songs(songs, payload):
     client = APIClient()
-    reggae = _genre("LOCAL:reggae")
-    dub = _genre("LOCAL:dub")
-    direct = next(r for r in payload["relations"] if r["childId"] == "LOCAL:dub")
-    through_roots = {**direct, "parentId": "LOCAL:roots"}
-    # A regional parent would make dub regional under reggae (global): the outside path needs a global root.
-    payload["nodes"].append({"id": "LOCAL:outside-global", "name": "Outside global", "isOverview": False})
-    payload["globalRoots"].append(
-        {
-            "nodeId": "LOCAL:outside-global",
-            "provenance": {"decisionId": "test-outside-global", "source": "fixture", "rationale": "Synthetic."},
-        }
+    france = _genre("LOCAL:france")
+    dub = _genre("LOCAL:french-dub")
+    direct = next(
+        r for r in payload["relations"] if r["childId"] == "LOCAL:french-dub" and r["parentId"] == "LOCAL:france"
     )
-    outside_reggae = {**direct, "parentId": "LOCAL:outside-global"}
+    bridge = "LOCAL:regional-bridge"
+    payload["nodes"].append({"id": bridge, "name": "Regional bridge", "isOverview": False})
+    through_bridge = {**direct, "parentId": bridge}
+    # An overview parent would give french dub its own region, which replaces the one inherited through the bridge.
+    outside_france = {**direct, "parentId": "LOCAL:jamaican-roots"}
     mapping = {genre.graph_node.identity: str(genre.pk) for genre in Genre.objects.select_related("graph_node")}
-    mapping["LOCAL:outside-global"] = None
+    mapping[bridge] = None
     dataset = reference_dataset()
-    payload["relations"] += [through_roots, outside_reggae]
+    payload["relations"] += [{**direct, "childId": bridge}, through_bridge, outside_france]
     artist = ModelFixtureFactory(None).create_artist("Dub fixture artist")
-    songs["dub"].artists.add(artist)
-    scope = {"genre": reggae.pk, "subgenres": "extended", "artist": artist.pk}
+    songs["french dub"].artists.add(artist)
+    scope = {"genre": france.pk, "subgenres": "extended", "artist": artist.pk}
     params = {**scope, "playable": "true", "page_size": 1}
 
-    for removed, added, expected in ((None, None, 1), (direct, None, 1), (through_roots, None, 0), (None, direct, 1)):
+    for removed, added, expected in ((None, None, 1), (direct, None, 1), (through_bridge, None, 0), (None, direct, 1)):
         if removed is not None:
             payload["relations"].remove(removed)
         if added is not None:
@@ -233,11 +232,11 @@ def test_selection_uses_all_published_paths_without_duplicate_songs(songs, paylo
         counts = client.get(reverse("genre-selection-counts"), scope)
         tree = client.get(reverse("genre-tree"))
         assert page.status_code == counts.status_code == tree.status_code == 200
-        assert [row["uuid"] for row in page.json()["results"]] == [str(songs["dub"].pk)] * expected
+        assert [row["uuid"] for row in page.json()["results"]] == [str(songs["french dub"].pk)] * expected
         assert page.json()["next"] is None
-        assert counts.json() == {"genreId": str(reggae.pk), "catalogueCount": expected, "playableCount": expected}
+        assert counts.json() == {"genreId": str(france.pk), "catalogueCount": expected, "playableCount": expected}
         assert tree.json()["revision"] == str(dataset.revision)
-        edge = {"parentId": str(reggae.pk), "childId": str(dub.pk)}
+        edge = {"parentId": str(france.pk), "childId": str(dub.pk), "type": "classification"}
         assert (edge in tree.json()["edges"]) == (removed is None)
 
 

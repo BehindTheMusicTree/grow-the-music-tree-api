@@ -141,7 +141,7 @@ def test_bootstrap_import_then_success_with_both_revisions(payload):
     assert not GenreGraphImportPayload.objects.exists()
 
 
-def test_two_lineage_parents_then_import_succeeds_with_cardinality_alerts(payload):
+def test_two_lineage_parents_then_import_fails_without_publication(payload):
     payload["relations"].append(
         {
             "childId": "LOCAL:roots",
@@ -153,10 +153,9 @@ def test_two_lineage_parents_then_import_succeeds_with_cardinality_alerts(payloa
 
     response = client("pipeline").post(runs_url(), body(payload), format="json")
 
-    polled = status_of(client("pipeline"), response.json()["taskId"])
-    assert polled["status"] == "success", polled
-    alerts = CurationReviewItem.objects.filter(reason=CurationReviewItem.Reason.CLASSIFICATION_CARDINALITY)
-    assert list(alerts.values_list("item_id", flat=True)) == ["LOCAL:roots"]
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+    assert "2 classification parents" in str(response.content)
+    assert not GenreGraphImport.objects.exists()
 
 
 def import_and_wait(api, payload, revision=None, mapping=None, retirements=None):
