@@ -151,6 +151,20 @@ def test_overview_names_are_one_projection_and_live_overrides_are_reversible(pay
     assert {r["name"] for r in Genre.objects.region_lexicon(ids, {})} == expected
 
 
+def test_overview_countries_name_homonyms_of_the_same_kind(payload):
+    spain, france = {"id": "Q29", "name": "Spain"}, {"id": "Q142", "name": "France"}
+    for node in _homonyms(payload)["nodes"]:
+        if node["id"] in {"LOCAL:france", "LOCAL:jamaica"}:
+            node["place"]["kind"] = "cultural_region"
+            node["place"]["countries"] = [spain] if node["id"] == "LOCAL:france" else [spain, france]
+    dataset = import_graph(payload)
+    ids = {"LOCAL:france", "LOCAL:jamaica"}
+    expected = {"music of Mesopotamia (Spain)", "music of Mesopotamia (France, Spain)"}
+    assert {row["name"] for row in Genre.objects.region_lexicon(ids, {})} == expected
+    assert {row["name"] for row in Genre.objects.search("Mesopotamia", 2)} == expected
+    assert {row["name"] for row in genre_tree(dataset.revision)["nodes"] if "Mesopotamia" in row["name"]} == expected
+
+
 def test_curated_label_clashing_with_another_node_is_refused(payload):
     import_graph(_homonyms(payload))
     client = APIClient()

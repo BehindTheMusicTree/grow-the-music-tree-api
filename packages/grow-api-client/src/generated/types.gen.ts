@@ -3322,6 +3322,10 @@ export type GenreGraphPlace = unknown & {
         id: string;
         name: string;
     };
+    countries?: Array<{
+        id: string;
+        name: string;
+    }>;
 };
 
 export type GenreGraphProvenance = {
@@ -5084,6 +5088,10 @@ export type GrowResponseGenreGraphPlace = unknown & {
         id: string;
         name: string;
     };
+    countries?: Array<{
+        id: string;
+        name: string;
+    }>;
 };
 
 export type GrowResponseGenreGraphRelation = {
