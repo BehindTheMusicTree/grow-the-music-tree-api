@@ -200,6 +200,21 @@ class TestPlaceAnchoringWrites(TestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "Frozen" in str(response.json())
 
+    def test_regional_anchorings_deletion_is_frozen(self):
+        entry = CurationEntry.objects.create(
+            list_name="regional_anchorings",
+            key=f"{GENRE}\tLOCAL:x",
+            values={"decision_id": "d-frozen", "decision_source": "gold"},
+            reason="testing",
+        )
+        url = reverse("curation-entry", kwargs={"list_name": "regional_anchorings", "uuid": entry.uuid})
+
+        response = self.api_client.delete(path=url)
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "Frozen" in str(response.json())
+        assert CurationEntry.objects.filter(pk=entry.pk).exists()
+
 
 class TestPlaceAnchorResolutionPreview(TestCase):
     def test_preview_adds_the_place_as_curated_without_writing_it(self):
