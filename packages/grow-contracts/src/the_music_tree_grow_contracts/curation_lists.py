@@ -545,3 +545,6 @@ EXCLUDED_GENRE_LISTS = {
 
 EXCLUSIVE_LISTS = frozenset(EXCLUDED_GENRE_LISTS.values())
 """An item_id may sit in at most one of these lists: each prunes it for a different reason."""
+
+PRUNING_LISTS = EXCLUSIVE_LISTS | {"umbrella_non_stylistic_genres"}
+"""An item_id in any of these lists is dropped from the tree by the pipeline, so no other rule may rely on it."""

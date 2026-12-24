@@ -31,6 +31,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     ITEM_PAIR_LISTS,
     KEY_MAX_LENGTH,
     LOCATION_ALIASES_LIST,
+    PRUNING_LISTS,
     QID_ENTITY_LISTS,
     QID_PATTERN,
     REGION_PARENT_LIST,
@@ -396,7 +397,7 @@ def find_item_rules(queryset: models.QuerySet, item_id: str) -> models.QuerySet:
 
 def find_excluded_edge_error(entries: models.QuerySet, list_name: str, key: str) -> str | None:
     """Why `key` can't join a pruning list, if it can't: a curated edge still names it."""
-    if list_name not in EXCLUSIVE_LISTS:
+    if list_name not in PRUNING_LISTS:
         return None
     from grow.curation.edges import edge_rules
     from grow.curation.rule_set import find_excluded_edge_conflicts

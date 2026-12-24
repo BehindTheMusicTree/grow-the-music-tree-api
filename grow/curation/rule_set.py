@@ -19,6 +19,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     ISO_3166_QIDS_LIST,
     ITEM_ID_COLUMNS,
     LOCATION_ALIASES_LIST,
+    PRUNING_LISTS,
     validate_location_aliases,
 )
 
@@ -51,13 +52,30 @@ OVERVIEW_LISTS = ("overview_reclassifications", "regional_overview_types")
 
 ADDITIONS_LIST = "genre_additions"
 
-PRUNING_LISTS = EXCLUSIVE_LISTS | {"umbrella_non_stylistic_genres"}
-"""Lists whose items the pipeline drops from the genre trees."""
-
 TREE_REFERENCE_LISTS = frozenset(
-    {"genre_precedence", "genre_disambiguation", "genre_disambiguation_context", "song_genre"}
+    {
+        "genre_precedence",
+        "genre_disambiguation",
+        "genre_disambiguation_context",
+        "song_genre",
+        "umbrella_stylistic_genres",
+        "essential_songs",
+        "summary_overrides",
+        "global_genre_scene",
+        "global_genre_pop_side",
+        "global_roots",
+        "overview_reclassifications",
+        "genre_merges",
+        "genre_additions",
+        "synthetic_overview_resolutions",
+    }
 )
-"""Lists whose genres the pipelines Gold stage requires in a genre tree: it fails the run on a pruned one."""
+"""Lists a pruned genre breaks: the pipelines Silver or Gold stage fails the run on it, or the rule contradicts the
+pruning (a merge rewrites the pruning lists too, an addition reintroduces the genre)."""
+
+_REFERENCE_VALUE_COLUMNS = ("genre_item_id", "replacement_item_id")
+"""Value columns of `TREE_REFERENCE_LISTS` naming a genre, on top of the items in their keys."""
+_REFERENCE_FIELDS = ("list_name", "key", *(f"values__{column}" for column in _REFERENCE_VALUE_COLUMNS))
 
 
 def addition_keys(entries: models.QuerySet, *, overview: bool, items: Iterable[str] | None = None) -> set[str]:
@@ -367,17 +385,17 @@ def find_excluded_edge_conflicts(excluded: dict[str, str], edges: Iterable[Genre
 
 
 def excluded_items(entries: models.QuerySet) -> dict[str, str]:
-    return dict(entries.filter(list_name__in=EXCLUSIVE_LISTS).values_list("key", "list_name"))
+    return dict(entries.filter(list_name__in=PRUNING_LISTS).order_by("list_name").values_list("key", "list_name"))
 
 
 def _excluded_reference_violations(
-    excluded: Mapping[str, str], references: Iterable[tuple[str, str, str | None]]
+    excluded: Mapping[str, str], references: Iterable[tuple[str | None, ...]]
 ) -> list[Violation]:
-    """`references` are `(list_name, key, genre_item_id value)` of entries in `TREE_REFERENCE_LISTS`."""
+    """`references` are `(list_name, key, *_REFERENCE_VALUE_COLUMNS)` of entries in `TREE_REFERENCE_LISTS`."""
     violations = []
-    for list_name, key, genre_item_id in references:
-        for item in dict.fromkeys((*key.split(KEY_SEPARATOR), genre_item_id)):
-            if item is not None and item in excluded:
+    for list_name, key, *value_items in references:
+        for item in dict.fromkeys((*key.split(KEY_SEPARATOR), *value_items)):
+            if item and item in excluded:
                 row = " / ".join(key.split(KEY_SEPARATOR))
                 violations.append(
                     Violation(
@@ -391,9 +409,9 @@ def _excluded_reference_violations(
 
 
 def find_excluded_references(entries: models.QuerySet) -> list[Violation]:
-    excluded = dict(entries.filter(list_name__in=PRUNING_LISTS).values_list("key", "list_name"))
+    excluded = excluded_items(entries)
     references = entries.filter(list_name__in=TREE_REFERENCE_LISTS).order_by("list_name", "key")
-    return _excluded_reference_violations(excluded, references.values_list("list_name", "key", "values__genre_item_id"))
+    return _excluded_reference_violations(excluded, references.values_list(*_REFERENCE_FIELDS))
 
 
 def find_excluded_reference_error(
@@ -403,13 +421,12 @@ def find_excluded_reference_error(
     if list_name in PRUNING_LISTS:
         excluded = {parsed.key: list_name}
         rows = find_item_rules(entries.filter(list_name__in=TREE_REFERENCE_LISTS), parsed.key).exclude(pk=exclude_pk)
-        references = rows.order_by("list_name", "key").values_list("list_name", "key", "values__genre_item_id")
+        references = rows.order_by("list_name", "key").values_list(*_REFERENCE_FIELDS)
     elif list_name in TREE_REFERENCE_LISTS:
-        genre_item_id = parsed.values.get("genre_item_id")
-        items = {*parsed.key.split(KEY_SEPARATOR), genre_item_id} - {None}
-        pruning = entries.filter(list_name__in=PRUNING_LISTS, key__in=items)
-        excluded = dict(pruning.values_list("key", "list_name"))
-        references = [(list_name, parsed.key, genre_item_id)]
+        value_items = [parsed.values.get(column) for column in _REFERENCE_VALUE_COLUMNS]
+        items = {*parsed.key.split(KEY_SEPARATOR), *value_items} - {None, ""}
+        excluded = excluded_items(entries.filter(key__in=items))
+        references = [(list_name, parsed.key, *value_items)]
     else:
         return None
     violations = _excluded_reference_violations(excluded, references)
