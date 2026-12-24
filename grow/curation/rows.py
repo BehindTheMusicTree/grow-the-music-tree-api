@@ -388,6 +388,7 @@ def find_item_rules(queryset: models.QuerySet, item_id: str) -> models.QuerySet:
     """Entries referencing `item_id`: as their key, as part of a composite key, or as an item-id value."""
     query = models.Q(key=item_id) | models.Q(key__startswith=item_id + KEY_SEPARATOR)
     query |= models.Q(key__endswith=KEY_SEPARATOR + item_id)
+    query |= models.Q(key__contains=KEY_SEPARATOR + item_id + KEY_SEPARATOR)
     for column in ITEM_ID_COLUMNS:
         query |= models.Q(**{f"values__{column}": item_id})
     return queryset.filter(query)

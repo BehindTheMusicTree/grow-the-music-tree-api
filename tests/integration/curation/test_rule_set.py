@@ -36,7 +36,7 @@ def _violations() -> list:
     return find_rule_set_violations(CurationEntry.objects.filter(), GenreEdgeRule.objects.filter())
 
 
-DANCE, DANCE_POP = "Q8195422", "Q211756"
+DANCE, DANCE_POP = "Q999993001", "Q999993002"
 REFERENCING_ROWS = {
     "genre_precedence": {"item_id": DANCE_POP, "over_item_id": DANCE, "reason": "r"},
     "genre_disambiguation": {"musicbrainz_genre_name": "club", "item_id": DANCE, "is_default": "", "reason": "r"},
@@ -81,6 +81,12 @@ class TestExcludedReferences(AppTestCase):
                 with self.subTest(pruning_list=pruning_list, list_name=list_name):
                     match = f"{DANCE} is in {pruning_list} but {list_name}"
                     self._assert_refused(pruning_list, exclusion, list_name, row, match)
+
+    def test_excluding_the_middle_item_of_a_context_key_is_refused(self):
+        list_name = "genre_disambiguation_context"
+        exclusion = {"item_id": DANCE_POP, "reason": "r"}
+        match = f"{DANCE_POP} is in theme_genres but {list_name}"
+        self._assert_refused(list_name, REFERENCING_ROWS[list_name], "theme_genres", exclusion, match)
 
     def test_stored_reference_is_a_violation(self):
         _exclude("umbrella_non_stylistic_genres", DANCE)
