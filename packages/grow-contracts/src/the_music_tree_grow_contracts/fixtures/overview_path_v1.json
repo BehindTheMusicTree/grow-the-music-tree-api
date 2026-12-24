@@ -1,0 +1,424 @@
+{
+  "version": 1,
+  "description": "Place anchors on a version 1 region map index: the edges the reader takes from it (child, parent) and the overviews to create above an anchor. Each index is reduced to the fields the reader and the planning use, not a schema-valid map.",
+  "rootOverviewId": "Q205049",
+  "cases": [
+    {
+      "id": "nested-zones",
+      "index": {
+        "regions": [
+          {
+            "id": "Q10",
+            "name": "L10",
+            "kind": "zone",
+            "parentId": null,
+            "zoneIds": [],
+            "childIds": [
+              "Q11"
+            ],
+            "cityIds": [],
+            "overviewItemId": "Q900",
+            "genres": []
+          },
+          {
+            "id": "Q11",
+            "name": "L11",
+            "kind": "zone",
+            "parentId": null,
+            "zoneIds": [
+              "Q10"
+            ],
+            "childIds": [
+              "Q12"
+            ],
+            "cityIds": [],
+            "overviewItemId": null,
+            "genres": []
+          },
+          {
+            "id": "Q12",
+            "name": "L12",
+            "kind": "country",
+            "parentId": "world",
+            "zoneIds": [
+              "Q10",
+              "Q11"
+            ],
+            "childIds": [
+              "Q13"
+            ],
+            "cityIds": [],
+            "overviewItemId": null,
+            "genres": []
+          },
+          {
+            "id": "Q13",
+            "name": "L13",
+            "kind": "admin_unit",
+            "parentId": "Q12",
+            "zoneIds": [
+              "Q10",
+              "Q11"
+            ],
+            "childIds": [],
+            "cityIds": [
+              "Q14"
+            ],
+            "overviewItemId": null,
+            "genres": []
+          },
+          {
+            "id": "Q14",
+            "name": "L14",
+            "kind": "city",
+            "parentId": "Q13",
+            "zoneIds": [],
+            "childIds": [],
+            "cityIds": [],
+            "overviewItemId": null,
+            "genres": []
+          }
+        ]
+      },
+      "expectedEdges": [
+        [
+          "Q11",
+          "Q10"
+        ],
+        [
+          "Q12",
+          "Q11"
+        ],
+        [
+          "Q13",
+          "Q12"
+        ],
+        [
+          "Q14",
+          "Q13"
+        ]
+      ],
+      "anchor": "Q14",
+      "expected": [
+        {
+          "placeId": "Q11",
+          "overviewId": "LOCAL:region-q11",
+          "name": "music of L11",
+          "parentOverviewIds": [
+            "Q900"
+          ]
+        },
+        {
+          "placeId": "Q12",
+          "overviewId": "LOCAL:region-q12",
+          "name": "music of L12",
+          "parentOverviewIds": [
+            "LOCAL:region-q11"
+          ]
+        },
+        {
+          "placeId": "Q13",
+          "overviewId": "LOCAL:region-q13",
+          "name": "music of L13",
+          "parentOverviewIds": [
+            "LOCAL:region-q12"
+          ]
+        },
+        {
+          "placeId": "Q14",
+          "overviewId": "LOCAL:region-q14",
+          "name": "music of L14",
+          "parentOverviewIds": [
+            "LOCAL:region-q13"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "partial-path",
+      "index": {
+        "regions": [
+          {
+            "id": "Q10",
+            "name": "L10",
+            "kind": "zone",
+            "parentId": null,
+            "zoneIds": [],
+            "childIds": [
+              "Q11"
+            ],
+            "cityIds": [],
+            "overviewItemId": "Q900",
+            "genres": []
+          },
+          {
+            "id": "Q11",
+            "name": "L11",
+            "kind": "zone",
+            "parentId": null,
+            "zoneIds": [
+              "Q10"
+            ],
+            "childIds": [
+              "Q12"
+            ],
+            "cityIds": [],
+            "overviewItemId": "LOCAL:region-q11",
+            "genres": []
+          },
+          {
+            "id": "Q12",
+            "name": "L12",
+            "kind": "country",
+            "parentId": "world",
+            "zoneIds": [
+              "Q10",
+              "Q11"
+            ],
+            "childIds": [
+              "Q13"
+            ],
+            "cityIds": [],
+            "overviewItemId": "LOCAL:region-q12",
+            "genres": []
+          },
+          {
+            "id": "Q13",
+            "name": "L13",
+            "kind": "admin_unit",
+            "parentId": "Q12",
+            "zoneIds": [
+              "Q10",
+              "Q11"
+            ],
+            "childIds": [],
+            "cityIds": [
+              "Q14"
+            ],
+            "overviewItemId": null,
+            "genres": []
+          },
+          {
+            "id": "Q14",
+            "name": "L14",
+            "kind": "city",
+            "parentId": "Q13",
+            "zoneIds": [],
+            "childIds": [],
+            "cityIds": [],
+            "overviewItemId": null,
+            "genres": []
+          }
+        ]
+      },
+      "expectedEdges": [
+        [
+          "Q11",
+          "Q10"
+        ],
+        [
+          "Q12",
+          "Q11"
+        ],
+        [
+          "Q13",
+          "Q12"
+        ],
+        [
+          "Q14",
+          "Q13"
+        ]
+      ],
+      "anchor": "Q14",
+      "expected": [
+        {
+          "placeId": "Q13",
+          "overviewId": "LOCAL:region-q13",
+          "name": "music of L13",
+          "parentOverviewIds": [
+            "LOCAL:region-q12"
+          ]
+        },
+        {
+          "placeId": "Q14",
+          "overviewId": "LOCAL:region-q14",
+          "name": "music of L14",
+          "parentOverviewIds": [
+            "LOCAL:region-q13"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shared-parents",
+      "index": {
+        "regions": [
+          {
+            "id": "Q20",
+            "name": "L20",
+            "kind": "zone",
+            "parentId": null,
+            "zoneIds": [],
+            "childIds": [
+              "Q22"
+            ],
+            "cityIds": [],
+            "overviewItemId": "Q920",
+            "genres": []
+          },
+          {
+            "id": "Q21",
+            "name": "L21",
+            "kind": "zone",
+            "parentId": null,
+            "zoneIds": [],
+            "childIds": [
+              "Q22"
+            ],
+            "cityIds": [],
+            "overviewItemId": "Q921",
+            "genres": []
+          },
+          {
+            "id": "Q22",
+            "name": "L22",
+            "kind": "country",
+            "parentId": "world",
+            "zoneIds": [
+              "Q20",
+              "Q21"
+            ],
+            "childIds": [],
+            "cityIds": [
+              "Q23"
+            ],
+            "overviewItemId": null,
+            "genres": []
+          },
+          {
+            "id": "Q23",
+            "name": "L23",
+            "kind": "city",
+            "parentId": "Q22",
+            "zoneIds": [],
+            "childIds": [],
+            "cityIds": [],
+            "overviewItemId": null,
+            "genres": []
+          }
+        ]
+      },
+      "expectedEdges": [
+        [
+          "Q22",
+          "Q20"
+        ],
+        [
+          "Q22",
+          "Q21"
+        ],
+        [
+          "Q23",
+          "Q22"
+        ]
+      ],
+      "anchor": "Q23",
+      "expected": [
+        {
+          "placeId": "Q22",
+          "overviewId": "LOCAL:region-q22",
+          "name": "music of L22",
+          "parentOverviewIds": [
+            "Q920",
+            "Q921"
+          ]
+        },
+        {
+          "placeId": "Q23",
+          "overviewId": "LOCAL:region-q23",
+          "name": "music of L23",
+          "parentOverviewIds": [
+            "LOCAL:region-q22"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "no-ancestor-overview",
+      "index": {
+        "regions": [
+          {
+            "id": "Q30",
+            "name": "L30",
+            "kind": "country",
+            "parentId": "world",
+            "zoneIds": [],
+            "childIds": [
+              "Q31"
+            ],
+            "cityIds": [],
+            "overviewItemId": null,
+            "genres": []
+          },
+          {
+            "id": "Q31",
+            "name": "L31",
+            "kind": "admin_unit",
+            "parentId": "Q30",
+            "zoneIds": [],
+            "childIds": [],
+            "cityIds": [],
+            "overviewItemId": null,
+            "genres": []
+          }
+        ]
+      },
+      "expectedEdges": [
+        [
+          "Q31",
+          "Q30"
+        ]
+      ],
+      "anchor": "Q31",
+      "expected": [
+        {
+          "placeId": "Q30",
+          "overviewId": "LOCAL:region-q30",
+          "name": "music of L30",
+          "parentOverviewIds": [
+            "Q205049"
+          ]
+        },
+        {
+          "placeId": "Q31",
+          "overviewId": "LOCAL:region-q31",
+          "name": "music of L31",
+          "parentOverviewIds": [
+            "LOCAL:region-q30"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "existing-overview",
+      "index": {
+        "regions": [
+          {
+            "id": "Q40",
+            "name": "L40",
+            "kind": "country",
+            "parentId": "world",
+            "zoneIds": [],
+            "childIds": [],
+            "cityIds": [],
+            "overviewItemId": "Q940",
+            "genres": []
+          }
+        ]
+      },
+      "expectedEdges": [],
+      "anchor": "Q40",
+      "expected": []
+    }
+  ]
+}
