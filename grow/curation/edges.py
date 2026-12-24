@@ -149,9 +149,12 @@ def find_edge_candidate_error(
     if relation == Relation.CLASSIFICATION and action == Action.ASSERT:
         resolution = resolved_merges(entries)
         item_ids = effective_items(resolution, {item_id})
-        # The checks read only these columns; the other asserts number in the thousands.
-        stored = classification_asserts().exclude(pk=exclude_pk).only("relation", "action", "item_id", "target_item_id")
-        edges = [*stored, candidate]
+        # Named rows: the checks read only these columns, and building thousands of model instances dominated a write.
+        stored = classification_asserts().exclude(pk=exclude_pk)
+        edges: list[Any] = [
+            *stored.values_list("relation", "action", "item_id", "target_item_id", named=True),
+            candidate,
+        ]
         pairs = global_parent_pairs(entries, edges, resolution)
         violations = involving(find_second_global_parents(pairs), item_ids)
         violations += involving(find_classification_cycles(edges), {item_id})
