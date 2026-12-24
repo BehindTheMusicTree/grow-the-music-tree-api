@@ -1,11 +1,12 @@
 from typing import override
 
 from django.db.models import Prefetch
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions
 
+from grow.genre_graph.models import ClassificationEdgeType
 from grow.genre_graph.service import DATASET_KEY
 from grow.serializer.model.criteria.output.minimum import CriteriaMinimumSerializer
 from grow.serializer.model.song.output.without_playlists import SongWithoutPlaylistsSerializer
@@ -78,12 +79,14 @@ class GroupedSelectionCountSerializer(serializers.Serializer):
     results = SelectionCountSerializer(many=True)
 
 
+@extend_schema_serializer(deprecate_fields=["display_parent_id", "root_id"])
 class SelectionTreeNodeSerializer(serializers.Serializer):
     uuid = serializers.UUIDField()
     name = serializers.CharField()
     tree_name = serializers.CharField()
     display_parent_id = serializers.UUIDField(allow_null=True)
     root_id = serializers.UUIDField(allow_null=True)
+    classification_root_id = serializers.UUIDField(allow_null=True)
     scene = serializers.CharField(allow_null=True)
     is_unaccepted_root = serializers.BooleanField()
     tmt_id = serializers.CharField(allow_null=True)
@@ -96,6 +99,7 @@ class SelectionTreeNodeSerializer(serializers.Serializer):
 class SelectionTreeEdgeSerializer(serializers.Serializer):
     parent_id = serializers.UUIDField()
     child_id = serializers.UUIDField()
+    type = serializers.ChoiceField(choices=ClassificationEdgeType.choices, allow_null=True)
 
 
 class SelectionTreeSerializer(serializers.Serializer):

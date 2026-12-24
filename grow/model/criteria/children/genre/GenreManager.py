@@ -3,13 +3,15 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.postgres.expressions import ArraySubquery
 from django.contrib.postgres.search import TrigramWordSimilarity
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 from django.db.models import CharField, Count, Exists, F, OuterRef, Q, QuerySet, TextField
-from django.db.models.functions import Cast, Coalesce
+from django.db.models.functions import Cast, Coalesce, JSONObject
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_api_kit.exception.validation.FieldValidationErrorCode import FieldValidationErrorCode
 from the_music_tree_genre_kit.criteria.children.genre.AbstractGenreManager import AbstractGenreManager
@@ -793,6 +795,9 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         """Canonical genres of both trees (or of `tree_name`) whose folded name trigram-matches `query`, best first:
         exact, then prefix, then fuzzy, ties broken by similarity then playlist views. One indexed query, no
         hydration. Genres under an unaccepted root are left out, like they are from the tree page."""
+        # The projections import the genre model, which builds on this manager.
+        from grow.genre_graph.parents import build_links, root_rows
+
         with transaction.atomic(savepoint=False), connection.cursor() as cursor:
             folded_query = fold_query(cursor, query)
             queryset = (
@@ -802,7 +807,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             )
             if tree_name is not None:
                 queryset = queryset.filter(tree_name=tree_name)
-            return list(
+            rows = list(
                 queryset.values(
                     "uuid",
                     "wikidata_id",
@@ -816,5 +821,14 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                     views_count=Coalesce(F("criteria_playlist__views_count"), 0),
                     rank=match_rank("folded_name", folded_query),
                     score=TrigramWordSimilarity(folded_query, "folded_name"),
+                    reached_roots=ArraySubquery(
+                        root_rows()
+                        .filter(descendant_id=OuterRef("uuid"))
+                        .values(json=JSONObject(uuid="ancestor_id", name="root_name"))
+                    ),
                 ).order_by("-rank", "-score", "-views_count", "uuid")[:limit]
             )
+        roots = build_links(
+            [], [(row["uuid"], root["name"], UUID(root["uuid"])) for row in rows for root in row.pop("reached_roots")]
+        ).roots
+        return [{**row, "classification_root": roots.get(row["uuid"])} for row in rows]

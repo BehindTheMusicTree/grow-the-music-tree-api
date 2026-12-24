@@ -223,6 +223,8 @@ grow_genre_catalogue_count|tracks_count|bigint|NO
 grow_genre_classification_parent|id|bigint|NO
 grow_genre_classification_parent|child_id|uuid|NO
 grow_genre_classification_parent|parent_id|uuid|NO
+grow_genre_classification_parent|type|character varying|NO
+grow_genre_classification_root|genre_id|uuid|NO
 grow_genre_closure|id|bigint|NO
 grow_genre_closure|scope|character varying|NO
 grow_genre_closure|ancestor_id|uuid|NO

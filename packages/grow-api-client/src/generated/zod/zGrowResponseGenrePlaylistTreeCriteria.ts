@@ -2,6 +2,7 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseClassificationParent } from './zGrowResponseClassificationParent.js';
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
@@ -22,5 +23,7 @@ export const zGrowResponseGenrePlaylistTreeCriteria = z.object({
     wikidataId: z.string().readonly().nullable(),
     treeName: zGrowResponseTreeNameEnum,
     primaryParents: z.array(zGrowResponseCriteriaMinimum).readonly(),
+    classificationParents: z.array(zGrowResponseClassificationParent).readonly(),
+    classificationRoot: zGrowResponseCriteriaMinimum.nullable(),
     tmtId: z.string().readonly().nullable()
 });

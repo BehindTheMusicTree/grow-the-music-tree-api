@@ -13,6 +13,15 @@ class GenreGraphImport(models.Model):
         db_table = "grow_genre_graph_import"
 
 
+# The closure scope of classification and succession, projected locally: not a `GraphScope` of the kit.
+CLASSIFICATION_SCOPE = "classification"
+
+
+class ClassificationEdgeType(models.TextChoices):
+    CLASSIFICATION = "classification"
+    SUCCESSION = "succession"
+
+
 class GenreClassificationParent(models.Model):
     """A classification or succession edge of the published graph between two canonical genres, projected at publication.
 
@@ -25,10 +34,32 @@ class GenreClassificationParent(models.Model):
     parent = models.ForeignKey(
         settings.CRITERIA_MODEL, on_delete=models.CASCADE, related_name="classification_child_links"
     )
+    type = models.CharField(
+        max_length=16,
+        choices=ClassificationEdgeType.choices,
+        db_default=ClassificationEdgeType.CLASSIFICATION,
+    )
 
     class Meta:
         db_table = "grow_genre_classification_parent"
-        constraints = [models.UniqueConstraint(fields=["child", "parent"], name="graph_classification_parent_unique")]
+        constraints = [
+            models.UniqueConstraint(fields=["child", "parent"], name="graph_classification_parent_unique"),
+            models.CheckConstraint(
+                condition=models.Q(type__in=ClassificationEdgeType.values), name="graph_classification_parent_type"
+            ),
+        ]
+
+
+class GenreClassificationRoot(models.Model):
+    """A declared root of the published graph (`globalRoots` and World music) bound to a canonical genre.
+
+    A genre's classification root is the only one of these whose classification closure holds it.
+    """
+
+    genre = models.OneToOneField(settings.CRITERIA_MODEL, on_delete=models.CASCADE, primary_key=True, related_name="+")
+
+    class Meta:
+        db_table = "grow_genre_classification_root"
 
 
 class GenreClosure(models.Model):

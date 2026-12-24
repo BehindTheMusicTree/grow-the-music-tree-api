@@ -2,7 +2,9 @@
 
 import * as z from 'zod';
 
+import { zClassificationParent } from './zClassificationParent.js';
 import { zCriteriaAscendant } from './zCriteriaAscendant.js';
+import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaRoot } from './zCriteriaRoot.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
 import { zGenreAncestorEdge } from './zGenreAncestorEdge.js';
@@ -35,6 +37,8 @@ export const zGenreDetailed = z.object({
     essentialSongs: z.array(zTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
+    classificationParents: z.array(zClassificationParent).readonly(),
+    classificationRoot: zCriteriaMinimum.nullable(),
     isOverview: z.boolean().readonly(),
     ancestorEdges: z.array(zGenreAncestorEdge).readonly(),
     catalogue: zGenreTreeCatalogue.readonly()

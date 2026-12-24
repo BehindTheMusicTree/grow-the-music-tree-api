@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 from the_music_tree_genre_kit.serializer.model.criteria.output.simple import build_criteria_simple_serializer
 
@@ -9,6 +10,7 @@ from grow.serializer.model.criteria.output.simple import CriteriaSimpleSerialize
 _GenreBaseSimpleSerializer = build_criteria_simple_serializer(Genre)
 
 
+@extend_schema_serializer(deprecate_fields=["parent", "primary_parents"])
 class GenreSimpleSerializer(GraphPrimaryParentsMixin, _GenreBaseSimpleSerializer):  # type: ignore[valid-type,misc]
     parent = CriteriaMinimumSerializer(allow_null=True)
     # Assigned by the graph import only: a read-only field keeps it out of the writable genre payload.
@@ -22,6 +24,8 @@ class GenreSimpleSerializer(GraphPrimaryParentsMixin, _GenreBaseSimpleSerializer
         fields = [
             *_GenreBaseSimpleSerializer.Meta.fields,
             "primary_parents",
+            "classification_parents",
+            "classification_root",
             "wikidata_id",
             "tmt_id",
             "has_name_conflict",

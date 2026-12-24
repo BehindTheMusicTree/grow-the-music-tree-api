@@ -53,6 +53,7 @@ class TestCriteriaDetail(GenreTestCase):
         install_song_graph(
             {france: [], occitan: [], overview: [], folk: []},
             classifications=[(occitan, france), (overview, france), (folk, occitan), (folk, overview)],
+            node_overrides={france: {"isOverview": True}},
         )
 
         def get(genre):

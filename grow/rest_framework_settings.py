@@ -38,6 +38,8 @@ SPECTACULAR_SETTINGS = {
         "GenreEdgeActionEnum": "grow.model.curation.GenreEdgeRule.GenreEdgeRule.Action",
         "CurationListNameEnum": "grow.view.curation.CURATION_LIST_NAMES",
         "GenreRootRoleEnum": "grow.genre_graph.roots.ROOT_ROLES",
+        "ClassificationEdgeTypeEnum": "grow.genre_graph.models.ClassificationEdgeType",
+        "TypeEnum": "grow.model.artist.Artist.Artist.Type",
         "RoleEnum": ["admin", "viewer", "pipeline", "curator"],
         "ImportRunKindEnum": "grow.model.import_run.ImportRun.ImportRun.Kind",
         "PipelineRunKindEnum": "grow.model.pipeline_run.PipelineRunRequest.PipelineRunRequest.Kind",

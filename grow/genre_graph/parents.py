@@ -1,42 +1,130 @@
-"""Classification parents of canonical genres, projected from the graph payload when it is published."""
+"""Classification parents and roots of canonical genres, projected from the graph payload when it is published."""
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from uuid import UUID
 
-from grow.genre_graph.models import GenreClassificationParent
+from django.db.models import CharField, Value
+from django.db.models.functions import Cast
+
+from grow.genre_graph.models import (
+    CLASSIFICATION_SCOPE,
+    ClassificationEdgeType,
+    GenreClassificationParent,
+    GenreClassificationRoot,
+    GenreClosure,
+)
+from grow.genre_graph.roots import declared_root_ids
 from grow.model.criteria.Criteria import Criteria
 
 
 def project_classification_parents(payload: dict) -> None:
-    """Replace the parent table by the payload's classification and succession relations between canonical genres.
+    """Replace the parent and root tables by the payload's classification and succession relations and declared roots
+    between canonical genres.
 
     Succession parents (a predecessor overview under its successor) are listed so navigation keeps the chain. The
-    graph does not treat them as containment, but access and selection still climb them.
+    graph does not treat them as containment, but access and selection still climb them. genre-graph refuses a pair
+    declared both ways.
 
     Runs in the publication transaction, once the genres carry their `genre_graph_id`.
     """
     identities = dict(Criteria.objects.filter(genre_graph_id__isnull=False).values_list("genre_graph_id", "pk"))
-    pairs = {
-        (identities[relation["childId"]], identities[relation["parentId"]])
+    edges = {
+        (identities[relation["childId"]], identities[relation["parentId"]]): relation["type"]
         for relation in payload["relations"]
-        if relation["type"] in {"classification", "succession"}
+        if relation["type"] in ClassificationEdgeType.values
         and relation["childId"] in identities
         and relation["parentId"] in identities
     }
     GenreClassificationParent.objects.all().delete()
     GenreClassificationParent.objects.bulk_create(
-        GenreClassificationParent(child_id=child, parent_id=parent) for child, parent in sorted(pairs, key=str)
+        GenreClassificationParent(child_id=child, parent_id=parent, type=edge_type)
+        for (child, parent), edge_type in sorted(edges.items(), key=str)
+    )
+    GenreClassificationRoot.objects.all().delete()
+    GenreClassificationRoot.objects.bulk_create(
+        GenreClassificationRoot(genre_id=identities[identity])
+        for identity in sorted(declared_root_ids(payload))
+        if identity in identities
     )
 
 
-def classification_parents(child_ids: Iterable[UUID] | None = None) -> dict[UUID, list[dict]]:
-    """The parents of `child_ids` (every genre when None) in the `primary_parents` shape of criteria
-    representations, sorted by (name, pk)."""
-    queryset = GenreClassificationParent.objects.all()
-    if child_ids is not None:
-        queryset = queryset.filter(child_id__in=list(child_ids))
-    rows = queryset.values_list("child_id", "parent_id", "parent___name")
-    result: dict[UUID, list[dict]] = {}
-    for child, parent, name in sorted(rows, key=lambda row: (row[2], row[1])):
-        result.setdefault(child, []).append({"uuid": parent, "name": name})
-    return result
+@dataclass(frozen=True)
+class ClassificationLinks:
+    """What each genre's classification looks like, keyed by genre pk, parents sorted by (name, pk).
+
+    `parents` carry the edge type, `primary_parents` are the same genres in the shape of the deprecated field, and
+    `roots` holds only the genres with exactly one root: the others have none.
+    """
+
+    parents: dict[UUID, list[dict]]
+    primary_parents: dict[UUID, list[dict]]
+    roots: dict[UUID, dict]
+
+    def update(self, other: ClassificationLinks) -> None:
+        self.parents.update(other.parents)
+        self.primary_parents.update(other.primary_parents)
+        self.roots.update(other.roots)
+
+    @classmethod
+    def empty(cls) -> ClassificationLinks:
+        return cls({}, {}, {})
+
+
+def parent_rows(queryset):
+    """Rows `(child, parent name, parent, edge type)` of a parent queryset, the columns `classification_links`
+    and the summary statement read."""
+    return queryset.annotate(parent_name=Cast("parent___name", CharField()))
+
+
+def root_rows(criteria_ids=None):
+    """Rows `(genre, root name, root)` of the closures of the declared roots, for `criteria_ids` (every genre when
+    None): the unique index of the closures leads with the root's playlist."""
+    queryset = GenreClosure.objects.filter(
+        scope=CLASSIFICATION_SCOPE,
+        playlist__criteria_id__in=GenreClassificationRoot.objects.values("genre_id"),
+    )
+    if criteria_ids is not None:
+        queryset = queryset.filter(descendant_id__in=criteria_ids)
+    return queryset.annotate(root_name=Cast("ancestor___name", CharField()))
+
+
+def build_links(parents: Iterable[tuple], roots: Iterable[tuple]) -> ClassificationLinks:
+    """`parents` are `(child, parent name, parent, type)` rows, `roots` `(genre, root name, root)` rows."""
+    typed: dict[UUID, list[dict]] = {}
+    for child, name, parent, edge_type in sorted(parents, key=lambda row: (row[1], row[2])):
+        typed.setdefault(child, []).append({"uuid": parent, "name": name, "type": edge_type})
+    reached: dict[UUID, dict[UUID, str]] = {}
+    for genre, name, root in roots:
+        reached.setdefault(genre, {})[root] = name
+    unique = {}
+    for genre, names in reached.items():
+        # A declared root is its own root, whatever else reaches it.
+        root = genre if genre in names else next(iter(names)) if len(names) == 1 else None
+        if root is not None:
+            unique[genre] = {"uuid": root, "name": names[root]}
+    return ClassificationLinks(
+        typed,
+        {child: [{"uuid": p["uuid"], "name": p["name"]} for p in links] for child, links in typed.items()},
+        unique,
+    )
+
+
+def classification_links(child_ids: Iterable[UUID] | None = None) -> ClassificationLinks:
+    """The classification of `child_ids` (every genre when None), read in one statement."""
+    ids = None if child_ids is None else list(child_ids)
+    parents = GenreClassificationParent.objects.all()
+    if ids is not None:
+        parents = parents.filter(child_id__in=ids)
+    parent_query = (
+        parent_rows(parents).annotate(kind=Value(0)).values_list("kind", "child_id", "parent_name", "parent_id", "type")
+    )
+    root_query = (
+        root_rows(ids)
+        .annotate(kind=Value(1), edge=Value("", output_field=CharField()))
+        .values_list("kind", "descendant_id", "root_name", "ancestor_id", "edge")
+    )
+    links: tuple[list, list] = [], []
+    for kind, *row in parent_query.union(root_query, all=True):
+        links[kind].append(row)
+    return build_links(links[0], [(genre, name, root) for genre, name, root, _ in links[1]])

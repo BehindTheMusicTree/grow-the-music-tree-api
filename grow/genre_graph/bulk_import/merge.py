@@ -24,6 +24,7 @@ from grow.bulk_import.progress import report_step
 from grow.genre_graph.bulk_import.GenreGraphImportPayload import GenreGraphImportPayload
 from grow.genre_graph.models import (
     GenreClassificationParent,
+    GenreClassificationRoot,
     GenreClosure,
     GenreGraphImport,
 )
@@ -54,6 +55,7 @@ GRAPH_REVISION_MODELS = (
     GenreGraphNode,
     GenreGraphAccess,
     GenreClassificationParent,
+    GenreClassificationRoot,
     GenreClosure,
 )
 ASSIGNMENT_MODELS = (

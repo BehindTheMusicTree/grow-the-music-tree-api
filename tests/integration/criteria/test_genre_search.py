@@ -64,6 +64,7 @@ class TestGenreSearch(TransactionTestCase):
             "genre_playlist_uuid": str(punk.criteria_playlist.uuid),
             "is_umbrella": False,
             "root": {"uuid": str(rock.uuid), "name": "Rock"},
+            "classification_root": None,
             "views_count": 0,
         }
 

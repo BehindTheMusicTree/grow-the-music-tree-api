@@ -9,8 +9,7 @@ import { zGrowResponseNullEnumWritable } from './zGrowResponseNullEnumWritable.j
 import { zGrowResponseTreeNameEnumWritable } from './zGrowResponseTreeNameEnumWritable.js';
 
 /**
- * `primary_parents` are the genre's parents in the published graph, read once per batch of serialized siblings
- * and shared through the request context (genre playlist summaries fill the same key).
+ * Adds the deprecated `primary_parents`, the classification parents without their type.
  */
 export const zGrowResponseGenreSimpleWritable = z.object({
     parent: z.null(),

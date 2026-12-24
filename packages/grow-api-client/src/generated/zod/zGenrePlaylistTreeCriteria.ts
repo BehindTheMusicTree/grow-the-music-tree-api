@@ -2,6 +2,7 @@
 
 import * as z from 'zod';
 
+import { zClassificationParent } from './zClassificationParent.js';
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
 import { zNullEnum } from './zNullEnum.js';
@@ -22,5 +23,7 @@ export const zGenrePlaylistTreeCriteria = z.object({
     wikidataId: z.string().readonly().nullable(),
     treeName: zTreeNameEnum,
     primaryParents: z.array(zCriteriaMinimum).readonly(),
+    classificationParents: z.array(zClassificationParent).readonly(),
+    classificationRoot: zCriteriaMinimum.nullable(),
     tmtId: z.string().readonly().nullable()
 });

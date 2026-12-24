@@ -394,8 +394,15 @@ still use both revisions returned by the graph write or its task result.
 The public `GET /v1/genres/graph/roots/` returns the official roots of the reference tree, so a client does not
 hardcode them: `roots` lists `{tmtId, name, role}` with `role` `global` (the graph's global roots) or `world`
 (World music). `missingRoots` holds the official roots that are not roots of the current tree, `unexpectedRoots`
-the other nodes without a classification parent; both are empty on a conforming graph. It also returns `revision`
+the other nodes without a classification or succession parent. The `unexpected_root` review alerts also report
+`unplacedDescendants`, the number of descendants that reach no declared root. The endpoint returns `revision`
 and `curationExportedOn`, sets `Cache-Control: no-store`, and answers 400 before the first publication.
+
+Genre list/detail and genre playlist criteria expose `classificationParents` (`{uuid, name, type}`) and
+`classificationRoot` (`{uuid, name}` or `null`); genre search also exposes `classificationRoot`. The root is the
+unique declared root reachable through `classification` and `succession` edges. A declared root is its own root;
+a genre without a graph node has no classification parents or root. The display hierarchy fields remain available
+but are deprecated. See [Genre selection](docs/api/songs.md#genre-selection-without-playlists) for the tree payload.
 
 Pipeline/admin `PUT` accepts
 `graph`, a complete `mapping` (existing genre UUID or `null`),
@@ -403,7 +410,8 @@ and `expectedRevision` (`null` for the initial import). The graph must carry the
 current curation export timestamp. A `null` identity keeps its existing
 binding; otherwise it adopts the ownerless genre whose `wikidata_id` equals the
 identity (the Gold id), or gets a new genre when there is none. Ambiguous
-`wikidata_id`s and genres already bound to another identity answer 400. Missing
+`wikidata_id`s and genres already bound to another identity answer 400. Graph publication rejects a global genre
+with more than one classification parent, even if those parents reach the same root. Missing
 mappings and stale revisions fail, except a body whose graph and retirements equal those of the current revision (a retry of the import that
 produced it, whatever its `expectedRevision`), which answers with that revision without writing. Curator/admin `POST /v1/genres/graph/restore/` accepts
 the archived `revision` and the current `expectedRevision`.

@@ -34,7 +34,7 @@ from grow.curation.essential_songs import apply_essential_songs
 from grow.curation.identity import Resolution, chain_operations, resolve_pairs
 from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
 from grow.curation.rows import KEY_SEPARATOR, lock_writes
-from grow.genre_graph.cardinality import find_cardinality_violations
+from grow.genre_graph.cardinality import check_classification_cardinality
 from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.curation_export import load_curation_export, parse_curation_exported_on
 from grow.genre_graph.models import GenreGraphImport
@@ -47,7 +47,7 @@ from grow.genre_graph.overview_transfers import (
     overview_replacements,
 )
 from grow.genre_graph.parents import project_classification_parents
-from grow.genre_graph.roots import partition_roots
+from grow.genre_graph.roots import partition_roots, unplaced_descendants
 from grow.genre_graph.song_materialization import SongMaterialization, membership_maintenance
 from grow.genre_graph.tmt_ids import assign_tmt_ids
 from grow.genre_music.source_gate import lock_catalogue_sources
@@ -378,19 +378,9 @@ def _report_kept_genres(kept: list[KeptGenre]) -> None:
     )
 
 
-def _report_cardinality_violations(graph: GenreGraph) -> None:
-    """Replace the `classification_cardinality` alerts by those of this graph, which is published all the same."""
-    reason = CurationReviewItem.Reason.CLASSIFICATION_CARDINALITY
-    CurationReviewItem.objects.filter(reason=reason).delete()
-    CurationReviewItem.objects.bulk_create(
-        CurationReviewItem(
-            column="item_id",
-            item_id=node_id,
-            reason=reason,
-            evidence={"name": graph.node(node_id)["name"], "message": message},
-        )
-        for node_id, message in find_cardinality_violations(graph)
-    )
+def _drop_cardinality_alerts() -> None:
+    """Cardinality is refused before publication: what a previous revision reported is obsolete."""
+    CurationReviewItem.objects.filter(reason=CurationReviewItem.Reason.CLASSIFICATION_CARDINALITY).delete()
 
 
 def _report_root_mismatches(payload: dict) -> None:
@@ -399,12 +389,13 @@ def _report_root_mismatches(payload: dict) -> None:
     CurationReviewItem.objects.filter(reason__in=reasons).delete()
     partition = partition_roots(payload)
     names = {node["id"]: node["name"] for node in payload["nodes"]}
+    unplaced = unplaced_descendants(payload, partition)
     items = [
         CurationReviewItem(
             column="item_id",
             item_id=node_id,
             reason=CurationReviewItem.Reason.UNEXPECTED_ROOT,
-            evidence={"name": names[node_id]},
+            evidence={"name": names[node_id], "unplacedDescendants": unplaced[node_id]},
         )
         for node_id in sorted(partition.unexpected)
     ]
@@ -586,7 +577,7 @@ def _publish_revision(
         project_genre_closures(DATASET_KEY)
     if placed is not None:
         _report_kept_genres(placed)
-    _report_cardinality_violations(graph)
+    _drop_cardinality_alerts()
     _report_root_mismatches(payload)
     state.applied_export_on = exported_on
     state.save(update_fields=["applied_export_on"])
@@ -635,6 +626,7 @@ def import_reference_graph(
     A restore replays an archived revision whose export may be purged or predate snapshots, so it keeps that
     revision's recorded date and skips the export lookup and roots check (both held when it was first imported)."""
     graph = _normalized_graph(payload)
+    check_classification_cardinality(graph, graph.to_payload())
     with report_step("lock_graph_sources"):
         lock_catalogue_sources()
     with report_step("lock_graph_dataset"):
@@ -779,6 +771,7 @@ def merge_reference_genres(
             materialization.discard()
             return dataset
         graph = _normalized_graph(current_payload(dataset))
+        check_classification_cardinality(graph, graph.to_payload())
         genres = dict(Genre.objects.all().in_bulk())
         bindings = {
             identity: pk
