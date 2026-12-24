@@ -1,4 +1,4 @@
-"""Measure a genre's song selection on staging, through both selection paths.
+"""Measure a genre's song selection on staging, through each selection path.
 
 Manual tool, never run in CI. It reads the staging database through ``vps-read.sh db-query`` (read-only role,
 ``statement_timeout`` 30 s), so it needs the SSH alias set up in ``~/git/infrastructure``. It prints a Markdown
@@ -7,8 +7,20 @@ table to stdout (progress goes to stderr) for a PR description or the performanc
     PYTHONPATH=. uv run python -m benchmarks.staging_plans.genre_selection \\
         [--nodes 21379,18938] [--paths semi,array] [--parts none,true,false] [--runs 2] [--country FR]
 
-``semi`` is the semi-join of ``select_tracks``, ``array`` the id array of ``_select(small=True)``. Both statements
-are built with the API's own code from an in-memory genre graph node, so no local database is needed.
+``--route list`` (default) measures the first page of ``/library/songs/``: ``semi`` is the semi-join of
+``select_tracks``, ``array`` the id array of ``_select(small=True)``; global genre nodes only.
+
+``--route selection`` measures ``/library/songs/selection/`` with the ``extended`` scope, on any node::
+
+    PYTHONPATH=. uv run python -m benchmarks.staging_plans.genre_selection --route selection \
+        --nodes 21354,19665 [--paths semi,array,probe] [--anchors none,<uuid>] \
+        [--statements page,predecessors,count] [--parts none,true] [--country ""]
+
+``probe`` looks up each song's node in pk order (``_probe``), an anchor is a ``from`` song, ``predecessors`` the
+playable rows before it, and ``--country ""`` is an unknown country. Selection timings are PostgreSQL execution times
+with JIT disabled, as in the API. A page measures the primary query, not the anchor lookup or serializer prefetches.
+
+Statements are built with the API's own code from an in-memory genre graph node, so no local database is needed.
 ``GROW_VPS_READ`` overrides the path of ``vps-read.sh``.
 """
 
@@ -19,11 +31,15 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import UUID
 
 ENV = "staging"
 DEFAULT_DB = "gtmt-api"
 DEFAULT_NODES = (23659, 24416, 21379, 18938, 18422, 22764, 18990, 21000, 19665)
+ROUTES = ("list", "selection")
 PATHS = ("semi", "array")
+SELECTION_PATHS = (*PATHS, "probe")
+STATEMENTS = ("page", "predecessors", "count")
 PARTS = ("none", "true", "false")
 PART_LABELS = {"none": "all", "true": "playable", "false": "unplayable"}
 # First page of the songs list: 100 rows plus one, to know whether there is a next page.
@@ -123,6 +139,83 @@ def selection_statement(node_id: int, path: str, part: str, country: str) -> str
     return render_sql(sql, params)
 
 
+def _selection_songs(node_id: int, path: str):
+    """The ``extended`` selection of one ``/selection/`` path, before any part, anchor or order."""
+    setup_django()
+    from django.contrib.postgres.expressions import ArraySubquery
+    from django.db.models import F
+    from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode, GraphScope
+
+    from grow.genre_graph.selection import _InIdArray, _probe, _selection_track_ids
+    from grow.model.song.Song import Song
+
+    node = GenreGraphNode(id=node_id, dataset_id="grow", is_active=True)
+    parts = ((GraphScope.EXTENDED, True),)
+    songs = Song.objects.all()
+    if path == "probe":
+        return _probe(songs, node, parts)
+    track_ids = _selection_track_ids(node, parts)
+    if path == "array":
+        return songs.filter(_InIdArray(F("pk"), ArraySubquery(track_ids)))
+    return songs.filter(pk__in=track_ids)
+
+
+def route_statement(node_id: int, path: str, statement: str, anchor: UUID | None, part: str, country: str) -> str:
+    """One statement of a ``/selection/`` read: a page, the predecessors of ``anchor`` or a live count."""
+    setup_django()
+    from django.db.models import F
+
+    from grow.genre_graph.song_selection import PLAYBACK_PREDECESSOR_CAP
+    from grow.serializer.schema.genre_selection import SelectionSongSerializer
+    from grow.view.pagination.keyset import SORT_KEY, seek
+    from grow.youtube_regions import attemptable, with_region_status
+
+    viewer = country or None
+    qs = _selection_songs(node_id, path)
+    if part != "none":
+        predicate = attemptable(viewer)
+        qs = with_region_status(qs, viewer).filter(predicate if part == "true" else ~predicate)
+    if statement == "predecessors":
+        qs = qs.filter(pk__lt=anchor).order_by("pk").values_list("pk", flat=True)[: PLAYBACK_PREDECESSOR_CAP + 1]
+    else:
+        if anchor is not None:
+            qs = seek(qs.annotate(**{SORT_KEY: F("pk")}), None, anchor, descending=False, inclusive=True, keyed=False)
+        if statement == "page":
+            qs = SelectionSongSerializer.setup_queryset(qs.order_by("pk"))[:PAGE_LIMIT]
+        else:
+            qs = qs.order_by().values("pk")
+    sql = render_sql(*qs.query.sql_with_params())
+    return f"SELECT count(*) FROM ({sql}) AS counted" if statement == "count" else sql
+
+
+def attribution_size_statement(node_id: int) -> str:
+    """The songs of the ``extended`` selection, sized as ``_fits_id_array`` does: on its attributions, stopping past the
+    threshold, since a full count of the largest scopes hits the statement timeout."""
+    setup_django()
+    from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode, GraphScope
+
+    from grow.genre_graph.selection import SMALL_SELECTION_MAX_SONGS, _selection_track_ids
+
+    node = GenreGraphNode(id=node_id, dataset_id="grow", is_active=True)
+    track_ids = _selection_track_ids(node, ((GraphScope.EXTENDED, True),))[: SMALL_SELECTION_MAX_SONGS + 1]
+    sql = render_sql(*track_ids.query.sql_with_params())
+    return f"SELECT count(*) AS size FROM ({sql}) AS selected"
+
+
+def size_label(size: int) -> str:
+    """A bounded size past the threshold only says that it is over."""
+    setup_django()
+    from grow.genre_graph.selection import SMALL_SELECTION_MAX_SONGS
+
+    return f">{SMALL_SELECTION_MAX_SONGS:,}" if size > SMALL_SELECTION_MAX_SONGS else f"{size:,}"
+
+
+def route_api_path(size: int, statement: str) -> str:
+    """The path ``/selection/`` takes in pk order: only a count keeps the semi-join past the threshold."""
+    path = api_path(size)
+    return "probe" if path == "semi" and statement != "count" else path
+
+
 def size_statement(node_id: int) -> str:
     """The selection size the API reads for the default panel selection of this genre node."""
     setup_django()
@@ -132,7 +225,7 @@ def size_statement(node_id: int) -> str:
     from grow.model.criteria.children.genre.Genre import Genre
 
     sizes = (
-        Genre.objects.filter(graph_node_id=node_id, user__isnull=True)
+        Genre.objects.filter(graph_node_id=node_id)
         .annotate(size=_parts_size(CriteriaCoverage.AND_DESCENDANTS, None))
         .values_list("size", flat=True)
     )
@@ -190,18 +283,35 @@ def _node_ids(text: str) -> tuple[int, ...]:
     return tuple(int(value) for value in text.split(","))
 
 
+def _anchors(text: str) -> tuple[UUID | None, ...]:
+    return tuple(None if value == "none" else UUID(value) for value in text.split(","))
+
+
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--nodes", type=_node_ids, default=DEFAULT_NODES, help="genre graph node ids")
-    parser.add_argument("--paths", type=_csv(PATHS), default=PATHS, help="semi, array, or both")
+    parser.add_argument("--route", choices=ROUTES, default="list", help="songs list or selection endpoint")
+    parser.add_argument("--paths", type=_csv(SELECTION_PATHS), help="semi, array, probe (selection only)")
+    parser.add_argument("--anchors", type=_anchors, help="selection: none or a `from` song uuid")
+    parser.add_argument("--statements", type=_csv(STATEMENTS), help="selection: page, predecessors, count")
     parser.add_argument("--parts", type=_csv(PARTS), default=PARTS, help="none (all), true, false")
     parser.add_argument("--runs", type=int, default=2, help="EXPLAIN runs per cell (first run may be cold)")
-    parser.add_argument("--country", default="FR", help="country of the playable part")
+    parser.add_argument("--country", default="FR", help='country of the playable part, "" (selection) if unknown')
     parser.add_argument("--db", default=DEFAULT_DB)
     parser.add_argument("--budget", type=int, default=DEFAULT_BUDGET, help="output line budget of vps-read.sh")
     args = parser.parse_args(argv)
     if args.runs < 1:
         parser.error("--runs must be at least 1")
+    if args.route == "list":
+        if args.anchors or args.statements:
+            parser.error("--anchors and --statements need --route selection")
+        if args.paths and "probe" in args.paths:
+            parser.error("the probe path needs --route selection")
+        args.paths = args.paths or PATHS
+    else:
+        args.paths = args.paths or SELECTION_PATHS
+        args.anchors = args.anchors or (None,)
+        args.statements = args.statements or STATEMENTS
     return args
 
 
@@ -209,9 +319,46 @@ def _format_ms(value: float | None) -> str:
     return "timeout" if value is None else f"{value:.0f}"
 
 
+def _selection_cells(args: argparse.Namespace):
+    """``(path, statement, anchor, part)`` of each row; predecessors need an anchor and are always playable."""
+    for path in args.paths:
+        for statement in args.statements:
+            for anchor in args.anchors:
+                if statement != "predecessors":
+                    yield from ((path, statement, anchor, part) for part in args.parts)
+                elif anchor is not None:
+                    yield path, statement, anchor, "true"
+
+
+def measure_selection(args: argparse.Namespace, vps: Vps) -> None:
+    run_columns = " | ".join(f"run {index}" for index in range(1, args.runs + 1))
+    country = args.country or "unknown"
+    print(f"`selection` route, `extended` scope, country {country}; execution time in ms (JIT off).\n")
+    print(f"| node | songs | API path | path | statement | from | part | {run_columns} |")
+    print("| --- | ---: | --- | --- | --- | --- | --- | " + " | ".join("---:" for _ in range(args.runs)) + " |")
+    for node_id in args.nodes:
+        size = scalar_size(vps.run(attribution_size_statement(node_id)), node_id)
+        for path, statement, anchor, part in _selection_cells(args):
+            print(f"measuring node {node_id} {path} {statement} {anchor} {part}", file=sys.stderr)
+            sql = route_statement(node_id, path, statement, anchor, part, args.country)
+            timings = [
+                explain_ms(vps.run(f"SET LOCAL jit = off; EXPLAIN (ANALYZE, BUFFERS) {sql}")) for _ in range(args.runs)
+            ]
+            cells = " | ".join(_format_ms(timing) for timing in timings)
+            api = route_api_path(size, statement)
+            label = "-" if anchor is None else str(anchor)[:8]
+            print(
+                f"| {node_id} | {size_label(size)} | {api} | {path} | {statement} | {label} | {PART_LABELS[part]} | {cells} |",
+                flush=True,
+            )
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     vps = Vps(db=args.db, budget=args.budget)
+    if args.route == "selection":
+        measure_selection(args, vps)
+        return 0
     run_columns = " | ".join(f"run {index}" for index in range(1, args.runs + 1))
     print(f"| node | songs | API path | path | part | {run_columns} |")
     print("| --- | ---: | --- | --- | --- | " + " | ".join("---:" for _ in range(args.runs)) + " |")
