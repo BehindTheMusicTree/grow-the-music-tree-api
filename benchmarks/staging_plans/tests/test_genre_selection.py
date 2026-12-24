@@ -3,6 +3,7 @@ import io
 import subprocess
 import unittest
 from unittest import mock
+from uuid import UUID
 
 from benchmarks.staging_plans import genre_selection as tool
 
@@ -45,7 +46,105 @@ class SelectionStatementTest(unittest.TestCase):
         self.assertEqual(tool.api_path(SMALL_SELECTION_MAX_SONGS + 1), "semi")
 
 
+ANCHOR = UUID("80000000-0000-0000-0000-000000000000")
+
+
+class RouteStatementTest(unittest.TestCase):
+    def _page(self, path: str, anchor: UUID | None = None) -> str:
+        return tool.route_statement(21354, path, "page", anchor, "true", "")
+
+    def test_each_path_has_its_marker(self):
+        array, probe, semi = (self._page(path) for path in ("array", "probe", "semi"))
+        self.assertIn('"grow_song"."track_id" = ANY(ARRAY(', array)
+        self.assertNotIn('"grow_song"."track_id" = ANY(ARRAY(', probe)
+        self.assertIn(") = ANY(ARRAY(", probe)
+        self.assertIn('"grow_song"."track_id" IN (SELECT', semi)
+        self.assertNotIn("= ANY(ARRAY(", semi)
+
+    def test_anchor_seeks_on_the_primary_key(self):
+        sql = self._page("probe", ANCHOR)
+        self.assertIn(f'"grow_song"."track_id" >= \'{ANCHOR}\'', sql)
+        self.assertNotIn('"track_id" IS NULL', sql)
+        self.assertIn("LIMIT 101", sql)
+
+    def test_predecessors_read_before_the_anchor_up_to_the_cap(self):
+        sql = tool.route_statement(21354, "probe", "predecessors", ANCHOR, "true", "FR")
+        self.assertIn(f'"grow_song"."track_id" < \'{ANCHOR}\'', sql)
+        self.assertIn("LIMIT 1025", sql)
+
+    def test_count_counts_the_whole_part(self):
+        sql = tool.route_statement(21354, "semi", "count", ANCHOR, "true", "FR")
+        self.assertTrue(sql.startswith("SELECT count(*) FROM ("))
+        self.assertNotIn("LIMIT", sql)
+
+    def test_size_is_read_from_the_attributions(self):
+        sql = tool.attribution_size_statement(21354)
+        self.assertIn("genregraphattribution", sql)
+        self.assertNotIn("grow_genre_catalogue_count", sql)
+        self.assertIn("LIMIT 300001", sql)
+
+    def test_only_a_count_keeps_the_semi_join_past_the_threshold(self):
+        tool.setup_django()
+        from grow.genre_graph.selection import SMALL_SELECTION_MAX_SONGS
+
+        over = SMALL_SELECTION_MAX_SONGS + 1
+        self.assertEqual(tool.route_api_path(over, "page"), "probe")
+        self.assertEqual(tool.route_api_path(over, "predecessors"), "probe")
+        self.assertEqual(tool.route_api_path(over, "count"), "semi")
+        self.assertEqual(tool.route_api_path(SMALL_SELECTION_MAX_SONGS, "page"), "array")
+
+
+class MainTest(unittest.TestCase):
+    def _main(self, argv: list[str], *outputs: subprocess.CompletedProcess[str]) -> list[str]:
+        stdout = io.StringIO()
+        with mock.patch.object(tool, "Vps") as vps, contextlib.redirect_stdout(stdout):
+            vps.return_value.run.side_effect = outputs
+            with contextlib.redirect_stderr(io.StringIO()):
+                tool.main(argv)
+        return stdout.getvalue().splitlines()
+
+    def test_list_route_output_is_unchanged(self):
+        lines = self._main(
+            ["--nodes", "21379", "--paths", "array", "--parts", "none", "--runs", "1"],
+            _completed(stdout="state\nglobal\n"),
+            _completed(stdout="size\n20000\n"),
+            _completed(stdout="Execution Time: 34.0 ms\n"),
+        )
+        self.assertEqual(
+            lines,
+            [
+                "| node | songs | API path | path | part | run 1 |",
+                "| --- | ---: | --- | --- | --- | ---: |",
+                "| 21379 | 20,000 | array | array | all | 34 |",
+            ],
+        )
+
+    def test_selection_route_skips_predecessors_without_an_anchor(self):
+        args = ["--route", "selection", "--nodes", "21354", "--paths", "probe", "--parts", "none", "--runs", "1"]
+        lines = self._main(
+            [*args, "--anchors", f"none,{ANCHOR}", "--statements", "predecessors", "--country", ""],
+            _completed(stdout="size\n426000\n"),
+            _completed(stdout="Execution Time: 500.0 ms\n"),
+        )
+        self.assertEqual(lines[-1], "| 21354 | >300,000 | probe | probe | predecessors | 80000000 | playable | 500 |")
+        self.assertIn("country unknown", lines[0])
+
+    def test_list_route_refuses_the_probe(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            tool.parse_args(["--paths", "probe"])
+
+
 class ExplainMsTest(unittest.TestCase):
+    def test_jit_total_is_subtracted(self):
+        output = _completed(
+            stdout='QUERY PLAN\nLimit\nJIT:\n  Functions: 8\n"  Options: Inlining true, Optimization true"\n'
+            '"  Timing: Generation 1.0 ms, Inlining 100.0 ms, Total 600.5 ms"\nExecution Time: 750.5 ms\n'
+        )
+        self.assertEqual(tool.net_of_jit_ms(output), 150.0)
+
+    def test_without_jit_the_execution_time_is_kept(self):
+        self.assertEqual(tool.net_of_jit_ms(_completed(stdout="Execution Time: 12.0 ms\n")), 12.0)
+
     def test_reads_the_execution_time(self):
         output = _completed(
             stdout="QUERY PLAN\nLimit  (cost=0.00..1.00)\nPlanning Time: 0.1 ms\nExecution Time: 221.534 ms\n"
