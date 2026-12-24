@@ -137,11 +137,11 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         )
         return item_id
 
-    @staticmethod
-    def _lock_curation_writes(actor: Any) -> None:
-        """Admin edits upsert curation rules after locking genre rows; taking the curation write lock first keeps
-        that order the same in every transaction, so two concurrent edits can't deadlock on it."""
+    def _lock_curation_writes(self, actor: Any) -> None:
+        """Admin edits upsert curation rules after writing genre rows, and those writes take the source gate by
+        trigger: take the gate, then the curation write lock, before them (see `lock_catalogue_sources`)."""
         if actor is not None:
+            lock_catalogue_sources(using=self.db)
             lock_writes(CurationEntry.objects.all())
 
     @staticmethod
