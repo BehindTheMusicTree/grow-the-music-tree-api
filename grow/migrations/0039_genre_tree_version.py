@@ -14,6 +14,7 @@ TRACKED_TABLES = [
 
 # Columns the tree reads, so play_count increments (UPDATE ... SET play_count only) don't bump the token.
 UPDATE_COLUMNS = {
+    # `user_id` is kit-only private scoping: Grow's CHECK keeps it NULL (#907).
     "the_music_tree_genre_kit_playlist": ["uuid", "created_on", "updated_on", "user_id"],
 }
 
