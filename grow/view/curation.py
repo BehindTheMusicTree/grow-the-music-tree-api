@@ -3,6 +3,7 @@ import uuid
 from datetime import UTC
 from typing import Any
 
+from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -72,6 +73,7 @@ from grow.curation.rows import (
 )
 from grow.curation.rule_set import MERGE_LIST, Violation, find_stored_violations
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.criteria.children.genre.GenreManager import PendingGenreInUse, PendingGenreNotFound
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationExport import CurationExport
 from grow.model.curation.CurationReviewItem import CurationReviewItem
@@ -477,6 +479,57 @@ class CurationEdgesView(CurationView):
         except (DjangoValidationError, InvalidRow) as e:
             raise ValidationError(_edge_errors(e)) from e
         return Response(_serialize_edge(rule), status=status.HTTP_201_CREATED)
+
+
+class _GenreCreationSerializer(_StrictSerializer):
+    name = serializers.CharField(max_length=settings.CRITERIA_NAME_LEN_MAX)
+    parent = serializers.UUIDField()
+
+
+class _DeclaredGenreSerializer(serializers.Serializer):
+    item_id = serializers.CharField()
+    name = serializers.CharField()
+    parent = serializers.UUIDField()
+
+
+class CurationGenresView(CurationView):
+    @extend_schema(
+        operation_id="v1_curation_genres_create",
+        description="Declares a genre as curation only; the next graph import creates it under the returned item id.",
+        request=_GenreCreationSerializer,
+        responses={status.HTTP_201_CREATED: _DeclaredGenreSerializer, **_BUSY},
+    )
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        bound_lock_wait(_entries())
+        serializer = _GenreCreationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        name, parent = serializer.validated_data["name"], serializer.validated_data["parent"]
+        item_id = Genre.objects.declare_genre(name, parent, request.user)
+        return Response({"item_id": item_id, "name": name, "parent": parent}, status=status.HTTP_201_CREATED)
+
+
+class CurationGenreView(CurationView):
+    @extend_schema(
+        operation_id="v1_curation_genres_cancel",
+        description="Cancels a genre declaration no import has created yet.",
+        responses={
+            **_DELETED,
+            status.HTTP_404_NOT_FOUND: OpenApiResponse(description="No pending genre creation has this id."),
+            status.HTTP_409_CONFLICT: object_schema({"detail": {"type": "string"}}),
+            **_BUSY,
+        },
+    )
+    @transaction.atomic
+    def delete(self, request: Request, item_id: str) -> Response:
+        bound_lock_wait(_entries())
+        try:
+            Genre.objects.cancel_declared_genre(item_id, request.user)
+        except PendingGenreNotFound as e:
+            raise Http404("No pending genre creation has this id") from e
+        except PendingGenreInUse as e:
+            return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def _check_local_placement_kept(rule: GenreEdgeRule) -> None:
