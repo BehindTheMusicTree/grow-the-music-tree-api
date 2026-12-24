@@ -30,7 +30,9 @@ from grow.curation.rows import (
     POP_SIDE_LIST,
     SCENE_LIST,
     InvalidRow,
+    ParsedRow,
     find_exclusivity_conflict,
+    find_item_rules,
     find_other_pop_child_error,
     find_precedence_cycle,
     parse_row,
@@ -48,6 +50,14 @@ OVERVIEW_LISTS = ("overview_reclassifications", "regional_overview_types")
 """Curation lists whose keys are regional overviews (the `is_overview` `genre_additions` too)."""
 
 ADDITIONS_LIST = "genre_additions"
+
+PRUNING_LISTS = EXCLUSIVE_LISTS | {"umbrella_non_stylistic_genres"}
+"""Lists whose items the pipeline drops from the genre trees."""
+
+TREE_REFERENCE_LISTS = frozenset(
+    {"genre_precedence", "genre_disambiguation", "genre_disambiguation_context", "song_genre"}
+)
+"""Lists whose genres the pipelines Gold stage requires in a genre tree: it fails the run on a pruned one."""
 
 
 def addition_keys(entries: models.QuerySet, *, overview: bool, items: Iterable[str] | None = None) -> set[str]:
@@ -346,6 +356,52 @@ def find_excluded_edge_conflicts(excluded: dict[str, str], edges: Iterable[Genre
 
 def excluded_items(entries: models.QuerySet) -> dict[str, str]:
     return dict(entries.filter(list_name__in=EXCLUSIVE_LISTS).values_list("key", "list_name"))
+
+
+def _excluded_reference_violations(
+    excluded: Mapping[str, str], references: Iterable[tuple[str, str, str | None]]
+) -> list[Violation]:
+    """`references` are `(list_name, key, genre_item_id value)` of entries in `TREE_REFERENCE_LISTS`."""
+    violations = []
+    for list_name, key, genre_item_id in references:
+        for item in dict.fromkeys((*key.split(KEY_SEPARATOR), genre_item_id)):
+            if item is not None and item in excluded:
+                row = " / ".join(key.split(KEY_SEPARATOR))
+                violations.append(
+                    Violation(
+                        "excluded_reference",
+                        f"{item} is in {excluded[item]} but {list_name} still names it (rule {row}); "
+                        "remove one of the two",
+                        frozenset({item}),
+                    )
+                )
+    return violations
+
+
+def find_excluded_references(entries: models.QuerySet) -> list[Violation]:
+    excluded = dict(entries.filter(list_name__in=PRUNING_LISTS).values_list("key", "list_name"))
+    references = entries.filter(list_name__in=TREE_REFERENCE_LISTS).order_by("list_name", "key")
+    return _excluded_reference_violations(excluded, references.values_list("list_name", "key", "values__genre_item_id"))
+
+
+def find_excluded_reference_error(
+    entries: models.QuerySet, list_name: str, parsed: ParsedRow, exclude_pk: Any = None
+) -> str | None:
+    """Why writing `parsed` would leave a list naming a pruned genre, whichever of the two rows comes second."""
+    if list_name in PRUNING_LISTS:
+        excluded = {parsed.key: list_name}
+        rows = find_item_rules(entries.filter(list_name__in=TREE_REFERENCE_LISTS), parsed.key).exclude(pk=exclude_pk)
+        references = rows.order_by("list_name", "key").values_list("list_name", "key", "values__genre_item_id")
+    elif list_name in TREE_REFERENCE_LISTS:
+        genre_item_id = parsed.values.get("genre_item_id")
+        items = {*parsed.key.split(KEY_SEPARATOR), genre_item_id} - {None}
+        pruning = entries.filter(list_name__in=PRUNING_LISTS, key__in=items)
+        excluded = dict(pruning.values_list("key", "list_name"))
+        references = [(list_name, parsed.key, genre_item_id)]
+    else:
+        return None
+    violations = _excluded_reference_violations(excluded, references)
+    return violations[0].message if violations else None
 
 
 def declared_additions(entries: models.QuerySet) -> set[str]:
@@ -675,6 +731,7 @@ def find_rule_set_violations(entries: models.QuerySet, edges: Iterable[GenreEdge
     violations += find_edge_kind_violations(kinds, edges)
     violations += find_root_parent_conflicts(global_root_items(entries), entries, edges)
     violations += find_excluded_edge_conflicts(excluded_items(entries), edges)
+    violations += find_excluded_references(entries)
     violations += find_undeclared_local_edges(declared_edge_items(entries), edges)
     violations += find_unplaced_local_additions(
         addition_keys(entries, overview=False),

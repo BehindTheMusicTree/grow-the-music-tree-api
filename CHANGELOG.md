@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Curation refuses the write that would leave `genre_precedence`, `genre_disambiguation`, `genre_disambiguation_context` or `song_genre` naming a genre that a pruning list removes (the four exclusion lists and `umbrella_non_stylistic_genres`), in either order: these rows failed the pipelines Gold run. Excluding such a genre through the API answers 400 until the rule is removed, and the curation export answers 409 on a stored pair (BehindTheMusicTree/grow-the-music-tree-api#961).
 - Place anchoring previews follow the region map's navigation (`childIds` and `cityIds`) instead of every zone listed above a place, so a resolved place matches where the map puts it (#865).
 - Deleting a row of the frozen `regional_anchorings` curation list is refused with 400, like the other writes to it, so reversing migration `0221` finds its source rows (#915)
 - A deferred deploy now retries on its own (BehindTheMusicTree/grow-the-music-tree-api#908 follow-up): `scripts/deploy-migrate.py` waits up to 30 minutes for the pipeline lock instead of trying once (the time waited comes out of the import drain's 45 minutes), and a deferred run starts `retry-deferred-deploy.yml`, which waits for that run to finish. The `*/30` cron, which GitHub rarely runs, is only a fallback; a chain that stops alerts Discord. Tests cover the wait, the chain and both workflows.

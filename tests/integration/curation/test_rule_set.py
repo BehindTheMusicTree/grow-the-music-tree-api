@@ -36,6 +36,62 @@ def _violations() -> list:
     return find_rule_set_violations(CurationEntry.objects.filter(), GenreEdgeRule.objects.filter())
 
 
+DANCE, DANCE_POP = "Q8195422", "Q211756"
+REFERENCING_ROWS = {
+    "genre_precedence": {"item_id": DANCE_POP, "over_item_id": DANCE, "reason": "r"},
+    "genre_disambiguation": {"musicbrainz_genre_name": "club", "item_id": DANCE, "is_default": "", "reason": "r"},
+    "genre_disambiguation_context": {
+        "musicbrainz_genre_name": "club",
+        "item_id": DANCE_POP,
+        "context_item_id": DANCE,
+        "reason": "r",
+    },
+    "song_genre": {
+        "musicbrainz_recording_id": "11111111-1111-4111-8111-111111111111",
+        "genre_item_id": DANCE,
+        "decision_id": "d1",
+        "decision_source": "admin curation",
+        "reason": "r",
+    },
+}
+PRUNING_LIST_NAMES = ("umbrella_non_stylistic_genres", "theme_genres")
+
+
+class TestExcludedReferences(AppTestCase):
+    def _assert_refused(self, stored: str, row: dict, refused: str, refused_row: dict, match: str) -> None:
+        CurationEntry.objects.all().delete()
+        CurationEntry.objects.upsert(stored, row)
+        with pytest.raises(InvalidRow, match=match):
+            CurationEntry.objects.upsert(refused, refused_row)
+        with pytest.raises(RowConflict, match=match):
+            check_edit(CurationEntry.objects.filter(), refused, refused_row)
+
+    def test_excluding_a_referenced_genre_is_refused(self):
+        exclusion = {"item_id": DANCE, "reason": "r"}
+        for pruning_list in PRUNING_LIST_NAMES:
+            for list_name, row in REFERENCING_ROWS.items():
+                with self.subTest(pruning_list=pruning_list, list_name=list_name):
+                    match = f"{DANCE} is in {pruning_list} but {list_name}"
+                    self._assert_refused(list_name, row, pruning_list, exclusion, match)
+
+    def test_referencing_an_excluded_genre_is_refused(self):
+        exclusion = {"item_id": DANCE, "reason": "r"}
+        for pruning_list in PRUNING_LIST_NAMES:
+            for list_name, row in REFERENCING_ROWS.items():
+                with self.subTest(pruning_list=pruning_list, list_name=list_name):
+                    match = f"{DANCE} is in {pruning_list} but {list_name}"
+                    self._assert_refused(pruning_list, exclusion, list_name, row, match)
+
+    def test_stored_reference_is_a_violation(self):
+        _exclude("umbrella_non_stylistic_genres", DANCE)
+        CurationEntry.objects.create(list_name="genre_precedence", key=f"{DANCE_POP}\t{DANCE}", values={}, reason="r")
+
+        [violation] = _violations()
+
+        assert violation.kind == "excluded_reference"
+        assert DANCE in violation.items
+
+
 class TestLocationAliasViolations(AppTestCase):
     def test_manager_upsert_prevents_chains_and_export_rejects_stored_chains(self):
         name = "location_aliases"
