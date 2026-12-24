@@ -58,6 +58,6 @@ def backfill(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("grow", "0227_genre_classification_edge_types")]
+    dependencies = [("grow", "0228_genre_classification_edge_types")]
 
     operations = [migrations.RunPython(backfill, migrations.RunPython.noop)]

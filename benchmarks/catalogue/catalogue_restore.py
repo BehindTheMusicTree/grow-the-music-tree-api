@@ -50,6 +50,8 @@ EMPTY = frozenset(
         "grow_genre_edge_rule",
         "grow_genre_graph_import",
         "grow_genre_graph_import_payload",
+        "grow_genre_location",
+        "grow_genre_region",
         "grow_history_entry",
         "grow_import_attempt",
         "grow_worker_job",

@@ -33,7 +33,7 @@ def uninstall(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('grow', '0226_genre_wikidata_id_from_graph_identity'),
+        ('grow', '0227_genre_locations'),
     ]
 
     operations = [

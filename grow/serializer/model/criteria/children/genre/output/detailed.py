@@ -1,9 +1,13 @@
 from functools import cached_property
 
+from django.contrib.postgres.expressions import ArraySubquery
+from django.db.models import OuterRef
+from django.db.models.functions import JSONObject
 from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
 from grow.genre_graph.lineage import genre_children, genre_lineage
+from grow.genre_graph.models import GenreLocation, GenreRegion
 from grow.genre_graph.parents import ClassificationLinks
 from grow.genre_music.summary import LOADED_CONTEXT_KEY, context_links, summaries_and_links
 from grow.model.criteria.Fields import Fields as ModelFields
@@ -20,6 +24,18 @@ class GenreAncestorEdgeSerializer(serializers.Serializer):
     child_uuid = serializers.UUIDField()
 
 
+class GenreLocationSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=GenreLocation.KINDS)
+    place_id = serializers.CharField(help_text="Place identifier; it may be absent from the region map.")
+    sources = serializers.ListField(child=serializers.CharField())
+
+
+class GenreRegionSerializer(serializers.Serializer):
+    uuid = serializers.UUIDField()
+    name = serializers.CharField()
+    is_inherited = serializers.BooleanField(help_text="False when the genre has its own membership of the region.")
+
+
 @extend_schema_serializer(deprecate_fields=["parent", "root"])
 class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializer):
     """`children` and `ascendants` follow every classification parent of the published genre graph, not only the
@@ -32,6 +48,14 @@ class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializ
     parent = GenreRelativeSerializer(allow_null=True, read_only=True)
     children = serializers.SerializerMethodField()
     is_overview = serializers.SerializerMethodField()
+    locations = serializers.SerializerMethodField(
+        help_text="The genre's own geographic facts in the last published graph, sorted by (kind, placeId). "
+        "Never those of a parent."
+    )
+    regions = serializers.SerializerMethodField(
+        help_text="Regions the genre belongs to in the last published graph, its own or else inherited from its "
+        "parents, sorted by (name, uuid). Empty for a global genre or a region overview."
+    )
     catalogue = serializers.SerializerMethodField()
     criteria_playlist = serializers.SerializerMethodField()
     tracks_count = serializers.SerializerMethodField()
@@ -55,10 +79,20 @@ class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializ
 
     @classmethod
     def setup_queryset(cls, queryset, prefix=""):
+        locations = GenreLocation.objects.filter(genre=OuterRef("pk")).order_by("kind", "place_id")
+        regions = GenreRegion.objects.filter(genre=OuterRef("pk")).order_by("region___name", "region_id")
         return (
             super()
             .setup_queryset(queryset, prefix)
             .select_related(f"{prefix}graph_node", f"{prefix}{ModelFields.PARENT}__graph_node")
+            .annotate(
+                location_rows=ArraySubquery(
+                    locations.values(json=JSONObject(kind="kind", place_id="place_id", sources="sources"))
+                ),
+                region_rows=ArraySubquery(
+                    regions.values(json=JSONObject(uuid="region_id", name="region___name", is_inherited="is_inherited"))
+                ),
+            )
         )
 
     @classmethod
@@ -83,6 +117,14 @@ class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializ
     def get_children(self, instance):
         children = genre_children(instance.pk, using=instance._state.db or "default").select_related("graph_node")
         return GenreRelativeSerializer(children, many=True, context=self.context).data
+
+    @extend_schema_field(GenreLocationSerializer(many=True))
+    def get_locations(self, instance):
+        return instance.location_rows
+
+    @extend_schema_field(GenreRegionSerializer(many=True))
+    def get_regions(self, instance):
+        return instance.region_rows
 
     @extend_schema_field(GenreTreeCatalogueSerializer)
     def get_catalogue(self, instance):
@@ -109,5 +151,7 @@ class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializ
             "classification_root",
             "is_overview",
             "ancestor_edges",
+            "locations",
+            "regions",
             "catalogue",
         ]

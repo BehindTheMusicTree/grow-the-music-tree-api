@@ -37,6 +37,7 @@ from grow.curation.rows import KEY_SEPARATOR, lock_writes
 from grow.genre_graph.cardinality import check_classification_cardinality
 from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.curation_export import load_curation_export, parse_curation_exported_on
+from grow.genre_graph.locations import project_genre_locations
 from grow.genre_graph.models import GenreGraphImport
 from grow.genre_graph.overview_names import label_holders, resolve_overview_names
 from grow.genre_graph.overview_transfers import (
@@ -83,6 +84,11 @@ def _normalized_graph(payload: dict) -> GenreGraph:
     graph = GenreGraph(payload)
     normalized = graph.to_payload()
     # These arrays are sets of decisions; producer iteration order is not a new revision.
+    for node in normalized["nodes"]:
+        if "locations" in node:
+            for location in node["locations"]:
+                location["sources"].sort()
+            node["locations"].sort(key=lambda row: (row["kind"], row["placeId"]))
     for field in ("nodes", "relations", "globalRoots"):
         normalized[field].sort(key=lambda row: json.dumps(row, sort_keys=True))
     return GenreGraph(normalized)
@@ -574,6 +580,7 @@ def _publish_revision(
         Genre.objects.bulk_update(projection, ["parent", "root"], batch_size=250)
         placed = _place_kept_genres(genres, set(kept), nodes) if kept is not None else None
         project_classification_parents(payload)
+        project_genre_locations(graph)
         project_genre_closures(DATASET_KEY)
     if placed is not None:
         _report_kept_genres(placed)

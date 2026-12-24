@@ -1022,6 +1022,14 @@ export type GenreDetailed = {
      * Unique direct links in the ancestry, from parent to child. Empty for a root; order is not significant.
      */
     readonly ancestorEdges: Array<GenreAncestorEdge>;
+    /**
+     * The genre's own geographic facts in the last published graph, sorted by (kind, placeId). Never those of a parent.
+     */
+    readonly locations: Array<GenreLocation>;
+    /**
+     * Regions the genre belongs to in the last published graph, its own or else inherited from its parents, sorted by (name, uuid). Empty for a global genre or a region overview.
+     */
+    readonly regions: Array<GenreRegion>;
     readonly catalogue: GenreTreeCatalogue;
 };
 
@@ -1090,6 +1098,21 @@ export type GenreLinkSuggestion = {
      */
     sharedArtists: number;
 };
+
+export type GenreLocation = {
+    kind: GenreLocationKindEnum;
+    /**
+     * Place identifier; it may be absent from the region map.
+     */
+    placeId: string;
+    sources: Array<string>;
+};
+
+/**
+ * * `origin` - origin
+ * * `anchor` - anchor
+ */
+export type GenreLocationKindEnum = 'origin' | 'anchor';
 
 export type GenreMergeOverview = {
     target: string;
@@ -1266,6 +1289,15 @@ export type GenrePut = {
     parent?: string | null;
     summary?: string | null;
     side?: CriteriaSide;
+};
+
+export type GenreRegion = {
+    uuid: string;
+    name: string;
+    /**
+     * False when the genre has its own membership of the region.
+     */
+    isInherited: boolean;
 };
 
 /**
@@ -3420,6 +3452,12 @@ export type GenreGraphProvenance = {
     rationale: string;
 };
 
+export type GenreGraphLocation = {
+    kind: 'origin' | 'anchor';
+    placeId: string;
+    sources: Array<string>;
+};
+
 export type GenreGraphNode = unknown & {
     id: GenreGraphIdentity;
     name: string;
@@ -3427,6 +3465,7 @@ export type GenreGraphNode = unknown & {
     isUmbrella?: boolean;
     displayParentId?: GenreGraphIdentity;
     place?: GenreGraphPlace;
+    locations?: Array<GenreGraphLocation>;
     side?: 'pop';
     scene?: 'commercial' | 'underground';
     summary?: string;
@@ -5000,6 +5039,14 @@ export type GrowResponseGenreDetailed = {
      * Unique direct links in the ancestry, from parent to child. Empty for a root; order is not significant.
      */
     readonly ancestorEdges: Array<GrowResponseGenreAncestorEdge>;
+    /**
+     * The genre's own geographic facts in the last published graph, sorted by (kind, placeId). Never those of a parent.
+     */
+    readonly locations: Array<GrowResponseGenreLocation>;
+    /**
+     * Regions the genre belongs to in the last published graph, its own or else inherited from its parents, sorted by (name, uuid). Empty for a global genre or a region overview.
+     */
+    readonly regions: Array<GrowResponseGenreRegion>;
     readonly catalogue: GrowResponseGenreTreeCatalogue;
 };
 
@@ -5086,6 +5133,30 @@ export type GrowResponseTrackWithoutAlbumPlaylistGenre = {
 export type GrowResponseGenreAncestorEdge = {
     parentUuid: string;
     childUuid: string;
+};
+
+export type GrowResponseGenreLocation = {
+    kind: GrowResponseGenreLocationKindEnum;
+    /**
+     * Place identifier; it may be absent from the region map.
+     */
+    placeId: string;
+    sources: Array<string>;
+};
+
+/**
+ * * `origin` - origin
+ * * `anchor` - anchor
+ */
+export type GrowResponseGenreLocationKindEnum = string;
+
+export type GrowResponseGenreRegion = {
+    uuid: string;
+    name: string;
+    /**
+     * False when the genre has its own membership of the region.
+     */
+    isInherited: boolean;
 };
 
 export type GrowResponseHistoryEntryDetailed = {
@@ -5220,6 +5291,7 @@ export type GrowResponseGenreGraphNode = unknown & {
     isUmbrella?: boolean;
     displayParentId?: GrowResponseGenreGraphIdentity;
     place?: GrowResponseGenreGraphPlace;
+    locations?: Array<GrowResponseGenreGraphLocation>;
     side?: string;
     scene?: string;
     summary?: string;
@@ -5251,6 +5323,12 @@ export type GrowResponseGenreGraphPlace = unknown & {
         id: string;
         name: string;
     }>;
+};
+
+export type GrowResponseGenreGraphLocation = {
+    kind: string;
+    placeId: string;
+    sources: Array<string>;
 };
 
 export type GrowResponseGenreGraphRelation = {
@@ -6910,6 +6988,12 @@ export type GenreLinkSuggestionWritable = {
     sharedArtists: number;
 };
 
+/**
+ * * `origin` - origin
+ * * `anchor` - anchor
+ */
+export type GenreLocationKindEnumWritable = 'origin' | 'anchor';
+
 export type GenreNameConflictGroupWritable = {
     name: string;
     genres: Array<GenreSimpleWritable>;
@@ -8240,6 +8324,12 @@ export type GrowResponseTrackWithoutAlbumPlaylistGenreWritable = {
     language: string | null;
     playCount: number;
 };
+
+/**
+ * * `origin` - origin
+ * * `anchor` - anchor
+ */
+export type GrowResponseGenreLocationKindEnumWritable = string;
 
 export type GrowResponseHistoryEntryDetailedWritable = {
     action: GrowResponseHistoryActionWritable;
