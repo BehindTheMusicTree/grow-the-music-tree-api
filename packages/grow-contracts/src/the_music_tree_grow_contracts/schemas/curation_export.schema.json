@@ -1433,6 +1433,32 @@
         "additionalProperties": false
       }
     },
+    "genre_origins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "pattern": "^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$"
+          },
+          "place_id": {
+            "type": "string",
+            "pattern": "^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "item_id",
+          "place_id",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
     "tradition_link_overrides": {
       "type": "array",
       "items": {
@@ -1576,6 +1602,7 @@
     "cultural_place_overrides",
     "tradition_placement_overrides",
     "tradition_extra_places",
+    "genre_origins",
     "tradition_link_overrides",
     "edges",
     "exported_on"

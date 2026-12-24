@@ -747,6 +747,24 @@ class TestCase(AppTestCase):
             {"wikidata_id": "Q5619688", "entity_id": "Q148", "reason": "testing"}
         ]
 
+    def test_genre_origins_then_keyed_by_genre_and_place(self):
+        row = {"item_id": "Q11399", "place_id": "Q30", "reason": "testing"}
+
+        first = self._create(row, "genre_origins")
+        other_place = self._create({**row, "place_id": "Q145"}, "genre_origins")
+        duplicate = self._create(row, "genre_origins")
+
+        assert first.status_code == status.HTTP_201_CREATED
+        assert other_place.status_code == status.HTTP_201_CREATED
+        assert duplicate.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_export_then_genre_origins_rows(self):
+        self._create({"item_id": "Q11399", "place_id": "Q30", "reason": "testing"}, "genre_origins")
+
+        export = self.api_client.get(path=reverse("curation-export")).json()
+
+        assert export["genre_origins"] == [{"item_id": "Q11399", "place_id": "Q30", "reason": "testing"}]
+
     def test_overview_type_then_type_and_provenance_enforced(self):
         name = "regional_overview_types"
         row = {**OVERVIEW_TYPE, "overview_type": "historical"}
