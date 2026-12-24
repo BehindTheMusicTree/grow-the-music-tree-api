@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from uuid import UUID, uuid4
 
@@ -121,10 +122,16 @@ def reference_graph_import_is_stale(*, payload: dict, expected_revision: UUID | 
 
 
 def reference_dataset() -> GenreGraphDataset:
-    try:
-        dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
-    except GenreGraphDataset.DoesNotExist as error:
-        raise GraphValidationError(_NO_REFERENCE_DATASET) from error
+    dataset = _reference_dataset_or_none()
+    if dataset is None:
+        raise GraphValidationError(_NO_REFERENCE_DATASET)
+    return dataset
+
+
+def _reference_dataset_or_none() -> GenreGraphDataset | None:
+    dataset = GenreGraphDataset.objects.filter(pk=DATASET_KEY).first()
+    if dataset is None:
+        return None
     # The v8 projections remain readable until Gold replaces them. Never parse a v8 archive as v9.
     if dataset.contract_version not in (8, GRAPH_CONTRACT_VERSION):
         raise GraphValidationError(
@@ -133,15 +140,14 @@ def reference_dataset() -> GenreGraphDataset:
     return dataset
 
 
-def reference_overview_flags() -> dict[str, bool]:
-    """Active node id -> isOverview in the stored reference graph, empty before its first import. Read from the
-    `is_overview` column: since contract 6 an overview's node state is "regional", like a regional genre's."""
-    if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
+def reference_overview_flags(identities: Iterable[str]) -> dict[str, bool]:
+    """`identities` that are active nodes of the stored reference graph -> isOverview, empty before its first import.
+    Read from the `is_overview` column: since contract 6 an overview's node state is "regional", like a regional
+    genre's. Only the asked nodes: curation writes call this several times, and the graph holds thousands."""
+    if _reference_dataset_or_none() is None:
         return {}
-    reference_dataset()
-    return dict(
-        GenreGraphNode.objects.filter(dataset_id=DATASET_KEY, is_active=True).values_list("identity", "is_overview")
-    )
+    nodes = GenreGraphNode.objects.filter(dataset_id=DATASET_KEY, is_active=True, identity__in=set(identities))
+    return dict(nodes.values_list("identity", "is_overview"))
 
 
 def _legacy_genres(identities) -> dict[str, UUID]:
@@ -204,7 +210,7 @@ def _validate_overview_replacement(identity: str, decision: dict, graph: GenreGr
     target = decision["target"]
     provenance = decision["provenance"]
     # The source is the active stored overview: a generated node with an unknown namespace is not replaceable.
-    if not identity.startswith(GENERATED_OVERVIEW_PREFIX) or not reference_overview_flags().get(identity):
+    if not identity.startswith(GENERATED_OVERVIEW_PREFIX) or not reference_overview_flags({identity}).get(identity):
         raise GraphValidationError(f"Overview replacement must retire a generated regional overview: {identity}")
     if target is None or not re.fullmatch(QID_PATTERN, target):
         raise GraphValidationError(f"Overview replacement must target a Wikidata genre (QID): {identity}")
@@ -533,8 +539,9 @@ def _publish_revision(
                 genre = genres[pk]
                 genre.graph_node = nodes[identity]
                 genre.genre_graph_id = identity
+                genre.wikidata_id = identity
                 bound.append(genre)
-        Genre.objects.bulk_update(bound, ["graph_node", "genre_graph_id"], batch_size=250)
+        Genre.objects.bulk_update(bound, ["graph_node", "genre_graph_id", "wikidata_id"], batch_size=250)
         metadata = []
         playlist_criteria = set(
             CriteriaPlaylist.objects.filter(criteria_id__in=bindings.values()).values_list("criteria_id", flat=True)
@@ -549,6 +556,7 @@ def _publish_revision(
                     criteria_ptr_id=pk,
                     graph_node=nodes[identity],
                     genre_graph_id=identity,
+                    wikidata_id=identity,
                     _name=names.get(identity, data["name"]),
                     tree_name=tree_name,
                     is_umbrella=data.get("isUmbrella", False),
