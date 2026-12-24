@@ -129,8 +129,6 @@ def _tree_rows(queryset, artist_id: UUID | None = None, *, closure_token: UUID |
                 "tmt_id": r["criteria__tmt_id"],
                 "tree_name": r["criteria__tree_name"],
                 "primary_parents": links.primary_parents.get(criteria_id, []),
-                "classification_parents": links.parents.get(criteria_id, []),
-                "classification_root": links.roots.get(criteria_id),
             }
         rows.append(
             {

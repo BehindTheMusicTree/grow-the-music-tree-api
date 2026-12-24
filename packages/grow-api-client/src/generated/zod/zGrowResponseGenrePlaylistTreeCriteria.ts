@@ -2,14 +2,13 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseClassificationParent } from './zGrowResponseClassificationParent.js';
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponseTreeNameEnum } from './zGrowResponseTreeNameEnum.js';
 
 /**
- * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ * The tree rows are built from `.values()`, without the summary (long text) or the classification (`genres/tree/`).
  */
 export const zGrowResponseGenrePlaylistTreeCriteria = z.object({
     uuid: z.uuid().readonly(),
@@ -23,7 +22,5 @@ export const zGrowResponseGenrePlaylistTreeCriteria = z.object({
     wikidataId: z.string().readonly().nullable(),
     treeName: zGrowResponseTreeNameEnum,
     primaryParents: z.array(zGrowResponseCriteriaMinimum).readonly(),
-    classificationParents: z.array(zGrowResponseClassificationParent).readonly(),
-    classificationRoot: zGrowResponseCriteriaMinimum.nullable(),
     tmtId: z.string().readonly().nullable()
 });

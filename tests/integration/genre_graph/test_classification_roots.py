@@ -226,7 +226,9 @@ def test_every_genre_output_then_new_fields_next_to_the_deprecated_ones():
     listed = next(row for row in _get("genre-playlist-list")["results"] if row["uuid"] == str(playlist_uuid))
     in_tree = next(row for row in _get("genre-playlist-tree", tree_name="global") if row["uuid"] == str(playlist_uuid))
     opened = _get("genre-playlist-detail", playlist_uuid)
-    for row in (listed, in_tree, opened):
+    for row in (listed, opened):
         assert row["criteria"]["classificationParents"] == expected_parents
         assert row["criteria"]["classificationRoot"] == expected_root
+    assert not {"classificationParents", "classificationRoot"} & in_tree["criteria"].keys()
+    for row in (listed, in_tree, opened):
         assert row["parent"] is not None and row["root"] is not None

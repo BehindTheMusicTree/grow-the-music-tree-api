@@ -1192,7 +1192,7 @@ export type GenrePlaylistSimple = {
 };
 
 /**
- * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ * The tree rows are built from `.values()`, without the summary (long text) or the classification (`genres/tree/`).
  */
 export type GenrePlaylistTreeCriteria = {
     readonly uuid: string;
@@ -1209,8 +1209,6 @@ export type GenrePlaylistTreeCriteria = {
      * @deprecated
      */
     readonly primaryParents: Array<CriteriaMinimum>;
-    readonly classificationParents: Array<ClassificationParent>;
-    readonly classificationRoot: CriteriaMinimum | null;
     readonly tmtId: string | null;
 };
 
@@ -4913,7 +4911,7 @@ export type GrowResponseGenrePlaylistTreeRow = {
 };
 
 /**
- * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ * The tree rows are built from `.values()`, without the summary (long text) or the classification (`genres/tree/`).
  */
 export type GrowResponseGenrePlaylistTreeCriteria = {
     readonly uuid: string;
@@ -4930,8 +4928,6 @@ export type GrowResponseGenrePlaylistTreeCriteria = {
      * @deprecated
      */
     readonly primaryParents: Array<GrowResponseCriteriaMinimum>;
-    readonly classificationParents: Array<GrowResponseClassificationParent>;
-    readonly classificationRoot: GrowResponseCriteriaMinimum | null;
     readonly tmtId: string | null;
 };
 
@@ -6963,7 +6959,7 @@ export type GenrePlaylistSimpleWritable = {
 };
 
 /**
- * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ * The tree rows are built from `.values()`, without the summary (long text) or the classification (`genres/tree/`).
  */
 export type GenrePlaylistTreeCriteriaWritable = {
     /**
@@ -8150,7 +8146,7 @@ export type GrowResponseGenrePlaylistTreeRowWritable = {
 };
 
 /**
- * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ * The tree rows are built from `.values()`, without the summary (long text) or the classification (`genres/tree/`).
  */
 export type GrowResponseGenrePlaylistTreeCriteriaWritable = {
     /**

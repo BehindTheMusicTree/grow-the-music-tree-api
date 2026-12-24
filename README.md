@@ -398,8 +398,9 @@ the other nodes without a classification or succession parent. The `unexpected_r
 `unplacedDescendants`, the number of descendants that reach no declared root. The endpoint returns `revision`
 and `curationExportedOn`, sets `Cache-Control: no-store`, and answers 400 before the first publication.
 
-Genre list/detail and genre playlist criteria expose `classificationParents` (`{uuid, name, type}`) and
-`classificationRoot` (`{uuid, name}` or `null`); genre search also exposes `classificationRoot`. The root is the
+Genre list/detail and genre playlist list/detail criteria expose `classificationParents` (`{uuid, name, type}`) and
+`classificationRoot` (`{uuid, name}` or `null`); genre search also exposes `classificationRoot`. `genre-playlists/tree/`
+has neither: read the typed edges and `classificationRootId` of `genres/tree/`. The root is the
 unique declared root reachable through `classification` and `succession` edges. A declared root is its own root;
 a genre without a graph node has no classification parents or root. The display hierarchy fields remain available
 but are deprecated. See [Genre selection](docs/api/songs.md#genre-selection-without-playlists) for the tree payload.

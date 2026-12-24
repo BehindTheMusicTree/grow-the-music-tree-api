@@ -39,12 +39,7 @@
       "wikidataId": "LOCAL:00000000-0000-4000-8000-000000000003",
       "tmtId": "tmtg_0000000001",
       "treeName": "global",
-      "primaryParents": [],
-      "classificationParents": [],
-      "classificationRoot": {
-        "uuid": "00000000-0000-4000-8000-000000000003",
-        "name": "Root"
-      }
+      "primaryParents": []
     },
     "parent": null,
     "root": {
@@ -94,18 +89,7 @@
           "uuid": "00000000-0000-4000-8000-000000000003",
           "name": "Root"
         }
-      ],
-      "classificationParents": [
-        {
-          "uuid": "00000000-0000-4000-8000-000000000003",
-          "name": "Root",
-          "type": "classification"
-        }
-      ],
-      "classificationRoot": {
-        "uuid": "00000000-0000-4000-8000-000000000003",
-        "name": "Root"
-      }
+      ]
     },
     "parent": {
       "uuid": "00000000-0000-4000-8000-000000000002",

@@ -2,14 +2,13 @@
 
 import * as z from 'zod';
 
-import { zClassificationParent } from './zClassificationParent.js';
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
 import { zNullEnum } from './zNullEnum.js';
 import { zTreeNameEnum } from './zTreeNameEnum.js';
 
 /**
- * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ * The tree rows are built from `.values()`, without the summary (long text) or the classification (`genres/tree/`).
  */
 export const zGenrePlaylistTreeCriteria = z.object({
     uuid: z.uuid().readonly(),
@@ -23,7 +22,5 @@ export const zGenrePlaylistTreeCriteria = z.object({
     wikidataId: z.string().readonly().nullable(),
     treeName: zTreeNameEnum,
     primaryParents: z.array(zCriteriaMinimum).readonly(),
-    classificationParents: z.array(zClassificationParent).readonly(),
-    classificationRoot: zCriteriaMinimum.nullable(),
     tmtId: z.string().readonly().nullable()
 });

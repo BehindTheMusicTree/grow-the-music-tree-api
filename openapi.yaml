@@ -7490,8 +7490,8 @@ components:
       - viewsCount
     GenrePlaylistTreeCriteria:
       type: object
-      description: The tree rows are built from `.values()` and leave out the genre
-        summary, a long text.
+      description: The tree rows are built from `.values()`, without the summary (long
+        text) or the classification (`genres/tree/`).
       properties:
         uuid:
           type: string
@@ -7527,24 +7527,12 @@ components:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
           deprecated: true
-        classificationParents:
-          type: array
-          items:
-            $ref: '#/components/schemas/ClassificationParent'
-          readOnly: true
-        classificationRoot:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaMinimum'
-          - type: 'null'
-          readOnly: true
         tmtId:
           type:
           - string
           - 'null'
           readOnly: true
       required:
-      - classificationParents
-      - classificationRoot
       - createdOn
       - name
       - parent
