@@ -58,7 +58,7 @@ class TestCurationStatus(AppTestCase):
 
         assert response.status_code == status.HTTP_201_CREATED, response.content
         assert self._status()["pendingCount"] == 0
-        self._edit(ITEM)
+        self._edit({**ITEM, "item_id": "Q999999992"})
         assert self._status()["pendingCount"] == 1
 
     def test_admin_export_then_not_recorded(self):

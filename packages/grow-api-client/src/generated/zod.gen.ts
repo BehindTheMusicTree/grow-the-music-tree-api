@@ -221,7 +221,9 @@ export { zSongSearchResult } from './zod/zSongSearchResult.js';
 export { zSongWithoutPlaylists } from './zod/zSongWithoutPlaylists.js';
 export { zTrackPlaylistRelInPage } from './zod/zTrackPlaylistRelInPage.js';
 export { zPaginatedTrackPlaylistRelInPageList } from './zod/zPaginatedTrackPlaylistRelInPageList.js';
+export { zDeclaredGenre } from './zod/zDeclaredGenre.js';
 export { zEdge } from './zod/zEdge.js';
+export { zGenreCreation } from './zod/zGenreCreation.js';
 export { zItemRef } from './zod/zItemRef.js';
 export { zEvidence } from './zod/zEvidence.js';
 export { zRemap } from './zod/zRemap.js';
@@ -329,6 +331,7 @@ export { zGrowResponseCurationExport } from './zod/zGrowResponseCurationExport.j
 export { zGrowResponseTreeEnum } from './zod/zGrowResponseTreeEnum.js';
 export { zGrowResponseGenreAliasTargetItem } from './zod/zGrowResponseGenreAliasTargetItem.js';
 export { zGrowResponseGenreAliasTargets } from './zod/zGrowResponseGenreAliasTargets.js';
+export { zGrowResponseDeclaredGenre } from './zod/zGrowResponseDeclaredGenre.js';
 export { zGrowResponseHistoryAction } from './zod/zGrowResponseHistoryAction.js';
 export { zGrowResponseCurationHistoryEntry } from './zod/zGrowResponseCurationHistoryEntry.js';
 export { zGrowResponseCurationHistoryPage } from './zod/zGrowResponseCurationHistoryPage.js';
@@ -726,6 +729,10 @@ export { zV1CurationEdgesPartialUpdateResponse } from './zod/zV1CurationEdgesPar
 export { zV1CurationExportRetrieveResponse } from './zod/zV1CurationExportRetrieveResponse.js';
 export { zV1CurationGenreAliasTargetsRetrieveQuery } from './zod/zV1CurationGenreAliasTargetsRetrieveQuery.js';
 export { zV1CurationGenreAliasTargetsRetrieveResponse } from './zod/zV1CurationGenreAliasTargetsRetrieveResponse.js';
+export { zV1CurationGenresCreateBody } from './zod/zV1CurationGenresCreateBody.js';
+export { zV1CurationGenresCreateResponse } from './zod/zV1CurationGenresCreateResponse.js';
+export { zV1CurationGenresCancelPath } from './zod/zV1CurationGenresCancelPath.js';
+export { zV1CurationGenresCancelResponse } from './zod/zV1CurationGenresCancelResponse.js';
 export { zV1CurationHistoryRetrieveQuery } from './zod/zV1CurationHistoryRetrieveQuery.js';
 export { zV1CurationHistoryRetrieveResponse } from './zod/zV1CurationHistoryRetrieveResponse.js';
 export { zV1CurationItemsRetrieveQuery } from './zod/zV1CurationItemsRetrieveQuery.js';

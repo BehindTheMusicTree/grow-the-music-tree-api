@@ -78,7 +78,12 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {
         name: {"handlers": ["console"], "level": "INFO"}
-        for name in ("grow.bulk_import", "grow.workload", "grow.management.commands.run_grow_worker")
+        for name in (
+            "grow.bulk_import",
+            "grow.workload",
+            "grow.management.commands.run_grow_worker",
+            "the_music_tree_api_kit",
+        )
     },
 }
 
