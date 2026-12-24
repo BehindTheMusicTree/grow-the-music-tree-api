@@ -135,6 +135,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     def declare_genre(self, name: str, parent_uuid: UUID, actor: Any) -> str:
         """Declares a genre under a global genre as curation only, for the next graph import to create; returns its
         item id. Must run in a transaction, so a refused placement drops the addition too."""
+        lock_catalogue_sources(using=self.db)
         # Before the checks: the graph import takes the same lock.
         lock_writes(CurationEntry.objects.all())
         self._check_new_genre_name(name)
@@ -166,6 +167,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
     def cancel_declared_genre(self, item_id: str, actor: Any) -> None:
         """Drops a genre declaration no import has created or can still create. Must run in a transaction."""
+        lock_catalogue_sources(using=self.db)
         lock_writes(CurationEntry.objects.all())
         entry = CurationEntry.objects.filter(list_name="genre_additions", key=item_id).first()
         if entry is None or entry.values.get("is_overview"):

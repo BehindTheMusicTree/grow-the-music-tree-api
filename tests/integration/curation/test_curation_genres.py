@@ -1,9 +1,13 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from time import monotonic, sleep
 from uuid import uuid4
 
+import psycopg
 import pytest
 from django.contrib.auth.models import User
+from django.db import connection
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -12,8 +16,10 @@ from the_music_tree_genre_kit.genre_graph.storage import current_payload
 
 from grow.authentication.Principal import Principal
 from grow.curation.admin_rules import admin_provenance, upsert_admin_rule
+from grow.curation.rows import WRITE_LOCK_ID
 from grow.genre_graph.models import GenreGraphImport
 from grow.genre_graph.service import import_reference_graph, restore_reference_graph
+from grow.genre_music.source_gate import SOURCE_LOCK_KEY
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationExport import CurationExport
@@ -23,6 +29,7 @@ from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.user.UserProfile import UserProfile
+from tests.integration.criteria.playlist.test_catalogue_projection_concurrency import in_connection
 from tests.utils.curation_export import record_graph_export
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -291,3 +298,44 @@ def test_import_before_and_after_the_node(payload, admin):
     assert genre.wikidata_id == item_id
     assert genre.parent_id == _reggae().pk
     assert admin.get(reverse("curation-export")).status_code == status.HTTP_200_OK
+
+
+@pytest.mark.parametrize("write", ["declare", "cancel"])
+def test_declaration_writes_wait_for_the_gate_before_the_curation_lock(dataset, admin, write):
+    """A publication holds the source gate, then asks for the curation lock: a declaration waiting for the gate must
+    not hold the curation lock first, or the two deadlock (the order every admin write follows)."""
+    actor = _actor()
+    reggae = _reggae()
+    pending_id = None if write == "declare" else Genre.objects.declare_genre("Gate wait", reggae.uuid, actor)
+
+    def operation():
+        if write == "declare":
+            return Genre.objects.declare_genre("Gate wait new", reggae.uuid, actor)
+        return Genre.objects.cancel_declared_genre(pending_id, actor)
+
+    params = connection.settings_dict
+    with (
+        psycopg.connect(
+            host=params["HOST"],
+            port=params["PORT"],
+            dbname=params["NAME"],
+            user=params["USER"],
+            password=params["PASSWORD"],
+        ) as holder,
+        ThreadPoolExecutor(max_workers=1) as pool,
+    ):
+        holder.execute("SELECT pg_advisory_xact_lock(%s)", [SOURCE_LOCK_KEY])
+        future = pool.submit(in_connection, operation)
+        try:
+            deadline = monotonic() + 4
+            while not holder.execute(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE %s = ANY(pg_blocking_pids(pid)) AND NOT granted)",
+                [holder.info.backend_pid],
+            ).fetchone()[0]:
+                assert not future.done(), future.result()
+                assert monotonic() < deadline, "the write never waited for the gate"
+                sleep(0.01)
+            assert holder.execute("SELECT pg_try_advisory_xact_lock(%s)", [WRITE_LOCK_ID]).fetchone()[0]
+        finally:
+            holder.rollback()
+        future.result(timeout=30)
