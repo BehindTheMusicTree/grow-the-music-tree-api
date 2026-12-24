@@ -18,7 +18,7 @@ PROJECT_SQL = """
 """
 
 # Every genre bound to an active node, with its ancestors along classification and succession, itself included.
-# Migration 0229 backfills with a frozen copy of this statement.
+# Migration 0230 backfills with a frozen copy of this statement.
 CLASSIFICATION_SQL = """
     WITH RECURSIVE reach (descendant, ancestor) AS (
         SELECT c.uuid, c.uuid FROM grow_criteria c

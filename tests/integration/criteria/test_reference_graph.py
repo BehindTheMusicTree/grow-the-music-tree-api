@@ -441,8 +441,8 @@ def test_classification_backfill_of_a_stored_v8_graph_then_same_rows_on_replay(p
     original.revision = uuid4()
     GenreGraphRevision.objects.create(dataset=original, revision=original.revision, payload=archived)
     GenreGraphDataset.objects.filter(pk=original.pk).update(contract_version=8, revision=original.revision)
-    migration = import_module("grow.migrations.0229_backfill_genre_classification")
-    apps = MigrationLoader(connection).project_state(("grow", "0229_backfill_genre_classification")).apps
+    migration = import_module("grow.migrations.0230_backfill_genre_classification")
+    apps = MigrationLoader(connection).project_state(("grow", "0230_backfill_genre_classification")).apps
 
     def projected():
         return (

@@ -19,7 +19,7 @@ from tests.utils.song_graph import install_graph_from_parents, link_extra_parent
 TRACKED_TABLES = {
     *import_module("grow.migrations.0177_graph_dataset_tree_version").TRACKED_TABLES,
     import_module("grow.migrations.0178_genre_classification_parent").TABLE,
-    import_module("grow.migrations.0228_genre_classification_edge_types").TABLE,
+    import_module("grow.migrations.0229_genre_classification_edge_types").TABLE,
 }
 TREE_PATH = reverse("genre-playlist-list") + "tree/"
 LIST_ONLY_CRITERIA_FIELDS = ("summary", "classificationParents", "classificationRoot")

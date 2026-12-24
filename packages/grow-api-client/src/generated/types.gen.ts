@@ -870,7 +870,8 @@ export type CurationStatus = {
 };
 
 /**
- * A curation write's response: the placement preview is null for every list but `place_anchorings`.
+ * A curation write's response: the placement preview is null for every list but `place_anchorings`, and the place
+ * check for every list but `genre_origins`.
  */
 export type CurationWrittenEntry = {
     uuid: string;
@@ -883,6 +884,14 @@ export type CurationWrittenEntry = {
      */
     updatedOn: string | null;
     placeAnchorResolution: PlaceAnchorResolution | null;
+    /**
+     * How the origin place was verified: `known`, `pending_addition` (in `entity_additions`, waiting for the next pipeline run) or `unverified` (no accepted places imported).
+     *
+     * * `known` - known
+     * * `pending_addition` - pending_addition
+     * * `unverified` - unverified
+     */
+    placeCheck: PlaceCheckEnum | NullEnum;
 };
 
 export type Detail = {
@@ -2036,6 +2045,13 @@ export type PlaceAnchorTarget = {
 };
 
 /**
+ * * `known` - known
+ * * `pending_addition` - pending_addition
+ * * `unverified` - unverified
+ */
+export type PlaceCheckEnum = 'known' | 'pending_addition' | 'unverified';
+
+/**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
  *
@@ -3144,6 +3160,16 @@ export type HiddenRegions = {
     }>;
 };
 
+/**
+ * Accepted origin places
+ */
+export type AcceptedPlaces = {
+    places: Array<{
+        identifier: string;
+        placeId: string;
+    }>;
+};
+
 export type RegionMap = {
     sources: RegionMapSources;
     /**
@@ -3628,6 +3654,10 @@ export type RegionMapImportRow = {
     sha256: string;
     document: RegionMapGraph;
 } | {
+    path: 'places.json';
+    sha256: string;
+    document: AcceptedPlaces;
+} | {
     path: 'synthesized_overview_alerts.json';
     sha256: string;
     document: SynthesizedOverviewAlerts;
@@ -4101,7 +4131,8 @@ export type GrowResponseCurationRule = {
 };
 
 /**
- * A curation write's response: the placement preview is null for every list but `place_anchorings`.
+ * A curation write's response: the placement preview is null for every list but `place_anchorings`, and the place
+ * check for every list but `genre_origins`.
  */
 export type GrowResponseCurationWrittenEntry = {
     uuid: string;
@@ -4114,6 +4145,14 @@ export type GrowResponseCurationWrittenEntry = {
      */
     updatedOn: string | null;
     placeAnchorResolution: GrowResponsePlaceAnchorResolution | null;
+    /**
+     * How the origin place was verified: `known`, `pending_addition` (in `entity_additions`, waiting for the next pipeline run) or `unverified` (no accepted places imported).
+     *
+     * * `known` - known
+     * * `pending_addition` - pending_addition
+     * * `unverified` - unverified
+     */
+    placeCheck: GrowResponsePlaceCheckEnum | GrowResponseNullEnum;
 };
 
 /**
@@ -4142,6 +4181,13 @@ export type GrowResponsePlaceAnchorRedundant = {
     keptPlaceIds: Array<string>;
     curated: boolean;
 };
+
+/**
+ * * `known` - known
+ * * `pending_addition` - pending_addition
+ * * `unverified` - unverified
+ */
+export type GrowResponsePlaceCheckEnum = string;
 
 export type GrowResponseCurationEdgesPage = {
     /**
@@ -7343,6 +7389,13 @@ export type PipelineRunStageEnumWritable = 'fetching_rules' | 'ingesting_discogs
 export type PipelineRunStatusEnumWritable = 'queued' | 'running' | 'succeeded' | 'failed' | 'superseded' | 'cancelled' | 'expired';
 
 /**
+ * * `known` - known
+ * * `pending_addition` - pending_addition
+ * * `unverified` - unverified
+ */
+export type PlaceCheckEnumWritable = 'known' | 'pending_addition' | 'unverified';
+
+/**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
  *
@@ -7957,6 +8010,13 @@ export type GrowResponseArtistSearchResultWritable = {
  * * `curator` - curator
  */
 export type GrowResponseRoleEnumWritable = string;
+
+/**
+ * * `known` - known
+ * * `pending_addition` - pending_addition
+ * * `unverified` - unverified
+ */
+export type GrowResponsePlaceCheckEnumWritable = string;
 
 /**
  * * `global` - global

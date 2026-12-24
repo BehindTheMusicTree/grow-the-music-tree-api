@@ -45,6 +45,7 @@ class CurationReviewItem(models.Model):
         ALIAS_SOURCE_AUTO_RESOLVED = "alias_source_auto_resolved"
         REDUNDANT_PLACE_ANCHOR = "redundant_place_anchor"
         UNKNOWN_PLACE_ANCHOR = "unknown_place_anchor"
+        UNKNOWN_ORIGIN_PLACE = "unknown_origin_place"
 
     GENRE_ALIAS_REASONS = (
         Reason.ALIAS_TARGET_MISSING,
@@ -61,6 +62,8 @@ class CurationReviewItem(models.Model):
     """Alerts grow computes when it imports the reference graph; the pipeline's reports neither send nor clear them."""
     PLACE_ANCHOR_REASONS = (Reason.REDUNDANT_PLACE_ANCHOR, Reason.UNKNOWN_PLACE_ANCHOR)
     """Recomputed by grow from the region map and the place anchorings (`curation/place_anchoring.py`)."""
+    ORIGIN_PLACE_REASONS = (Reason.UNKNOWN_ORIGIN_PLACE,)
+    """Recomputed by grow from the imported accepted places and the genre origins (`curation/origin_places.py`)."""
     SYNTHETIC_OVERVIEW_REASONS = (
         Reason.SYNTHETIC_OVERVIEW_SUPERSEDED,
         Reason.SYNTHETIC_OVERVIEW_ORPHANED,
