@@ -2685,6 +2685,12 @@ export type WikidataStepStageEnum = 'ingesting_geohistory' | 'ingesting_wikidata
  */
 export type YoutubeUnplayableReason = 'not_found' | 'not_embeddable' | 'private' | 'not_processed' | 'region_whitelisted';
 
+export type DeclaredGenre = {
+    itemId: string;
+    name: string;
+    parent: string;
+};
+
 export type Edge = {
     itemId: string;
     relation: RelationEnum;
@@ -2701,6 +2707,11 @@ export type Evidence = {
     hasIndigenousTo?: boolean;
     conflictList?: CurationListNameEnum;
     detail?: string;
+};
+
+export type GenreCreation = {
+    name: string;
+    parent: string;
 };
 
 export type ItemRef = {
@@ -4506,6 +4517,12 @@ export type GrowResponseGenreAliasTargetItem = {
  * * `local` - local
  */
 export type GrowResponseTreeEnum = string;
+
+export type GrowResponseDeclaredGenre = {
+    itemId: string;
+    name: string;
+    parent: string;
+};
 
 export type GrowResponseCurationHistoryPage = {
     /**
@@ -9443,6 +9460,60 @@ export type V1CurationGenreAliasTargetsRetrieveResponses = {
 };
 
 export type V1CurationGenreAliasTargetsRetrieveResponse = V1CurationGenreAliasTargetsRetrieveResponses[keyof V1CurationGenreAliasTargetsRetrieveResponses];
+
+export type V1CurationGenresCreateData = {
+    body: GenreCreation;
+    path?: never;
+    query?: never;
+    url: '/v1/curation/genres/';
+};
+
+export type V1CurationGenresCreateErrors = {
+    /**
+     * Curation temporarily busy; retry shortly.
+     */
+    503: unknown;
+};
+
+export type V1CurationGenresCreateResponses = {
+    201: GrowResponseDeclaredGenre;
+};
+
+export type V1CurationGenresCreateResponse = V1CurationGenresCreateResponses[keyof V1CurationGenresCreateResponses];
+
+export type V1CurationGenresCancelData = {
+    body?: never;
+    path: {
+        item_id: string;
+    };
+    query?: never;
+    url: '/v1/curation/genres/{item_id}/';
+};
+
+export type V1CurationGenresCancelErrors = {
+    /**
+     * No pending genre creation has this id.
+     */
+    404: unknown;
+    409: {
+        detail: string;
+    };
+    /**
+     * Curation temporarily busy; retry shortly.
+     */
+    503: unknown;
+};
+
+export type V1CurationGenresCancelError = V1CurationGenresCancelErrors[keyof V1CurationGenresCancelErrors];
+
+export type V1CurationGenresCancelResponses = {
+    /**
+     * No response body
+     */
+    204: void;
+};
+
+export type V1CurationGenresCancelResponse = V1CurationGenresCancelResponses[keyof V1CurationGenresCancelResponses];
 
 export type V1CurationHistoryRetrieveData = {
     body?: never;
