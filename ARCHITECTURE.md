@@ -13,8 +13,6 @@ Two internal packages sit underneath `grow`. They are vendored in this repo's uv
 - **`the-music-tree-genre-kit`** (`packages/genre-kit`) — a **direct** dependency. Provides the shared `Track`/`Playlist` MTI parent models, `AbstractCriteria`/`AbstractCriteriaManager`, and `TrackMixin`. Song import lives in `grow/track/bulk_import/`, not in the kit.
 - **`the-music-tree-api-kit`** (`packages/api-kit`) — a **direct** dependency too, and genre-kit depends on it. Provides `BaseModel`/`BaseManager` (the `.save()` pipeline every model ultimately runs through), `AppModelViewSet` (the real CRUD/pagination/filtering scaffolding `GrowModelViewSet` sits on), the FK/serializer field types (`PrivateForeignKey`, `PrivateOneToOneField`, `PrivateUuidField`, `AppCharField`), the exception handler, and middleware (`CamelToSnakeMiddleware`, `HostValidationMiddleware`).
 
-Sibling app `hear-the-music-tree-api` consumes both kits too — a kit-facing change here may need the equivalent change there (see `AGENTS.md`).
-
 ## Directory layout
 
 | Path | Purpose |
