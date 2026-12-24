@@ -28,6 +28,20 @@ same id and this import binds it. Creating a regional or excluded genre, or a ro
 (`treeName` and `parent` fields respectively), since neither can be expressed as a `LOCAL:` node. Migration `0154`
 adopts the existing app-created genres the same way; a genre whose chain has no adoptable parent is skipped and logged.
 
+## Creating a genre through curation
+
+Admin only. No `Genre`, playlist, history entry or tree version is written: the next graph import creates the genre.
+
+- `POST /v1/curation/genres/` with `{"name", "parent"}`, `parent` being the uuid of a global genre of the reference
+  graph, not excluded. It writes a `genre_additions` entry and a `classification` edge and answers 201
+  `{itemId, name, parent}`. It answers 400 on `name` (blank, over 256 characters, already used by a genre, a tag or a
+  pending declaration), on `parent` (including a placement the edge rules refuse, such as a third scene child) or on an
+  unknown field.
+- `DELETE /v1/curation/genres/{itemId}/` cancels the declaration: 204, 404 when none is pending, 409 `{detail}` when
+  the genre is already imported, another curation rule names it, or an export not applied yet holds it.
+
+Both answer 503 while curation is busy.
+
 ## Endpoints
 
 #### List
