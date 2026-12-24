@@ -1,10 +1,9 @@
 """Place graph of a region map document, read the way the-music-tree-geography's `PlaceGraph` expects it.
 
 Version 1 (`region_map_index`, no `schemaVersion`) and version 2 (`region_map_graph`, `schemaVersion: 2`) are both read
-until the version 1 reader is dropped (#875). The version 1 rule is fixed by the data: `parentId` is `world` for
-top-level entries, `zoneIds` of a zone entry lists the zones it belongs to itself, so only the `zoneIds` of non-zone
-entries give edges, and `cityIds` give city-to-entry edges. Pipelines#972 checks these edges against Gold's
-`RegionNavigation.parents` with a parity test.
+until the version 1 reader is dropped (#875). Version 1 edges are the map's navigation, inverted: `childIds` and `cityIds`
+of a region name its immediate children. `parentId` and `zoneIds` are not edges: `zoneIds` lists every zone above a
+place, not its immediate parents. Edges to dated former places and a city's further parents are not in the index.
 """
 
 from collections import defaultdict
@@ -14,7 +13,6 @@ from typing import Any
 
 from .region_map_graph import WORLD
 
-ZONE_KIND = "zone"
 TRADITION_RELATION = "tradition"
 SUPPORTED_VERSIONS = (2,)
 
@@ -47,12 +45,8 @@ def _from_version_1(index: Mapping[str, Any]) -> PlaceGraphParts:
     edges: dict[Edge, None] = {}
     for region in regions:
         region_id = region["id"]
-        parent_id = region["parentId"]
-        if parent_id is not None and parent_id != WORLD:
-            edges[(region_id, parent_id, None, None)] = None
-        if region["kind"] != ZONE_KIND:
-            for zone_id in region["zoneIds"]:
-                edges[(region_id, zone_id, None, None)] = None
+        for child_id in region["childIds"]:
+            edges[(child_id, region_id, None, None)] = None
         for city_id in region.get("cityIds", []):
             edges[(city_id, region_id, None, None)] = None
     return _parts(regions, tuple(edges))
