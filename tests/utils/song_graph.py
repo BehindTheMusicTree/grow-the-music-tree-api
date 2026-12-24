@@ -56,7 +56,7 @@ def install_song_graph(
     ]
 
     def identity(genre):
-        return (identities or {}).get(genre, f"LOCAL:{genre.pk}")
+        return (identities or {}).get(genre, genre.wikidata_id or f"LOCAL:{genre.pk}")
 
     def provenance(decision):
         return {"decisionId": decision, "source": "fixture:song-graph", "rationale": "Synthetic test decision."}

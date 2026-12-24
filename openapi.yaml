@@ -1700,82 +1700,6 @@ paths:
         '400':
           description: The genre is bound to the reference graph, is a required root
             or absorbed another genre (api-kit error envelope).
-  /v1/genres/{uuid}/alias-of/:
-    post:
-      operationId: v1_genres_alias_of_create
-      parameters:
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this genre.
-        required: true
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GenreAliasOf'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/GenreAliasOf'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/GenreAliasOf'
-        required: true
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreDetailed'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreAliasConflict'
-          description: ''
-        '409':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Detail'
-          description: ''
-  /v1/genres/{uuid}/alias-of/preview/:
-    get:
-      operationId: v1_genres_alias_of_preview_retrieve
-      parameters:
-      - in: query
-        name: target
-        schema:
-          type: string
-          format: uuid
-        required: true
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this genre.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreAliasCounts'
-          description: ''
   /v1/genres/{uuid}/exclude/:
     post:
       operationId: v1_genres_exclude_create
@@ -6902,27 +6826,6 @@ components:
       required:
       - detail
       - paths
-    GenreAliasCounts:
-      type: object
-      properties:
-        songs:
-          type: integer
-        essentialSongs:
-          type: integer
-        children:
-          type: integer
-      required:
-      - children
-      - essentialSongs
-      - songs
-    GenreAliasOf:
-      type: object
-      properties:
-        target:
-          type: string
-          format: uuid
-      required:
-      - target
     GenreAliasTargetItem:
       type: object
       properties:
@@ -7799,7 +7702,7 @@ components:
           type:
           - string
           - 'null'
-          maxLength: 32
+          maxLength: 255
         summary:
           type:
           - string
