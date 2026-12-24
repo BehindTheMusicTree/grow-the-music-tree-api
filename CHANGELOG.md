@@ -68,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Fix playable first-page timeouts in `GET /v1/library/songs/selection/` for large genres (BehindTheMusicTree/grow-the-music-tree-api#955): in pk order, pages and the `playback totals` predecessors look up each song's node instead of joining the whole selection, and counts keep the join. A `from` song in pk order now seeks on the primary key, on `library/songs/` too, instead of reading the song table from its start. The staging plan tool measures the selection reads (`--route selection`).
 - An artist's `tracksCount` and `playableTracksCount` include genreless songs (#934); `playableTracksCount` remains independent of the viewer's country and may differ from the viewer-filtered song list
 - Place anchoring previews follow the region map's navigation (`childIds` and `cityIds`) instead of every zone listed above a place, so a resolved place matches where the map puts it (#865).
 - Deleting a row of the frozen `regional_anchorings` curation list is refused with 400, like the other writes to it, so reversing migration `0221` finds its source rows (#915)
