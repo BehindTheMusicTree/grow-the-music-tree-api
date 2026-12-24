@@ -2,7 +2,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, NotRequired, TypedDict
 
 ADDITION_LABEL_COLUMN = "label"
 GLOBAL_ROOTS_LIST = "global_roots"
@@ -153,6 +153,13 @@ Source = Literal["wikidata", "musicbrainz", "gold", "geohistory"]
 """The pipeline consuming the list."""
 
 
+class CurationColumnSpec(TypedDict):
+    name: str
+    kind: str
+    optional: bool
+    choices: NotRequired[list[str]]
+
+
 @dataclass(frozen=True)
 class CurationList:
     source: Source
@@ -169,10 +176,12 @@ class CurationList:
     def has_reason(self) -> bool:
         return REASON_COLUMN in self.columns
 
-    def column_specs(self, list_name: str) -> tuple[dict[str, str | bool], ...]:
+    def column_specs(self, list_name: str) -> tuple[CurationColumnSpec, ...]:
         qids = qid_columns(list_name)
-        return tuple(
-            {
+        choices = COLUMN_CHOICES.get(list_name, {})
+
+        def spec(c: str) -> CurationColumnSpec:
+            result: CurationColumnSpec = {
                 "name": c,
                 "kind": "item_id"
                 if c in ITEM_ID_COLUMNS
@@ -189,8 +198,11 @@ class CurationList:
                 else "text",
                 "optional": is_optional_column(c, list_name) and c not in self.key,
             }
-            for c in self.columns
-        )
+            if c in choices:
+                result["choices"] = list(choices[c])
+            return result
+
+        return tuple(spec(c) for c in self.columns)
 
 
 def _item_list(description: str, *extra: str, source: Source = "wikidata") -> CurationList:
@@ -206,9 +218,9 @@ CURATION_LISTS: dict[str, CurationList] = {
         "wikidata",
         ("item_id",),
         ("item_id", "is_overview", ADDITION_LABEL_COLUMN, *PROVENANCE_COLUMNS),
-        "Genre nodes Wikidata lacks: a global parent (`LOCAL:` id, `is_overview` false) or a regional overview "
-        "(`LOCAL:` id or QID, `is_overview` true, label `music of ...`). Listed first so a CSV import declares an "
-        "item before the graph lists use it.",
+        "Genre nodes Wikidata lacks: global parents (`LOCAL:` id, `is_overview` false). Regional overview rows "
+        "(`is_overview` true) are legacy, kept editable and removable; new overviews come from `place_anchorings`. "
+        "Listed first so a CSV import declares an item before the graph lists use it.",
     ),
     "capitalized_words": CurationList(
         "wikidata",
@@ -228,7 +240,9 @@ CURATION_LISTS: dict[str, CurationList] = {
         "Genres kept global although a parent is regional; their own regional sources are ignored."
     ),
     "out_of_scope_genres": _item_list("Items that aren't a music genre at all (Wikidata misclassification), pruned."),
-    "overview_reclassifications": _item_list("Genre items reclassified as regional overview items."),
+    "overview_reclassifications": _item_list(
+        "Genre items reclassified as regional overview items; the item must be an existing Wikidata item."
+    ),
     "global_roots": _graph_list(
         ("item_id",),
         (),
@@ -249,10 +263,12 @@ CURATION_LISTS: dict[str, CurationList] = {
     "genre_merges": _graph_list(
         ("source_item_id", "target_item_id"),
         ("operation",),
-        "A node merged into another through the graph: the source's relations, display children and attributions "
-        "move to the target and the source is retired. `operation` is `replace` (the target takes the source's "
-        "stable id and the target's previous id redirects to it) or `merge` (the target keeps its id and the source's "
-        "id redirects to it).",
+        "A node merged into another through the graph: the source is retired, and with both operations its children, "
+        "other relations and attributions move to the target and the two scenes are united (different scenes fail). "
+        "`operation` chooses whose placement is kept (classification parents, display anchor and global root status; "
+        "the other's classification parents are dropped) and which stable id survives: with `merge` the target's (the "
+        "source's id redirects to it), with `replace` the source's (the target takes it and its previous id redirects "
+        "to it; a source absent from the graph leaves the target's placement).",
     ),
     "regional_overview_types": _graph_list(
         ("item_id",),

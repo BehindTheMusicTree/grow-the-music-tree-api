@@ -562,6 +562,31 @@ def find_place_anchor_errors(entries: models.QuerySet, list_name: str, parsed: P
     return {}
 
 
+MANUAL_OVERVIEW_ERROR = (
+    "Regional overviews are derived, not declared: anchor the genre on its place in place_anchorings instead (#864)"
+)
+
+
+def find_manual_overview_errors(entries: models.QuerySet, list_name: str, parsed: ParsedRow) -> dict[str, str]:
+    """Why a row would create a regional overview by hand; one already stored under the same key stays editable."""
+    if list_name not in ("genre_additions", "overview_reclassifications"):
+        return {}
+    stored = entries.filter(list_name=list_name, key=parsed.key).first()
+    if list_name == "overview_reclassifications":
+        if stored is not None or not parsed.key.startswith("LOCAL:"):
+            return {}
+        return {
+            "item_id": f"Only an existing Wikidata item can be reclassified as an overview. {MANUAL_OVERVIEW_ERROR}"
+        }
+    if parsed.values.get("is_overview"):
+        return {} if stored is not None and stored.values.get("is_overview") else {"is_overview": MANUAL_OVERVIEW_ERROR}
+    if stored is None and parsed.key.startswith(GENERATED_OVERVIEW_PREFIX):
+        return {
+            "item_id": f"{GENERATED_OVERVIEW_PREFIX}* ids are reserved for generated overviews. {MANUAL_OVERVIEW_ERROR}"
+        }
+    return {}
+
+
 def check_upsert(
     entries: models.QuerySet,
     list_name: str,
@@ -580,6 +605,9 @@ def check_upsert(
     anchor_errors = find_place_anchor_errors(entries, list_name, parsed)
     if anchor_errors:
         raise InvalidRow(anchor_errors)
+    overview_errors = find_manual_overview_errors(entries, list_name, parsed) if check_edges else {}
+    if overview_errors:
+        raise InvalidRow(overview_errors)
     conflict = find_exclusivity_conflict(entries, list_name, parsed.key)
     if conflict:
         raise InvalidRow(

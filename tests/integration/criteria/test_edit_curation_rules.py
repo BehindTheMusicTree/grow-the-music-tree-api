@@ -483,6 +483,25 @@ class TestAdminCreatedGenreAdoption(GenreTestCase):
         assert not Genre.objects.filter(_name="Orphan").exists()
         assert not CurationEntry.objects.filter(list_name="genre_additions", key="LOCAL:orphan").exists()
 
+    def test_create_region_named_genre_then_minted_outside_reserved_prefix(self):
+        response = self._post_genre(data={"name": "Region X", "parent": str(self.rock.uuid)})
+
+        assert response.status_code == status.HTTP_201_CREATED, response.content
+        assert Genre.objects.get(uuid=response.json()["uuid"]).wikidata_id == "LOCAL:genre-region-x"
+
+    def test_create_genre_named_region_with_slug_taken_then_never_reserved_suffix(self):
+        CurationEntry.objects.create(
+            list_name="genre_additions",
+            key="LOCAL:region",
+            values={"is_overview": False, "label": "X", "decision_id": "d", "decision_source": "s"},
+            reason="r",
+        )
+
+        response = self._post_genre(data={"name": "Region", "parent": str(self.rock.uuid)})
+
+        assert response.status_code == status.HTTP_201_CREATED, response.content
+        assert Genre.objects.get(uuid=response.json()["uuid"]).wikidata_id == "LOCAL:genre-region"
+
     def test_create_with_slug_taken_by_existing_genre_or_seeded_list_then_suffixed(self):
         self.model_fixture_factory.create_genre("Squatter", wikidata_id="LOCAL:lol-music")
         CurationEntry.objects.create(

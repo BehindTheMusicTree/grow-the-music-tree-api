@@ -752,15 +752,17 @@ class TestCase(AppTestCase):
         row = {**OVERVIEW_TYPE, "overview_type": "historical"}
 
         first = self._create(row, name)
-        self._create(
-            {
+        CurationEntry.objects.create(
+            list_name="genre_additions",
+            key="LOCAL:region-europe",
+            values={
                 "item_id": "LOCAL:region-europe",
                 "is_overview": True,
                 "label": "Europe",
                 **PROVENANCE,
                 "decision_id": "d-0",
             },
-            "genre_additions",
+            reason="testing",
         )
         local = self._create({**row, "item_id": "LOCAL:region-europe", "decision_id": "d-2"}, name)
         duplicate = self._create(row, name)
@@ -813,12 +815,14 @@ class TestCase(AppTestCase):
         assert [r["target_item_id"] for r in payload["edges"] if r["item_id"] == "LOCAL:french-dub"] == ["Q2"]
 
     def _declared_and_referenced_local(self):
-        declare = self._create(
-            {"item_id": "LOCAL:x", "is_overview": True, "label": "X", **PROVENANCE}, "genre_additions"
+        declare = CurationEntry.objects.create(
+            list_name="genre_additions",
+            key="LOCAL:x",
+            values={"item_id": "LOCAL:x", "is_overview": True, "label": "X", **PROVENANCE},
+            reason="testing",
         )
-        assert declare.status_code == status.HTTP_201_CREATED
         assert self._edge("Q1", "LOCAL:x").status_code == status.HTTP_201_CREATED
-        return declare.json()["uuid"]
+        return declare.uuid
 
     def test_delete_referenced_local_identity_then_rejected_and_kept(self):
         uuid = self._declared_and_referenced_local()
@@ -1005,7 +1009,7 @@ class TestCase(AppTestCase):
 
     def test_graph_lists_round_trip_and_validation(self):
         rows = {
-            "genre_additions": {"item_id": "LOCAL:x", "is_overview": True, "label": "X", **PROVENANCE},
+            "genre_additions": {"item_id": "LOCAL:x", "is_overview": False, "label": "X", **PROVENANCE},
             "global_roots": {"item_id": "Q1", **PROVENANCE},
         }
         for index, (name, row) in enumerate(rows.items()):
@@ -1237,6 +1241,114 @@ class TestCase(AppTestCase):
 
         with ThreadPoolExecutor(max_workers=1) as executor:
             assert executor.submit(try_lock_from_other_connection).result() is False
+
+
+class TestManualOverviewCreation(AppTestCase):
+    _entries_url = TestCase._entries_url
+    _entry_url = TestCase._entry_url
+    _create = TestCase._create
+
+    def _addition(self, item_id: str, is_overview: bool = True) -> CurationEntry:
+        return CurationEntry.objects.create(
+            list_name="genre_additions",
+            key=item_id,
+            values={
+                "item_id": item_id,
+                "is_overview": is_overview,
+                "label": "music of X",
+                "decision_id": f"d-{item_id}",
+                "decision_source": "gold",
+                "reason": "testing",
+            },
+            reason="testing",
+        )
+
+    def _declare(self, item_id: str, is_overview: bool):
+        return self._create(
+            {"item_id": item_id, "is_overview": is_overview, "label": "X", **PROVENANCE}, "genre_additions"
+        )
+
+    def _patch(self, entry: CurationEntry, row: dict):
+        return self.api_client.patch(
+            path=self._entry_url(entry.uuid, "genre_additions"), data={"row": row}, format="json"
+        )
+
+    def _counts(self) -> tuple[int, int]:
+        return CurationEntry.objects.count(), HistoryEntry.objects.count()
+
+    def _assert_refused(self, request, column: str) -> None:
+        counts = self._counts()
+
+        response = request()
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        assert "place_anchorings" in str(response.json())
+        assert f"'{column}': " in str(response.json()["details"])
+        assert self._counts() == counts
+
+    def test_create_local_overview_then_rejected(self):
+        self._assert_refused(lambda: self._declare("LOCAL:new", True), "is_overview")
+
+    def test_create_wikidata_overview_then_rejected(self):
+        self._assert_refused(lambda: self._declare("Q5", True), "is_overview")
+
+    def test_create_reserved_region_id_then_rejected(self):
+        self._assert_refused(lambda: self._declare("LOCAL:region-foo", True), "is_overview")
+        self._assert_refused(lambda: self._declare("LOCAL:region-foo", False), "item_id")
+
+    def test_flip_stored_genre_to_overview_then_rejected_and_unchanged(self):
+        entry = self._addition("LOCAL:x", is_overview=False)
+
+        self._assert_refused(lambda: self._patch(entry, {"is_overview": True}), "is_overview")
+
+        entry.refresh_from_db()
+        assert entry.values["is_overview"] is False
+
+    def test_rename_stored_overview_to_new_key_then_rejected_and_unchanged(self):
+        entry = self._addition("LOCAL:x")
+
+        self._assert_refused(lambda: self._patch(entry, {"item_id": "LOCAL:y"}), "is_overview")
+
+        entry.refresh_from_db()
+        assert entry.key == "LOCAL:x"
+
+    def test_edit_stored_overview_then_accepted(self):
+        entry = self._addition("LOCAL:x")
+
+        response = self._patch(entry, {"label": "music of Y", "reason": "better"})
+
+        assert response.status_code == status.HTTP_200_OK, response.content
+
+    def test_stored_overview_then_listed_exported_and_deletable(self):
+        entry = self._addition("LOCAL:x")
+
+        listed = self.api_client.get(path=self._entries_url("genre_additions")).json()
+        export = self.api_client.get(path=reverse("curation-export")).json()
+        deleted = self.api_client.delete(path=self._entry_url(entry.uuid, "genre_additions"))
+
+        assert str(entry.uuid) in str(listed)
+        assert "LOCAL:x" in str(export["genre_additions"])
+        assert deleted.status_code == status.HTTP_204_NO_CONTENT
+
+    def test_reclassify_new_local_id_then_rejected(self):
+        self._assert_refused(
+            lambda: self._create({"item_id": "LOCAL:x", "reason": "testing"}, "overview_reclassifications"), "item_id"
+        )
+
+    def test_reclassify_wikidata_item_then_accepted(self):
+        response = self._create({"item_id": "Q5", "reason": "testing"}, "overview_reclassifications")
+
+        assert response.status_code == status.HTTP_201_CREATED, response.content
+
+    def test_create_ordinary_genre_then_accepted(self):
+        assert self._declare("LOCAL:new", False).status_code == status.HTTP_201_CREATED
+
+    def test_upsert_relabelling_stored_overview_then_updated(self):
+        entry = self._addition("LOCAL:x")
+
+        result = CurationEntry.objects.upsert("genre_additions", {**entry.row, "label": "music of Y"}, actor=None)
+
+        assert result == "updated"
 
 
 class TestEssentialSongsApply(AppTestCase):

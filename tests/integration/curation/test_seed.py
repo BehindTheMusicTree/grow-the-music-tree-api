@@ -84,6 +84,20 @@ class TestCase(AppTestCase):
             with pytest.raises(CommandError, match="Frozen: use place_anchorings"):
                 call_command("import_curation_csvs", str(directory), stdout=StringIO())
 
+    def test_import_command_rejects_new_overview(self):
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d)
+            for path in SEED_DIR.glob("*.csv"):
+                shutil.copy(path, directory)
+            with (directory / "genre_additions.csv").open("a", encoding="utf-8") as f:
+                f.write("LOCAL:new-overview,true,music of X,d-new,gold,testing\n")
+            total = CurationEntry.objects.count()
+
+            with pytest.raises(CommandError, match="place_anchorings"):
+                call_command("import_curation_csvs", str(directory), stdout=StringIO())
+
+        assert CurationEntry.objects.count() == total
+
     def test_import_command_bad_row_then_error_and_rollback(self):
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)
