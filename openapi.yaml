@@ -7008,6 +7008,21 @@ components:
           readOnly: true
           description: Unique direct links in the ancestry, from parent to child.
             Empty for a root; order is not significant.
+        locations:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreLocation'
+          readOnly: true
+          description: The genre's own geographic facts in the last published graph,
+            sorted by (kind, placeId). Never those of a parent.
+        regions:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreRegion'
+          readOnly: true
+          description: Regions the genre belongs to in the last published graph, its
+            own or else inherited from its parents, sorted by (name, uuid). Empty
+            for a global genre or a region overview.
         catalogue:
           allOf:
           - $ref: '#/components/schemas/GenreTreeCatalogue'
@@ -7021,8 +7036,10 @@ components:
       - criteriaPlaylist
       - essentialSongs
       - isOverview
+      - locations
       - name
       - parent
+      - regions
       - root
       - side
       - summary
@@ -7185,6 +7202,30 @@ components:
       - youtubeUnplayableReason
       - youtubeVideo
       - youtubeVideoId
+    GenreLocation:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/GenreLocationKindEnum'
+        placeId:
+          type: string
+          description: Place identifier; it may be absent from the region map.
+        sources:
+          type: array
+          items:
+            type: string
+      required:
+      - kind
+      - placeId
+      - sources
+    GenreLocationKindEnum:
+      enum:
+      - origin
+      - anchor
+      type: string
+      description: |-
+        * `origin` - origin
+        * `anchor` - anchor
     GenreMergeOverview:
       type: object
       properties:
@@ -7583,6 +7624,21 @@ components:
           - 'null'
         side:
           $ref: '#/components/schemas/CriteriaSide'
+    GenreRegion:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+        isInherited:
+          type: boolean
+          description: False when the genre has its own membership of the region.
+      required:
+      - isInherited
+      - name
+      - uuid
     GenreRelative:
       type: object
       description: A genre's parent or child, flagged when it is a regional overview.
@@ -13670,6 +13726,28 @@ components:
         rationale:
           type: string
           minLength: 1
+    GenreGraph_location:
+      type: object
+      additionalProperties: false
+      required:
+      - kind
+      - placeId
+      - sources
+      properties:
+        kind:
+          enum:
+          - origin
+          - anchor
+        placeId:
+          type: string
+          pattern: ^(Q[1-9][0-9]*(@-?[1-9][0-9]*)?|[a-z0-9]{4}[0-9]{4})(?![\s\S])
+        sources:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
     GenreGraph_node:
       type: object
       required:
@@ -13691,6 +13769,11 @@ components:
           $ref: '#/components/schemas/GenreGraph_identity'
         place:
           $ref: '#/components/schemas/GenreGraph_place'
+        locations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/GenreGraph_location'
         side:
           type: string
           enum:
@@ -13749,6 +13832,9 @@ components:
         then:
           required:
           - isUmbrella
+          not:
+            required:
+            - locations
       - if:
           properties:
             isOverview:

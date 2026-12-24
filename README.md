@@ -164,6 +164,15 @@ An admin can queue an artists-only recovery with `POST /v1/pipeline/runs/` and `
 
 `GET /v1/genres/{uuid}/` includes `ancestorEdges`: unique direct links `{parentUuid, childUuid}` in the ancestry of the requested genre. Both UUIDs refer to the current genre or an entry in `ascendants`. A root has no edges, and edge order has no meaning. `parent` still gives the display parent, and `ascendants[].degree` still gives the shortest distance, not a path.
 
+### Genre locations and regions
+
+Genre detail responses (`GET /v1/genres/{uuid}/`, `by-tmt-id` and the writes returning a genre) include two lists, both reflecting the last published graph, not curation rows awaiting an export:
+
+- `locations`: the genre's own geographic facts, `{kind, placeId, sources}` with `kind` `origin` or `anchor`, sorted by (`kind`, `placeId`). A parent's facts are never listed. A `placeId` may be absent from the region map.
+- `regions`: the region overviews the genre belongs to, `{uuid, name, isInherited}`, sorted by (name, uuid). `isInherited` is false when the genre has its own membership of the region. Empty for a global genre or an overview.
+
+The graph import accepts `locations` on non-overview nodes; they have no effect on the trees. Send them to an environment only once it runs this version, and re-import a graph without them before rolling back to an earlier one. Rolling back the image alone leaves the derived `grow_genre_region` table stale, and its foreign keys block deleting the genres it references (the older image does not know the table): run `migrate grow 0226` with the new image first, which drops both tables.
+
 ### Stable genre id (`tmtId`)
 
 Each reference genre has a `tmtId` (`tmtg_` + 10 Crockford characters, e.g. `tmtg_zs7ty43dt0`), minted by the graph import from the genre's identity (`LOCAL:` or Wikidata QID). It is read-only for clients: `criteria`, `genre` and search payloads carry it, and `GET genres/by-tmt-id/{tmt_id}/` returns the genre, following the redirect of an absorbed id (404 otherwise). A genre that absorbed another can't be deleted while that redirect holds (400). It outlives the item id: a rename keeps it; a `LOCAL:` identity replaced alone by an existing Wikidata item hands its id over, and that item's former id then redirects to it; any other merge of two existing items keeps the target's id and redirects the source's (`grow/genre_graph/tmt_ids.py`).

@@ -130,6 +130,46 @@ class TestCriteriaDetail(GenreTestCase):
         assert genre["parent"] == {"uuid": str(brittany.uuid), "name": "Music of Brittany", "isOverview": True}
         assert get(chanson)["parent"]["isOverview"] is True
 
+    def test_detail_regions_of_own_inherited_global_and_overview_genres(self):
+        france = self.model_fixture_factory.create_genre("Music of France", tree_name="regional")
+        chanson = self.model_fixture_factory.create_genre("Chanson", parent=france, tree_name="regional")
+        realiste = self.model_fixture_factory.create_genre("Chanson realiste", parent=chanson, tree_name="regional")
+        rock = self.model_fixture_factory.create_genre("Rock")
+        install_song_graph(
+            {france: [], chanson: [], realiste: [], rock: []},
+            classifications=[(realiste, chanson)],
+            node_overrides={france: {"isOverview": True}},
+            regional={chanson: france},
+        )
+
+        def regions(genre):
+            response = self.api_client.get(reverse("genre-detail", kwargs={"pk": genre.uuid}))
+            assert response.status_code == 200
+            return response.json()["regions"]
+
+        region = {"uuid": str(france.uuid), "name": "Music of France"}
+        assert regions(chanson) == [{**region, "isInherited": False}]
+        assert regions(realiste) == [{**region, "isInherited": True}]
+        assert regions(rock) == []
+        assert regions(france) == []
+
+    def test_detail_regions_are_sorted_by_name(self):
+        france = self.model_fixture_factory.create_genre("Music of France", tree_name="regional")
+        brittany = self.model_fixture_factory.create_genre("Music of Brittany", tree_name="regional")
+        realiste = self.model_fixture_factory.create_genre("Chanson realiste", tree_name="regional")
+        install_song_graph(
+            {france: [], brittany: [], realiste: []},
+            relations=[(realiste, france, "classification"), (realiste, brittany, "classification")],
+            node_overrides={france: {"isOverview": True}, brittany: {"isOverview": True}},
+        )
+
+        regions = self.api_client.get(reverse("genre-detail", kwargs={"pk": realiste.uuid})).json()["regions"]
+
+        assert [(region["name"], region["isInherited"]) for region in regions] == [
+            ("Music of Brittany", False),
+            ("Music of France", False),
+        ]
+
     def test_detail_lineage_of_a_genre_unknown_to_the_graph_is_its_display_parent(self):
         parent = self.model_fixture_factory.create_genre("Parent")
         other = self.model_fixture_factory.create_genre("Other")

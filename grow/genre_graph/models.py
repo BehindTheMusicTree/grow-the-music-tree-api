@@ -49,3 +49,36 @@ class GenreClosure(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["playlist", "scope", "descendant"], name="genre_closure_unique"),
         ]
+
+
+class GenreLocation(models.Model):
+    """A direct geographic fact of the published graph about one canonical genre, projected at publication."""
+
+    KINDS = [("origin", "origin"), ("anchor", "anchor")]
+
+    # The unique constraint, led by the genre, indexes it.
+    genre = models.ForeignKey(
+        settings.CRITERIA_MODEL, on_delete=models.CASCADE, related_name="locations", db_index=False
+    )
+    kind = models.CharField(max_length=16, choices=KINDS)
+    place_id = models.CharField(max_length=255)
+    sources = models.JSONField()
+
+    class Meta:
+        db_table = "grow_genre_location"
+        constraints = [models.UniqueConstraint(fields=["genre", "kind", "place_id"], name="genre_location_unique")]
+
+
+class GenreRegion(models.Model):
+    """A region overview a canonical genre belongs to in the published graph, projected at publication."""
+
+    # The unique constraint, led by the genre, indexes it.
+    genre = models.ForeignKey(
+        settings.CRITERIA_MODEL, on_delete=models.CASCADE, related_name="region_links", db_index=False
+    )
+    region = models.ForeignKey(settings.CRITERIA_MODEL, on_delete=models.CASCADE, related_name="+")
+    is_inherited = models.BooleanField()
+
+    class Meta:
+        db_table = "grow_genre_region"
+        constraints = [models.UniqueConstraint(fields=["genre", "region"], name="genre_region_unique")]

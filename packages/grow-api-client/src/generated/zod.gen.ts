@@ -59,6 +59,8 @@ export { zGenreCataloguePlaylist } from './zod/zGenreCataloguePlaylist.js';
 export { zGenreEdgeActionEnum } from './zod/zGenreEdgeActionEnum.js';
 export { zGenreExclude } from './zod/zGenreExclude.js';
 export { zGenreGraphMergeResult } from './zod/zGenreGraphMergeResult.js';
+export { zGenreLocationKindEnum } from './zod/zGenreLocationKindEnum.js';
+export { zGenreLocation } from './zod/zGenreLocation.js';
 export { zGenreMergeOverview } from './zod/zGenreMergeOverview.js';
 export { zGenreNameConflictName } from './zod/zGenreNameConflictName.js';
 export { zGenreNameConflictValidate } from './zod/zGenreNameConflictValidate.js';
@@ -67,6 +69,7 @@ export { zGenreOverviewMergeRowCount } from './zod/zGenreOverviewMergeRowCount.j
 export { zGenreOverviewMergeCounts } from './zod/zGenreOverviewMergeCounts.js';
 export { zGenrePost } from './zod/zGenrePost.js';
 export { zGenrePut } from './zod/zGenrePut.js';
+export { zGenreRegion } from './zod/zGenreRegion.js';
 export { zGenreRelative } from './zod/zGenreRelative.js';
 export { zGenreRootRoleEnum } from './zod/zGenreRootRoleEnum.js';
 export { zGenreRoot } from './zod/zGenreRoot.js';
@@ -255,6 +258,7 @@ export { zSynthesizedOverviewAlerts } from './zod/zSynthesizedOverviewAlerts.js'
 export { zGenreGraphIdentity } from './zod/zGenreGraphIdentity.js';
 export { zGenreGraphPlace } from './zod/zGenreGraphPlace.js';
 export { zGenreGraphProvenance } from './zod/zGenreGraphProvenance.js';
+export { zGenreGraphLocation } from './zod/zGenreGraphLocation.js';
 export { zGenreGraphNode } from './zod/zGenreGraphNode.js';
 export { zGenreGraphRelation } from './zod/zGenreGraphRelation.js';
 export { zGenreGraphGlobalRoot } from './zod/zGenreGraphGlobalRoot.js';
@@ -368,6 +372,9 @@ export { zGrowResponseCriteriaRoot } from './zod/zGrowResponseCriteriaRoot.js';
 export { zGrowResponseGenreCataloguePlaylist } from './zod/zGrowResponseGenreCataloguePlaylist.js';
 export { zGrowResponseTrackWithoutAlbumPlaylistGenre } from './zod/zGrowResponseTrackWithoutAlbumPlaylistGenre.js';
 export { zGrowResponseGenreAncestorEdge } from './zod/zGrowResponseGenreAncestorEdge.js';
+export { zGrowResponseGenreLocationKindEnum } from './zod/zGrowResponseGenreLocationKindEnum.js';
+export { zGrowResponseGenreLocation } from './zod/zGrowResponseGenreLocation.js';
+export { zGrowResponseGenreRegion } from './zod/zGrowResponseGenreRegion.js';
 export { zGrowResponseGenreDetailed } from './zod/zGrowResponseGenreDetailed.js';
 export { zGrowResponseHistoryEntryDetailed } from './zod/zGrowResponseHistoryEntryDetailed.js';
 export { zGrowResponseGenreLinkSuggestion } from './zod/zGrowResponseGenreLinkSuggestion.js';
@@ -379,6 +386,7 @@ export { zGrowResponseGenreOverviewMergeCounts } from './zod/zGrowResponseGenreO
 export { zGrowResponseCriteriaOverview } from './zod/zGrowResponseCriteriaOverview.js';
 export { zGrowResponseGenreGraphIdentity } from './zod/zGrowResponseGenreGraphIdentity.js';
 export { zGrowResponseGenreGraphPlace } from './zod/zGrowResponseGenreGraphPlace.js';
+export { zGrowResponseGenreGraphLocation } from './zod/zGrowResponseGenreGraphLocation.js';
 export { zGrowResponseGenreGraphNode } from './zod/zGrowResponseGenreGraphNode.js';
 export { zGrowResponseGenreGraphProvenance } from './zod/zGrowResponseGenreGraphProvenance.js';
 export { zGrowResponseGenreGraphRelation } from './zod/zGrowResponseGenreGraphRelation.js';
@@ -493,6 +501,7 @@ export { zFullImportRunCreateRequestModeEnumWritable } from './zod/zFullImportRu
 export { zGenreCataloguePlaylistWritable } from './zod/zGenreCataloguePlaylistWritable.js';
 export { zGenreDetailedWritable } from './zod/zGenreDetailedWritable.js';
 export { zGenreEdgeActionEnumWritable } from './zod/zGenreEdgeActionEnumWritable.js';
+export { zGenreLocationKindEnumWritable } from './zod/zGenreLocationKindEnumWritable.js';
 export { zGenrePlaylistDetailedWritable } from './zod/zGenrePlaylistDetailedWritable.js';
 export { zGenreRootRoleEnumWritable } from './zod/zGenreRootRoleEnumWritable.js';
 export { zHealthCheckEntryStatusEnumWritable } from './zod/zHealthCheckEntryStatusEnumWritable.js';
@@ -621,6 +630,7 @@ export { zGrowResponseGenreDetailedWritable } from './zod/zGrowResponseGenreDeta
 export { zGrowResponseCriteriaAscendantWritable } from './zod/zGrowResponseCriteriaAscendantWritable.js';
 export { zGrowResponseGenreCataloguePlaylistWritable } from './zod/zGrowResponseGenreCataloguePlaylistWritable.js';
 export { zGrowResponseTrackWithoutAlbumPlaylistGenreWritable } from './zod/zGrowResponseTrackWithoutAlbumPlaylistGenreWritable.js';
+export { zGrowResponseGenreLocationKindEnumWritable } from './zod/zGrowResponseGenreLocationKindEnumWritable.js';
 export { zGrowResponseHistoryEntryDetailedWritable } from './zod/zGrowResponseHistoryEntryDetailedWritable.js';
 export { zGrowResponseGenreLinkSuggestionWritable } from './zod/zGrowResponseGenreLinkSuggestionWritable.js';
 export { zGrowResponseCriteriaOverviewWritable } from './zod/zGrowResponseCriteriaOverviewWritable.js';
