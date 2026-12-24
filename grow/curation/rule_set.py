@@ -92,6 +92,8 @@ def known_kinds(entries: models.QuerySet, items: Iterable[str]) -> dict[str, str
 def known_global_genres(entries: models.QuerySet, items: Iterable[str]) -> set[str]:
     """The items among `items` that are global genres, in the live tree or in a global curation list."""
     items = set(items)
+    if not items:
+        return set()
     listed = entries.filter(list_name__in=(*GLOBAL_GENRE_LISTS, ADDITIONS_LIST), key__in=items)
     return _global_genres(items, listed.values_list("list_name", "key", "values"))
 
@@ -124,11 +126,12 @@ def global_root_items(entries: models.QuerySet) -> set[str]:
 
 
 def find_root_parent_conflicts(
-    roots: set[str], entries: models.QuerySet, edges: Iterable[GenreEdgeRule]
+    roots: set[str], entries: models.QuerySet, edges: Iterable[GenreEdgeRule], *, kinds: dict[str, str] | None = None
 ) -> list[Violation]:
     """An accepted global root that a rule also classifies under a genre: it is a root or a child, not both."""
     asserts = [e for e in _classification_asserts(edges) if e.item_id in roots]
-    kinds = known_kinds(entries, {e.target_item_id for e in asserts})
+    if kinds is None:
+        kinds = known_kinds(entries, {e.target_item_id for e in asserts})
     parented = sorted({e.item_id for e in asserts if kinds.get(e.target_item_id) != "overview"})
     return [
         Violation(
