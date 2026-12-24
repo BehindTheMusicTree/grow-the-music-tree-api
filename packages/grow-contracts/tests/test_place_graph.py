@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from the_music_tree_grow_contracts import place_graph_parts
+from the_music_tree_grow_contracts.vectors import load_overview_path_vectors
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PERF_INDEX = REPO_ROOT / "perf" / "fixtures" / "region_map_index.json.gz"
@@ -14,6 +15,7 @@ def _v1_region(region_id: str, **overrides) -> dict:
         "id": region_id,
         "kind": "admin_unit",
         "parentId": "world",
+        "childIds": [],
         "zoneIds": [],
         "cityIds": [],
         "overviewItemId": None,
@@ -23,13 +25,19 @@ def _v1_region(region_id: str, **overrides) -> dict:
     return region
 
 
-def test_version_1_edges_follow_the_data_rule():
+def test_version_1_edges_come_from_the_navigation():
     index = {
         "regions": [
-            _v1_region("Q1", kind="country", overviewItemId="Q900", genres=[{"itemId": "Q50", "relation": "regional"}]),
+            _v1_region(
+                "Q1",
+                kind="country",
+                overviewItemId="Q900",
+                childIds=["Q2", "Q4"],
+                genres=[{"itemId": "Q50", "relation": "regional"}],
+            ),
             _v1_region("Q2", parentId="Q1", zoneIds=["Q9"]),
-            _v1_region("Q9", kind="zone", parentId=None, zoneIds=["Q9"]),
-            _v1_region("Q3", kind="city", parentId=None, zoneIds=[]),
+            _v1_region("Q9", kind="zone", parentId=None, childIds=["Q2"]),
+            _v1_region("Q3", kind="city", parentId="Q4"),
             _v1_region("Q4", parentId="Q1", cityIds=["Q3"], genres=[{"itemId": "Q51", "relation": "tradition"}]),
         ]
     }
@@ -38,13 +46,21 @@ def test_version_1_edges_follow_the_data_rule():
 
     assert parts.edges == (
         ("Q2", "Q1", None, None),
-        ("Q2", "Q9", None, None),
         ("Q4", "Q1", None, None),
+        ("Q2", "Q9", None, None),
         ("Q3", "Q4", None, None),
     )
     assert parts.overviews == {"Q1": "Q900"}
     assert parts.listed_genres == {"Q50": frozenset({"Q1"})}
     assert parts.spans["Q1"] == (None, None)
+
+
+def test_version_1_nested_zones_give_immediate_parents_only():
+    case = next(case for case in load_overview_path_vectors()["cases"] if case["id"] == "nested-zones")
+
+    edges = place_graph_parts(case["index"]).edges
+
+    assert [[child, parent] for child, parent, _, _ in edges] == case["expectedEdges"]
 
 
 def test_version_2_keeps_dated_parents_and_drops_the_world():
