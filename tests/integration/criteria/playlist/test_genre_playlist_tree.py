@@ -22,6 +22,7 @@ TRACKED_TABLES = {
     import_module("grow.migrations.0227_genre_classification_edge_types").TABLE,
 }
 TREE_PATH = reverse("genre-playlist-list") + "tree/"
+LIST_ONLY_CRITERIA_FIELDS = ("summary", "classificationParents", "classificationRoot")
 # Read by the tree but deliberately untriggered, with the reason.
 UNTRACKED_READS = {
     "grow_genre_membership_count": "derived from tracked membership sources in migration 0108",
@@ -97,11 +98,9 @@ class TestCase(AppTestCase):
             expected = listed.json()["results"]
             for row in expected:
                 if row["criteria"] is not None:
-                    row["criteria"].pop("summary")
+                    for field in LIST_ONLY_CRITERIA_FIELDS:
+                        row["criteria"].pop(field)
             assert [{k: v for k, v in row.items() if k != "songsCount"} for row in tree.json()] == expected
-            for row in tree.json():
-                if row["criteria"] is not None:
-                    assert "summary" not in row["criteria"]
 
     def test_tree_lists_every_graph_parent_as_primary(self):
         metal = self.model_fixture_factory.create_genre("Metal", tree_name="regional")
