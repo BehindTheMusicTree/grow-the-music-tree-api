@@ -77,16 +77,34 @@ def parent_rows(queryset):
     return queryset.annotate(parent_name=Cast("parent___name", CharField()))
 
 
-def root_rows(criteria_ids=None):
-    """Rows `(genre, root name, root)` of the closures of the declared roots, for `criteria_ids` (every genre when
-    None): the unique index of the closures leads with the root's playlist."""
-    queryset = GenreClosure.objects.filter(
+def root_closures():
+    """The closures of the declared roots: the unique index of the closures leads with the root's playlist."""
+    return GenreClosure.objects.filter(
         scope=CLASSIFICATION_SCOPE,
         playlist__criteria_id__in=GenreClassificationRoot.objects.values("genre_id"),
     )
+
+
+def root_rows(criteria_ids=None):
+    """Rows `(genre, root name, root)` of the closures of the declared roots, for `criteria_ids` (every genre when
+    None)."""
+    queryset = root_closures()
     if criteria_ids is not None:
         queryset = queryset.filter(descendant_id__in=criteria_ids)
     return queryset.annotate(root_name=Cast("ancestor___name", CharField()))
+
+
+def unique_roots(pairs: Iterable[tuple[UUID, UUID]]) -> dict[UUID, UUID]:
+    """The root of each genre reached by exactly one, from `(genre, root)` pairs."""
+    reached: dict[UUID, set[UUID]] = {}
+    for genre, root in pairs:
+        reached.setdefault(genre, set()).add(root)
+    # A declared root is its own root, whatever else reaches it.
+    return {
+        genre: genre if genre in roots else next(iter(roots))
+        for genre, roots in reached.items()
+        if genre in roots or len(roots) == 1
+    }
 
 
 def build_links(parents: Iterable[tuple], roots: Iterable[tuple]) -> ClassificationLinks:
@@ -94,15 +112,11 @@ def build_links(parents: Iterable[tuple], roots: Iterable[tuple]) -> Classificat
     typed: dict[UUID, list[dict]] = {}
     for child, name, parent, edge_type in sorted(parents, key=lambda row: (row[1], row[2])):
         typed.setdefault(child, []).append({"uuid": parent, "name": name, "type": edge_type})
-    reached: dict[UUID, dict[UUID, str]] = {}
+    pairs, names = [], {}
     for genre, name, root in roots:
-        reached.setdefault(genre, {})[root] = name
-    unique = {}
-    for genre, names in reached.items():
-        # A declared root is its own root, whatever else reaches it.
-        root = genre if genre in names else next(iter(names)) if len(names) == 1 else None
-        if root is not None:
-            unique[genre] = {"uuid": root, "name": names[root]}
+        pairs.append((genre, root))
+        names[root] = name
+    unique = {genre: {"uuid": root, "name": names[root]} for genre, root in unique_roots(pairs).items()}
     return ClassificationLinks(
         typed,
         {child: [{"uuid": p["uuid"], "name": p["name"]} for p in links] for child, links in typed.items()},
@@ -134,3 +148,10 @@ def primary_parents() -> dict[UUID, list[dict]]:
     """The parents of every genre in the shape of the deprecated field, without reading the closures of the roots."""
     rows = parent_rows(GenreClassificationParent.objects.all())
     return build_links(rows.values_list("child_id", "parent_name", "parent_id", "type"), []).primary_parents
+
+
+def classification_ids() -> tuple[list[tuple[UUID, UUID, str]], dict[UUID, UUID]]:
+    """Every `(parent, child, type)` edge and the unique root of each genre, by id: the genre tree serves thousands of
+    both and names neither."""
+    edges = GenreClassificationParent.objects.values_list("parent_id", "child_id", "type")
+    return list(edges), unique_roots(root_closures().values_list("descendant_id", "ancestor_id"))

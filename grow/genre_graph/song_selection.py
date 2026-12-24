@@ -8,7 +8,7 @@ from the_music_tree_genre_kit.criteria.selection.coverage import parse_coverage
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GenreGraphNode, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions
 
-from grow.genre_graph.parents import classification_links
+from grow.genre_graph.parents import classification_ids
 from grow.genre_graph.selection import require_reference_graph, select_songs, selected_node_ids
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable, projected_selection_counts
@@ -199,20 +199,16 @@ def genre_tree(revision):
         )
     )
     nodes = {row["uuid"]: row for row in rows}
-    links = classification_links()
+    classified, roots = classification_ids()
     edges: dict[tuple, str | None] = {
-        (parent["uuid"], child): parent["type"]
-        for child, parents in links.parents.items()
-        if child in nodes
-        for parent in parents
-        if parent["uuid"] in nodes
+        (parent, child): edge_type for parent, child, edge_type in classified if parent in nodes and child in nodes
     }
     for row in nodes.values():
         parent = row.pop("parent_id")
         row["display_parent_id"] = parent if parent in nodes else None
         row["name"] = row.pop("_name")
-        root = links.roots.get(row["uuid"])
-        row["classification_root_id"] = root["uuid"] if root and root["uuid"] in nodes else None
+        root = roots.get(row["uuid"])
+        row["classification_root_id"] = root if root in nodes else None
         # An edge of the display tree alone has no type: the published graph does not classify the genre under it.
         if row["display_parent_id"] is not None:
             edges.setdefault((parent, row["uuid"]), None)
