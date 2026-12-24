@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Adds `PRUNING_LISTS`: `EXCLUSIVE_LISTS` plus `umbrella_non_stylistic_genres`, the lists whose items the pipeline drops from the genre trees. No schema change.
+- Adds the `places` schema (`places.json`, `identifier` and `placeId`) and `places_errors`: the places the pipeline accepts as genre origins, sent optionally with a region map import.
 - Breaking for a strict consumer: `curation_export` carries a new required list `genre_origins` (`item_id, place_id, reason`, keyed by `item_id` and `place_id`): the places where a genre was born, replacing its country of origin claims.
 - `genre_additions` and `overview_reclassifications` descriptions: regional overview rows are legacy and a reclassified item must be an existing Wikidata item. No schema change.
 - `CurationList.column_specs` returns `CurationColumnSpec` dicts, with `choices` on the columns with a closed value set. The `genre_merges` description states the placement rule of the Gold stage.
