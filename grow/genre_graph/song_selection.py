@@ -35,13 +35,18 @@ def _reject_genreless_selection(coverage, subgenres):
         raise ValidationError({"subgenres": "Genreless has no subgenres."})
 
 
-def select_genre_songs(songs, *, genre, coverage, subgenres):
+def select_genre_songs(songs, *, genre, coverage, subgenres, pk_page: bool = False):
     if genre is None:
         require_reference_graph()
         _reject_genreless_selection(coverage, subgenres)
         return songs.exclude(pk__in=effective_attributions(key=DATASET_KEY).values("track_id"))
     return select_songs(
-        songs, genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres, use_legacy_size=False
+        songs,
+        genre_id=genre,
+        coverage=parse_coverage(coverage),
+        subgenres=subgenres,
+        use_legacy_size=False,
+        pk_page=pk_page,
     )
 
 
@@ -75,7 +80,9 @@ def playback_total(songs, *, genre: UUID, coverage, subgenres, country, anchor: 
         return playable
     predecessors = list(
         with_region_status(
-            select_genre_songs(songs.filter(pk__lt=anchor), genre=genre, coverage=coverage, subgenres=subgenres),
+            select_genre_songs(
+                songs.filter(pk__lt=anchor), genre=genre, coverage=coverage, subgenres=subgenres, pk_page=True
+            ),
             country,
         )
         .filter(attemptable(country))

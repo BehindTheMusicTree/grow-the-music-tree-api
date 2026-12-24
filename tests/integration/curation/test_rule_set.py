@@ -504,7 +504,7 @@ class TestOverviewKindFromGraph(AppTestCase):
         assert _kinds() == ["local_kind"]
 
     def test_no_stored_graph_then_no_graph_kinds(self):
-        assert reference_overview_flags() == {}
+        assert reference_overview_flags({OVERVIEW_A}) == {}
         _edge("classification", OVERVIEW_A, OVERVIEW_B)
 
         assert _kinds() == []
@@ -512,7 +512,7 @@ class TestOverviewKindFromGraph(AppTestCase):
     def test_stored_graph_then_flags_cover_active_nodes_only(self):
         _store_contract_6_graph()
 
-        flags = reference_overview_flags()
+        flags = reference_overview_flags({OVERVIEW_A, GRAPH_GENRE})
 
         assert flags[OVERVIEW_A] is True
         assert flags[GRAPH_GENRE] is False
@@ -522,7 +522,7 @@ class TestOverviewKindFromGraph(AppTestCase):
         GenreGraphDataset.objects.filter(pk=DATASET_KEY).update(contract_version=5)
 
         with pytest.raises(GraphValidationError):
-            reference_overview_flags()
+            reference_overview_flags({OVERVIEW_A})
 
 
 class TestIso3166QidViolations(AppTestCase):

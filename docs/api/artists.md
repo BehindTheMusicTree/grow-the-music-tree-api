@@ -38,6 +38,7 @@ Reads are public. The import endpoints take the `X-API-Key` header (`PIPELINE_AP
   "memberOf": [],
   "albums": [{"uuid": "…", "name": "OK Computer", "year": "1997", "primaryType": "Album", "secondaryTypes": []}],
   "tracksCount": 42,
+  "playableTracksCount": 13,
   "createdOn": "…",
   "updatedOn": "…"
 }
@@ -50,7 +51,7 @@ Reads are public. The import endpoints take the `X-API-Key` header (`PIPELINE_AP
 (the artist's area, used when there is no begin area). `kind` is the MusicBrainz area type, lowercased (`country`,
 `subdivision`, `city`…), `null` when the area has no type. `wikidataId`, `longitude`/`latitude` and `regionId` (the region map's id, for `/map?region=`)
 are each `null` when unknown. `regionId` is also `null` when the latest region map does not draw that region, so `/map?region=` always resolves.
-`tracksCount` counts the songs with a genre, the ones the library lists.
+`tracksCount` includes all of the artist's songs, including songs without a genre. `playableTracksCount` counts songs with a YouTube video and no stored unplayable reason. It is independent of the viewer's country, so it can exceed the viewer-filtered `library/songs/?artist=<uuid>&playable=true` total when regional restrictions apply.
 
 #### Genre counts
 

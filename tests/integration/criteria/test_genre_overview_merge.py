@@ -167,20 +167,6 @@ class TestCase(AppTestCase):
 
         assert response.status_code == status.HTTP_200_OK, response.content
 
-    def test_alias_of_generated_overview_without_wikidata_id_then_400(self):
-        self._install()
-        Genre.objects.filter(pk=self.source.pk).update(wikidata_id=None)
-
-        response = self.api_client.post(
-            reverse("genre-alias-of", kwargs={"pk": self.source.uuid}),
-            {"target": str(self.target.uuid)},
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
-        assert "merge-overview" in response.content.decode()
-        assert not CurationEntry.objects.filter(list_name__in=["genre_merges", "genre_alias"]).exists()
-
     def test_merge_overview_target_retired_while_waiting_then_400(self):
         self._install()
         self._alert(candidateItemIds=[TARGET])

@@ -100,7 +100,7 @@ def test_genre_operations_have_typed_responses(schema):
     assert "patch" not in paths["/v1/genres/{uuid}/"]
     assert "202" in paths["/v1/genres/graph/import-runs/"]["post"]["responses"]
     assert "409" in paths["/v1/genres/graph/import-runs/"]["post"]["responses"]
-    for path in ("/v1/genres/graph/", "/v1/genres/{uuid}/alias-of/"):
+    for path in ("/v1/genres/graph/", "/v1/genres/{uuid}/merge-overview/"):
         assert paths[path], path
     legacy = ("/v1/genres/tree/import/", "/v1/genres/selection-tree/", "/v1/tags/tree/", "/v1/tags/tree/import/")
     assert not set(legacy) & set(paths)

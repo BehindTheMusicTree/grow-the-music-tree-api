@@ -178,7 +178,7 @@ The guarantee has limits. The pipelines emit retirements only for generated over
 
 Run responses include nullable `stepTelemetry`. For a full run, the launcher may send it in a heartbeat or terminal PATCH. The first update supplies a `variant` (`bronze_only` or `split_silver`). Each supplied `foreground` or `wikidata` array replaces that chain with its current snapshot. Entries hold `stage`, `startedAt`, `finishedAt` (null while running) and `state` (`running`, `succeeded`, `failed` or `cancelled`). A supplied `wikidataRetry` describes the last WDQS retry with `attempt`, `reason` and nullable `httpStatus`. Send null to clear it. Omitted telemetry keys retain their last value.
 
-An admin edit of a wikidata-backed genre also upserts the curation rule that makes the pipeline reproduce it, with reason `grow admin edit by <pseudo>`: a rename goes to `label_overrides`, a global reparent to a `classification` `assert` edge (the replaced curated parent's edge is deleted and the parents the reference graph gives it are prohibited), a root acceptance to the `global_roots` list, and an exclusion to `<category>_genres`. Edits no list expresses return 400: a reparent to a root, under an app-created genre, or in the regional tree (grow can't tell whether the new parent is a regional overview or a regional genre). Genres without a `wikidataId` are app-created, absent from the pipeline's output, so their edits only lock the row.
+An admin edit of a genre with a `wikidataId` (its graph identity, a QID or a `LOCAL:` key) also upserts the curation rule that makes the pipeline reproduce it, with reason `grow admin edit by <pseudo>`. For a `LOCAL:` genre only its placement, rename and pop/core side are expressed (a rename updates its `genre_additions` label, or `label_overrides` for an overview); other edits, exclusion included, only lock the row. For a QID, a rename goes to `label_overrides`, a global reparent to a `classification` `assert` edge (the replaced curated parent's edge is deleted and the parents the reference graph gives it are prohibited), a root acceptance to the `global_roots` list, and an exclusion to `<category>_genres`. Edits no list expresses return 400: a reparent to a root, under an app-created genre, or in the regional tree (grow can't tell whether the new parent is a regional overview or a regional genre). Genres without a `wikidataId` are app-created, absent from the pipeline's output, so their edits only lock the row.
 
 Full request/response details per resource are documented in [`docs/api/`](docs/api/).
 
@@ -284,7 +284,7 @@ for f in 1_genre_graph 2_songs; do
 done
 ```
 
-**Staging selection plans.** `benchmarks/staging_plans/genre_selection.py` measures a genre's song selection on staging through both paths (the id array below `SMALL_SELECTION_MAX_SONGS`, the semi-join above it) and for each playable part, with `EXPLAIN (ANALYZE, BUFFERS)` through `vps-read.sh db-query` (read-only role, 30 s statement timeout). It is a manual tool, never run in CI: run it before and after a change to the selection or its threshold, and paste its table in the PR. `GROW_VPS_READ` overrides the `vps-read.sh` path. Its unit tests run with `uv run python -m unittest discover -s benchmarks/staging_plans/tests -t .`.
+**Staging selection plans.** `benchmarks/staging_plans/genre_selection.py` measures a genre's song selection on staging through each path (the id array below `SMALL_SELECTION_MAX_SONGS`; above it the semi-join, or for `/selection/` pages in pk order a per-song probe) and for each playable part, with `EXPLAIN (ANALYZE, BUFFERS)` through `vps-read.sh db-query` (read-only role, 30 s statement timeout). It is a manual tool, never run in CI: run it before and after a change to the selection or its threshold, and paste its table in the PR. `--route selection` measures the `/selection/` reads instead (`--paths semi,array,probe`, `--statements page,predecessors,count`, `--anchors` for a `from` song, `--country ""` for an unknown country), reporting PostgreSQL execution time with JIT disabled as in the API. Page measurements include the serializer's album join, but not its separate prefetches or the anchor lookup. `GROW_VPS_READ` overrides the `vps-read.sh` path. Its unit tests run with `uv run python -m unittest discover -s benchmarks/staging_plans/tests -t .`.
 
 Staging measurements behind `SMALL_SELECTION_MAX_SONGS` (31.5 M songs, ms, warm runs; `array` is the id array, `semi` the semi-join; `timeout` is the 30 s `statement_timeout`):
 
@@ -297,6 +297,10 @@ Staging measurements behind `SMALL_SELECTION_MAX_SONGS` (31.5 M songs, ms, warm 
 | 550 k | 81-83 / 620-664 | 806-853 / 784 | 81 / 663-823 |
 
 The array costs about 1.2 µs per id, and the semi-join collapses between 100 k and ~300 k songs once filtered by playability.
+
+Past the threshold, `/selection/` pages in pk order and `playback totals` predecessors probe each song's node instead of joining and sorting the whole selection (#955). Counts keep the semi-join, since a probe would walk every song.
+
+A probe walks about 31.5 M × rows / playable songs, so predecessors (1 025 rows) of a sparse genre are the slowest read, and a cold one can exceed the 30 s timeout, as the semi-join does.
 
 ## Data sources and licenses
 

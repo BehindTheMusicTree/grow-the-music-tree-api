@@ -1,13 +1,23 @@
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
-from the_music_tree_grow_contracts.curation_lists import EDGE_ACTIONS, EDGE_COLUMNS, EDGE_RELATIONS
+from the_music_tree_grow_contracts.curation_lists import (
+    ADDITION_LISTS,
+    EDGE_ACTIONS,
+    EDGE_COLUMNS,
+    EDGE_RELATIONS,
+    EXCLUSIVE_LISTS,
+)
 
 from grow.curation.rows import InvalidRow, UpsertResult
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
+
+if TYPE_CHECKING:
+    from grow.curation.identity import Resolution
+    from grow.curation.rule_set import ParentPairs
 
 Relation = GenreEdgeRule.Relation
 Action = GenreEdgeRule.Action
@@ -33,7 +43,7 @@ def global_parents(exclude_pk: Any = None) -> dict[str, str]:
 
 def find_edge_scene_split_error(item_id: str, target_item_id: str, exclude_pk: Any = None) -> str | None:
     """Why placing `item_id` directly under `target_item_id` would break a scene split, if it would."""
-    from grow.curation.rule_set import effective_items, resolved_merges, scene_map, scene_violations
+    from grow.curation.rule_set import global_parent_pairs, resolved_merges
 
     entries = CurationEntry.objects.all()
     candidate = GenreEdgeRule(
@@ -43,9 +53,15 @@ def find_edge_scene_split_error(item_id: str, target_item_id: str, exclude_pk: A
         action=Action.ASSERT,
     )
     resolution = resolved_merges(entries)
-    violations = scene_violations(
-        entries, scene_map(entries), [*classification_asserts().exclude(pk=exclude_pk), candidate], resolution
-    )
+    edges = [*classification_asserts().exclude(pk=exclude_pk), candidate]
+    return _scene_split_error(item_id, target_item_id, global_parent_pairs(entries, edges, resolution), resolution)
+
+
+def _scene_split_error(item_id: str, target_item_id: str, pairs: ParentPairs, resolution: Resolution) -> str | None:
+    """`find_edge_scene_split_error` over placements already read; `pairs` includes the candidate's."""
+    from grow.curation.rule_set import effective_items, scene_map, scene_violations
+
+    violations = scene_violations(scene_map(CurationEntry.objects.all()), pairs, resolution)
     item_ids = effective_items(resolution, {item_id})
     target_ids = effective_items(resolution, {target_item_id})
 
@@ -107,9 +123,8 @@ def find_edge_candidate_error(
 ) -> tuple[str, str] | None:
     """The `(field, message)` of the first rule-set violation a rule would add to the stored edges, if any."""
     from grow.curation.rule_set import (
-        declared_edge_items,
+        LOCAL_PREFIX,
         effective_items,
-        excluded_items,
         find_classification_cycles,
         find_edge_kind_violations,
         find_effective_classification_cycles,
@@ -118,7 +133,7 @@ def find_edge_candidate_error(
         find_root_parent_conflicts,
         find_second_global_parents,
         find_undeclared_local_edges,
-        global_root_items,
+        global_parent_pairs,
         involving,
         known_kinds,
         resolved_merges,
@@ -130,7 +145,6 @@ def find_edge_candidate_error(
         return "action", "Unknown action"
     candidate = GenreEdgeRule(relation=relation, item_id=item_id, target_item_id=target_item_id, action=action)
     entries = CurationEntry.objects.all()
-    others = edge_rules().exclude(pk=exclude_pk)
     items = {item_id, target_item_id}
     kinds = known_kinds(entries, items)
     kind_violations = find_edge_kind_violations(kinds, [candidate])
@@ -139,17 +153,35 @@ def find_edge_candidate_error(
     if relation == Relation.CLASSIFICATION and action == Action.ASSERT:
         resolution = resolved_merges(entries)
         item_ids = effective_items(resolution, {item_id})
-        violations = involving(find_second_global_parents(entries, [*others, candidate], resolution), item_ids)
-        violations += involving(find_classification_cycles([*others, candidate]), {item_id})
-        violations += involving(find_effective_classification_cycles([*others, candidate], resolution), item_ids)
-        violations += involving(find_effective_self_loops([*others, candidate], resolution), {item_id})
+        # Named rows: the checks read only these columns, and building thousands of model instances dominated a write.
+        stored = classification_asserts().exclude(pk=exclude_pk)
+        edges: list[Any] = [
+            *stored.values_list("relation", "action", "item_id", "target_item_id", named=True),
+            candidate,
+        ]
+        pairs = global_parent_pairs(entries, edges, resolution)
+        violations = involving(find_second_global_parents(pairs), item_ids)
+        violations += involving(find_classification_cycles(edges), {item_id})
+        if resolution.targets or resolution.unresolved:
+            violations += involving(find_effective_classification_cycles(edges, resolution), item_ids)
+        violations += involving(find_effective_self_loops(edges, resolution), {item_id})
         if violations:
             return "target_item_id", violations[0].message
         if kinds.get(target_item_id) != "overview":
-            split_error = find_edge_scene_split_error(item_id, target_item_id, exclude_pk)
+            split_error = _scene_split_error(item_id, target_item_id, pairs, resolution)
             if split_error:
                 return "target_item_id", split_error
-    violations = find_root_parent_conflicts(global_root_items(entries), entries, [candidate])
-    violations += find_excluded_edge_conflicts(excluded_items(entries), [candidate])
-    violations += involving(find_undeclared_local_edges(declared_edge_items(entries), [candidate]), items)
+    if action == Action.PROHIBIT and not any(item.startswith(LOCAL_PREFIX) for item in items):
+        return None
+    rows = list(
+        entries.filter(key__in=items, list_name__in={"global_roots", *EXCLUSIVE_LISTS, *ADDITION_LISTS}).values_list(
+            "key", "list_name"
+        )
+    )
+    roots = {key for key, name in rows if name == "global_roots"}
+    excluded = {key: name for key, name in rows if name in EXCLUSIVE_LISTS}
+    declared = {key for key, name in rows if name in ADDITION_LISTS}
+    violations = find_root_parent_conflicts(roots, entries, [candidate], kinds=kinds)
+    violations += find_excluded_edge_conflicts(excluded, [candidate])
+    violations += involving(find_undeclared_local_edges(declared, [candidate]), items)
     return ("item_id", violations[0].message) if violations else None

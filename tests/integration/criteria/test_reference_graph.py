@@ -36,6 +36,8 @@ from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict, 
 
 from grow.authentication.ApiKeyAuthentication import PipelineUser
 from grow.authentication.Principal import Principal
+from grow.curation.admin_rules import admin_provenance, upsert_admin_rule
+from grow.curation.local_genres import ADDITIONS, ROOTS, find_local_genre_removal_error, held_local_genres
 from grow.curation.rows import lock_writes
 from grow.filtering.set.song.SongFilterSet import SongFilterSet
 from grow.genre_graph import service
@@ -68,6 +70,7 @@ from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
+from grow.model.song.SongCurationManager import SongCurationManager
 from grow.model.user.UserProfile import UserProfile
 from tests.integration.criteria.playlist.test_catalogue_projection_concurrency import in_connection
 from tests.utils.curation_export import record_export, record_graph_export
@@ -445,7 +448,7 @@ def test_v8_reads_and_replacement_with_retirement_and_stale_replay(payload, monk
     result = assert_response_matches_schema(loaded, url)
     assert result["graph"] == archived
     assert graph_client("pipeline").get(reverse("curation-export")).status_code == 200
-    assert service.reference_overview_flags()["LOCAL:france"]
+    assert service.reference_overview_flags({"LOCAL:france"})["LOCAL:france"]
     song = ModelFixtureFactory(None).create_song("French dub", None)
     move_song_genre(song, Genre.objects.get(genre_graph_id="LOCAL:french-dub"))
     changed = _without_identity(_homonyms(payload), "LOCAL:french-dub")
@@ -535,6 +538,91 @@ def test_null_mapping_refuses_a_genre_owned_by_another_identity(payload):
     Genre.objects.filter(graph_node__identity="LOCAL:roots").update(wikidata_id="LOCAL:new")
     with pytest.raises(GraphValidationError, match="already belongs to identity LOCAL:roots"):
         service._legacy_genres(["LOCAL:new"])
+
+
+def test_import_writes_the_node_identity_as_wikidata_id(payload):
+    long_identity = "LOCAL:french-bluegrass-from-a-very-long-region-name"
+    renamed = json.dumps(payload).replace('"LOCAL:dub"', '"Q9759"')
+    payload = json.loads(renamed.replace('"LOCAL:french-bluegrass"', f'"{long_identity}"'))
+    import_graph(payload)
+    stored = dict(
+        Genre.objects.filter(genre_graph_id__in=["Q9759", long_identity]).values_list("genre_graph_id", "wikidata_id")
+    )
+    assert stored == {"Q9759": "Q9759", long_identity: long_identity}
+
+
+def test_publication_writes_wikidata_id_on_a_bound_genre_without_one(payload):
+    dataset = import_graph(payload)
+    Genre.objects.filter(genre_graph_id="LOCAL:dub").update(wikidata_id=None)
+    changed = deepcopy(payload)
+    for node in changed["nodes"]:
+        if node["id"] == "LOCAL:dub":
+            node["name"] = "Renamed dub"
+    import_graph(changed, GenreGraphImport.objects.get(pk=dataset.revision).mapping, dataset.revision)
+    assert Genre.objects.get(genre_graph_id="LOCAL:dub").wikidata_id == "LOCAL:dub"
+
+
+def _curator():
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    return actor
+
+
+def _declare_local_genres(actor, *item_ids):
+    for item_id in item_ids:
+        row = {"item_id": item_id, "is_overview": False, "label": f"music of {item_id}", "reason": "test"}
+        upsert_admin_rule("genre_additions", row, actor, provenance=admin_provenance(actor, "genre-addition"))
+
+
+def test_bound_local_overview_is_not_a_held_genre(payload):
+    import_graph(payload)
+    held = held_local_genres()
+    assert "LOCAL:dub" in held
+    assert "LOCAL:france" not in held
+    assert find_local_genre_removal_error({ADDITIONS: set(), ROOTS: set()}, [], ["LOCAL:france"]) is None
+
+
+def test_reparent_under_a_bound_local_overview_is_refused(payload):
+    import_graph(payload)
+    genre = Genre.objects.get(genre_graph_id="LOCAL:roots")
+    overview = Genre.objects.get(genre_graph_id="LOCAL:france")
+    actor = _curator()
+    _declare_local_genres(actor, "LOCAL:roots")
+    # A stored overview: the curation writes refuse declaring one by hand.
+    CurationEntry.objects.create(
+        list_name="genre_additions",
+        key="LOCAL:france",
+        values={
+            "item_id": "LOCAL:france",
+            "is_overview": True,
+            "label": "music of France",
+            "decision_id": "d-france",
+            "decision_source": "gold",
+            "reason": "test",
+        },
+    )
+    with pytest.raises(AppValidationException, match="regional or excluded genre can't become a new parent"):
+        Genre.objects.update_instance(genre, actor=actor, parent=overview)
+    assert not GenreEdgeRule.objects.filter(item_id="LOCAL:roots").exists()
+
+
+def test_local_genre_with_a_classification_edge_can_still_be_excluded(payload):
+    import_graph(payload)
+    actor = _curator()
+    _declare_local_genres(actor, "LOCAL:roots", "LOCAL:reggae")
+    GenreEdgeRule.objects.upsert("classification", "LOCAL:roots", "LOCAL:reggae", action="assert", reason="test")
+    genre = Genre.objects.get(genre_graph_id="LOCAL:roots")
+    Genre.objects.exclude_instance(genre, "theme", actor=actor)
+    genre.refresh_from_db()
+    assert genre.is_excluded
+
+
+def test_local_overview_cannot_be_assigned_to_a_song(payload):
+    import_graph(payload)
+    song = ModelFixtureFactory(None).create_song("Song", None, musicbrainz_recording_id=uuid4())
+    overview = Genre.objects.get(genre_graph_id="LOCAL:france")
+    with pytest.raises(AppValidationException, match="overview"):
+        SongCurationManager().assign_genre([song], overview, actor=_curator())
 
 
 def test_e02_unmapped_genre_kept_with_alert(payload):
@@ -1625,8 +1713,7 @@ def test_overview_replacement_hands_essential_songs_to_a_target_the_graph_binds(
             )
 
     case = _replacement_case(payload, before)
-    # The graph binds the target without a Wikidata id: a lookup by wikidata_id cannot find it.
-    assert Genre.objects.get(genre_graph_id=TARGET).wikidata_id is None
+    assert Genre.objects.get(genre_graph_id=TARGET).wikidata_id == TARGET
 
     _replace(case)
 
