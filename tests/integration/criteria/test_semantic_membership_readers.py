@@ -27,7 +27,7 @@ def test_song_serialization_uses_effective_nullable_genre(serializer_class):
     assert serializer_class(song).data["genre"] is None
 
 
-def test_artist_buckets_and_annotations_follow_membership_not_legacy_genre():
+def test_artist_buckets_follow_membership_and_annotations_count_every_song():
     factory = ModelFixtureFactory(None)
     legacy = factory.create_genre("Legacy")
     assigned = factory.create_genre("Assigned")
@@ -41,6 +41,6 @@ def test_artist_buckets_and_annotations_follow_membership_not_legacy_genre():
     GenreGraphAttribution.objects.filter(track_id=song.pk).delete()
     assert artist_exact_counts(artist.pk) == {None: 1}
     annotated = type(artist).objects.annotate(total=tracks_count(), playable=playable_tracks_count()).get(pk=artist.pk)
-    assert annotated.total == 0
-    assert annotated.playable == 0
+    assert annotated.total == 1
+    assert annotated.playable == 1
     assert Song.objects.aggregate(total=Count("pk"))["total"] == 1
