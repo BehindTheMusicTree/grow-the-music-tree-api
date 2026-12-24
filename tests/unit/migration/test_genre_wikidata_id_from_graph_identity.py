@@ -7,7 +7,7 @@ from django.test import TransactionTestCase
 from django.utils import timezone
 
 BEFORE = "0224_review_item_root_reasons"
-AFTER = "0225_genre_wikidata_id_from_graph_identity"
+AFTER = "0226_genre_wikidata_id_from_graph_identity"
 
 
 def _apps(name: str):

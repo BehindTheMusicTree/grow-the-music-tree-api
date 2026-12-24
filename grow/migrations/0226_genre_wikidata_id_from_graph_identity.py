@@ -14,7 +14,7 @@ WHERE criteria.uuid = genre.criteria_ptr_id
 
 
 class Migration(migrations.Migration):
-    dependencies = [("grow", "0224_review_item_root_reasons")]
+    dependencies = [("grow", "0225_genre_origins_list")]
 
     operations = [
         migrations.AlterField(
