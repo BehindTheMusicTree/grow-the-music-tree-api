@@ -2,14 +2,14 @@
 
 import * as z from 'zod';
 
+import { zClassificationParent } from './zClassificationParent.js';
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
 import { zNullEnum } from './zNullEnum.js';
 import { zTreeNameEnum } from './zTreeNameEnum.js';
 
 /**
- * `primary_parents` are the genre's parents in the published graph, read once per batch of serialized siblings
- * and shared through the request context (genre playlist summaries fill the same key).
+ * Adds the deprecated `primary_parents`, the classification parents without their type.
  */
 export const zCriteriaSimple = z.object({
     uuid: z.uuid().readonly(),
@@ -24,5 +24,7 @@ export const zCriteriaSimple = z.object({
     summary: z.string().nullable(),
     treeName: zTreeNameEnum,
     primaryParents: z.array(zCriteriaMinimum).readonly(),
+    classificationParents: z.array(zClassificationParent).readonly(),
+    classificationRoot: zCriteriaMinimum.nullable(),
     tmtId: z.string().readonly().nullable()
 });

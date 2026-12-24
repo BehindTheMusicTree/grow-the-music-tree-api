@@ -11,7 +11,7 @@ _GenreBaseSimpleSerializer = build_criteria_simple_serializer(Genre)
 
 
 # `has_name_conflict` is out of the schema but still sent: clients that require the field run until they are bumped (#885).
-@extend_schema_serializer(exclude_fields=("has_name_conflict",))
+@extend_schema_serializer(exclude_fields=("has_name_conflict",), deprecate_fields=["parent", "primary_parents"])
 class GenreSimpleSerializer(GraphPrimaryParentsMixin, _GenreBaseSimpleSerializer):  # type: ignore[valid-type,misc]
     parent = CriteriaMinimumSerializer(allow_null=True)
     # Assigned by the graph import only: a read-only field keeps it out of the writable genre payload.
@@ -25,6 +25,8 @@ class GenreSimpleSerializer(GraphPrimaryParentsMixin, _GenreBaseSimpleSerializer
         fields = [
             *_GenreBaseSimpleSerializer.Meta.fields,
             "primary_parents",
+            "classification_parents",
+            "classification_root",
             "wikidata_id",
             "tmt_id",
             "has_name_conflict",

@@ -10,6 +10,7 @@ import { zGenrePlaylistTreeCriteriaWritable } from './zGenrePlaylistTreeCriteria
 export const zGenrePlaylistTreeRowWritable = z.object({
     criteria: zGenrePlaylistTreeCriteriaWritable.nullable(),
     parent: z.null(),
+    root: z.unknown(),
     viewsCount: z.int().optional(),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
     songsCount: z.int()

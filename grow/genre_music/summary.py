@@ -9,6 +9,7 @@ from the_music_tree_genre_kit.criteria.track_playlist_rel.tracks_count_annotatio
 from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 
 from grow.genre_graph.closure import SelectedClosures
+from grow.genre_graph.parents import ClassificationLinks
 from grow.genre_music.artist import playlist_counts_from_rows
 from grow.genre_music.catalogue import GenreScopedCounts, catalogue_counts
 from grow.genre_music.summary_inputs import summary_inputs
@@ -47,14 +48,14 @@ def _catalogue_projection(rows: tuple, playlist_ids: frozenset, selected_closure
 
 
 def genre_playlist_summaries(playlist_ids) -> dict:
-    return _summaries_and_parents(playlist_ids)[0]
+    return summaries_and_links(playlist_ids)[0]
 
 
-def _summaries_and_parents(playlist_ids) -> tuple[dict, dict, set]:
-    """One statement snapshot for catalogue and actual membership summaries, the selected genres' parents and the
-    pks of those genres (whose parents are therefore loaded, even when they have none)."""
+def summaries_and_links(playlist_ids) -> tuple[dict, ClassificationLinks, set]:
+    """One statement snapshot for catalogue and actual membership summaries, the selected genres' classification and
+    the pks of those genres (whose classification is therefore loaded, even when empty)."""
     playlist_ids = frozenset(playlist_ids)
-    rows, membership_rows, selected_closures, parent_rows, _token = summary_inputs(playlist_ids)
+    rows, membership_rows, selected_closures, links, _token = summary_inputs(playlist_ids)
     catalogue, selected_rows, closures = _catalogue_projection(rows, playlist_ids, selected_closures)
     memberships = playlist_counts_from_rows(membership_rows, closures)
     summaries = {}
@@ -66,15 +67,17 @@ def _summaries_and_parents(playlist_ids) -> tuple[dict, dict, set]:
             "tracks_count": counts.default_count,
             "catalogue": asdict(catalogue[genre]),
         }
-    parents: dict = {}
-    for child, name, parent in sorted(parent_rows, key=lambda row: (row[1], row[2])):
-        parents.setdefault(child, []).append({"uuid": parent, "name": name})
     genres = {genre for genre, _ in selected_rows.values() if genre is not None}
-    return summaries, parents, genres
+    return summaries, links, genres
 
 
-PARENTS_CONTEXT_KEY = "genre_primary_parents"
-LOADED_CONTEXT_KEY = "genre_primary_parents_loaded"
+LINKS_CONTEXT_KEY = "genre_classification_links"
+LOADED_CONTEXT_KEY = "genre_classification_links_loaded"
+
+
+def context_links(context: dict) -> ClassificationLinks:
+    """The classification loaded so far in this serialization."""
+    return context.setdefault(LINKS_CONTEXT_KEY, ClassificationLinks.empty())
 
 
 def _summary_map(serializer, instance) -> dict:
@@ -83,9 +86,9 @@ def _summary_map(serializer, instance) -> dict:
     if key not in serializer.context:
         parent = serializer.parent
         instances = parent.instance if isinstance(parent, serializers.ListSerializer) else [instance]
-        serializer.context[key], parents, genres = _summaries_and_parents({item.pk for item in instances})
-        # Shared with `GraphPrimaryParentsMixin`, which may have loaded other genres first.
-        serializer.context.setdefault(PARENTS_CONTEXT_KEY, {}).update(parents)
+        serializer.context[key], links, genres = summaries_and_links({item.pk for item in instances})
+        # Shared with `GraphClassificationMixin`, which may have loaded other genres first.
+        context_links(serializer.context).update(links)
         serializer.context.setdefault(LOADED_CONTEXT_KEY, set()).update(genres)
     return serializer.context[key]
 

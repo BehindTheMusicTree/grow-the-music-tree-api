@@ -559,12 +559,10 @@ class TestImportRunMerge(AppTestCase):
         assert self._playlist_tracks(prog) == self._playlist_tracks(rock) == ["Comfortably Numb"]
 
     def test_import_lists_song_in_every_graph_ancestor_playlist(self):
-        rock = self.model_fixture_factory.create_genre("Rock")
-        jazz = self.model_fixture_factory.create_genre("Jazz")
-        music = self.model_fixture_factory.create_genre("Music")
-        rock.parent = music
-        rock.save()
-        fusion = self.model_fixture_factory.create_genre("Fusion", parent=rock)
+        music = self.model_fixture_factory.create_genre("Music", tree_name="regional")
+        rock = self.model_fixture_factory.create_genre("Rock", parent=music, tree_name="regional")
+        jazz = self.model_fixture_factory.create_genre("Jazz", tree_name="regional")
+        fusion = self.model_fixture_factory.create_genre("Fusion", parent=rock, tree_name="regional")
         link_extra_parents(fusion, jazz)
         pop = self.model_fixture_factory.create_genre("Pop")
 

@@ -8,7 +8,7 @@ from the_music_tree_genre_kit.criteria.selection.coverage import parse_coverage
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GenreGraphNode, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions
 
-from grow.genre_graph.models import GenreClassificationParent
+from grow.genre_graph.parents import classification_ids
 from grow.genre_graph.selection import (
     require_reference_graph,
     select_songs,
@@ -189,19 +189,24 @@ def genre_tree(revision):
         )
     )
     nodes = {row["uuid"]: row for row in rows}
-    edges = set(
-        GenreClassificationParent.objects.filter(child_id__in=genres, parent_id__in=genres).values_list(
-            "parent_id", "child_id"
-        )
-    )
+    classified, roots = classification_ids()
+    edges: dict[tuple, str | None] = {
+        (parent, child): edge_type for parent, child, edge_type in classified if parent in nodes and child in nodes
+    }
     for row in nodes.values():
         parent = row.pop("parent_id")
         row["display_parent_id"] = parent if parent in nodes else None
         row["name"] = row.pop("_name")
+        root = roots.get(row["uuid"])
+        row["classification_root_id"] = root if root in nodes else None
+        # An edge of the display tree alone has no type: the published graph does not classify the genre under it.
         if row["display_parent_id"] is not None:
-            edges.add((parent, row["uuid"]))
+            edges.setdefault((parent, row["uuid"]), None)
     return {
         "revision": revision,
         "nodes": list(nodes.values()),
-        "edges": [{"parent_id": parent, "child_id": child} for parent, child in sorted(edges)],
+        "edges": [
+            {"parent_id": parent, "child_id": child, "type": edge_type}
+            for (parent, child), edge_type in sorted(edges.items(), key=lambda item: item[0])
+        ],
     }

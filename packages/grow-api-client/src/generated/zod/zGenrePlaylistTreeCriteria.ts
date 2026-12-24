@@ -8,7 +8,7 @@ import { zNullEnum } from './zNullEnum.js';
 import { zTreeNameEnum } from './zTreeNameEnum.js';
 
 /**
- * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ * The tree rows are built from `.values()`, without the summary (long text) or the classification (`genres/tree/`).
  */
 export const zGenrePlaylistTreeCriteria = z.object({
     uuid: z.uuid().readonly(),

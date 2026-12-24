@@ -2,7 +2,14 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseClassificationEdgeTypeEnum } from './zGrowResponseClassificationEdgeTypeEnum.js';
+import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
+
 export const zGrowResponseSelectionTreeEdge = z.object({
     parentId: z.uuid(),
-    childId: z.uuid()
+    childId: z.uuid(),
+    type: z.union([
+        zGrowResponseClassificationEdgeTypeEnum,
+        zGrowResponseNullEnum
+    ])
 });

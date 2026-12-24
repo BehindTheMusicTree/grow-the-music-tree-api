@@ -34,7 +34,7 @@ class Migration(migrations.Migration):
     atomic = False
 
     dependencies = [
-        ("grow", "0228_region_map_place"),
+        ("grow", "0230_backfill_genre_classification"),
     ]
 
     operations = [

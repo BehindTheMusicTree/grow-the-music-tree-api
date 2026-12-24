@@ -2,6 +2,7 @@
 
 import * as z from 'zod';
 
+import { zGenreSearchClassificationRoot } from './zGenreSearchClassificationRoot.js';
 import { zGenreSearchRoot } from './zGenreSearchRoot.js';
 
 /**
@@ -16,5 +17,6 @@ export const zGenreSearchResult = z.object({
     genrePlaylistUuid: z.uuid().nullable(),
     isUmbrella: z.boolean(),
     root: zGenreSearchRoot,
+    classificationRoot: zGenreSearchClassificationRoot.nullable(),
     viewsCount: z.int()
 });
