@@ -8,7 +8,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     EDGE_ACTIONS,
     EDGE_COLUMNS,
     EDGE_RELATIONS,
-    EXCLUSIVE_LISTS,
+    PRUNING_LISTS,
 )
 
 from grow.curation.rows import InvalidRow, UpsertResult
@@ -174,12 +174,12 @@ def find_edge_candidate_error(
     if action == Action.PROHIBIT and not any(item.startswith(LOCAL_PREFIX) for item in items):
         return None
     rows = list(
-        entries.filter(key__in=items, list_name__in={"global_roots", *EXCLUSIVE_LISTS, *ADDITION_LISTS}).values_list(
+        entries.filter(key__in=items, list_name__in={"global_roots", *PRUNING_LISTS, *ADDITION_LISTS}).values_list(
             "key", "list_name"
         )
     )
     roots = {key for key, name in rows if name == "global_roots"}
-    excluded = {key: name for key, name in rows if name in EXCLUSIVE_LISTS}
+    excluded = {key: name for key, name in rows if name in PRUNING_LISTS}
     declared = {key for key, name in rows if name in ADDITION_LISTS}
     violations = find_root_parent_conflicts(roots, entries, [candidate], kinds=kinds)
     violations += find_excluded_edge_conflicts(excluded, [candidate])
