@@ -10,6 +10,8 @@ from grow.view.curation import (
     CurationEntriesView,
     CurationEntryView,
     CurationExportView,
+    CurationGenresView,
+    CurationGenreView,
     CurationHistoryView,
     CurationItemsView,
     CurationListsView,
@@ -146,6 +148,12 @@ urlpatterns += [
         name="genre-alias-targets",
     ),
     path(f"{settings.API_ROOT_BASE}curation/items/", CurationItemsView.as_view(), name="curation-items"),
+    path(f"{settings.API_ROOT_BASE}curation/genres/", CurationGenresView.as_view(), name="curation-genres"),
+    path(
+        f"{settings.API_ROOT_BASE}curation/genres/<str:item_id>/",
+        CurationGenreView.as_view(),
+        name="curation-genre",
+    ),
     path(f"{settings.API_ROOT_BASE}curation/edges/", CurationEdgesView.as_view(), name="curation-edges"),
     path(f"{settings.API_ROOT_BASE}curation/edges/<uuid:uuid>/", CurationEdgeView.as_view(), name="curation-edge"),
     path(

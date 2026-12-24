@@ -904,6 +904,71 @@ paths:
         '503':
           description: The genre alias catalogue is not published yet (api-kit error
             envelope).
+  /v1/curation/genres/:
+    post:
+      operationId: v1_curation_genres_create
+      description: Declares a genre as curation only; the next graph import creates
+        it under the returned item id.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/_GenreCreation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/_GenreCreation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/_GenreCreation'
+        required: true
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/_DeclaredGenre'
+          description: ''
+        '503':
+          description: Curation temporarily busy; retry shortly.
+  /v1/curation/genres/{item_id}/:
+    delete:
+      operationId: v1_curation_genres_cancel
+      description: Cancels a genre declaration no import has created yet.
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '204':
+          description: No response body
+        '404':
+          description: No pending genre creation has this id.
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+                required:
+                - detail
+                additionalProperties: false
+          description: ''
+        '503':
+          description: Curation temporarily busy; retry shortly.
   /v1/curation/history/:
     get:
       operationId: v1_curation_history_retrieve
@@ -10781,6 +10846,20 @@ components:
         * `private` - Private
         * `not_processed` - Not Processed
         * `region_whitelisted` - Region Whitelisted
+    _DeclaredGenre:
+      type: object
+      properties:
+        itemId:
+          type: string
+        name:
+          type: string
+        parent:
+          type: string
+          format: uuid
+      required:
+      - itemId
+      - name
+      - parent
     _Edge:
       type: object
       properties:
@@ -10825,6 +10904,18 @@ components:
         detail:
           type: string
           maxLength: 500
+    _GenreCreation:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 256
+        parent:
+          type: string
+          format: uuid
+      required:
+      - name
+      - parent
     _ItemRef:
       type: object
       properties:
