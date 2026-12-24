@@ -388,6 +388,7 @@ def find_item_rules(queryset: models.QuerySet, item_id: str) -> models.QuerySet:
     """Entries referencing `item_id`: as their key, as part of a composite key, or as an item-id value."""
     query = models.Q(key=item_id) | models.Q(key__startswith=item_id + KEY_SEPARATOR)
     query |= models.Q(key__endswith=KEY_SEPARATOR + item_id)
+    query |= models.Q(key__contains=KEY_SEPARATOR + item_id + KEY_SEPARATOR)
     for column in ITEM_ID_COLUMNS:
         query |= models.Q(**{f"values__{column}": item_id})
     return queryset.filter(query)
@@ -413,6 +414,14 @@ def find_root_edge_error(entries: models.QuerySet, list_name: str, key: str) -> 
 
     violations = find_root_parent_conflicts({key}, entries, edge_rules())
     return violations[0].message if violations else None
+
+
+def _find_excluded_reference_error(
+    entries: models.QuerySet, list_name: str, parsed: ParsedRow, exclude_pk: Any = None
+) -> str | None:
+    from grow.curation.rule_set import find_excluded_reference_error
+
+    return find_excluded_reference_error(entries, list_name, parsed, exclude_pk)
 
 
 def find_graph_error(entries: models.QuerySet, list_name: str, parsed: ParsedRow, exclude_pk: Any = None) -> str | None:
@@ -635,6 +644,9 @@ def check_upsert(
     excluded_edge_error = find_excluded_edge_error(entries, list_name, parsed.key) if check_edges else None
     if excluded_edge_error:
         raise InvalidRow({CURATION_LISTS[list_name].key[0]: excluded_edge_error})
+    reference_error = _find_excluded_reference_error(entries, list_name, parsed) if check_edges else None
+    if reference_error:
+        raise InvalidRow({CURATION_LISTS[list_name].key[0]: reference_error})
     entry = entries.filter(list_name=list_name, key=parsed.key).first()
     if list_name == LOCATION_ALIASES_LIST and not defer_location_alias_check:
         try:
@@ -683,6 +695,9 @@ def check_edit(entries: models.QuerySet, list_name: str, row: dict[str, Any], ex
     root_edge_error = find_root_edge_error(entries, list_name, parsed.key)
     if root_edge_error:
         raise RowConflict(root_edge_error)
+    reference_error = _find_excluded_reference_error(entries, list_name, parsed, exclude_pk)
+    if reference_error:
+        raise RowConflict(reference_error)
     return parsed
 
 
