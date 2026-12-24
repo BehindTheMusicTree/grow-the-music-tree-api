@@ -28,7 +28,6 @@ export const zGenreSimple = z.object({
     treeName: zTreeNameEnum,
     primaryParents: z.array(zCriteriaMinimum).readonly(),
     tmtId: z.string().readonly().nullable(),
-    hasNameConflict: z.boolean(),
     isUnacceptedRoot: z.boolean(),
     isUmbrella: z.boolean(),
     scene: z.union([
