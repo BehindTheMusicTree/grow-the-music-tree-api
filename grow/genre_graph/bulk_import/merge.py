@@ -26,6 +26,8 @@ from grow.genre_graph.models import (
     GenreClassificationParent,
     GenreClosure,
     GenreGraphImport,
+    GenreLocation,
+    GenreRegion,
 )
 from grow.genre_graph.service import GraphPublicationStats, import_reference_graph
 from grow.genre_selection_counts.models import GenreSelectionAdjustment, GenreSelectionCount
@@ -49,6 +51,8 @@ GRAPH_REVISION_MODELS = (
     CurationReviewItem,
     GenreTreeVersion,
     GenreGraphImport,
+    GenreLocation,
+    GenreRegion,
     GenreGraphDataset,
     GenreGraphRevision,
     GenreGraphNode,

@@ -249,10 +249,19 @@ grow_genre_graph_import|retirements|jsonb|NO
 grow_genre_graph_import_payload|id|bigint|NO
 grow_genre_graph_import_payload|run_id|bigint|NO
 grow_genre_graph_import_payload|payload|jsonb|NO
+grow_genre_location|id|bigint|NO
+grow_genre_location|kind|character varying|NO
+grow_genre_location|place_id|character varying|NO
+grow_genre_location|sources|jsonb|NO
+grow_genre_location|genre_id|uuid|NO
 grow_genre_membership_count|id|bigint|NO
 grow_genre_membership_count|genre_id|uuid|YES
 grow_genre_membership_count|tracks_count|bigint|NO
 grow_genre_membership_count|playlist_id|uuid|NO
+grow_genre_region|id|bigint|NO
+grow_genre_region|is_inherited|boolean|NO
+grow_genre_region|genre_id|uuid|NO
+grow_genre_region|region_id|uuid|NO
 grow_genre_selection_adjustment|id|bigint|NO
 grow_genre_selection_adjustment|node_id|bigint|YES
 grow_genre_selection_adjustment|country|character varying|NO
