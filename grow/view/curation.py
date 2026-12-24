@@ -51,6 +51,7 @@ from grow.curation.place_anchoring import (
 )
 from grow.curation.resolutions import apply_wikidata_resolutions
 from grow.curation.rows import (
+    FROZEN_LISTS,
     KEY_SEPARATOR,
     InvalidRow,
     ParsedRow,
@@ -349,6 +350,8 @@ class CurationEntryView(CurationView):
         if list_name == GENRE_ALIAS_LIST:
             lock_writes(_entries())
         entry = self._get(list_name, uuid)
+        if list_name in FROZEN_LISTS:
+            raise ValidationError({"row": FROZEN_LISTS[list_name]})
         item_id = entry.row.get("item_id")
         graph_error = find_graph_removal_error(_entries(), entry)
         if graph_error:
