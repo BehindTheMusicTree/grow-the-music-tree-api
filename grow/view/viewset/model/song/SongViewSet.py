@@ -174,17 +174,8 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
                 if not filters.is_valid():
                     raise ValidationError(filters.errors)
                 songs = SelectionSongSerializer.setup_queryset(filters.qs)
-                if self._playback_total_applies(request):
-                    # The filterset cleans `genre` and `from` exactly as the listing does (blank `from` is no anchor).
-                    cleaned = filters.form.cleaned_data
-                    self.paginator.precomputed_total = playback_total(
-                        self.get_queryset(),
-                        genre=parse_genre(cleaned["genre"]),
-                        coverage=params.get("coverage"),
-                        subgenres=params.get("subgenres"),
-                        country=viewer_country(request),
-                        anchor=cleaned[Fields.FROM],
-                    )
+                if wants_total(request):
+                    self.paginator.precomputed_total = self._selection_total(request, filters)
                 page = self.paginate_queryset(songs)
                 data = SelectionSongSerializer(page, many=True, context=self.get_serializer_context()).data
                 response = self.get_paginated_response(data)
@@ -194,6 +185,29 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         except GenreGraphDataset.DoesNotExist:
             require_reference_graph()
             raise
+
+    def _selection_total(self, request, filters: SelectionSongFilterSet) -> int:
+        """The total of a `/selection/` listing: from the projection when it applies, else a count of its own queryset.
+
+        The page's queryset must never be counted: above the threshold it probes each song of the catalogue.
+        """
+        params = request.query_params
+        if self._playback_total_applies(request):
+            # The filterset cleans `genre` and `from` exactly as the listing does (blank `from` is no anchor).
+            cleaned = filters.form.cleaned_data
+            total = playback_total(
+                self.get_queryset(),
+                genre=parse_genre(cleaned["genre"]),
+                coverage=params.get("coverage"),
+                subgenres=params.get("subgenres"),
+                country=viewer_country(request),
+                anchor=cleaned[Fields.FROM],
+            )
+            if total is not None:
+                return total
+        return SelectionSongFilterSet(
+            data=params, queryset=self.get_queryset(), request=request, counting=True
+        ).qs.count()
 
     @staticmethod
     def _playback_total_applies(request) -> bool:

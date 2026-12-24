@@ -1256,7 +1256,6 @@ export type GenreSimple = {
     treeName: TreeNameEnum;
     readonly primaryParents: Array<CriteriaMinimum>;
     readonly tmtId: string | null;
-    hasNameConflict: boolean;
     isUnacceptedRoot: boolean;
     isUmbrella: boolean;
     scene: CriteriaScene | BlankEnum | NullEnum;
@@ -4811,7 +4810,6 @@ export type GrowResponseGenreSimple = {
     treeName: GrowResponseTreeNameEnum;
     readonly primaryParents: Array<GrowResponseCriteriaMinimum>;
     readonly tmtId: string | null;
-    hasNameConflict: boolean;
     isUnacceptedRoot: boolean;
     isUmbrella: boolean;
     scene: GrowResponseCriteriaScene | GrowResponseBlankEnum | GrowResponseNullEnum;
@@ -6767,7 +6765,6 @@ export type GenreSimpleWritable = {
     wikidataId: string | null;
     summary: string | null;
     treeName: TreeNameEnumWritable;
-    hasNameConflict: boolean;
     isUnacceptedRoot: boolean;
     isUmbrella: boolean;
     scene: CriteriaSceneWritable | BlankEnumWritable | NullEnumWritable;
@@ -7883,7 +7880,6 @@ export type GrowResponseGenreSimpleWritable = {
     wikidataId: string | null;
     summary: string | null;
     treeName: GrowResponseTreeNameEnumWritable;
-    hasNameConflict: boolean;
     isUnacceptedRoot: boolean;
     isUmbrella: boolean;
     scene: GrowResponseCriteriaSceneWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;

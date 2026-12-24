@@ -184,17 +184,17 @@ class SongFilterSet(PrivateUniqueResourceFilterSet):
         queryset = queryset.annotate(**{SORT_KEY: key})
         if anchor_uuid is None:
             return queryset
-        return self._at_or_after(queryset, anchor_uuid, bool(ordering and ordering[0] == "-"))
+        return self._at_or_after(queryset, anchor_uuid, bool(ordering and ordering[0] == "-"), keyed=not by_pk)
 
     @staticmethod
-    def _at_or_after(queryset: QuerySet[Song], anchor_uuid, descending: bool) -> QuerySet[Song]:
+    def _at_or_after(queryset: QuerySet[Song], anchor_uuid, descending: bool, *, keyed: bool) -> QuerySet[Song]:
         """`from`: the rows at or after the anchor in the active ordering (sort key nulls last, then pk), anchor
         included; 404 if the anchor isn't among the filtered rows."""
         # One query: an exists() check then a fetch could 500 if the anchor vanished in between.
         values = list(queryset.filter(pk=anchor_uuid).values_list(SORT_KEY, flat=True)[:1])
         if not values:
             raise NotFound(f"Song {anchor_uuid} is not in this list.")
-        return seek(queryset, values[0], anchor_uuid, descending=descending, inclusive=True, keyed=True)
+        return seek(queryset, values[0], anchor_uuid, descending=descending, inclusive=True, keyed=keyed)
 
 
 # `from` is a Python keyword, so it can't be declared as a class attribute.
@@ -204,12 +204,18 @@ SongFilterSet.base_filters[Fields.FROM] = UUIDFilter(method="filter_from")
 class SelectionSongFilterSet(SongFilterSet):
     genre = CharFilter(method="filter_genre", required=True)
 
+    def __init__(self, *args, counting: bool = False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._counting = counting
+
     def filter_genre(self, queryset: QuerySet[Song], name: str, value: str) -> QuerySet[Song]:
         return select_genre_songs(
             queryset,
             genre=parse_genre(value),
             coverage=self.data.get("coverage"),
             subgenres=self.data.get("subgenres"),
+            # `/selection/` always pages by cursor: without an ordering (nor an artist, which implies one), by pk.
+            pk_page=not self._counting and not cursor_ordering(self.data),
         )
 
 

@@ -96,7 +96,7 @@ def test_selection_playback_plan_follows_membership_revision(songs, monkeypatch)
 
     titles, sql = read_selection()
     assert titles == set(ASSIGNMENTS)
-    assert "= ANY(ARRAY(SELECT" in sql
+    assert _path(sql) == "array"
 
     before = reference_dataset()
     song_id = songs["unassigned"].pk
@@ -111,7 +111,7 @@ def test_selection_playback_plan_follows_membership_revision(songs, monkeypatch)
     assert after.membership_revision != before.membership_revision
     titles, sql = read_selection()
     assert titles == set(songs)
-    assert "= ANY(ARRAY(SELECT" not in sql
+    assert _path(sql) == "probe"
 
 
 def test_genre_tree_and_grouped_counts(songs):
@@ -283,6 +283,28 @@ def test_selection_pages_and_counts_respect_viewer_country(songs, settings):
 
 def _page_sql(statements):
     return next(sql for sql in statements if '"grow_song"' in sql and "LIMIT" in sql)
+
+
+def _path(sql):
+    """How a statement selects the genre's songs: the id array and the probe both use `= ANY(ARRAY(SELECT`."""
+    if '"grow_song"."track_id" = ANY(ARRAY(' in sql:
+        return "array"
+    if ") = ANY(ARRAY(" in sql:
+        return "probe"
+    if '"grow_song"."track_id" IN (SELECT' in sql:
+        return "semi"
+    raise AssertionError(f"No genre selection in: {sql}")
+
+
+def _selection_read(route, params, headers):
+    """One page of one row, with its statements: the page is the only one ending in `LIMIT 2`."""
+    with CaptureQueriesContext(connection) as queries:
+        response = APIClient().get(reverse(route), {**params, "page_size": 1}, **headers)
+    assert response.status_code == 200, response.content
+    statements = [q["sql"] for q in queries]
+    page = next(sql for sql in statements if '"grow_song"' in sql and sql.endswith("LIMIT 2"))
+    counts = [sql for sql in statements if "count(" in sql.lower() and '"grow_song"' in sql]
+    return response.json(), page, counts
 
 
 def _genre(identity):
@@ -581,11 +603,15 @@ def test_playback_total_counts_live_without_the_projection(songs, settings, monk
 def test_playback_total_counts_live_past_the_predecessor_cap(songs, settings, monkeypatch, country):
     client, params, headers, playable_ids = _playable_dub_setup(songs, settings, country)
     rebuild_genre_selection_counts()
+    monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
+    selection._fits_id_array.cache_clear()
     monkeypatch.setattr("grow.genre_graph.song_selection.PLAYBACK_PREDECESSOR_CAP", 0)
     for index, anchor in enumerate(playable_ids):
         with CaptureQueriesContext(connection) as queries:
             response = client.get(reverse("song-selection"), {**params, "from": anchor}, **headers)
         assert response.json()["overallTotal"] == len(playable_ids) - index, (country, index)
+        predecessors = [q["sql"] for q in queries if '"grow_song"."track_id" < ' in q["sql"]]
+        assert [_path(sql) for sql in predecessors] == ["probe"], (country, index)
         # Past the cap (an anchor with predecessors) the total must be counted live, not taken from the projection.
         counted = any(
             "count(" in q["sql"].lower() and "grow_song" in q["sql"].lower() for q in queries.captured_queries
@@ -609,3 +635,32 @@ def test_playback_total_ignores_a_blank_from(songs, settings, country):
     response = client.get(reverse("song-selection"), {**params, "from": ""}, **headers)
     assert response.status_code == 200
     assert response.json()["overallTotal"] == len(playable_ids)
+
+
+@pytest.mark.parametrize("playable", [None, "true"])
+def test_large_selection_counts_through_the_semi_join_and_pages_through_the_probe(
+    songs, settings, monkeypatch, playable
+):
+    """A count walking the probe would read the whole song table: it has its own queryset."""
+    _, params, headers, playable_ids = _playable_dub_setup(songs, settings, "FR")
+    rebuild_genre_selection_counts()
+    monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
+    selection._fits_id_array.cache_clear()
+    monkeypatch.setattr("grow.genre_graph.song_selection.PLAYBACK_PREDECESSOR_CAP", 0)
+    if playable is None:
+        del params["playable"]
+    body, page, counts = _selection_read("song-selection", {**params, "from": playable_ids[1]}, headers)
+    assert body["overallTotal"] == len(playable_ids) - 1
+    assert [_path(sql) for sql in counts] == ["semi"]
+    assert _path(page) == "probe"
+
+
+@pytest.mark.parametrize("route", ["song-selection", "song-list"])
+def test_from_in_pk_order_seeks_on_the_primary_key(songs, route):
+    """`track_id > A OR ... OR track_id IS NULL` cannot use an index range and walks the table from its start."""
+    anchor = str(sorted((songs["dub"].pk, songs["french dub"].pk))[1])
+    params = {"genre": str(_genre("LOCAL:dub").pk), "subgenres": "extended", "with_total": "false", "from": anchor}
+    body, page, _ = _selection_read(route, params, {})
+    assert [row["uuid"] for row in body["results"]] == [anchor]
+    assert '"grow_song"."track_id" >= ' in page
+    assert '"track_id" IS NULL' not in page

@@ -7784,8 +7784,6 @@ components:
           - string
           - 'null'
           readOnly: true
-        hasNameConflict:
-          type: boolean
         isUnacceptedRoot:
           type: boolean
         isUmbrella:
@@ -7797,7 +7795,6 @@ components:
           - $ref: '#/components/schemas/NullEnum'
       required:
       - createdOn
-      - hasNameConflict
       - isUmbrella
       - isUnacceptedRoot
       - name

@@ -8,7 +8,13 @@ from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
-from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GenreGraphDataset, GenreGraphNode, GraphScope
+from the_music_tree_genre_kit.genre_graph.models import (
+    GenreGraphAccess,
+    GenreGraphAttribution,
+    GenreGraphDataset,
+    GenreGraphNode,
+    GraphScope,
+)
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions, select_tracks, selected_attributions
 
 from grow.genre_graph.service import DATASET_KEY, reference_dataset
@@ -22,15 +28,19 @@ _LEGACY_SCOPES = {
     SubgenreScope.ALL: GraphScope.EXTENDED,
 }
 
-# Below this many songs, a selection is cheaper as a materialized id array than as a semi-join:
+# Below this many songs, a selection is cheaper as a materialized id array than as a semi-join or a probe:
 # the planner otherwise scans the whole song table for a small genre (#728). On staging (31.5 M songs),
 # the playable-filtered semi-join times out at 152k and 264k songs where the array answers in 0.2-0.35 s;
 # the semi-join only wins again from ~400k (staging measurements, see the README Performance section).
+# Above it, `/selection/` pages in pk order probe each song's node (#955), and counts and sorts keep the semi-join.
 SMALL_SELECTION_MAX_SONGS = 300_000
 
 
 class _InIdArray(Func):
-    """``<pk> = ANY(ARRAY(<subquery>))``: the planner fetches the ids first, then probes the song table."""
+    """``<value> = ANY(ARRAY(<subquery>))``: the planner fetches the ids of the subquery first.
+
+    With the song's pk as value, it then probes the song table with them; with a song's node, it tests each song.
+    """
 
     arg_joiner = " = ANY("
     template = "(%(expressions)s))"
@@ -124,6 +134,34 @@ def _selection_track_ids(node: GenreGraphNode, parts: tuple[tuple[GraphScope, bo
     )
 
 
+def _selected_nodes(node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool], ...]) -> QuerySet:
+    """Active nodes whose attributions ``_selection_track_ids`` reads, as a subquery."""
+    selected = []
+    for scope, include_descendants in parts:
+        if include_descendants:
+            descendants = GenreGraphAccess.objects.filter(dataset_id=DATASET_KEY, ancestor_id=node.pk, scope=scope)
+            selected.append(Q(pk__in=descendants.values("descendant_id")))
+        elif scope != GraphScope.EXPRESSIONS:
+            selected.append(Q(pk=node.pk))
+    nodes = GenreGraphNode.objects.filter(dataset_id=DATASET_KEY, is_active=True)
+    if not selected:
+        return nodes.none().values("pk")
+    return nodes.filter(reduce(operator.or_, selected)).order_by().values("pk")
+
+
+def _probe(songs: QuerySet, node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool], ...]) -> QuerySet:
+    """Walks the songs in pk order and looks up each one's node: a page stops at its limit, whatever the estimate.
+
+    A scalar subquery cannot be rewritten as a semi-join, so the planner has no join to misestimate.
+    """
+    own_node = (
+        GenreGraphAttribution.objects.filter(dataset_id=DATASET_KEY, track_id=OuterRef("pk"))
+        .order_by()
+        .values("node_id")
+    )
+    return songs.filter(_InIdArray(Subquery(own_node), ArraySubquery(_selected_nodes(node, parts))))
+
+
 @lru_cache(maxsize=4096)
 def _fits_id_array(
     node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool], ...], _revision: UUID, _membership_revision: UUID
@@ -184,8 +222,18 @@ def selected_node_ids(*, genre_id, coverage: CriteriaCoverage, subgenres=None) -
 
 
 def select_songs(
-    songs: QuerySet, *, genre_id, coverage: CriteriaCoverage, subgenres=None, use_legacy_size: bool = True
+    songs: QuerySet,
+    *,
+    genre_id,
+    coverage: CriteriaCoverage,
+    subgenres=None,
+    use_legacy_size: bool = True,
+    pk_page: bool = False,
 ) -> QuerySet:
+    """``pk_page``: the caller reads a bounded number of rows in pk order (only without ``use_legacy_size``).
+
+    A count must leave it unset: past the threshold it would walk every song of the catalogue.
+    """
     dataset = require_reference_graph()
     genres = Genre.objects.select_related("graph_node")
     if use_legacy_size:
@@ -199,6 +247,8 @@ def select_songs(
         track_ids = _selection_track_ids(node, selection)
         if _fits_id_array(node, selection, dataset.revision, dataset.membership_revision):
             return songs.filter(_InIdArray(F("pk"), ArraySubquery(track_ids)))
+        if pk_page:
+            return _probe(songs, node, selection)
         return songs.filter(pk__in=track_ids)
     small = genre.selection_size <= SMALL_SELECTION_MAX_SONGS
     selections = [_select(songs, node=node, scope=scope, include_descendants=inc, small=small) for scope, inc in parts]
