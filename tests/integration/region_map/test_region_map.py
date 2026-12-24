@@ -109,15 +109,22 @@ def _sources(data_offer: dict | None = None) -> dict:
     }
 
 
-def _parts(index: dict | None = None, hidden: list[dict] | None = None, alerts: list[dict] | None = None):
-    """One part with the three files every run carries."""
-    return [
-        [
-            _line("index.json", index or _index()),
-            _line("hidden_regions.json", {"regions": hidden or []}),
-            _line("synthesized_overview_alerts.json", {"alerts": alerts or []}),
-        ]
+def _parts(
+    index: dict | None = None,
+    hidden: list[dict] | None = None,
+    alerts: list[dict] | None = None,
+    places: dict[str, str] | None = None,
+):
+    """One part with the three files every run carries, plus `places.json` (identifier to place id) when given."""
+    lines = [
+        _line("index.json", index or _index()),
+        _line("hidden_regions.json", {"regions": hidden or []}),
+        _line("synthesized_overview_alerts.json", {"alerts": alerts or []}),
     ]
+    if places is not None:
+        rows = [{"identifier": identifier, "placeId": place_id} for identifier, place_id in places.items()]
+        lines.append(_line("places.json", {"places": rows}))
+    return [lines]
 
 
 def _gzip_ndjson(lines: list[dict]) -> bytes:

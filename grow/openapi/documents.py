@@ -19,6 +19,7 @@ GROW_DOCUMENTS = {
     "curation_export": "CurationExport",
     "genealogy": "Genealogy",
     "hidden_regions": "HiddenRegions",
+    "places": "AcceptedPlaces",
     "region_map": "RegionMap",
     "region_map_graph": "RegionMapGraph",
     "synthesized_overview_alerts": "SynthesizedOverviewAlerts",
