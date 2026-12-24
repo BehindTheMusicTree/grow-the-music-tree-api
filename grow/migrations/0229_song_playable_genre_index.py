@@ -1,8 +1,10 @@
 from django.db import migrations, models
-
-from grow.model.song.playable import PLAYABLE
+from django.db.models import Q
 
 INDEX = "grow_song_playable_genre_idx"
+# Literal on purpose: a migration must not follow later edits of grow.model.song.playable, which would change
+# the predicate of already-migrated databases without a migration.
+PLAYABLE = Q(youtube_video_id__isnull=False, youtube_unplayable_reason__isnull=True)
 
 
 def _index() -> models.Index:
