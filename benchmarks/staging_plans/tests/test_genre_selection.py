@@ -72,10 +72,12 @@ class RouteStatementTest(unittest.TestCase):
         self.assertNotIn('"track_id" IS NULL', sql)
         self.assertIn("LIMIT 101", sql)
 
-    def test_predecessors_read_before_the_anchor_up_to_the_cap(self):
-        sql = tool.route_statement(21354, "probe", "predecessors", ANCHOR, "true", "FR")
+    def test_predecessors_count_every_row_before_the_anchor(self):
+        sql = tool.route_statement(21354, "genre", "predecessors", ANCHOR, "true", "FR")
+        self.assertTrue(sql.startswith("SELECT count(*) FROM ("))
         self.assertIn(f'"grow_song"."track_id" < \'{ANCHOR}\'', sql)
-        self.assertIn("LIMIT 1025", sql)
+        self.assertIn('"grow_song"."genre_id" = ANY(ARRAY(', sql)
+        self.assertNotIn("LIMIT", sql)
         self.assertNotIn('JOIN "grow_album"', sql)
 
     def test_count_counts_the_whole_part(self):
@@ -89,15 +91,16 @@ class RouteStatementTest(unittest.TestCase):
         self.assertNotIn("grow_genre_catalogue_count", sql)
         self.assertIn("LIMIT 300001", sql)
 
-    def test_only_a_count_keeps_the_semi_join_past_the_threshold(self):
+    def test_api_paths_of_the_selection_statements(self):
         tool.setup_django()
         from grow.genre_graph.selection import SMALL_SELECTION_MAX_SONGS
 
         over = SMALL_SELECTION_MAX_SONGS + 1
-        self.assertEqual(tool.route_api_path(over, "page"), "probe")
-        self.assertEqual(tool.route_api_path(over, "predecessors"), "probe")
-        self.assertEqual(tool.route_api_path(over, "count"), "semi")
-        self.assertEqual(tool.route_api_path(SMALL_SELECTION_MAX_SONGS, "page"), "array")
+        self.assertEqual(tool.route_api_path(over, "page", "true"), "probe")
+        self.assertEqual(tool.route_api_path(over, "predecessors", "true"), "genre")
+        self.assertEqual(tool.route_api_path(over, "count", "true"), "genre")
+        self.assertEqual(tool.route_api_path(over, "count", "none"), "semi")
+        self.assertEqual(tool.route_api_path(SMALL_SELECTION_MAX_SONGS, "page", "none"), "array")
 
 
 class MainTest(unittest.TestCase):
@@ -132,7 +135,7 @@ class MainTest(unittest.TestCase):
             _completed(stdout="size\n426000\n"),
             _completed(stdout="Execution Time: 500.0 ms\n"),
         )
-        self.assertEqual(lines[-1], "| 21354 | >300,000 | probe | probe | predecessors | 80000000 | playable | 500 |")
+        self.assertEqual(lines[-1], "| 21354 | >300,000 | genre | probe | predecessors | 80000000 | playable | 500 |")
         self.assertIn("country unknown", lines[0])
         self.assertTrue(queries[-1].startswith("SET LOCAL jit = off; EXPLAIN (ANALYZE, BUFFERS) "))
 

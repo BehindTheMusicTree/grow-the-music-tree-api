@@ -39,7 +39,8 @@ SMALL_SELECTION_MAX_SONGS = 300_000
 class _InIdArray(Func):
     """``<value> = ANY(ARRAY(<subquery>))``: the planner fetches the ids of the subquery first.
 
-    With the song's pk as value, it then probes the song table with them; with a song's node, it tests each song.
+    With the song's pk as value, it then probes the song table with them; with a song's node, it tests each song; with
+    its genre column, it reads one index range per genre.
     """
 
     arg_joiner = " = ANY("
@@ -219,6 +220,25 @@ def selected_node_ids(*, genre_id, coverage: CriteriaCoverage, subgenres=None) -
         )
         nodes.update(descendants.values_list("descendant_id", flat=True))
     return nodes
+
+
+def select_songs_by_membership_genre(
+    songs: QuerySet, *, genre_id, coverage: CriteriaCoverage, subgenres=None
+) -> QuerySet:
+    """The same songs as ``select_songs``, matched on the genre column the database derives from the attributions.
+
+    For counting playable songs (#956): together with the playable predicate, the count reads only
+    ``grow_song_playable_genre_idx``, whatever the genre's size and its share of playable songs.
+    """
+    require_reference_graph()
+    resolved = _resolved_genre(
+        Genre.objects.select_related("graph_node"), genre_id=genre_id, coverage=coverage, subgenres=subgenres
+    )
+    if resolved is None:
+        return songs.none()
+    _, node, parts = resolved
+    genres = Genre.objects.filter(graph_node_id__in=_selected_nodes(node, tuple(parts))).order_by().values("pk")
+    return songs.filter(_InIdArray(F("membership_genre_id"), ArraySubquery(genres)))
 
 
 def select_songs(
