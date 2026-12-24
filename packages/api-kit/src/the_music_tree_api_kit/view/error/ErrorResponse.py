@@ -1,3 +1,4 @@
+import logging
 import re
 from typing import Any
 
@@ -27,6 +28,8 @@ from the_music_tree_api_kit.utils.data_transformer import to_camel_case
 from the_music_tree_api_kit.view.error.ApiErrorCode import ApiErrorCodeNumeric
 
 _APP_METADATA_KEY_PREFIX = "app_metadata_key."
+
+logger = logging.getLogger(__name__)
 
 
 def _field_name_for_error_response(field: Any) -> str:
@@ -154,6 +157,7 @@ class ErrorResponse:
 
     @staticmethod
     def _from_unhandled_integrity_error(exception: IntegrityError) -> JsonResponse:
+        logger.error("Unhandled integrity error", exc_info=exception)
         error_detail: dict[str, Any] = {
             "message": ErrorResponseFields.DefaultFieldValidationValues.DbIntegrityError.MESSAGE,
             "code": ErrorResponseFields.DefaultFieldValidationValues.DbIntegrityError.CODE,
@@ -224,6 +228,7 @@ class ErrorResponse:
 
     @staticmethod
     def _from_unhandled_exception(exception: Exception) -> JsonResponse:
+        logger.error("Unhandled exception", exc_info=exception)
         error_detail: dict[str, Any] = {"message": "An internal error occurred", "code": "internal_error"}
         return ErrorResponse.create_error_response(
             error_detail=error_detail, api_error_code=ApiErrorCodeNumeric.SYSTEM_INTERNAL_ERROR

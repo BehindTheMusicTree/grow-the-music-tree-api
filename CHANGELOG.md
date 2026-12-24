@@ -68,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Unhandled exceptions and integrity errors answered with a 500 are now logged with their traceback; the response is unchanged (BehindTheMusicTree/grow-the-music-tree-api#980).
 - Resolving a genre name conflict group, excluding a genre and accepting roots now take the catalogue source gate before the curation write lock, so they can no longer deadlock with a genre graph publication (#874). Covered by `tests/integration/curation/test_lock_order_concurrency.py`.
 - Curation refuses the write that would leave `genre_precedence`, `genre_disambiguation`, `genre_disambiguation_context` or `song_genre` naming a genre that a pruning list removes (the four exclusion lists and `umbrella_non_stylistic_genres`), in either order: these rows failed the pipelines Gold run. Excluding such a genre through the API answers 400 until the rule is removed, and the curation export answers 409 on a stored pair (BehindTheMusicTree/grow-the-music-tree-api#961).
 - The same refusal now covers every list a pruned genre breaks: `umbrella_stylistic_genres`, `essential_songs`, `summary_overrides`, `global_genre_scene`, `global_genre_pop_side`, `global_roots`, `overview_reclassifications`, `genre_merges` (source or target), `genre_additions` and the `replacement_item_id` of `synthetic_overview_resolutions`. Curated `assert` edges are also checked against `umbrella_non_stylistic_genres`. A stored conflict makes `GET /v1/curation/export/` return 409 (#966).
