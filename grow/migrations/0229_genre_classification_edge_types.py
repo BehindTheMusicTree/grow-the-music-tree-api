@@ -55,5 +55,9 @@ class Migration(migrations.Migration):
             model_name='genreclassificationparent',
             constraint=models.CheckConstraint(condition=models.Q(('type__in', ['classification', 'succession'])), name='graph_classification_parent_type'),
         ),
+        migrations.AddIndex(
+            model_name='genreclosure',
+            index=models.Index(condition=models.Q(('scope', 'classification')), fields=['descendant'], name='genre_closure_classified_idx'),
+        ),
         migrations.RunPython(install, uninstall),
     ]

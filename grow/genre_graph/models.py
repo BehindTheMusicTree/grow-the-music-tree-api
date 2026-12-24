@@ -80,6 +80,15 @@ class GenreClosure(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["playlist", "scope", "descendant"], name="genre_closure_unique"),
         ]
+        indexes = [
+            # A genre's root is read from its side: through the unique index, Postgres reads every closure of the
+            # declared roots and filters them.
+            models.Index(
+                fields=["descendant"],
+                condition=models.Q(scope=CLASSIFICATION_SCOPE),
+                name="genre_closure_classified_idx",
+            ),
+        ]
 
 
 class GenreLocation(models.Model):
