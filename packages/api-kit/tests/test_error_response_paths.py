@@ -4,6 +4,7 @@ import pytest
 from django.core.exceptions import DisallowedHost
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
+from django.http import Http404
 from rest_framework.exceptions import ErrorDetail, ParseError, UnsupportedMediaType, ValidationError
 
 from the_music_tree_api_kit.view.error.ErrorResponse import ErrorResponse, _field_name_for_error_response
@@ -87,6 +88,22 @@ def test_unhandled_exception_maps_to_500():
     response = ErrorResponse.handle_exception(RuntimeError("boom"))
     assert response.status_code == 500
     assert _body(response)["details"]["code"] == "internal_error"
+
+
+@pytest.mark.parametrize("exc", [RuntimeError("secret detail"), IntegrityError("secret detail")])
+def test_server_errors_log_the_traceback_without_disclosing_it(exc, caplog):
+    response = ErrorResponse.handle_exception(exc)
+    assert response.status_code == 500
+    assert b"secret detail" not in response.content
+    [record] = caplog.records
+    assert record.levelname == "ERROR"
+    assert record.exc_info[1] is exc
+
+
+@pytest.mark.parametrize("exc", [Http404(), DisallowedHost("bad host"), ValidationError("bad"), ParseError()])
+def test_client_errors_are_not_logged(exc, caplog):
+    assert ErrorResponse.handle_exception(exc).status_code < 500
+    assert not caplog.records
 
 
 def test_disallowed_host_maps_to_400():

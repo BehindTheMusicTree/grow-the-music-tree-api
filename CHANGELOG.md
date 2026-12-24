@@ -68,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Unhandled exceptions and integrity errors answered with a 500 are now logged with their traceback; the response is unchanged (BehindTheMusicTree/grow-the-music-tree-api#980).
 - Resolving a genre name conflict group, excluding a genre and accepting roots now take the catalogue source gate before the curation write lock, so they can no longer deadlock with a genre graph publication (#874). Covered by `tests/integration/curation/test_lock_order_concurrency.py`.
 - Curation refuses the write that would leave `genre_precedence`, `genre_disambiguation`, `genre_disambiguation_context` or `song_genre` naming a genre that a pruning list removes (the four exclusion lists and `umbrella_non_stylistic_genres`), in either order: these rows failed the pipelines Gold run. Excluding such a genre through the API answers 400 until the rule is removed, and the curation export answers 409 on a stored pair (BehindTheMusicTree/grow-the-music-tree-api#961).
 - Fix playable first-page timeouts in `GET /v1/library/songs/selection/` for large genres (BehindTheMusicTree/grow-the-music-tree-api#955): in pk order, pages and the `playback totals` predecessors look up each song's node instead of joining the whole selection, and counts keep the join. A `from` song in pk order now seeks on the primary key, on `library/songs/` too, instead of reading the song table from its start. The staging plan tool measures the selection reads (`--route selection`).
