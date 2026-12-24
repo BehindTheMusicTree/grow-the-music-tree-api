@@ -26,7 +26,6 @@ TREE_PATH = reverse("genre-playlist-list") + "tree/"
 UNTRACKED_READS = {
     "grow_genre_membership_count": "derived from tracked membership sources in migration 0108",
     "grow_genre_catalogue_count": "derived from the song/track sources whose triggers bump the token (migration 0115)",
-    "grow_genre_closure": "projected with the dataset revision; its own trigger bumps the closure token",
     "grow_genre_tree_version": "holds the token the triggers bump",
     "the_music_tree_genre_kit_genregraphaccess": "derived from the dataset payload, whose revision is tracked",
 }

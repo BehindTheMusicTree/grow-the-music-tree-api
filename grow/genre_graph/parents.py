@@ -128,3 +128,9 @@ def classification_links(child_ids: Iterable[UUID] | None = None) -> Classificat
     for kind, *row in parent_query.union(root_query, all=True):
         links[kind].append(row)
     return build_links(links[0], [(genre, name, root) for genre, name, root, _ in links[1]])
+
+
+def primary_parents() -> dict[UUID, list[dict]]:
+    """The parents of every genre in the shape of the deprecated field, without reading the closures of the roots."""
+    rows = parent_rows(GenreClassificationParent.objects.all())
+    return build_links(rows.values_list("child_id", "parent_name", "parent_id", "type"), []).primary_parents
