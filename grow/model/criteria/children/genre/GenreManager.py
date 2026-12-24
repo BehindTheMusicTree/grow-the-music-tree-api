@@ -162,7 +162,9 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         pending = CurationEntry.objects.filter(list_name="genre_additions", values__label__iexact=name)
         pending_ids = set(pending.values_list("key", flat=True))
         imported_ids = set(self.filter(wikidata_id__in=pending_ids).values_list("wikidata_id", flat=True))
-        if Criteria.objects.filter(name=name).exists() or pending_ids - imported_ids:
+        # Case-insensitive: the unique constraint covers only rows without a graph node, so an imported genre is
+        # protected by this check alone.
+        if Criteria.objects.filter(name__iexact=name).exists() or pending_ids - imported_ids:
             raise self._invalid("name", "An object this name already exists")
 
     def cancel_declared_genre(self, item_id: str, actor: Any) -> None:

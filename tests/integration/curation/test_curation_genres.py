@@ -150,6 +150,7 @@ def test_create_writes_one_addition_and_one_edge_only(dataset, admin):
         ({"name": "   "}, "name"),
         ({"name": "x" * 257}, "name"),
         ({"name": "Reggae"}, "name"),
+        ({"name": "reggae"}, "name"),
         ({"parent": uuid4()}, "parent"),
         ({"wikidata_id": "Q1"}, "wikidata_id"),
     ],
