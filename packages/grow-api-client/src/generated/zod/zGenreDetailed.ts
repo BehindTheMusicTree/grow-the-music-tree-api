@@ -7,6 +7,8 @@ import { zCriteriaRoot } from './zCriteriaRoot.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
 import { zGenreAncestorEdge } from './zGenreAncestorEdge.js';
 import { zGenreCataloguePlaylist } from './zGenreCataloguePlaylist.js';
+import { zGenreLocation } from './zGenreLocation.js';
+import { zGenreRegion } from './zGenreRegion.js';
 import { zGenreRelative } from './zGenreRelative.js';
 import { zGenreTreeCatalogue } from './zGenreTreeCatalogue.js';
 import { zNullEnum } from './zNullEnum.js';
@@ -37,5 +39,7 @@ export const zGenreDetailed = z.object({
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
     isOverview: z.boolean().readonly(),
     ancestorEdges: z.array(zGenreAncestorEdge).readonly(),
+    locations: z.array(zGenreLocation).readonly(),
+    regions: z.array(zGenreRegion).readonly(),
     catalogue: zGenreTreeCatalogue.readonly()
 });
