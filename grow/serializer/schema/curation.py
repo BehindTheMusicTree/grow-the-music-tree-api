@@ -2,6 +2,7 @@
 
 from rest_framework import serializers
 
+from grow.curation.origin_places import PLACE_CHECKS
 from grow.serializer.model.history.output.curation import CurationHistoryEntrySerializer
 from grow.serializer.schema.common import paginated_serializer
 
@@ -40,9 +41,16 @@ class PlaceAnchorResolutionSerializer(serializers.Serializer):
 
 
 class CurationWrittenEntrySerializer(CurationRuleSerializer):
-    """A curation write's response: the placement preview is null for every list but `place_anchorings`."""
+    """A curation write's response: the placement preview is null for every list but `place_anchorings`, and the place
+    check for every list but `genre_origins`."""
 
     place_anchor_resolution = PlaceAnchorResolutionSerializer(allow_null=True)
+    place_check = serializers.ChoiceField(
+        choices=PLACE_CHECKS,
+        allow_null=True,
+        help_text="How the origin place was verified: `known`, `pending_addition` (in `entity_additions`, waiting for "
+        "the next pipeline run) or `unverified` (no accepted places imported).",
+    )
 
 
 class CurationRowRequestSerializer(serializers.Serializer):

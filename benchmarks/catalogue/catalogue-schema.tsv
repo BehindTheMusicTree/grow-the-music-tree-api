@@ -365,6 +365,8 @@ grow_region_map_file_staging|part|integer|NO
 grow_region_map_file_staging|path|text|NO
 grow_region_map_file_staging|sha256|character varying|NO
 grow_region_map_file_staging|body|bytea|NO
+grow_region_map_place|identifier|text|NO
+grow_region_map_place|place_id|text|NO
 grow_region_map_snapshot|id|bigint|NO
 grow_region_map_snapshot|created_on|timestamp with time zone|NO
 grow_region_map_snapshot|checksum|character varying|NO

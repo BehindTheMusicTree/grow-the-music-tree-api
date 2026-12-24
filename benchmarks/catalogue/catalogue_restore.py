@@ -62,6 +62,7 @@ EMPTY = frozenset(
         "grow_play",
         "grow_region_map_file",
         "grow_region_map_file_staging",
+        "grow_region_map_place",
         "grow_region_map_snapshot",
         "grow_song_assignment_staging",
         "grow_song_genre_undo",

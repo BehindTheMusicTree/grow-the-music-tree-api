@@ -44,6 +44,13 @@ from grow.curation.local_genres import (
     find_local_genre_removal_error,
     stored_entry_keys,
 )
+from grow.curation.origin_places import (
+    ADDITIONS_LIST,
+    find_origin_place_errors,
+    origin_place_check,
+    report_origin_places,
+)
+from grow.curation.origin_places import LIST_NAME as ORIGINS_LIST
 from grow.curation.place_anchoring import LIST_NAME as PLACE_ANCHORINGS_LIST
 from grow.curation.place_anchoring import (
     item_resolution_payload,
@@ -114,10 +121,15 @@ def _serialize(entry: CurationEntry) -> dict[str, Any]:
 
 
 def _written(list_name: str, entry: CurationEntry) -> dict[str, Any]:
-    """A write's response. A place anchoring also gets its placement, computed after the write, and refreshes the alerts."""
-    payload = _serialize(entry)
+    """A write's response. A place anchoring also gets its placement, computed after the write, and a genre origin how
+    its place was verified. Both refresh their alerts."""
+    payload = {**_serialize(entry), "place_anchor_resolution": None, "place_check": None}
+    if list_name in ORIGIN_ALERT_LISTS:
+        report_origin_places()
+    if list_name == ORIGINS_LIST:
+        return {**payload, "place_check": origin_place_check(entry.row["place_id"])}
     if list_name != PLACE_ANCHORINGS_LIST:
-        return {**payload, "place_anchor_resolution": None}
+        return payload
     loaded = load_place_graph()
     if loaded is None:
         raise RuntimeError("a place anchoring was written without a region map")
@@ -138,6 +150,7 @@ def _row(request: Request) -> dict[str, Any]:
 
 
 SYNTHETIC_RESOLUTIONS_LIST = "synthetic_overview_resolutions"
+ORIGIN_ALERT_LISTS = (ORIGINS_LIST, ADDITIONS_LIST)
 
 
 def _validate(list_name: str, row: dict[str, Any], exclude_pk: Any = None) -> ParsedRow:
@@ -148,6 +161,9 @@ def _validate(list_name: str, row: dict[str, Any], exclude_pk: Any = None) -> Pa
     except RowConflict as e:
         raise ValidationError({"row": str(e)}) from e
     _check_overview_write(list_name, parsed, exclude_pk)
+    # Kept out of `check_edit`: a Wikidata redirect must apply even if the stored place is unknown, and is then reported.
+    if errors := find_origin_place_errors(_entries(), list_name, parsed.key, exclude_pk):
+        raise ValidationError({"row": errors})
     return parsed
 
 
@@ -329,7 +345,7 @@ class CurationEntryView(CurationView):
     @transaction.atomic
     def patch(self, request: Request, list_name: str, uuid: str) -> Response:
         bound_lock_wait(_entries())
-        if list_name == GENRE_ALIAS_LIST:
+        if list_name == GENRE_ALIAS_LIST or list_name in ORIGIN_ALERT_LISTS:
             lock_writes(_entries())
         entry = self._get(list_name, uuid)
         old_item_id = entry.row.get("item_id")
@@ -361,6 +377,8 @@ class CurationEntryView(CurationView):
         CurationEntry.objects.delete_instance(entry, actor=request.user)
         if list_name == PLACE_ANCHORINGS_LIST:
             report_place_anchors(load_place_graph())
+        if list_name in ORIGIN_ALERT_LISTS:
+            report_origin_places()
         _apply_essential_songs(list_name, item_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -764,6 +782,7 @@ class _ReviewItemSerializer(_CurationItemSerializer):
                 *CurationReviewItem.SYNTHETIC_OVERVIEW_REASONS,
                 *CurationReviewItem.GENRE_ALIAS_REASONS,
                 *CurationReviewItem.GRAPH_REASONS,
+                *CurationReviewItem.ORIGIN_PLACE_REASONS,
             )
         ]
         + [(REDIRECT_SELF_EDGE_REASON, "Redirect Self Edge")]
