@@ -13,8 +13,9 @@ _KINDS = {
     "cultural_region": "cultural region",
     "macro_region": "macro-region",
 }
-_DIMENSIONS = ("nature", "enclosing", "period")
-_CANDIDATES = tuple(group for size in (1, 2, 3) for group in combinations(_DIMENSIONS, size))
+_DIMENSIONS = ("nature", "countries", "enclosing", "period")
+_CANDIDATES = tuple(group for size in range(1, len(_DIMENSIONS) + 1) for group in combinations(_DIMENSIONS, size))
+_MAX_COUNTRIES = 3
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,8 @@ def _dimensions(place: dict) -> dict[str, str]:
     values = {}
     if kind := place.get("kind"):
         values["nature"] = _KINDS[kind]
+    if 0 < len(countries := place.get("countries", [])) <= _MAX_COUNTRIES:
+        values["countries"] = ", ".join(sorted((country["name"] for country in countries), key=str.casefold))
     if enclosing := place.get("enclosing", {}).get("name", "").strip():
         values["enclosing"] = enclosing
     if start := place.get("startYear"):

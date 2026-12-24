@@ -36,6 +36,14 @@ def test_place_on_overview_is_accepted_and_kept(payload):
     assert graph.node("LOCAL:brittany")["place"] == valid_place()
 
 
+def test_place_countries_are_accepted_and_kept(payload):
+    place = valid_place(countries=[{"id": "Q142", "name": "France"}, {"id": "Q29", "name": "Spain"}])
+    overview_node(payload, "brittany")["place"] = place
+    graph = GenreGraph(payload)
+    assert graph.to_payload() == payload
+    assert graph.node("LOCAL:brittany")["place"] == place
+
+
 def test_historical_place_with_bce_year_is_accepted(payload):
     overview_node(payload, "brittany")["place"] = valid_place(isOngoing=False, startYear=-10, endYear=1500)
     GenreGraph(payload)
@@ -64,6 +72,12 @@ def test_place_on_non_overview_is_rejected(payload):
         {"kind": "village"},
         {"name": ""},
         {"enclosing": {"id": "Q142"}},
+        {"countries": []},
+        {"countries": [{"id": "Q142"}]},
+        {"countries": [{"id": "LOCAL:france", "name": "France"}]},
+        {"countries": [{"id": "Q142", "name": "France", "isoCode": "FR"}]},
+        {"countries": [{"id": "Q142", "name": "France"}, {"id": "Q142", "name": "France"}]},
+        {"countries": [{"id": "Q142", "name": "France"}, {"id": "Q142", "name": "French Republic"}]},
     ],
 )
 def test_invalid_place_is_rejected(payload, overrides):
