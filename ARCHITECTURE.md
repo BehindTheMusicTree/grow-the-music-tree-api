@@ -97,6 +97,10 @@ There's no `PLAYLIST_MODEL` or `TAG_MODEL`/`GENRE_MODEL` — Tag/Genre are proxy
 
 See `AGENTS.md`'s Architecture section for the full behavior (JSON-forcing under pytest, unlogged fallthrough to a generic 500) — wired identically in both settings modules via `REST_FRAMEWORK["EXCEPTION_HANDLER"] = "the_music_tree_api_kit.view.error.exception_handler.custom_exception_handler"`.
 
+## Web processes
+
+Gunicorn workers fork from a preloaded master (`scripts/gunicorn_conf.py`), so code run at import time must open no connection and start no thread.
+
 ## Migrations
 
 Migrations are a release phase, not part of container startup. `.github/workflows/build-and-deploy.yml` runs `scripts/deploy-migrate.py` as a single one-off container from the exact image digest being deployed, under the host's pipeline lock: it drains running imports, then runs `manage.py migrate`, before triggering Coolify (`run-coolify-oneshot`, 110-minute timeout). The script waits up to 30 minutes for a busy lock, taken off the drain's budget; after that the deploy is deferred and starts `retry-deferred-deploy.yml`, which retries it. `scripts/start-server.sh` only runs `migrate --check` and fails fast if the schema is behind, so a slow migration can no longer eat Coolify's healthcheck window and roll the deploy back.
