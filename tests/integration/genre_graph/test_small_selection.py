@@ -621,6 +621,36 @@ def _playable_dub_setup(songs, settings, country):
     return client, params, headers, [row["uuid"] for row in listed.json()["results"]]
 
 
+@pytest.mark.parametrize("playable", [None, "true", "false"])
+@pytest.mark.parametrize("broken", ["unavailable", "disagrees"])
+def test_selection_total_is_counted_without_a_usable_projection(songs, settings, monkeypatch, broken, playable):
+    settings.VIEWER_CONTEXT_TOKEN = "trusted"
+    songs["french dub"].youtube_region_restriction = {"mode": "allowed", "countries": ["FR"]}
+    songs["french dub"].save(update_fields=["youtube_region_restriction"])
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended"}
+    if playable is not None:
+        params["playable"] = playable
+    headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": "US"}
+    rebuild_genre_selection_counts()
+
+    def projection(**_):
+        if broken == "unavailable":
+            raise GenreSelectionCountsUnavailable
+        return (0, 0)
+
+    monkeypatch.setattr("grow.genre_graph.song_selection.projected_selection_counts", projection)
+    monkeypatch.setattr("grow.genre_graph.song_selection.UUID_MIDPOINT", UUID(int=2**128 - 1))
+    client = APIClient()
+    ids = [row["uuid"] for row in client.get(reverse("song-selection"), params, **headers).json()["results"]]
+    assert ids
+    # A disagreeing projection is only detected from an anchor.
+    anchors = ids if broken == "disagrees" else [None, *ids]
+    for anchor in anchors:
+        query = {**params, "with_total": "true", **({"from": anchor} if anchor else {})}
+        response = client.get(reverse("song-selection"), query, **headers)
+        assert response.json()["overallTotal"] == len(ids) - (ids.index(anchor) if anchor else 0), anchor
+
+
 @pytest.mark.parametrize("country", ["FR", "US"])
 def test_playback_total_counts_live_without_the_projection(songs, settings, monkeypatch, country):
     client, params, headers, playable_ids = _playable_dub_setup(songs, settings, country)
@@ -647,6 +677,7 @@ def test_playback_total_past_any_anchor_counts_predecessors_on_the_genre_column(
     rebuild_genre_selection_counts()
     monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
     selection._fits_id_array.cache_clear()
+    monkeypatch.setattr("grow.genre_graph.song_selection.UUID_MIDPOINT", UUID(int=2**128 - 1))
     for index, anchor in enumerate(playable_ids):
         with CaptureQueriesContext(connection) as queries:
             response = client.get(reverse("song-selection"), {**params, "from": anchor}, **headers)
@@ -684,7 +715,13 @@ def test_membership_genre_selection_matches_the_attribution_selection(songs, gen
         except ValidationError as error:
             return error.detail
 
-    assert ids(selection.select_songs_by_membership_genre) == ids(selection.select_songs, use_legacy_size=False)
+    expected = ids(selection.select_songs, use_legacy_size=False)
+    assert ids(selection.select_songs_by_membership_genre) == expected
+    try:
+        attributed = set(selection.selected_genre_attributions(**kwargs).values_list("track_id", flat=True))
+    except ValidationError as error:
+        attributed = error.detail
+    assert attributed == expected
 
 
 def test_playable_genre_count_reads_the_partial_index(songs):
@@ -706,6 +743,20 @@ def test_playable_genre_count_reads_the_partial_index(songs):
     assert "Index Only Scan using grow_song_playable_genre_idx on grow_song" in plan
 
 
+def test_selection_count_reads_the_attribution_index(songs):
+    queryset = selection.selected_genre_attributions(
+        genre_id=_genre("LOCAL:reggae").pk, coverage=parse_coverage(None), subgenres="extended"
+    ).filter(track_id__gte=UUID(int=0))
+    sql, params = queryset.values("track_id").query.sql_with_params()
+    _vacuum_until_all_visible(ATTRIBUTION)
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET LOCAL enable_seqscan = off")
+        cursor.execute("SET LOCAL enable_bitmapscan = off")
+        cursor.execute(f"EXPLAIN {sql}", params)
+        plan = "\n".join(row[0] for row in cursor.fetchall())
+    assert "Index Only Scan using graph_attribution_node_cover" in plan
+
+
 def test_playback_total_counts_live_when_the_projection_disagrees_with_the_rows(songs, settings, monkeypatch):
     # A predecessor only exists in the FR selection: the projection (0 playable) then yields a negative remainder.
     client, params, headers, playable_ids = _playable_dub_setup(songs, settings, "FR")
@@ -713,6 +764,65 @@ def test_playback_total_counts_live_when_the_projection_disagrees_with_the_rows(
     monkeypatch.setattr("grow.genre_graph.song_selection.projected_selection_counts", lambda **_: (0, 0))
     response = client.get(reverse("song-selection"), {**params, "from": playable_ids[1]}, **headers)
     assert response.json()["overallTotal"] == len(playable_ids) - 1
+
+
+@pytest.mark.parametrize("midpoint", [UUID(int=0), UUID(int=2**128 - 1)], ids=["from-anchor", "before-anchor"])
+@pytest.mark.parametrize("country", ["FR", "US", None])
+@pytest.mark.parametrize("playable", [None, "true", "false"])
+def test_selection_total_equals_the_listed_songs(songs, settings, monkeypatch, playable, country, midpoint):
+    """#993: every total equals the listing, from either side of the anchor, without counting through the semi-join."""
+    settings.VIEWER_CONTEXT_TOKEN = "trusted"
+    songs["french dub"].youtube_region_restriction = {"mode": "allowed", "countries": ["FR"]}
+    songs["french dub"].save(update_fields=["youtube_region_restriction"])
+    songs["french reggae"].youtube_video_id = None
+    songs["french reggae"].save(update_fields=["youtube_video_id"])
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended"}
+    if playable is not None:
+        params["playable"] = playable
+    headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": country or ""}
+    rebuild_genre_selection_counts()
+    monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
+    selection._fits_id_array.cache_clear()
+    monkeypatch.setattr("grow.genre_graph.song_selection.UUID_MIDPOINT", midpoint)
+    client = APIClient()
+    listed = client.get(reverse("song-selection"), {**params, "page_size": 100}, **headers)
+    ids = [row["uuid"] for row in listed.json()["results"]]
+    assert ids
+    for index, anchor in enumerate([None, *ids]):
+        query = {**params, "with_total": "true", "page_size": 1}
+        if anchor is not None:
+            query["from"] = anchor
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(reverse("song-selection"), query, **headers)
+        assert response.json()["overallTotal"] == len(ids) - max(index - 1, 0), anchor
+        assert not [sql for sql in _count_statements(queries) if '"grow_song"."track_id" IN (SELECT' in sql]
+
+
+@pytest.mark.parametrize("extra", [{"playable_first": "true"}, {"ordering": "title"}, {"ordering": "-albumYear"}])
+def test_selection_total_is_the_whole_selection_on_every_page(songs, extra):
+    rebuild_genre_selection_counts()
+    client = APIClient()
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "with_total": "true", "page_size": 1}
+    with CaptureQueriesContext(connection) as queries:
+        first = client.get(reverse("song-selection"), {**params, **extra})
+        second = client.get(first.json()["next"])
+    assert first.json()["overallTotal"] == second.json()["overallTotal"] == 3
+    assert not [sql for sql in _count_statements(queries) if '"grow_song"' in sql]
+
+
+@pytest.mark.parametrize("ordering", ["title", "-albumYear"])
+def test_selection_total_from_an_anchor_in_another_ordering_is_the_remainder(songs, ordering):
+    rebuild_genre_selection_counts()
+    client = APIClient()
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "ordering": ordering}
+    ids = [row["uuid"] for row in client.get(reverse("song-selection"), params).json()["results"]]
+    for index, anchor in enumerate(ids):
+        response = client.get(reverse("song-selection"), {**params, "with_total": "true", "from": anchor})
+        assert response.json()["overallTotal"] == len(ids) - index
+
+
+def _count_statements(queries):
+    return [q["sql"] for q in queries if "count(" in q["sql"].lower()]
 
 
 @pytest.mark.parametrize("country", ["FR", "US"])
@@ -736,10 +846,11 @@ def test_large_selection_counts_apart_from_the_probe_page(songs, settings, monke
         del params["playable"]
     body, page, counts = _selection_read("song-selection", {**params, "from": playable_ids[1]}, headers)
     assert body["overallTotal"] == len(playable_ids) - 1
-    live = [sql for sql in counts if '"grow_song"."track_id" < ' not in sql]
+    # The projection disagrees: all songs are counted on the attributions, playable ones on the genre column.
     if playable is None:
-        assert [_path(sql) for sql in live] == ["semi"]
+        assert counts == []
     else:
+        live = [sql for sql in counts if '"grow_song"."track_id" < ' not in sql]
         assert live == _membership_counts(live) and len(live) == 1
     assert _path(page) == "probe"
 

@@ -13,6 +13,7 @@ from grow.genre_graph.selection import (
     require_reference_graph,
     select_songs,
     select_songs_by_membership_genre,
+    selected_genre_attributions,
     selected_node_ids,
 )
 from grow.genre_graph.service import DATASET_KEY
@@ -22,6 +23,8 @@ from grow.model.criteria.Criteria import Criteria
 from grow.youtube_regions import attemptable, with_region_status
 
 GENRELESS = "genreless"
+# Song ids are random: counting on the anchor's side of the midpoint reads about half a genre at most.
+UUID_MIDPOINT = UUID("80000000-0000-0000-0000-000000000000")
 
 
 def parse_genre(value: str) -> UUID | None:
@@ -66,26 +69,57 @@ def genre_selection_nodes(*, genre, coverage, subgenres) -> set[int] | None:
     return selected_node_ids(genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres)
 
 
-def playback_total(songs, *, genre: UUID, coverage, subgenres, country, anchor: UUID | None) -> int | None:
-    """Playable total of a genre selection from the projection, minus the playable rows before `anchor` (pk order).
+def selection_total(
+    songs, *, genre: UUID, coverage, subgenres, country, playable: bool | None, anchor: UUID | None
+) -> int:
+    """Total of a genre selection: all its songs, or its playable or unplayable ones, from `anchor` on in pk order.
 
-    None when the projection is unavailable or disagrees with the rows: the caller then counts live.
-    Call inside the graph read snapshot.
+    Taken from the projection, minus an index count of the songs before an anchor below the midpoint. From a later
+    anchor, or when the projection is unavailable or disagrees with the rows, the songs are counted on indexes from
+    the anchor on. Call inside the graph read snapshot.
     """
+    selection = {"genre_id": genre, "coverage": parse_coverage(coverage), "subgenres": subgenres}
+
+    def counted(**track_ids) -> int:
+        return _indexed_total(songs, selection, country=country, playable=playable, **track_ids)
+
+    if anchor is not None and anchor >= UUID_MIDPOINT:
+        return counted(from_id=anchor)
     nodes = genre_selection_nodes(genre=genre, coverage=coverage, subgenres=subgenres)
     try:
-        _, playable = projected_selection_counts(node_ids=nodes, country=country)
+        catalogue_count, playable_count = projected_selection_counts(node_ids=nodes, country=country)
     except GenreSelectionCountsUnavailable:
-        return None
+        return counted(from_id=anchor)
+    if playable is None:
+        total = catalogue_count
+    else:
+        total = playable_count if playable else catalogue_count - playable_count
     if anchor is None:
-        return playable
-    selected = select_songs_by_membership_genre(
-        songs.filter(pk__lt=anchor), genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres
-    )
-    remaining = playable - with_region_status(selected, country).filter(attemptable(country)).count()
-    # The anchor itself is playable and counted in the remainder, so an anchored remainder is at least 1. Any smaller
-    # value means the projection disagrees with the rows: the live count is the exact answer.
-    return remaining if remaining >= 1 else None
+        return total
+    remaining = total - counted(before_id=anchor)
+    # The anchor itself is in the list, so an anchored remainder is at least 1. Any smaller value means the projection
+    # disagrees with the rows.
+    return remaining if remaining >= 1 else counted(from_id=anchor)
+
+
+def _indexed_total(
+    songs, selection, *, country, playable: bool | None, from_id: UUID | None = None, before_id: UUID | None = None
+) -> int:
+    """Count on the indexes of the attributions and of the playable songs, within a range of song ids."""
+    bounds = {lookup: value for lookup, value in (("gte", from_id), ("lt", before_id)) if value is not None}
+
+    def count_all() -> int:
+        attributions = selected_genre_attributions(**selection)
+        return attributions.filter(**{f"track_id__{lookup}": value for lookup, value in bounds.items()}).count()
+
+    def count_playable() -> int:
+        in_range = songs.filter(**{f"pk__{lookup}": value for lookup, value in bounds.items()})
+        selected = select_songs_by_membership_genre(in_range, **selection)
+        return with_region_status(selected, country).filter(attemptable(country)).count()
+
+    if playable is None:
+        return count_all()
+    return count_playable() if playable else count_all() - count_playable()
 
 
 def song_counts(songs, country):

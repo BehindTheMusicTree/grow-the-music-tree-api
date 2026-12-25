@@ -21,7 +21,7 @@ from grow.filtering.set.song.SongFilterSet import SelectionSongFilterSet, SongFi
 from grow.genre_graph.selection import require_reference_graph
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_graph.snapshot import graph_snapshot
-from grow.genre_graph.song_selection import GENRELESS, parse_genre, playback_total
+from grow.genre_graph.song_selection import GENRELESS, parse_genre, selection_total
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.song.Song import Song
@@ -64,8 +64,6 @@ from grow.youtube_regions import viewer_country
 
 ARTIST_CURSOR_PARAMS = {"artist", "ordering", "cursor", "pagination", "page_size", "with_total", "from"}
 ARTIST_PAGE_PARAMS = {"page", "playable", "playable_first", "genre", "coverage", "subgenres"}
-# Selection pages whose playable total comes from the genre count projection (#922): first pages and `from` anchors.
-PLAYBACK_TOTAL_EXCLUDED_PARAMS = {"cursor", "page", "artist", "ordering", "playable_first"}
 
 
 logger = logging.getLogger(__name__)
@@ -187,37 +185,34 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
             raise
 
     def _selection_total(self, request, filters: SelectionSongFilterSet) -> int:
-        """The total of a `/selection/` listing: from the projection when it applies, else a count of its own queryset.
+        """The total of a `/selection/` listing: from `selection_total` when it applies, else a count of its own queryset.
 
         The page's queryset must never be counted: above the threshold it probes each song of the catalogue.
         """
         params = request.query_params
-        if self._playback_total_applies(request):
-            # The filterset cleans `genre` and `from` exactly as the listing does (blank `from` is no anchor).
-            cleaned = filters.form.cleaned_data
-            total = playback_total(
+        # The filterset cleans the parameters exactly as the listing does (blank `from` is no anchor).
+        cleaned = filters.form.cleaned_data
+        if self._selection_total_applies(params, cleaned):
+            return selection_total(
                 self.get_queryset(),
                 genre=parse_genre(cleaned["genre"]),
                 coverage=params.get("coverage"),
                 subgenres=params.get("subgenres"),
                 country=viewer_country(request),
+                playable=cleaned["playable"],
                 anchor=cleaned[Fields.FROM],
             )
-            if total is not None:
-                return total
         return SelectionSongFilterSet(
             data=params, queryset=self.get_queryset(), request=request, counting=True
         ).qs.count()
 
     @staticmethod
-    def _playback_total_applies(request) -> bool:
-        params = request.query_params
+    def _selection_total_applies(params, cleaned) -> bool:
+        # The genre projection has no artist, and the songs before an anchor are only indexed in pk order.
         return (
-            params.get("playable") == "true"
-            and params.get("with_total") == "true"
-            and wants_cursor(request)
-            and not PLAYBACK_TOTAL_EXCLUDED_PARAMS & set(params)
-            and params["genre"] != GENRELESS
+            params["genre"] != GENRELESS
+            and "artist" not in params
+            and not (cleaned[Fields.FROM] is not None and cleaned["ordering"])
         )
 
     def _list_graph_songs(self):

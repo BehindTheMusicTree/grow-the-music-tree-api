@@ -17,7 +17,10 @@ table to stdout (progress goes to stderr) for a PR description or the performanc
         [--statements page,predecessors,count] [--parts none,true] [--country ""]
 
 ``probe`` looks up each song's node in pk order (``_probe``), ``genre`` matches the songs' genre column (playable
-counts, #956; it needs no page), an anchor is a ``from`` song, ``predecessors`` counts the playable rows before it, and ``--country ""`` is an unknown country. Selection timings are PostgreSQL execution times
+counts, #956; it needs no page), ``attribution`` counts the attributions matched on their node (all songs, #993; it
+needs no page either), an anchor is a ``from`` song, ``predecessors`` counts the rows before it and ``successors`` those
+from it on (playable ones, or all of them on ``attribution``), and ``--country ""`` is an unknown country. Selection
+timings are PostgreSQL execution times
 with JIT disabled, as in the API. A page measures the primary query, not the anchor lookup or serializer prefetches.
 
 Statements are built with the API's own code from an in-memory genre graph node, so no local database is needed.
@@ -38,8 +41,9 @@ DEFAULT_DB = "gtmt-api"
 DEFAULT_NODES = (23659, 24416, 21379, 18938, 18422, 22764, 18990, 21000, 19665)
 ROUTES = ("list", "selection")
 PATHS = ("semi", "array")
-SELECTION_PATHS = (*PATHS, "probe", "genre")
-STATEMENTS = ("page", "predecessors", "count")
+SELECTION_PATHS = (*PATHS, "probe", "genre", "attribution")
+STATEMENTS = ("page", "predecessors", "successors", "count")
+RANGE_LOOKUPS = {"predecessors": "lt", "successors": "gte"}
 PARTS = ("none", "true", "false")
 PART_LABELS = {"none": "all", "true": "playable", "false": "unplayable"}
 # First page of the songs list: 100 rows plus one, to know whether there is a next page.
@@ -164,8 +168,28 @@ def _selection_songs(node_id: int, path: str):
     return songs.filter(pk__in=track_ids)
 
 
+def _attribution_statement(node_id: int, statement: str, anchor: UUID | None) -> str:
+    """A count of the ``extended`` selection's attributions, matched as ``selected_genre_attributions`` does."""
+    setup_django()
+    from django.contrib.postgres.expressions import ArraySubquery
+    from django.db.models import F
+    from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphNode, GraphScope
+
+    from grow.genre_graph.selection import _InIdArray, _selected_nodes
+
+    node = GenreGraphNode(id=node_id, dataset_id="grow", is_active=True)
+    nodes = _selected_nodes(node, ((GraphScope.EXTENDED, True),))
+    qs = GenreGraphAttribution.objects.filter(_InIdArray(F("node_id"), ArraySubquery(nodes)), dataset_id="grow")
+    if anchor is not None:
+        qs = qs.filter(**{f"track_id__{RANGE_LOOKUPS.get(statement, 'gte')}": anchor})
+    sql = render_sql(*qs.order_by().values("track_id").query.sql_with_params())
+    return f"SELECT count(*) FROM ({sql}) AS counted"
+
+
 def route_statement(node_id: int, path: str, statement: str, anchor: UUID | None, part: str, country: str) -> str:
-    """One statement of a ``/selection/`` read: a page, the predecessors of ``anchor`` or a live count."""
+    """One statement of a ``/selection/`` read: a page, the rows before or from ``anchor``, or a live count."""
+    if path == "attribution":
+        return _attribution_statement(node_id, statement, anchor)
     setup_django()
     from django.db.models import F
 
@@ -178,8 +202,8 @@ def route_statement(node_id: int, path: str, statement: str, anchor: UUID | None
     if part != "none":
         predicate = attemptable(viewer)
         qs = with_region_status(qs, viewer).filter(predicate if part == "true" else ~predicate)
-    if statement == "predecessors":
-        qs = qs.filter(pk__lt=anchor).order_by().values("pk")
+    if statement in RANGE_LOOKUPS:
+        qs = qs.filter(**{f"pk__{RANGE_LOOKUPS[statement]}": anchor}).order_by().values("pk")
     else:
         if anchor is not None:
             qs = seek(qs.annotate(**{SORT_KEY: F("pk")}), None, anchor, descending=False, inclusive=True, keyed=False)
@@ -213,13 +237,16 @@ def size_label(size: int) -> str:
     return f">{SMALL_SELECTION_MAX_SONGS:,}" if size > SMALL_SELECTION_MAX_SONGS else f"{size:,}"
 
 
-def route_api_path(size: int, statement: str, part: str) -> str:
-    """The path ``/selection/`` takes in pk order: playable counts match the genre column whatever the size; past the
-    threshold, only the other counts keep the semi-join."""
-    if statement == "predecessors" or (statement == "count" and part == "true"):
-        return "genre"
+def route_api_path(size: int, statement: str, part: str, anchor: UUID | None = None) -> str:
+    """The path ``/selection/`` takes in pk order. Totals do not depend on the size: the projection without an anchor,
+    index counts from one (playable songs on the genre column, all songs on the attributions, unplayable ones on
+    both)."""
+    if statement == "count" and anchor is None:
+        return "projection"
+    if statement != "page":
+        return {"true": "genre", "none": "attribution", "false": "attribution-genre"}[part]
     path = api_path(size)
-    return "probe" if path == "semi" and statement != "count" else path
+    return "probe" if path == "semi" else path
 
 
 def size_statement(node_id: int) -> str:
@@ -326,16 +353,18 @@ def _format_ms(value: float | None) -> str:
 
 
 def _selection_cells(args: argparse.Namespace):
-    """``(path, statement, anchor, part)`` of each row; predecessors need an anchor and are always playable."""
+    """``(path, statement, anchor, part)`` of each row. A range needs an anchor and counts playable songs, or all of them
+    on the attributions, which have no page and no part."""
     for path in args.paths:
         for statement in args.statements:
-            if path == "genre" and statement == "page":
+            if path in ("genre", "attribution") and statement == "page":
                 continue
             for anchor in args.anchors:
-                if statement != "predecessors":
-                    yield from ((path, statement, anchor, part) for part in args.parts)
+                if statement not in RANGE_LOOKUPS:
+                    parts = ("none",) if path == "attribution" else args.parts
+                    yield from ((path, statement, anchor, part) for part in parts)
                 elif anchor is not None:
-                    yield path, statement, anchor, "true"
+                    yield path, statement, anchor, "none" if path == "attribution" else "true"
 
 
 def measure_selection(args: argparse.Namespace, vps: Vps) -> None:
@@ -353,7 +382,7 @@ def measure_selection(args: argparse.Namespace, vps: Vps) -> None:
                 explain_ms(vps.run(f"SET LOCAL jit = off; EXPLAIN (ANALYZE, BUFFERS) {sql}")) for _ in range(args.runs)
             ]
             cells = " | ".join(_format_ms(timing) for timing in timings)
-            api = route_api_path(size, statement, part)
+            api = route_api_path(size, statement, part, anchor)
             label = "-" if anchor is None else str(anchor)[:8]
             print(
                 f"| {node_id} | {size_label(size)} | {api} | {path} | {statement} | {label} | {PART_LABELS[part]} | {cells} |",
