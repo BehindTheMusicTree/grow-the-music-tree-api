@@ -42,6 +42,10 @@ Admin only. No `Genre`, playlist, history entry or tree version is written: the 
 
 Both answer 503 while curation is busy.
 
+Curation entry responses (`curation/{list}/entries/`, and `results` of `curation/rules/`) carry
+`pendingGenreCreation`: true for a `genre_additions` genre, not an overview, that no import has created yet. It does
+not promise the cancellation succeeds: the two other 409 causes above still apply.
+
 ## Endpoints
 
 #### List

@@ -186,6 +186,8 @@ class TestCase(GenreTestCase):
             content_uuid=local.pk, action=HistoryAction.UPDATED, new_value__startswith="adopted"
         ).exists()
         assert HistoryEntry.objects.filter(content_uuid=self.punk.pk, action=HistoryAction.PARENT_CHANGED).exists()
+        rules = self.api_client.get(path=reverse("curation-rules"), data={"item_id": "LOCAL:local-genre"}).json()
+        assert {r["listName"]: r["pendingGenreCreation"] for r in rules["results"]}["genre_additions"] is False
 
     def test_reparent_under_nested_app_created_genres_then_whole_chain_adopted(self):
         outer = self.model_fixture_factory.create_genre("Outer", parent=self.rock)

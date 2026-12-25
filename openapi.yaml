@@ -612,7 +612,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CurationRule'
+                $ref: '#/components/schemas/CurationEntry'
           description: ''
     patch:
       operationId: v1_curation_entries_partial_update
@@ -6419,7 +6419,7 @@ components:
         results:
           type: array
           items:
-            $ref: '#/components/schemas/CurationRule'
+            $ref: '#/components/schemas/CurationEntry'
         page:
           type: integer
         pageSize:
@@ -6435,6 +6435,36 @@ components:
       - previous
       - results
       - totalPages
+    CurationEntry:
+      type: object
+      description: 'A curation entry or an edge rule: `row` keeps the list''s snake_case
+        columns (the camelCase renderer skips it).'
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        row:
+          type: object
+          additionalProperties: {}
+        createdOn:
+          type: string
+          format: date-time
+        updatedOn:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Null until the first edit.
+        pendingGenreCreation:
+          type: boolean
+          description: True for a `genre_additions` genre no import has created yet.
+            Cancelling it can still be refused.
+      required:
+      - createdOn
+      - pendingGenreCreation
+      - row
+      - updatedOn
+      - uuid
     CurationHistoryEntry:
       type: object
       properties:
@@ -6685,11 +6715,16 @@ components:
           - 'null'
           format: date-time
           description: Null until the first edit.
+        pendingGenreCreation:
+          type: boolean
+          description: True for a `genre_additions` genre no import has created yet.
+            Cancelling it can still be refused.
         listName:
           type: string
       required:
       - createdOn
       - listName
+      - pendingGenreCreation
       - row
       - updatedOn
       - uuid
@@ -6827,6 +6862,10 @@ components:
           - 'null'
           format: date-time
           description: Null until the first edit.
+        pendingGenreCreation:
+          type: boolean
+          description: True for a `genre_additions` genre no import has created yet.
+            Cancelling it can still be refused.
         placeAnchorResolution:
           oneOf:
           - $ref: '#/components/schemas/PlaceAnchorResolution'
@@ -6843,6 +6882,7 @@ components:
           - $ref: '#/components/schemas/NullEnum'
       required:
       - createdOn
+      - pendingGenreCreation
       - placeAnchorResolution
       - placeCheck
       - row

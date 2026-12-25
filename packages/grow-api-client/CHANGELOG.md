@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add the required `pendingGenreCreation` to curation entries (`CurationEntry`, `CurationListRule`, `CurationWrittenEntry`), with the `CurationEntry` type, now used by the entries page and the single entry instead of `CurationRule`. Responses from earlier servers lack it.
 - Add the required `placeCheck` (`known`, `pending_addition`, `unverified` or null) to the curation write response `CurationWrittenEntry`, the `AcceptedPlaces` type of the region map import's optional `places.json`, and Grow now reports the `unknown_origin_place` reason (a plain string) in `GET curation/review/`. Responses from earlier servers lack `placeCheck`.
 - Add the `@behindthemusictree/grow-api/root-contract.json` export: a versioned snapshot of the official roots of the reference tree (`tmtId`, `name`, `global` or `world` role) with its source revision.
 - Add `GET /v1/genres/graph/roots/` with the `ReferenceGraphRoots`, `GenreRoot`, `MissingGenreRoot`, `UnexpectedGenreRoot` and `GenreRootRoleEnum` types: the official roots of the reference tree and their differences with the current graph.
