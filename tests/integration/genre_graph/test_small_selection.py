@@ -1,5 +1,8 @@
+import threading
+import time
 from uuid import UUID
 
+import psycopg
 import pytest
 from django.db import connection, transaction
 from django.test.utils import CaptureQueriesContext
@@ -438,13 +441,47 @@ def _plan_nodes(node):
         yield from _plan_nodes(child)
 
 
+def _vacuum_until_all_visible(table):
+    """VACUUM succeeds without marking pages all-visible while another backend holds an older snapshot (#932)."""
+    deadline = time.monotonic() + 30
+    quoted = connection.ops.quote_name(table)
+    with connection.cursor() as cursor:
+        while True:
+            # Autocommit (transaction=True): VACUUM cannot run inside a transaction block.
+            cursor.execute(f"VACUUM (ANALYZE) {quoted}")
+            cursor.execute("SELECT relpages, relallvisible FROM pg_class WHERE oid = %s::regclass", [quoted])
+            pages, all_visible = cursor.fetchone()
+            if pages == all_visible:
+                return
+            if time.monotonic() > deadline:
+                pytest.fail(f"{table}: only {all_visible} of {pages} pages all-visible after 30 s")
+            time.sleep(0.1)
+
+
+def test_vacuum_waits_for_an_older_snapshot(songs):
+    quoted = connection.ops.quote_name(ATTRIBUTION)
+    with psycopg.connect(**connection.get_connection_params()) as holder:
+        holder.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+        holder.execute("SELECT 1")
+        with connection.cursor() as cursor:
+            # New row versions, which the held snapshot cannot see.
+            cursor.execute(f"UPDATE {quoted} SET track_id = track_id")
+        release = threading.Timer(1, holder.rollback)
+        release.start()
+        try:
+            _vacuum_until_all_visible(ATTRIBUTION)
+        finally:
+            release.join()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT relallvisible = relpages FROM pg_class WHERE oid = %s::regclass", [quoted])
+        assert cursor.fetchone() == (True,)
+
+
 def test_small_selection_reads_attributions_from_an_index_only_scan(songs):
     """Cold, each attribution heap page is a random read: a mid-size genre took 17 s on staging (#732)."""
     _, statements = _song_list(_genre("LOCAL:reggae"), coverage="genre_and_subgenres", subgenres="all")
     sql = _page_sql(statements)
-    with connection.cursor() as cursor:
-        # Autocommit (transaction=True): VACUUM sets the visibility map an index-only scan relies on.
-        cursor.execute(f"VACUUM (ANALYZE) {ATTRIBUTION}")
+    _vacuum_until_all_visible(ATTRIBUTION)
     with transaction.atomic(), connection.cursor() as cursor:
         # The fixture has a handful of rows, where a sequential or bitmap scan legitimately wins.
         cursor.execute("SET LOCAL enable_seqscan = off")

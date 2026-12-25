@@ -26,7 +26,10 @@ log "Checking migrations are applied..."
 python3 manage.py migrate --check
 
 log "Starting Gunicorn..."
+# Fixed thresholds: glibc otherwise raises them after large frees and keeps the freed heap in the worker.
+export MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072
 exec gunicorn grow.wsgi:application \
+    --config scripts/gunicorn_conf.py \
     --bind "0.0.0.0:${APP_PORT:-8000}" \
     --workers "${GUNICORN_WORKERS:-2}" \
     --timeout "${GUNICORN_TIMEOUT:-120}" \

@@ -20,6 +20,12 @@ class CurationRuleSerializer(serializers.Serializer):
     updated_on = serializers.DateTimeField(allow_null=True, help_text="Null until the first edit.")
 
 
+class CurationEntrySerializer(CurationRuleSerializer):
+    pending_genre_creation = serializers.BooleanField(
+        help_text="True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused."
+    )
+
+
 class PlaceAnchorTargetSerializer(serializers.Serializer):
     place_id = serializers.CharField()
     overview_id = serializers.CharField(allow_null=True, help_text="Null when Gold generates the overview.")
@@ -40,7 +46,7 @@ class PlaceAnchorResolutionSerializer(serializers.Serializer):
     redundant = PlaceAnchorRedundantSerializer(many=True)
 
 
-class CurationWrittenEntrySerializer(CurationRuleSerializer):
+class CurationWrittenEntrySerializer(CurationEntrySerializer):
     """A curation write's response: the placement preview is null for every list but `place_anchorings`, and the place
     check for every list but `genre_origins`."""
 
@@ -58,7 +64,7 @@ class CurationRowRequestSerializer(serializers.Serializer):
 
 
 CurationEntriesPageSerializer = paginated_serializer(
-    "CurationEntriesPageSerializer", CurationRuleSerializer, labels=_labels()
+    "CurationEntriesPageSerializer", CurationEntrySerializer, labels=_labels()
 )
 CurationEdgesPageSerializer = paginated_serializer(
     "CurationEdgesPageSerializer", CurationRuleSerializer, labels=_labels()
@@ -88,7 +94,7 @@ class CurationListSerializer(serializers.Serializer):
     count = serializers.IntegerField(help_text="Canonical entries in the list.")
 
 
-class CurationListRuleSerializer(CurationRuleSerializer):
+class CurationListRuleSerializer(CurationEntrySerializer):
     list_name = serializers.CharField()
 
 

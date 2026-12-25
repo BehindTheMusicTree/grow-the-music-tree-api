@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- Curation entry responses expose `pendingGenreCreation`, true for a declared genre no import has created yet, so a client offers its cancellation only then (#1001).
 - Genre and genre playlist responses expose typed `classificationParents` and the unique `classificationRoot`; search also exposes this root. The genre tree (`genres/tree/`) adds `edges[].type` and `nodes[].classificationRootId`; `genre-playlists/tree/` is unchanged. Existing display hierarchy fields remain available but are deprecated. Migrations `0229`–`0230` backfill the projections from the published graph (#895).
 
 ### Breaking
@@ -74,7 +75,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - Docker images no longer include the developer worktrees and agent scratch files (`.worktrees/`, `.agent-tmp/`), which made local builds run out of disk (#988).
+- The web container is no longer OOM-killed around genre graph requests (BehindTheMusicTree/grow-the-music-tree-api#994): Gunicorn workers fork from a preloaded master, a graph request releases the previous payload before loading the next, and glibc returns freed memory to the system.
+- Django permission denials in DRF views return 401 for anonymous callers or 403 for authenticated callers; suspicious requests return 400 with a generic error. Neither exposes the original exception text (#987).
 - `GET /v1/library/songs/selection/` with `playable=true` no longer counts the whole genre to give the total of a deep `from` anchor, which took 5-30 s on large genres (BehindTheMusicTree/grow-the-music-tree-api#956): playable songs are counted on a partial index by genre (migration `0231`, built concurrently), and the 1 024 predecessor cap is gone. Totals are unchanged.
+- The two index-only scan tests on genre graph attributions no longer fail when another database session holds an older snapshot during their `VACUUM` (BehindTheMusicTree/grow-the-music-tree-api#932).
 - Unhandled exceptions and integrity errors answered with a 500 are now logged with their traceback; the response is unchanged (BehindTheMusicTree/grow-the-music-tree-api#980).
 - Resolving a genre name conflict group, excluding a genre and accepting roots now take the catalogue source gate before the curation write lock, so they can no longer deadlock with a genre graph publication (#874). Covered by `tests/integration/curation/test_lock_order_concurrency.py`.
 - Curation refuses the write that would leave `genre_precedence`, `genre_disambiguation`, `genre_disambiguation_context` or `song_genre` naming a genre that a pruning list removes (the four exclusion lists and `umbrella_non_stylistic_genres`), in either order: these rows failed the pipelines Gold run. Excluding such a genre through the API answers 400 until the rule is removed, and the curation export answers 409 on a stored pair (BehindTheMusicTree/grow-the-music-tree-api#961).
@@ -215,6 +219,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - ci: the `OpenAPI` job of `validate.yml` is now `api-schema`, shown as `API schema check` (a stack-neutral name like `Migration check`). It is temporarily not required on `develop`, until BehindTheMusicTree/github-config requires `API schema check`. Refs BehindTheMusicTree/github-config#97.
 - ci(perf): the required `Perf` check is now a scoped gate job over `Perf route` and the renamed heavy job `Perf run` (skipped for non-runtime PRs; a failed route fails the gate instead of running in full). The check name is unchanged. Refs BehindTheMusicTree/github-config#97.
 - ci(coverage): coverage now goes through the shared `coverage` workflow (line threshold 85, Postgres tests included) and a `Tests success` gate aggregating `pytest` and `coverage`; the nightly `schedule` trigger of `validate.yml` is removed. Refs BehindTheMusicTree/github-config#97.
+- ci: the routing workflow is pinned to github-workflows v7.0.3 and the template to python-project-standards v7.0.2; a change behind a non-skipped tracked symlink runs every routed job.
 - `GET library/songs/` is cursor-paginated by default: without `page`, pages follow `next` with a versioned cursor, in any `ordering` and with or without `genre`. Without `ordering` they now sort by pk (by title with `artist`) instead of `created_on`. The total is only counted with `with_total=true`, so a request that sends neither `page` nor `with_total=true` now gets `overallTotal: null`; requests with `page` keep numbered pages. `from` starts the first cursor page at that song (not with `cursor`; its `with_total=true` counts from that song and `next` drops it), a cursor is only valid with the `ordering` it was issued for, and `with_total` accepts only `true` or `false`. Covered by `tests/integration/track/song/` and `tests/unit/view/pagination/test_song_cursor.py`.
 
 ### Fixed

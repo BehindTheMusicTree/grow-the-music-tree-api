@@ -15,6 +15,7 @@ export const zCurationWrittenEntry = z.object({
     row: z.record(z.string(), z.unknown()),
     createdOn: z.iso.datetime({ offset: true }),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
+    pendingGenreCreation: z.boolean(),
     placeAnchorResolution: zPlaceAnchorResolution.nullable(),
     placeCheck: z.union([
         zPlaceCheckEnum,
