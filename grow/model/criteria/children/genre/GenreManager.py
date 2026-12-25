@@ -168,6 +168,16 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         if Criteria.objects.filter(name__iexact=name).exists() or pending_ids - imported_ids:
             raise self._invalid("name", "An object this name already exists")
 
+    def imported_item_ids(self, item_ids: Iterable[str]) -> set[str]:
+        """Those of the pipeline item ids an existing genre already carries."""
+        ids = set(item_ids)
+        if not ids:
+            return set()
+        rows = self.filter(Q(wikidata_id__in=ids) | Q(genre_graph_id__in=ids)).values_list(
+            "wikidata_id", "genre_graph_id"
+        )
+        return ids & {value for row in rows for value in row}
+
     def cancel_declared_genre(self, item_id: str, actor: Any) -> None:
         """Drops a genre declaration no import has created or can still create. Must run in a transaction."""
         lock_catalogue_sources(using=self.db)
@@ -175,7 +185,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         entry = CurationEntry.objects.filter(list_name="genre_additions", key=item_id).first()
         if entry is None or entry.values.get("is_overview"):
             raise PendingGenreNotFound
-        if self.filter(Q(wikidata_id=item_id) | Q(genre_graph_id=item_id)).exists():
+        if self.imported_item_ids([item_id]):
             raise PendingGenreInUse(
                 "This genre is already imported: exclude it, or merge it with a genre_merges curation entry"
             )

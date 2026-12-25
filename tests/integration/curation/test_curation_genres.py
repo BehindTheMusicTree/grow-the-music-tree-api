@@ -8,6 +8,7 @@ import psycopg
 import pytest
 from django.contrib.auth.models import User
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -340,3 +341,64 @@ def test_declaration_writes_wait_for_the_gate_before_the_curation_lock(dataset, 
         finally:
             holder.rollback()
         future.result(timeout=30)
+
+
+def _pending_flags(client, item_id, list_name="genre_additions"):
+    """The flag the entry carries in each response that serves it."""
+    page = client.get(reverse("curation-entries", args=[list_name]), data={"q": item_id}).json()["results"]
+    [entry] = [e for e in page if e["row"]["item_id"] == item_id]
+    single = client.get(reverse("curation-entry", args=[list_name, entry["uuid"]])).json()
+    rules = client.get(reverse("curation-rules"), data={"item_id": item_id}).json()
+    [rule] = [r for r in rules["results"] if r["listName"] == list_name]
+    assert all("pendingGenreCreation" not in edge for edge in rules["edges"])
+    return [e["pendingGenreCreation"] for e in (entry, single, rule)]
+
+
+def test_a_creation_is_pending_until_imported(dataset, admin):
+    item_id = _create(admin).json()["itemId"]
+
+    assert _pending_flags(admin, item_id) == [True, True, True]
+    assert _pending_flags(admin, "LOCAL:reggae") == [False, False, False]
+
+
+def test_a_creation_other_rules_name_stays_pending(dataset, admin):
+    item_id = _create(admin).json()["itemId"]
+    GenreEdgeRule.objects.upsert("influence", item_id, "LOCAL:reggae", action="assert", reason="test", actor=_actor())
+
+    assert _cancel(admin, item_id).status_code == status.HTTP_409_CONFLICT
+    assert _pending_flags(admin, item_id) == [True, True, True]
+
+
+def test_an_overview_is_never_a_pending_creation(dataset, admin):
+    CurationEntry.objects.create(
+        list_name="genre_additions",
+        key="LOCAL:region-nowhere",
+        values={
+            "item_id": "LOCAL:region-nowhere",
+            "is_overview": True,
+            "label": "Nowhere music",
+            "decision_id": "d-nowhere",
+            "decision_source": "gold",
+        },
+        reason="test",
+    )
+
+    page = admin.get(reverse("curation-entries", args=["genre_additions"]), data={"q": "LOCAL:region-nowhere"})
+
+    assert [e["pendingGenreCreation"] for e in page.json()["results"]] == [False]
+
+
+def test_the_entries_page_resolves_pending_creations_in_constant_queries(dataset, admin):
+    url = reverse("curation-entries", args=["genre_additions"])
+
+    def queries():
+        with CaptureQueriesContext(connection) as context:
+            assert admin.get(url).status_code == status.HTTP_200_OK
+        return len(context.captured_queries)
+
+    _create(admin, name="First creation")
+    one = queries()
+    _create(admin, name="Second creation")
+    _create(admin, name="Third creation")
+
+    assert queries() == one

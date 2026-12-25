@@ -151,9 +151,14 @@ class TestCase(AppTestCase):
         body = response.json()
         assert body["row"] == ITEM
         assert "createdOn" in body
+        assert body["pendingGenreCreation"] is False
         [entry] = self._history(body["uuid"])
         assert entry.action == HistoryAction.CREATED
         assert entry.actor == self.admin
+        updated = self.api_client.patch(
+            path=self._entry_url(body["uuid"]), data={"row": {"reason": "Reviewed again"}}, format="json"
+        )
+        assert updated.json()["pendingGenreCreation"] is False
 
     def test_list_entries_then_paginated(self):
         self._create(ITEM, "indigenous_to_exclusions")

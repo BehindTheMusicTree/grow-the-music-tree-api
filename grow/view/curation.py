@@ -87,6 +87,7 @@ from grow.serializer.schema.common import PAGE_PARAMETERS, DetailSerializer
 from grow.serializer.schema.curation import (
     CurationEdgesPageSerializer,
     CurationEntriesPageSerializer,
+    CurationEntrySerializer,
     CurationHistoryPageSerializer,
     CurationItemsSerializer,
     CurationListSerializer,
@@ -120,10 +121,21 @@ def _serialize(entry: CurationEntry) -> dict[str, Any]:
     return {"uuid": entry.uuid, "row": entry.row, "created_on": entry.created_on, "updated_on": entry.updated_on}
 
 
+def _serialize_entries(entries: list[CurationEntry]) -> list[dict[str, Any]]:
+    """Entries with `pending_genre_creation`, resolved for all of them at once."""
+    declared = {e.key for e in entries if e.list_name == "genre_additions" and not e.values.get("is_overview")}
+    pending = declared - Genre.objects.imported_item_ids(declared)
+    return [
+        {**_serialize(e), "pending_genre_creation": e.list_name == "genre_additions" and e.key in pending}
+        for e in entries
+    ]
+
+
 def _written(list_name: str, entry: CurationEntry) -> dict[str, Any]:
     """A write's response. A place anchoring also gets its placement, computed after the write, and a genre origin how
     its place was verified. Both refresh their alerts."""
-    payload = {**_serialize(entry), "place_anchor_resolution": None, "place_check": None}
+    [serialized] = _serialize_entries([entry])
+    payload = {**serialized, "place_anchor_resolution": None, "place_check": None}
     if list_name in ORIGIN_ALERT_LISTS:
         report_origin_places()
     if list_name == ORIGINS_LIST:
@@ -295,7 +307,7 @@ class CurationEntriesView(CurationView):
         paginator = AppPagination()
         page = paginator.paginate_queryset(queryset.order_by(ORDERINGS[ordering], "key"), request, view=self)
         entries = list(page or [])
-        response = paginator.get_paginated_response([_serialize(e) for e in entries])
+        response = paginator.get_paginated_response(_serialize_entries(entries))
         response.data["labels"] = _labels(entries)
         return response
 
@@ -333,10 +345,11 @@ class CurationEntryView(CurationView):
         lock_writes(_entries(), projects_names=list_name == "label_overrides")
         return get_object_or_404(_entries(), list_name=list_name, uuid=uuid)
 
-    @extend_schema(operation_id="v1_curation_entries_retrieve", responses=CurationRuleSerializer)
+    @extend_schema(operation_id="v1_curation_entries_retrieve", responses=CurationEntrySerializer)
     def get(self, request: Request, list_name: str, uuid: str) -> Response:
         _check_list(list_name)
-        return Response(_serialize(get_object_or_404(_entries(), list_name=list_name, uuid=uuid)))
+        [entry] = _serialize_entries([get_object_or_404(_entries(), list_name=list_name, uuid=uuid)])
+        return Response(entry)
 
     @extend_schema(
         request=CurationRowRequestSerializer,
@@ -588,7 +601,10 @@ class CurationRulesView(CurationView):
         edges = list(find_edge_rules(item_id).order_by("item_id", "relation", "target_item_id"))
         return Response(
             {
-                "results": [{"list_name": e.list_name, **_serialize(e)} for e in entries],
+                "results": [
+                    {"list_name": e.list_name, **payload}
+                    for e, payload in zip(entries, _serialize_entries(entries), strict=True)
+                ],
                 "edges": [_serialize_edge(r) for r in edges],
                 "labels": {**_labels(entries), **_edge_labels(edges)},
             }

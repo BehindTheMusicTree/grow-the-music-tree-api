@@ -15,6 +15,7 @@ export const zGrowResponseCurationWrittenEntry = z.object({
     row: z.record(z.string(), z.unknown()),
     createdOn: z.iso.datetime({ offset: true }),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
+    pendingGenreCreation: z.boolean(),
     placeAnchorResolution: zGrowResponsePlaceAnchorResolution.nullable(),
     placeCheck: z.union([
         zGrowResponsePlaceCheckEnum,
