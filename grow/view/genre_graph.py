@@ -134,7 +134,7 @@ class GraphView(APIView):
         return super().handle_exception(exc)
 
 
-# Base of the views that load a whole graph payload. A comment: drf-spectacular would publish a docstring.
+# Base of the views that load a whole graph payload. Not a docstring: drf-spectacular would publish it.
 class WholeGraphView(GraphView):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
