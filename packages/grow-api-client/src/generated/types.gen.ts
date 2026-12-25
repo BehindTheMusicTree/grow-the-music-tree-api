@@ -685,10 +685,29 @@ export type CurationEntriesPage = {
     overallTotal: number;
     next: string | null;
     previous: string | null;
-    results: Array<CurationRule>;
+    results: Array<CurationEntry>;
     page: number;
     pageSize: number;
     totalPages: number;
+};
+
+/**
+ * A curation entry or an edge rule: `row` keeps the list's snake_case columns (the camelCase renderer skips it).
+ */
+export type CurationEntry = {
+    uuid: string;
+    row: {
+        [key: string]: unknown;
+    };
+    createdOn: string;
+    /**
+     * Null until the first edit.
+     */
+    updatedOn: string | null;
+    /**
+     * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
+     */
+    pendingGenreCreation: boolean;
 };
 
 export type CurationHistoryEntry = {
@@ -806,6 +825,10 @@ export type CurationListRule = {
      * Null until the first edit.
      */
     updatedOn: string | null;
+    /**
+     * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
+     */
+    pendingGenreCreation: boolean;
     listName: string;
 };
 
@@ -883,6 +906,10 @@ export type CurationWrittenEntry = {
      * Null until the first edit.
      */
     updatedOn: string | null;
+    /**
+     * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
+     */
+    pendingGenreCreation: boolean;
     placeAnchorResolution: PlaceAnchorResolution | null;
     /**
      * How the origin place was verified: `known`, `pending_addition` (in `entity_additions`, waiting for the next pipeline run) or `unverified` (no accepted places imported).
@@ -4120,7 +4147,7 @@ export type GrowResponseCurationEntriesPage = {
     overallTotal: number;
     next: string | null;
     previous: string | null;
-    results: Array<GrowResponseCurationRule>;
+    results: Array<GrowResponseCurationEntry>;
     page: number;
     pageSize: number;
     totalPages: number;
@@ -4129,7 +4156,7 @@ export type GrowResponseCurationEntriesPage = {
 /**
  * A curation entry or an edge rule: `row` keeps the list's snake_case columns (the camelCase renderer skips it).
  */
-export type GrowResponseCurationRule = {
+export type GrowResponseCurationEntry = {
     uuid: string;
     row: {
         [key: string]: unknown;
@@ -4139,6 +4166,10 @@ export type GrowResponseCurationRule = {
      * Null until the first edit.
      */
     updatedOn: string | null;
+    /**
+     * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
+     */
+    pendingGenreCreation: boolean;
 };
 
 /**
@@ -4155,6 +4186,10 @@ export type GrowResponseCurationWrittenEntry = {
      * Null until the first edit.
      */
     updatedOn: string | null;
+    /**
+     * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
+     */
+    pendingGenreCreation: boolean;
     placeAnchorResolution: GrowResponsePlaceAnchorResolution | null;
     /**
      * How the origin place was verified: `known`, `pending_addition` (in `entity_additions`, waiting for the next pipeline run) or `unverified` (no accepted places imported).
@@ -4214,6 +4249,21 @@ export type GrowResponseCurationEdgesPage = {
     page: number;
     pageSize: number;
     totalPages: number;
+};
+
+/**
+ * A curation entry or an edge rule: `row` keeps the list's snake_case columns (the camelCase renderer skips it).
+ */
+export type GrowResponseCurationRule = {
+    uuid: string;
+    row: {
+        [key: string]: unknown;
+    };
+    createdOn: string;
+    /**
+     * Null until the first edit.
+     */
+    updatedOn: string | null;
 };
 
 /**
@@ -4650,6 +4700,10 @@ export type GrowResponseCurationListRule = {
      * Null until the first edit.
      */
     updatedOn: string | null;
+    /**
+     * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
+     */
+    pendingGenreCreation: boolean;
     listName: string;
 };
 
@@ -9269,7 +9323,7 @@ export type V1CurationEntriesRetrieveData = {
 };
 
 export type V1CurationEntriesRetrieveResponses = {
-    200: GrowResponseCurationRule;
+    200: GrowResponseCurationEntry;
 };
 
 export type V1CurationEntriesRetrieveResponse = V1CurationEntriesRetrieveResponses[keyof V1CurationEntriesRetrieveResponses];
