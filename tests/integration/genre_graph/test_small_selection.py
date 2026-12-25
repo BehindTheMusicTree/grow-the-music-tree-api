@@ -7,7 +7,7 @@ from django.urls import reverse
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
-from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
+from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage, parse_coverage
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphNode, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import selected_attributions
 
@@ -20,6 +20,7 @@ from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
+from grow.youtube_regions import attemptable, with_region_status
 from tests.integration.criteria.test_reference_graph import (
     assignment_revision,
     import_graph,
@@ -598,24 +599,74 @@ def test_playback_total_counts_live_without_the_projection(songs, settings, monk
         assert response.json()["overallTotal"] == len(playable_ids) - index, (country, index)
 
 
-@pytest.mark.parametrize("country", ["FR", "US"])
-def test_playback_total_counts_live_past_the_predecessor_cap(songs, settings, monkeypatch, country):
-    client, params, headers, playable_ids = _playable_dub_setup(songs, settings, country)
+def _membership_counts(statements):
+    return [sql for sql in statements if "count(" in sql.lower() and '"grow_song"."genre_id" = ANY(ARRAY(' in sql]
+
+
+@pytest.mark.parametrize("country", ["FR", "US", None])
+def test_playback_total_past_any_anchor_counts_predecessors_on_the_genre_column(songs, settings, monkeypatch, country):
+    """#956: a deep anchor neither caps the predecessors nor falls back to a count of the whole selection."""
+    client, params, headers, playable_ids = _playable_dub_setup(songs, settings, country or "")
     rebuild_genre_selection_counts()
     monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
     selection._fits_id_array.cache_clear()
-    monkeypatch.setattr("grow.genre_graph.song_selection.PLAYBACK_PREDECESSOR_CAP", 0)
     for index, anchor in enumerate(playable_ids):
         with CaptureQueriesContext(connection) as queries:
             response = client.get(reverse("song-selection"), {**params, "from": anchor}, **headers)
         assert response.json()["overallTotal"] == len(playable_ids) - index, (country, index)
-        predecessors = [q["sql"] for q in queries if '"grow_song"."track_id" < ' in q["sql"]]
-        assert [_path(sql) for sql in predecessors] == ["probe"], (country, index)
-        # Past the cap (an anchor with predecessors) the total must be counted live, not taken from the projection.
-        counted = any(
-            "count(" in q["sql"].lower() and "grow_song" in q["sql"].lower() for q in queries.captured_queries
-        )
-        assert counted == (index > 0), (country, index)
+        statements = [q["sql"] for q in queries]
+        song_counts = [sql for sql in statements if "count(" in sql.lower() and '"grow_song"' in sql]
+        assert len(song_counts) == 1
+        assert song_counts == _membership_counts(statements)
+        assert '"grow_song"."track_id" < ' in song_counts[0]
+
+
+@pytest.mark.parametrize(
+    "coverage,subgenres",
+    [
+        ("genre_only", None),
+        ("genre_and_subgenres", "all"),
+        ("genre_and_subgenres", "global"),
+        ("genre_and_subgenres", "regional"),
+        (None, "extended"),
+        (None, "restricted"),
+        (None, "expressions"),
+    ],
+)
+@pytest.mark.parametrize("genre", ["LOCAL:dub", "LOCAL:reggae", "LOCAL:french-dub"])
+def test_membership_genre_selection_matches_the_attribution_selection(songs, genre, coverage, subgenres):
+    kwargs = {
+        "genre_id": _genre(genre).pk,
+        "coverage": parse_coverage(coverage),
+        "subgenres": subgenres,
+    }
+
+    def ids(select, **extra):
+        try:
+            return set(select(Song.objects.all(), **kwargs, **extra).values_list("pk", flat=True))
+        except ValidationError as error:
+            return error.detail
+
+    assert ids(selection.select_songs_by_membership_genre) == ids(selection.select_songs, use_legacy_size=False)
+
+
+def test_playable_genre_count_reads_the_partial_index(songs):
+    with connection.cursor() as cursor:
+        cursor.execute("VACUUM (ANALYZE) grow_song")
+    queryset = selection.select_songs_by_membership_genre(
+        Song.objects.all(),
+        genre_id=_genre("LOCAL:reggae").pk,
+        coverage=parse_coverage(None),
+        subgenres="extended",
+    )
+    queryset = with_region_status(queryset, "FR").filter(attemptable("FR")).values("pk")
+    sql, params = queryset.query.sql_with_params()
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET LOCAL enable_seqscan = off")
+        cursor.execute("SET LOCAL enable_bitmapscan = off")
+        cursor.execute(f"EXPLAIN {sql}", params)
+        plan = "\n".join(row[0] for row in cursor.fetchall())
+    assert "Index Only Scan using grow_song_playable_genre_idx on grow_song" in plan
 
 
 def test_playback_total_counts_live_when_the_projection_disagrees_with_the_rows(songs, settings, monkeypatch):
@@ -637,20 +688,22 @@ def test_playback_total_ignores_a_blank_from(songs, settings, country):
 
 
 @pytest.mark.parametrize("playable", [None, "true"])
-def test_large_selection_counts_through_the_semi_join_and_pages_through_the_probe(
-    songs, settings, monkeypatch, playable
-):
+def test_large_selection_counts_apart_from_the_probe_page(songs, settings, monkeypatch, playable):
     """A count walking the probe would read the whole song table: it has its own queryset."""
     _, params, headers, playable_ids = _playable_dub_setup(songs, settings, "FR")
     rebuild_genre_selection_counts()
     monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
     selection._fits_id_array.cache_clear()
-    monkeypatch.setattr("grow.genre_graph.song_selection.PLAYBACK_PREDECESSOR_CAP", 0)
+    monkeypatch.setattr("grow.genre_graph.song_selection.projected_selection_counts", lambda **_: (0, 0))
     if playable is None:
         del params["playable"]
     body, page, counts = _selection_read("song-selection", {**params, "from": playable_ids[1]}, headers)
     assert body["overallTotal"] == len(playable_ids) - 1
-    assert [_path(sql) for sql in counts] == ["semi"]
+    live = [sql for sql in counts if '"grow_song"."track_id" < ' not in sql]
+    if playable is None:
+        assert [_path(sql) for sql in live] == ["semi"]
+    else:
+        assert live == _membership_counts(live) and len(live) == 1
     assert _path(page) == "probe"
 
 

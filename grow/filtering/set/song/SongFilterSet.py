@@ -10,7 +10,7 @@ from the_music_tree_api_kit.filtering.set.private_unique_resource.PrivateUniqueR
 from the_music_tree_genre_kit.criteria.selection.coverage import parse_coverage
 
 from grow.filtering.filter.ArtistNameFilter import ArtistNameFilter
-from grow.genre_graph.selection import select_songs
+from grow.genre_graph.selection import select_songs, select_songs_by_membership_genre
 from grow.genre_graph.song_selection import parse_genre, select_genre_songs
 from grow.model.album.Fields import Fields as AlbumFields
 from grow.model.artist.Fields import Fields as ArtistFields
@@ -209,9 +209,18 @@ class SelectionSongFilterSet(SongFilterSet):
         self._counting = counting
 
     def filter_genre(self, queryset: QuerySet[Song], name: str, value: str) -> QuerySet[Song]:
+        genre = parse_genre(value)
+        playable_count = self._counting and self.form.cleaned_data.get("playable") is True
+        if playable_count and genre is not None and not self.data.get("artist"):
+            return select_songs_by_membership_genre(
+                queryset,
+                genre_id=genre,
+                coverage=parse_coverage(self.data.get("coverage")),
+                subgenres=self.data.get("subgenres"),
+            )
         return select_genre_songs(
             queryset,
-            genre=parse_genre(value),
+            genre=genre,
             coverage=self.data.get("coverage"),
             subgenres=self.data.get("subgenres"),
             # `/selection/` always pages by cursor: without an ordering (nor an artist, which implies one), by pk.

@@ -70,6 +70,7 @@ HEADERS = {
     "genre selection playback (small genre)": VIEWER_HEADERS,
     "genre selection playback totals (largest genre, first page)": VIEWER_HEADERS,
     "genre selection playback totals (largest genre, from anchor)": VIEWER_HEADERS,
+    "genre selection playback totals (largest genre, deep anchor)": VIEWER_HEADERS,
     "genre selection counts (largest genre)": VIEWER_HEADERS,
     "genre selection counts (grouped)": VIEWER_HEADERS,
     "genre selection counts (largest genre, genre_only)": VIEWER_HEADERS,
@@ -143,6 +144,14 @@ def _playback_total_from_anchor() -> tuple[str, dict]:
     first_page = AppApiClient().get(path, params, **VIEWER_HEADERS).json()["results"]
     assert len(first_page) > 50, "largest genre has fewer than 50 playable songs"
     return path, {**params, "from": first_page[49]["uuid"]}
+
+
+def _playback_total_from_deep_anchor() -> tuple[str, dict]:
+    path, params = _playback_selection()
+    playable = with_region_status(
+        select_genre_songs(Song.objects.all(), genre=UUID(params["genre"]), coverage=None, subgenres="extended"), "FR"
+    ).filter(attemptable("FR"))
+    return path, {**params, "from": str(playable.order_by("-pk").values_list("pk", flat=True)[0])}
 
 
 def _songs_tracklist_from() -> tuple[str, dict]:
@@ -245,6 +254,8 @@ PATHS = {
     # No SLO yet: reported as "pending calibration" until a Perf run on develop measures them.
     "genre selection playback totals (largest genre, first page)": _playback_selection,
     "genre selection playback totals (largest genre, from anchor)": _playback_total_from_anchor,
+    # Every playable song precedes the anchor: the total subtracts them all on the partial index (#956).
+    "genre selection playback totals (largest genre, deep anchor)": _playback_total_from_deep_anchor,
     "genre selection counts (largest genre)": lambda: (
         reverse("genre-selection-counts"),
         {"genre": _largest_genre_uuid(), "subgenres": "extended"},
