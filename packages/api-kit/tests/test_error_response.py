@@ -1,7 +1,9 @@
 import json
+from types import SimpleNamespace
 
 import pytest
-from django.core.exceptions import NON_FIELD_ERRORS
+from django.core.exceptions import NON_FIELD_ERRORS, SuspiciousOperation, TooManyFieldsSent
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
 from rest_framework import status
@@ -20,6 +22,7 @@ from rest_framework.exceptions import ValidationError as DrfValidationError
 
 from the_music_tree_api_kit.view.error.ApiErrorCode import ApiErrorCodeNumeric
 from the_music_tree_api_kit.view.error.ErrorResponse import ErrorResponse
+from the_music_tree_api_kit.view.error.exception_handler import custom_exception_handler
 
 
 def _body(response):
@@ -33,6 +36,39 @@ def test_drf_not_found_maps_to_404_and_keeps_detail():
     body = _body(response)
     assert body["code"] == ApiErrorCodeNumeric.RESOURCE_NOT_FOUND
     assert body["details"] == {"message": "Track abc is not in this playlist.", "code": "not_found"}
+
+
+@pytest.mark.parametrize("exception_class", [SuspiciousOperation, TooManyFieldsSent])
+def test_suspicious_operation_returns_generic_bad_request(exception_class):
+    response = ErrorResponse.handle_exception(exception_class("private context"))
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert _body(response)["code"] == ApiErrorCodeNumeric.SECURITY_ERROR
+    assert _body(response)["details"] == {"message": "Invalid request", "code": "suspicious_operation"}
+
+
+def test_django_permission_denied_without_request_returns_generic_forbidden():
+    response = ErrorResponse.handle_exception(DjangoPermissionDenied("private context"))
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert _body(response)["code"] == ApiErrorCodeNumeric.AUTH_INSUFFICIENT_PERMISSIONS
+    assert _body(response)["details"] == {"message": str(PermissionDenied.default_detail), "code": "permission_denied"}
+
+
+@pytest.mark.parametrize(
+    ("is_authenticated", "expected_status", "expected_code"),
+    [
+        (False, status.HTTP_401_UNAUTHORIZED, "authentication_required"),
+        (True, status.HTTP_403_FORBIDDEN, "permission_denied"),
+    ],
+)
+def test_custom_exception_handler_handles_django_permission_denied(is_authenticated, expected_status, expected_code):
+    request = SimpleNamespace(user=SimpleNamespace(is_authenticated=is_authenticated))
+    response = custom_exception_handler(DjangoPermissionDenied("private context"), {"request": request})
+
+    assert response.status_code == expected_status
+    assert _body(response)["details"]["code"] == expected_code
+    assert "private context" not in response.content.decode()
 
 
 def test_django_http404_unchanged():
