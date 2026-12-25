@@ -302,27 +302,6 @@ def find_other_pop_child_error(
     return f"{root} already has the pop child {other_key.split(KEY_SEPARATOR, 1)[1]}; a root has at most one"
 
 
-def scene_split_group_error(scenes: dict[str, str], parent: str, children: Iterable[str]) -> str | None:
-    """Why the effective `children` of `parent` break its scene split, if they do. `scenes` maps effective identities.
-
-    A genre with a scene child is a split: its children are exactly one commercial and one underground scene node.
-    Only curated placements are visible here; the pipeline's Gold stage checks the built tree."""
-    children = sorted(children)
-    scene_children = [key for key in children if key in scenes]
-    if not scene_children:
-        return None
-    stray = next((key for key in children if key not in scenes), None)
-    if stray is not None:
-        return (
-            f"{parent} is split into a commercial and an underground scene, so {stray} can't be its direct child; "
-            "place it under one of the two scenes"
-        )
-    duplicate = next((s for s, count in Counter(scenes[key] for key in scene_children).items() if count > 1), None)
-    if duplicate is not None:
-        return f"{parent} already has a {duplicate} scene child; a split has exactly one of each"
-    return None
-
-
 def find_scene_split_error(
     queryset: models.QuerySet, list_name: str, parsed: ParsedRow, exclude_pk: Any = None
 ) -> str | None:
