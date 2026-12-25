@@ -10,7 +10,7 @@ authors = [
 requires-python = ">=3.14"
 dependencies = [
     # ~= keeps the next minor out; the graph release PR rewrites this version (generic extra-file).
-    "the-music-tree-genre-graph~=0.17.0",  # x-release-please-version
+    "the-music-tree-genre-graph~=0.18.0",  # x-release-please-version
     "Django>=5.2.8,<5.3",
     "djangorestframework>=3.15.1,<4",
     "the-music-tree-api-kit",

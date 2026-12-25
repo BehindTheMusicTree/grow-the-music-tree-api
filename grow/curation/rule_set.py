@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.db import models
+from the_music_tree_genre_graph import scene_split_error
 from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
 from the_music_tree_grow_contracts.curation_lists import (
     ADDITION_LISTS,
@@ -38,7 +39,6 @@ from grow.curation.rows import (
     find_precedence_cycle,
     parse_row,
     precedence_cycle_error,
-    scene_split_group_error,
 )
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 
@@ -649,7 +649,9 @@ def scene_violations(scenes: dict[str, str], pairs: ParentPairs, resolution: Res
         if item not in conflicted:
             children.setdefault(parent, set()).add(item)
     for parent in sorted(children):
-        message = scene_split_group_error(identity_scene, parent, children[parent])
+        # Only curated placements are visible here, so a scene may still be missing; Gold checks the complete graph.
+        scenes_of_children = {child: identity_scene.get(child) for child in children[parent]}
+        message = scene_split_error(parent, scenes_of_children, complete=False)
         if message:
             violations.append(Violation("scene_split", message, frozenset({parent, *children[parent]}), parent))
     return violations
