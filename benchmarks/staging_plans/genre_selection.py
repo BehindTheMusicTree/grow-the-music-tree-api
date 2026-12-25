@@ -13,11 +13,11 @@ table to stdout (progress goes to stderr) for a PR description or the performanc
 ``--route selection`` measures ``/library/songs/selection/`` with the ``extended`` scope, on any node::
 
     PYTHONPATH=. uv run python -m benchmarks.staging_plans.genre_selection --route selection \
-        --nodes 21354,19665 [--paths semi,array,probe] [--anchors none,<uuid>] \
+        --nodes 21354,19665 [--paths semi,array,probe,genre] [--anchors none,<uuid>] \
         [--statements page,predecessors,count] [--parts none,true] [--country ""]
 
-``probe`` looks up each song's node in pk order (``_probe``), an anchor is a ``from`` song, ``predecessors`` the
-playable rows before it, and ``--country ""`` is an unknown country. Selection timings are PostgreSQL execution times
+``probe`` looks up each song's node in pk order (``_probe``), ``genre`` matches the songs' genre column (playable
+counts, #956; it needs no page), an anchor is a ``from`` song, ``predecessors`` counts the playable rows before it, and ``--country ""`` is an unknown country. Selection timings are PostgreSQL execution times
 with JIT disabled, as in the API. A page measures the primary query, not the anchor lookup or serializer prefetches.
 
 Statements are built with the API's own code from an in-memory genre graph node, so no local database is needed.
@@ -38,7 +38,7 @@ DEFAULT_DB = "gtmt-api"
 DEFAULT_NODES = (23659, 24416, 21379, 18938, 18422, 22764, 18990, 21000, 19665)
 ROUTES = ("list", "selection")
 PATHS = ("semi", "array")
-SELECTION_PATHS = (*PATHS, "probe")
+SELECTION_PATHS = (*PATHS, "probe", "genre")
 STATEMENTS = ("page", "predecessors", "count")
 PARTS = ("none", "true", "false")
 PART_LABELS = {"none": "all", "true": "playable", "false": "unplayable"}
@@ -146,12 +146,16 @@ def _selection_songs(node_id: int, path: str):
     from django.db.models import F
     from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode, GraphScope
 
-    from grow.genre_graph.selection import _InIdArray, _probe, _selection_track_ids
+    from grow.genre_graph.selection import _InIdArray, _probe, _selected_nodes, _selection_track_ids
+    from grow.model.criteria.children.genre.Genre import Genre
     from grow.model.song.Song import Song
 
     node = GenreGraphNode(id=node_id, dataset_id="grow", is_active=True)
     parts = ((GraphScope.EXTENDED, True),)
     songs = Song.objects.all()
+    if path == "genre":
+        genres = Genre.objects.filter(graph_node_id__in=_selected_nodes(node, parts)).order_by().values("pk")
+        return songs.filter(_InIdArray(F("membership_genre_id"), ArraySubquery(genres)))
     if path == "probe":
         return _probe(songs, node, parts)
     track_ids = _selection_track_ids(node, parts)
@@ -165,7 +169,6 @@ def route_statement(node_id: int, path: str, statement: str, anchor: UUID | None
     setup_django()
     from django.db.models import F
 
-    from grow.genre_graph.song_selection import PLAYBACK_PREDECESSOR_CAP
     from grow.serializer.schema.genre_selection import SelectionSongSerializer
     from grow.view.pagination.keyset import SORT_KEY, seek
     from grow.youtube_regions import attemptable, with_region_status
@@ -176,7 +179,7 @@ def route_statement(node_id: int, path: str, statement: str, anchor: UUID | None
         predicate = attemptable(viewer)
         qs = with_region_status(qs, viewer).filter(predicate if part == "true" else ~predicate)
     if statement == "predecessors":
-        qs = qs.filter(pk__lt=anchor).order_by("pk").values_list("pk", flat=True)[: PLAYBACK_PREDECESSOR_CAP + 1]
+        qs = qs.filter(pk__lt=anchor).order_by().values("pk")
     else:
         if anchor is not None:
             qs = seek(qs.annotate(**{SORT_KEY: F("pk")}), None, anchor, descending=False, inclusive=True, keyed=False)
@@ -185,7 +188,7 @@ def route_statement(node_id: int, path: str, statement: str, anchor: UUID | None
         else:
             qs = qs.order_by().values("pk")
     sql = render_sql(*qs.query.sql_with_params())
-    return f"SELECT count(*) FROM ({sql}) AS counted" if statement == "count" else sql
+    return sql if statement == "page" else f"SELECT count(*) FROM ({sql}) AS counted"
 
 
 def attribution_size_statement(node_id: int) -> str:
@@ -210,8 +213,11 @@ def size_label(size: int) -> str:
     return f">{SMALL_SELECTION_MAX_SONGS:,}" if size > SMALL_SELECTION_MAX_SONGS else f"{size:,}"
 
 
-def route_api_path(size: int, statement: str) -> str:
-    """The path ``/selection/`` takes in pk order: only a count keeps the semi-join past the threshold."""
+def route_api_path(size: int, statement: str, part: str) -> str:
+    """The path ``/selection/`` takes in pk order: playable counts match the genre column whatever the size; past the
+    threshold, only the other counts keep the semi-join."""
+    if statement == "predecessors" or (statement == "count" and part == "true"):
+        return "genre"
     path = api_path(size)
     return "probe" if path == "semi" and statement != "count" else path
 
@@ -323,6 +329,8 @@ def _selection_cells(args: argparse.Namespace):
     """``(path, statement, anchor, part)`` of each row; predecessors need an anchor and are always playable."""
     for path in args.paths:
         for statement in args.statements:
+            if path == "genre" and statement == "page":
+                continue
             for anchor in args.anchors:
                 if statement != "predecessors":
                     yield from ((path, statement, anchor, part) for part in args.parts)
@@ -345,7 +353,7 @@ def measure_selection(args: argparse.Namespace, vps: Vps) -> None:
                 explain_ms(vps.run(f"SET LOCAL jit = off; EXPLAIN (ANALYZE, BUFFERS) {sql}")) for _ in range(args.runs)
             ]
             cells = " | ".join(_format_ms(timing) for timing in timings)
-            api = route_api_path(size, statement)
+            api = route_api_path(size, statement, part)
             label = "-" if anchor is None else str(anchor)[:8]
             print(
                 f"| {node_id} | {size_label(size)} | {api} | {path} | {statement} | {label} | {PART_LABELS[part]} | {cells} |",

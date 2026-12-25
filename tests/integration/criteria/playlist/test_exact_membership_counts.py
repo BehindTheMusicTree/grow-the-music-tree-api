@@ -12,9 +12,7 @@ class TestExactMembershipCounts(AppTestCase):
         factory = self.model_fixture_factory
         root = factory.create_genre("Root")
         left = factory.create_genre("Left", parent=root)
-        right = factory.create_genre("Right", parent=root)
         shared = factory.create_genre("Shared", parent=left)
-        link_extra_parents(shared, right)
         regional = factory.create_genre("Regional", tree_name="regional")
         link_extra_parents(regional, root)
         artist = factory.create_artist("Artist")

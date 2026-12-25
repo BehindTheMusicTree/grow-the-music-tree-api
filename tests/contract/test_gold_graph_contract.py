@@ -6,10 +6,13 @@ package moves to a new contract version, so the seed keeps posting what the pipe
 
 from the_music_tree_genre_graph import GenreGraph
 
+from grow.genre_graph.cardinality import check_classification_cardinality
 from perf.gold_graph import load_graph
 
 
 def test_pinned_gold_graph_satisfies_the_installed_contract():
-    graph = load_graph()
+    payload = load_graph()
+    graph = GenreGraph(payload)
 
-    assert GenreGraph(graph).to_payload()["contractVersion"] == graph["contractVersion"]
+    assert graph.to_payload()["contractVersion"] == payload["contractVersion"]
+    check_classification_cardinality(graph, payload)

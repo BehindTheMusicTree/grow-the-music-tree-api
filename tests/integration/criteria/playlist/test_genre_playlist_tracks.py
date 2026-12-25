@@ -265,7 +265,6 @@ class TestCase(AppTestCase):
         punk = factory.create_genre("Punk", parent=rock)
         garage = factory.create_genre("Garage", parent=rock)
         jazz = factory.create_genre("Jazz")
-        link_extra_parents(garage, punk)
         song = factory.create_song(title="Garage song", genre=garage)
         install_graph_from_parents()
         rock_playlist = GenrePlaylist.objects.get(criteria=rock)

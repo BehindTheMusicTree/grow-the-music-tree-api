@@ -19,8 +19,10 @@ from tests.utils.song_graph import install_graph_from_parents, link_extra_parent
 TRACKED_TABLES = {
     *import_module("grow.migrations.0177_graph_dataset_tree_version").TRACKED_TABLES,
     import_module("grow.migrations.0178_genre_classification_parent").TABLE,
+    import_module("grow.migrations.0229_genre_classification_edge_types").TABLE,
 }
 TREE_PATH = reverse("genre-playlist-list") + "tree/"
+LIST_ONLY_CRITERIA_FIELDS = ("summary", "classificationParents", "classificationRoot")
 # Read by the tree but deliberately untriggered, with the reason.
 UNTRACKED_READS = {
     "grow_genre_membership_count": "derived from tracked membership sources in migration 0108",
@@ -96,22 +98,23 @@ class TestCase(AppTestCase):
             expected = listed.json()["results"]
             for row in expected:
                 if row["criteria"] is not None:
-                    row["criteria"].pop("summary")
+                    for field in LIST_ONLY_CRITERIA_FIELDS:
+                        row["criteria"].pop(field)
             assert [{k: v for k, v in row.items() if k != "songsCount"} for row in tree.json()] == expected
-            for row in tree.json():
-                if row["criteria"] is not None:
-                    assert "summary" not in row["criteria"]
 
     def test_tree_lists_every_graph_parent_as_primary(self):
-        metal = self.model_fixture_factory.create_genre("Metal")
-        punk = Genre.objects.get(name="Punk")
+        metal = self.model_fixture_factory.create_genre("Metal", tree_name="regional")
+        region = self.model_fixture_factory.create_genre("Region", tree_name="regional")
+        punk = self.model_fixture_factory.create_genre("Regional punk", tree_name="regional", parent=region)
         link_extra_parents(punk, metal)
         install_graph_from_parents()
 
-        rows = self.api_client.get(TREE_PATH, {"tree_name": "global"}).json()
-        criteria = next(row["criteria"] for row in rows if row["criteria"] and row["criteria"]["name"] == "Punk")
+        rows = self.api_client.get(TREE_PATH, {"tree_name": "regional"}).json()
+        criteria = next(
+            row["criteria"] for row in rows if row["criteria"] and row["criteria"]["name"] == "Regional punk"
+        )
 
-        assert sorted(parent["name"] for parent in criteria["primaryParents"]) == ["Metal", "Rock"]
+        assert sorted(parent["name"] for parent in criteria["primaryParents"]) == ["Metal", "Region"]
         assert "secondaryParents" not in criteria
 
     def test_tree_flags_unaccepted_roots(self):

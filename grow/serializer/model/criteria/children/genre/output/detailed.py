@@ -3,16 +3,18 @@ from functools import cached_property
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db.models import OuterRef
 from django.db.models.functions import JSONObject
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
 from grow.genre_graph.lineage import genre_children, genre_lineage
 from grow.genre_graph.models import GenreLocation, GenreRegion
-from grow.genre_music.summary import genre_playlist_summaries
+from grow.genre_graph.parents import ClassificationLinks
+from grow.genre_music.summary import LOADED_CONTEXT_KEY, context_links, summaries_and_links
 from grow.model.criteria.Fields import Fields as ModelFields
 from grow.serializer.model.criteria.output.ascendant import CriteriaAscendantSerializer
 from grow.serializer.model.criteria.output.detailed import CriteriaDetailedSerializer
 from grow.serializer.model.criteria.output.relative import GenreRelativeSerializer, is_overview
+from grow.serializer.model.criteria.output.simple import GraphClassificationMixin
 from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer
 from grow.serializer.schema.genre import GenreCataloguePlaylistSerializer, GenreTreeCatalogueSerializer
 
@@ -34,7 +36,8 @@ class GenreRegionSerializer(serializers.Serializer):
     is_inherited = serializers.BooleanField(help_text="False when the genre has its own membership of the region.")
 
 
-class GenreDetailedSerializer(CriteriaDetailedSerializer):
+@extend_schema_serializer(deprecate_fields=["parent", "root"])
+class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializer):
     """`children` and `ascendants` follow every classification parent of the published genre graph, not only the
     display `parent`: a regional overview lists the subgenres whose display parent is elsewhere."""
 
@@ -60,7 +63,15 @@ class GenreDetailedSerializer(CriteriaDetailedSerializer):
     @cached_property
     def summary(self):
         playlist_id = self.instance.criteria_playlist.pk
-        return genre_playlist_summaries({playlist_id})[playlist_id]
+        # The classification of the genre comes with its summary, in one statement.
+        summaries, links, genres = summaries_and_links({playlist_id})
+        context_links(self.context).update(links)
+        self.context.setdefault(LOADED_CONTEXT_KEY, set()).update(genres)
+        return summaries[playlist_id]
+
+    def _links(self, instance) -> ClassificationLinks:
+        _ = self.summary
+        return context_links(self.context)
 
     @cached_property
     def lineage(self):
@@ -136,6 +147,8 @@ class GenreDetailedSerializer(CriteriaDetailedSerializer):
     class Meta(CriteriaDetailedSerializer.Meta):
         fields = [
             *CriteriaDetailedSerializer.Meta.fields,
+            "classification_parents",
+            "classification_root",
             "is_overview",
             "ancestor_edges",
             "locations",

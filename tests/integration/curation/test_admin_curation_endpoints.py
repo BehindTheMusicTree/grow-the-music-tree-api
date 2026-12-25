@@ -319,6 +319,7 @@ class TestCase(AppTestCase):
         install_song_graph(
             {overview: [], style: [], child: [known], legacy_child: [legacy_known]},
             classifications=[(child, style), (child, overview)],
+            node_overrides={style: {"isOverview": True}, overview: {"isOverview": True}},
         )
         suggested = self._song("Suggested", None, "44444444-4444-4444-8444-444444444444")
         suggested.artists.add(graph_artist)

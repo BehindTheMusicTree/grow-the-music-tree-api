@@ -8,7 +8,7 @@ from the_music_tree_genre_kit.track.Track import Track as KitTrack
 from the_music_tree_genre_kit.track.YoutubeUnplayableReason import YoutubeUnplayableReason
 
 from grow.model.artist.Artist import Artist
-from grow.model.song.playable import RESTRICTED_POLICY
+from grow.model.song.playable import PLAYABLE, RESTRICTED_POLICY
 from grow.model.track.Fields import Fields
 from grow.model.track.TrackManager import TrackManager
 
@@ -44,6 +44,13 @@ class Song(KitTrack):
                 include=["youtube_region_restriction"],
                 name="grow_song_restricted_idx",
                 condition=RESTRICTED_POLICY,
+            ),
+            # Counts a genre selection's playable songs without reading the song table (#956).
+            models.Index(
+                fields=["membership_genre", "track"],
+                include=["youtube_region_restriction"],
+                name="grow_song_playable_genre_idx",
+                condition=PLAYABLE,
             ),
         ]
         verbose_name = "Song"

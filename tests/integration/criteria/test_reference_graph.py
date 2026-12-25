@@ -41,7 +41,13 @@ from grow.curation.local_genres import ADDITIONS, ROOTS, find_local_genre_remova
 from grow.curation.rows import lock_writes
 from grow.filtering.set.song.SongFilterSet import SongFilterSet
 from grow.genre_graph import service
-from grow.genre_graph.models import GenreClassificationParent, GenreClosure, GenreGraphImport, GenreLocation
+from grow.genre_graph.models import (
+    GenreClassificationParent,
+    GenreClassificationRoot,
+    GenreClosure,
+    GenreGraphImport,
+    GenreLocation,
+)
 from grow.genre_graph.overview_transfers import apply_overview_transfers
 from grow.genre_graph.roots import WORLD_ROOT_ID
 from grow.genre_graph.selection import select_songs
@@ -423,6 +429,42 @@ def test_overview_finding_replaced_atomically(payload, monkeypatch):
     next(n for n in changed["nodes"] if n["id"] == "LOCAL:france")["name"] = "France"
     import_graph(changed, revision=updated.revision)
     assert Genre.objects.get(genre_graph_id="LOCAL:jamaica").name == "music of Mesopotamia"
+
+
+def test_classification_backfill_of_a_stored_v8_graph_then_same_rows_on_replay(payload):
+    original = import_graph(payload)
+    archived = current_payload(original)
+    archived["contractVersion"] = 8
+    for edge in archived["relations"]:
+        if edge["type"] == "expression":
+            edge["type"] = "classification"
+    original.revision = uuid4()
+    GenreGraphRevision.objects.create(dataset=original, revision=original.revision, payload=archived)
+    GenreGraphDataset.objects.filter(pk=original.pk).update(contract_version=8, revision=original.revision)
+    migration = import_module("grow.migrations.0230_backfill_genre_classification")
+    apps = MigrationLoader(connection).project_state(("grow", "0230_backfill_genre_classification")).apps
+
+    def projected():
+        return (
+            sorted(GenreClassificationParent.objects.values_list("child_id", "parent_id", "type")),
+            sorted(GenreClassificationRoot.objects.values_list("genre_id", flat=True)),
+            sorted(
+                GenreClosure.objects.filter(scope="classification").values_list(
+                    "playlist_id", "ancestor_id", "descendant_id"
+                )
+            ),
+        )
+
+    migration.backfill(apps, SimpleNamespace(connection=connection))
+    first = projected()
+    migration.backfill(apps, SimpleNamespace(connection=connection))
+
+    assert projected() == first
+    cross_scope = {edge["childId"] for edge in archived["relations"] if edge["type"] == "classification"}
+    assert "LOCAL:jamaican-dub" in cross_scope
+    parents, roots, closures = first
+    assert len(parents) == sum(edge["type"] in {"classification", "succession"} for edge in archived["relations"])
+    assert roots and closures
 
 
 def test_v8_reads_and_replacement_with_retirement_and_stale_replay(payload, monkeypatch):
@@ -2895,7 +2937,7 @@ def test_root_alert_evidence_names_the_node_and_its_parents(payload):
         "name": "Regional groupings",
     }
     unexpected = CurationReviewItem.objects.get(reason="unexpected_root")
-    assert unexpected.evidence == {"name": "Music of Ancient Rome"}
+    assert unexpected.evidence == {"name": "Music of Ancient Rome", "unplacedDescendants": 0}
 
 
 def test_missing_root_absent_from_the_graph_has_no_parent_nor_name(payload):

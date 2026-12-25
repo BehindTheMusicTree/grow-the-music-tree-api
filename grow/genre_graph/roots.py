@@ -20,16 +20,43 @@ class RootPartition:
     unexpected: frozenset[str]
 
 
+def declared_root_ids(payload: dict) -> set[str]:
+    return {root["nodeId"] for root in payload["globalRoots"]} | {WORLD_ROOT_ID}
+
+
 def partition_roots(payload: dict) -> RootPartition:
-    """Compare the expected roots with the nodes that have no classification parent.
+    """Compare the expected roots with the nodes that have no classification parent. A node under its successor is
+    placed, so it is not unexpected either, as in `classificationRoot`.
 
     Reads the raw payload, so a stored contract 8 graph is judged the same way as the current contract."""
     roles = {root["nodeId"]: _GLOBAL_ROLE for root in payload["globalRoots"]}
     roles[WORLD_ROOT_ID] = _WORLD_ROLE
     classified = {relation["childId"] for relation in payload["relations"] if relation["type"] == "classification"}
+    succeeded = {relation["childId"] for relation in payload["relations"] if relation["type"] == "succession"}
     actual = {node["id"] for node in payload["nodes"]} - classified
     expected = set(roles)
-    return RootPartition(roles, frozenset(expected - actual), frozenset(actual - expected))
+    return RootPartition(roles, frozenset(expected - actual), frozenset(actual - expected - succeeded))
+
+
+def unplaced_descendants(payload: dict, partition: RootPartition) -> dict[str, int]:
+    """For each unexpected root, how many nodes below it reach no declared root, the root itself excluded."""
+    children: dict[str, set[str]] = {}
+    for relation in payload["relations"]:
+        if relation["type"] in {"classification", "succession"}:
+            children.setdefault(relation["parentId"], set()).add(relation["childId"])
+
+    def below(node_id: str) -> set[str]:
+        seen: set[str] = set()
+        pending = [node_id]
+        while pending:
+            for child in children.get(pending.pop(), ()):
+                if child not in seen:
+                    seen.add(child)
+                    pending.append(child)
+        return seen
+
+    placed = set().union(*(below(root) | {root} for root in partition.roles))
+    return {root: len(below(root) - placed) for root in partition.unexpected}
 
 
 def root_contract(dataset: GenreGraphDataset) -> dict:

@@ -2,9 +2,9 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 import { zGrowResponseCriteriaPlaylistMinimum } from './zGrowResponseCriteriaPlaylistMinimum.js';
 import { zGrowResponseGenreCountsByScope } from './zGrowResponseGenreCountsByScope.js';
+import { zGrowResponseGenrePlaylistCriteria } from './zGrowResponseGenrePlaylistCriteria.js';
 import { zGrowResponseGenreTreeCatalogue } from './zGrowResponseGenreTreeCatalogue.js';
 
 /**
@@ -14,7 +14,7 @@ export const zGrowResponseGenrePlaylistDetailed = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
     tracksCount: z.int().readonly(),
-    criteria: zGrowResponseCriteriaMinimum.nullable(),
+    criteria: zGrowResponseGenrePlaylistCriteria.nullable(),
     parent: zGrowResponseCriteriaPlaylistMinimum.nullable(),
     root: zGrowResponseCriteriaPlaylistMinimum,
     createdOn: z.iso.datetime({ offset: true }).readonly(),

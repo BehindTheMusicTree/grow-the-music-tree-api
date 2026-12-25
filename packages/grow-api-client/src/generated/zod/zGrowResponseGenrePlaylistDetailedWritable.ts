@@ -2,11 +2,14 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseGenrePlaylistCriteriaWritable } from './zGrowResponseGenrePlaylistCriteriaWritable.js';
+
 /**
  * Backs the declared summary fields of genre playlist serializers; every served genre playlist has a summary.
  */
 export const zGrowResponseGenrePlaylistDetailedWritable = z.object({
-    criteria: z.null(),
+    criteria: zGrowResponseGenrePlaylistCriteriaWritable.nullable(),
     parent: z.null(),
+    root: z.unknown(),
     updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

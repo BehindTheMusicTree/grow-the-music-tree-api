@@ -11,6 +11,7 @@ export const zSelectionTreeNode = z.object({
     treeName: z.string(),
     displayParentId: z.uuid().nullable(),
     rootId: z.uuid().nullable(),
+    classificationRootId: z.uuid().nullable(),
     scene: z.string().nullable(),
     isUnacceptedRoot: z.boolean(),
     tmtId: z.string().nullable(),

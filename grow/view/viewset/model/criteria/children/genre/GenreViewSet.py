@@ -92,7 +92,7 @@ from grow.youtube_regions import viewer_country
 
 # Bump when the search payload shape changes: the tree version token only moves on genre writes, so results cached
 # in the old shape would otherwise be served until the next write or TTL.
-GENRE_SEARCH_PAYLOAD_VERSION = 3
+GENRE_SEARCH_PAYLOAD_VERSION = 4
 
 
 @extend_schema_view(

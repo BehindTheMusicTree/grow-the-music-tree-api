@@ -5,7 +5,7 @@ import * as z from 'zod';
 import { zGrowResponseTreeNameEnumWritable } from './zGrowResponseTreeNameEnumWritable.js';
 
 /**
- * The tree rows are built from `.values()` and leave out the genre summary, a long text.
+ * The tree rows are built from `.values()`, without the summary (long text) or the classification (`genres/tree/`).
  */
 export const zGrowResponseGenrePlaylistTreeCriteriaWritable = z.object({
     parent: z.null(),

@@ -10,7 +10,7 @@ from django.urls import reverse
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
-from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
+from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage, parse_coverage
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphNode, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import selected_attributions
 
@@ -23,6 +23,7 @@ from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
+from grow.youtube_regions import attemptable, with_region_status
 from tests.integration.criteria.test_reference_graph import (
     assignment_revision,
     import_graph,
@@ -127,15 +128,17 @@ def test_genre_tree_and_grouped_counts(songs):
     assert len(tree_queries) <= 8
     assert len(count_queries) <= 9
     tree_playlist_sql = [q["sql"].lower() for q in tree_queries if "playlist" in q["sql"].lower()]
-    assert len(tree_playlist_sql) == 1 and "grow_criteria_playlist" in tree_playlist_sql[0]
+    assert len(tree_playlist_sql) == 2
+    assert any("grow_genre_classification_root" in sql and "grow_genre_closure" in sql for sql in tree_playlist_sql)
     assert "track_playlist_rel" not in " ".join(q["sql"].lower() for q in tree_queries)
     assert not any("playlist" in q["sql"].lower() for q in count_queries)
     assert tree.status_code == counts.status_code == 200
     dub, french_dub = [str(_genre(identity).pk) for identity in ("LOCAL:dub", "LOCAL:french-dub")]
     assert {node["uuid"] for node in tree.json()["nodes"]} >= {dub, french_dub}
     # v9: french dub is an expression of dub, not a tree edge; its tree edge is its display parent, france.
-    assert {"parentId": dub, "childId": french_dub} not in tree.json()["edges"]
-    assert {"parentId": str(_genre("LOCAL:france").pk), "childId": french_dub} in tree.json()["edges"]
+    edges = {(edge["parentId"], edge["childId"]): edge["type"] for edge in tree.json()["edges"]}
+    assert (dub, french_dub) not in edges
+    assert edges[(str(_genre("LOCAL:france").pk), french_dub)] == "classification"
     for result in counts.json()["results"]:
         genre = result["genreId"] or "genreless"
         assert client.get(reverse("genre-selection-counts"), {"genre": genre}).json() == result
@@ -204,29 +207,26 @@ def test_genre_tree_keeps_one_node_per_genre_and_every_parent_edge(songs):
 
 def test_selection_uses_all_published_paths_without_duplicate_songs(songs, payload):
     client = APIClient()
-    reggae = _genre("LOCAL:reggae")
-    dub = _genre("LOCAL:dub")
-    direct = next(r for r in payload["relations"] if r["childId"] == "LOCAL:dub")
-    through_roots = {**direct, "parentId": "LOCAL:roots"}
-    # A regional parent would make dub regional under reggae (global): the outside path needs a global root.
-    payload["nodes"].append({"id": "LOCAL:outside-global", "name": "Outside global", "isOverview": False})
-    payload["globalRoots"].append(
-        {
-            "nodeId": "LOCAL:outside-global",
-            "provenance": {"decisionId": "test-outside-global", "source": "fixture", "rationale": "Synthetic."},
-        }
+    france = _genre("LOCAL:france")
+    dub = _genre("LOCAL:french-dub")
+    direct = next(
+        r for r in payload["relations"] if r["childId"] == "LOCAL:french-dub" and r["parentId"] == "LOCAL:france"
     )
-    outside_reggae = {**direct, "parentId": "LOCAL:outside-global"}
+    bridge = "LOCAL:regional-bridge"
+    payload["nodes"].append({"id": bridge, "name": "Regional bridge", "isOverview": False})
+    through_bridge = {**direct, "parentId": bridge}
+    # An overview parent would give french dub its own region, which replaces the one inherited through the bridge.
+    outside_france = {**direct, "parentId": "LOCAL:jamaican-roots"}
     mapping = {genre.graph_node.identity: str(genre.pk) for genre in Genre.objects.select_related("graph_node")}
-    mapping["LOCAL:outside-global"] = None
+    mapping[bridge] = None
     dataset = reference_dataset()
-    payload["relations"] += [through_roots, outside_reggae]
+    payload["relations"] += [{**direct, "childId": bridge}, through_bridge, outside_france]
     artist = ModelFixtureFactory(None).create_artist("Dub fixture artist")
-    songs["dub"].artists.add(artist)
-    scope = {"genre": reggae.pk, "subgenres": "extended", "artist": artist.pk}
+    songs["french dub"].artists.add(artist)
+    scope = {"genre": france.pk, "subgenres": "extended", "artist": artist.pk}
     params = {**scope, "playable": "true", "page_size": 1}
 
-    for removed, added, expected in ((None, None, 1), (direct, None, 1), (through_roots, None, 0), (None, direct, 1)):
+    for removed, added, expected in ((None, None, 1), (direct, None, 1), (through_bridge, None, 0), (None, direct, 1)):
         if removed is not None:
             payload["relations"].remove(removed)
         if added is not None:
@@ -236,11 +236,11 @@ def test_selection_uses_all_published_paths_without_duplicate_songs(songs, paylo
         counts = client.get(reverse("genre-selection-counts"), scope)
         tree = client.get(reverse("genre-tree"))
         assert page.status_code == counts.status_code == tree.status_code == 200
-        assert [row["uuid"] for row in page.json()["results"]] == [str(songs["dub"].pk)] * expected
+        assert [row["uuid"] for row in page.json()["results"]] == [str(songs["french dub"].pk)] * expected
         assert page.json()["next"] is None
-        assert counts.json() == {"genreId": str(reggae.pk), "catalogueCount": expected, "playableCount": expected}
+        assert counts.json() == {"genreId": str(france.pk), "catalogueCount": expected, "playableCount": expected}
         assert tree.json()["revision"] == str(dataset.revision)
-        edge = {"parentId": str(reggae.pk), "childId": str(dub.pk)}
+        edge = {"parentId": str(france.pk), "childId": str(dub.pk), "type": "classification"}
         assert (edge in tree.json()["edges"]) == (removed is None)
 
 
@@ -636,24 +636,74 @@ def test_playback_total_counts_live_without_the_projection(songs, settings, monk
         assert response.json()["overallTotal"] == len(playable_ids) - index, (country, index)
 
 
-@pytest.mark.parametrize("country", ["FR", "US"])
-def test_playback_total_counts_live_past_the_predecessor_cap(songs, settings, monkeypatch, country):
-    client, params, headers, playable_ids = _playable_dub_setup(songs, settings, country)
+def _membership_counts(statements):
+    return [sql for sql in statements if "count(" in sql.lower() and '"grow_song"."genre_id" = ANY(ARRAY(' in sql]
+
+
+@pytest.mark.parametrize("country", ["FR", "US", None])
+def test_playback_total_past_any_anchor_counts_predecessors_on_the_genre_column(songs, settings, monkeypatch, country):
+    """#956: a deep anchor neither caps the predecessors nor falls back to a count of the whole selection."""
+    client, params, headers, playable_ids = _playable_dub_setup(songs, settings, country or "")
     rebuild_genre_selection_counts()
     monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
     selection._fits_id_array.cache_clear()
-    monkeypatch.setattr("grow.genre_graph.song_selection.PLAYBACK_PREDECESSOR_CAP", 0)
     for index, anchor in enumerate(playable_ids):
         with CaptureQueriesContext(connection) as queries:
             response = client.get(reverse("song-selection"), {**params, "from": anchor}, **headers)
         assert response.json()["overallTotal"] == len(playable_ids) - index, (country, index)
-        predecessors = [q["sql"] for q in queries if '"grow_song"."track_id" < ' in q["sql"]]
-        assert [_path(sql) for sql in predecessors] == ["probe"], (country, index)
-        # Past the cap (an anchor with predecessors) the total must be counted live, not taken from the projection.
-        counted = any(
-            "count(" in q["sql"].lower() and "grow_song" in q["sql"].lower() for q in queries.captured_queries
-        )
-        assert counted == (index > 0), (country, index)
+        statements = [q["sql"] for q in queries]
+        song_counts = [sql for sql in statements if "count(" in sql.lower() and '"grow_song"' in sql]
+        assert len(song_counts) == 1
+        assert song_counts == _membership_counts(statements)
+        assert '"grow_song"."track_id" < ' in song_counts[0]
+
+
+@pytest.mark.parametrize(
+    "coverage,subgenres",
+    [
+        ("genre_only", None),
+        ("genre_and_subgenres", "all"),
+        ("genre_and_subgenres", "global"),
+        ("genre_and_subgenres", "regional"),
+        (None, "extended"),
+        (None, "restricted"),
+        (None, "expressions"),
+    ],
+)
+@pytest.mark.parametrize("genre", ["LOCAL:dub", "LOCAL:reggae", "LOCAL:french-dub"])
+def test_membership_genre_selection_matches_the_attribution_selection(songs, genre, coverage, subgenres):
+    kwargs = {
+        "genre_id": _genre(genre).pk,
+        "coverage": parse_coverage(coverage),
+        "subgenres": subgenres,
+    }
+
+    def ids(select, **extra):
+        try:
+            return set(select(Song.objects.all(), **kwargs, **extra).values_list("pk", flat=True))
+        except ValidationError as error:
+            return error.detail
+
+    assert ids(selection.select_songs_by_membership_genre) == ids(selection.select_songs, use_legacy_size=False)
+
+
+def test_playable_genre_count_reads_the_partial_index(songs):
+    with connection.cursor() as cursor:
+        cursor.execute("VACUUM (ANALYZE) grow_song")
+    queryset = selection.select_songs_by_membership_genre(
+        Song.objects.all(),
+        genre_id=_genre("LOCAL:reggae").pk,
+        coverage=parse_coverage(None),
+        subgenres="extended",
+    )
+    queryset = with_region_status(queryset, "FR").filter(attemptable("FR")).values("pk")
+    sql, params = queryset.query.sql_with_params()
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET LOCAL enable_seqscan = off")
+        cursor.execute("SET LOCAL enable_bitmapscan = off")
+        cursor.execute(f"EXPLAIN {sql}", params)
+        plan = "\n".join(row[0] for row in cursor.fetchall())
+    assert "Index Only Scan using grow_song_playable_genre_idx on grow_song" in plan
 
 
 def test_playback_total_counts_live_when_the_projection_disagrees_with_the_rows(songs, settings, monkeypatch):
@@ -675,20 +725,22 @@ def test_playback_total_ignores_a_blank_from(songs, settings, country):
 
 
 @pytest.mark.parametrize("playable", [None, "true"])
-def test_large_selection_counts_through_the_semi_join_and_pages_through_the_probe(
-    songs, settings, monkeypatch, playable
-):
+def test_large_selection_counts_apart_from_the_probe_page(songs, settings, monkeypatch, playable):
     """A count walking the probe would read the whole song table: it has its own queryset."""
     _, params, headers, playable_ids = _playable_dub_setup(songs, settings, "FR")
     rebuild_genre_selection_counts()
     monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
     selection._fits_id_array.cache_clear()
-    monkeypatch.setattr("grow.genre_graph.song_selection.PLAYBACK_PREDECESSOR_CAP", 0)
+    monkeypatch.setattr("grow.genre_graph.song_selection.projected_selection_counts", lambda **_: (0, 0))
     if playable is None:
         del params["playable"]
     body, page, counts = _selection_read("song-selection", {**params, "from": playable_ids[1]}, headers)
     assert body["overallTotal"] == len(playable_ids) - 1
-    assert [_path(sql) for sql in counts] == ["semi"]
+    live = [sql for sql in counts if '"grow_song"."track_id" < ' not in sql]
+    if playable is None:
+        assert [_path(sql) for sql in live] == ["semi"]
+    else:
+        assert live == _membership_counts(live) and len(live) == 1
     assert _path(page) == "probe"
 
 

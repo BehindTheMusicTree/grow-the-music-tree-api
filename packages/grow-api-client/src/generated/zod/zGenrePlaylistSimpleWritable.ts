@@ -10,6 +10,7 @@ import { zCriteriaSimpleWritable } from './zCriteriaSimpleWritable.js';
 export const zGenrePlaylistSimpleWritable = z.object({
     criteria: zCriteriaSimpleWritable.nullable(),
     parent: z.null(),
+    root: z.unknown(),
     viewsCount: z.int(),
     updatedOn: z.iso.datetime({ offset: true }).nullable()
 });
