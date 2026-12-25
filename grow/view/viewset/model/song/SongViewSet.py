@@ -210,7 +210,7 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
     def _selection_total_applies(params, cleaned) -> bool:
         # The genre projection has no artist, and the songs before an anchor are only indexed in pk order.
         return (
-            params["genre"] != GENRELESS
+            cleaned["genre"] != GENRELESS
             and "artist" not in params
             and not (cleaned[Fields.FROM] is not None and cleaned["ordering"])
         )

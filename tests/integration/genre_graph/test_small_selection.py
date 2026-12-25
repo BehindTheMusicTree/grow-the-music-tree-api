@@ -798,6 +798,18 @@ def test_selection_total_equals_the_listed_songs(songs, settings, monkeypatch, p
         assert not [sql for sql in _count_statements(queries) if '"grow_song"."track_id" IN (SELECT' in sql]
 
 
+@pytest.mark.parametrize("genre", ["genreless", " genreless "])
+def test_genreless_total_is_not_taken_from_the_genre_projection(songs, genre):
+    # A padded value passes the filterset as genreless: it must keep the live count, not a zero from the projection.
+    client = APIClient()
+    params = {"genre": genre, "with_total": "true", "page_size": 1}
+    first = client.get(reverse("song-selection"), params)
+    anchor = client.get(reverse("song-selection"), {"genre": "genreless", "page_size": 1}).json()["results"][0]["uuid"]
+    anchored = client.get(reverse("song-selection"), {**params, "from": anchor})
+    assert first.json()["overallTotal"] == 1
+    assert anchored.json()["overallTotal"] == 1
+
+
 @pytest.mark.parametrize("extra", [{"playable_first": "true"}, {"ordering": "title"}, {"ordering": "-albumYear"}])
 def test_selection_total_is_the_whole_selection_on_every_page(songs, extra):
     rebuild_genre_selection_counts()

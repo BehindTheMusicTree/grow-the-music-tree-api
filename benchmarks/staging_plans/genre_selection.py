@@ -338,8 +338,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     if args.route == "list":
         if args.anchors or args.statements:
             parser.error("--anchors and --statements need --route selection")
-        if args.paths and "probe" in args.paths:
-            parser.error("the probe path needs --route selection")
+        if args.paths and set(args.paths) - set(PATHS):
+            parser.error("the probe, genre and attribution paths need --route selection")
         args.paths = args.paths or PATHS
     else:
         args.paths = args.paths or SELECTION_PATHS
