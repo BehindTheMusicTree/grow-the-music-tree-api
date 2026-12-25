@@ -241,6 +241,24 @@ def select_songs_by_membership_genre(
     return songs.filter(_InIdArray(F("membership_genre_id"), ArraySubquery(genres)))
 
 
+def selected_genre_attributions(*, genre_id, coverage: CriteriaCoverage, subgenres=None) -> QuerySet:
+    """One attribution per song of ``select_songs``, matched on the node.
+
+    For counting whole selections (#993): with a ``track_id`` range, the count reads only
+    ``graph_attribution_node_cover``.
+    """
+    require_reference_graph()
+    resolved = _resolved_genre(
+        Genre.objects.select_related("graph_node"), genre_id=genre_id, coverage=coverage, subgenres=subgenres
+    )
+    if resolved is None:
+        return GenreGraphAttribution.objects.none()
+    _, node, parts = resolved
+    return GenreGraphAttribution.objects.filter(
+        _InIdArray(F("node_id"), ArraySubquery(_selected_nodes(node, tuple(parts)))), dataset_id=DATASET_KEY
+    )
+
+
 def select_songs(
     songs: QuerySet,
     *,

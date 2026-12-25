@@ -80,6 +80,19 @@ class RouteStatementTest(unittest.TestCase):
         self.assertNotIn("LIMIT", sql)
         self.assertNotIn('JOIN "grow_album"', sql)
 
+    def test_successors_count_every_row_from_the_anchor(self):
+        sql = tool.route_statement(21354, "genre", "successors", ANCHOR, "true", "FR")
+        self.assertIn(f'"grow_song"."track_id" >= \'{ANCHOR}\'', sql)
+        self.assertNotIn("LIMIT", sql)
+
+    def test_attribution_ranges_count_on_the_node(self):
+        for statement, operator in (("predecessors", "<"), ("successors", ">=")):
+            sql = tool.route_statement(21354, "attribution", statement, ANCHOR, "none", "FR")
+            self.assertTrue(sql.startswith("SELECT count(*) FROM ("))
+            self.assertIn(f"\"track_id\" {operator} '{ANCHOR}'", sql)
+            self.assertIn('"node_id" = ANY(ARRAY(', sql)
+            self.assertNotIn("grow_song", sql)
+
     def test_count_counts_the_whole_part(self):
         sql = tool.route_statement(21354, "semi", "count", ANCHOR, "true", "FR")
         self.assertTrue(sql.startswith("SELECT count(*) FROM ("))
@@ -98,8 +111,10 @@ class RouteStatementTest(unittest.TestCase):
         over = SMALL_SELECTION_MAX_SONGS + 1
         self.assertEqual(tool.route_api_path(over, "page", "true"), "probe")
         self.assertEqual(tool.route_api_path(over, "predecessors", "true"), "genre")
-        self.assertEqual(tool.route_api_path(over, "count", "true"), "genre")
-        self.assertEqual(tool.route_api_path(over, "count", "none"), "semi")
+        self.assertEqual(tool.route_api_path(over, "successors", "none"), "attribution")
+        self.assertEqual(tool.route_api_path(over, "count", "false"), "projection")
+        self.assertEqual(tool.route_api_path(over, "count", "true", ANCHOR), "genre")
+        self.assertEqual(tool.route_api_path(over, "count", "false", ANCHOR), "attribution-genre")
         self.assertEqual(tool.route_api_path(SMALL_SELECTION_MAX_SONGS, "page", "none"), "array")
 
 
