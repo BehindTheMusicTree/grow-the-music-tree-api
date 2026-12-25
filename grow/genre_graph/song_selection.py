@@ -9,7 +9,12 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GenreG
 from the_music_tree_genre_kit.genre_graph.storage import effective_attributions
 
 from grow.genre_graph.parents import classification_ids
-from grow.genre_graph.selection import require_reference_graph, select_songs, selected_node_ids
+from grow.genre_graph.selection import (
+    require_reference_graph,
+    select_songs,
+    select_songs_by_membership_genre,
+    selected_node_ids,
+)
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable, projected_selection_counts
 from grow.model.criteria.children.genre.Genre import Genre
@@ -61,14 +66,10 @@ def genre_selection_nodes(*, genre, coverage, subgenres) -> set[int] | None:
     return selected_node_ids(genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres)
 
 
-# Beyond this many playable predecessors of a `from` anchor the total is left to the live count: the scan is bounded.
-PLAYBACK_PREDECESSOR_CAP = 1024
-
-
 def playback_total(songs, *, genre: UUID, coverage, subgenres, country, anchor: UUID | None) -> int | None:
     """Playable total of a genre selection from the projection, minus the playable rows before `anchor` (pk order).
 
-    None when the projection is unavailable or the predecessors exceed the cap: the caller then counts live.
+    None when the projection is unavailable or disagrees with the rows: the caller then counts live.
     Call inside the graph read snapshot.
     """
     nodes = genre_selection_nodes(genre=genre, coverage=coverage, subgenres=subgenres)
@@ -78,24 +79,13 @@ def playback_total(songs, *, genre: UUID, coverage, subgenres, country, anchor: 
         return None
     if anchor is None:
         return playable
-    predecessors = list(
-        with_region_status(
-            select_genre_songs(
-                songs.filter(pk__lt=anchor), genre=genre, coverage=coverage, subgenres=subgenres, pk_page=True
-            ),
-            country,
-        )
-        .filter(attemptable(country))
-        .order_by("pk")
-        .values_list("pk", flat=True)[: PLAYBACK_PREDECESSOR_CAP + 1]
+    selected = select_songs_by_membership_genre(
+        songs.filter(pk__lt=anchor), genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres
     )
-    if len(predecessors) > PLAYBACK_PREDECESSOR_CAP:
-        return None
-    remaining = playable - len(predecessors)
+    remaining = playable - with_region_status(selected, country).filter(attemptable(country)).count()
     # The anchor itself is playable and counted in the remainder, so an anchored remainder is at least 1. Any smaller
     # value means the projection disagrees with the rows: the live count is the exact answer.
-    minimum = 0 if anchor is None else 1
-    return remaining if remaining >= minimum else None
+    return remaining if remaining >= 1 else None
 
 
 def song_counts(songs, country):
