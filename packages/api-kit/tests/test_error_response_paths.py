@@ -109,6 +109,7 @@ def test_client_errors_are_not_logged(exc, caplog):
 def test_disallowed_host_maps_to_400():
     response = ErrorResponse.handle_exception(DisallowedHost("bad host"))
     assert response.status_code == 400
+    assert _body(response)["details"] == {"message": "Invalid host header", "code": "disallowed_host"}
 
 
 @pytest.mark.parametrize(

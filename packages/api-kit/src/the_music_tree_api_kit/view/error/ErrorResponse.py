@@ -440,7 +440,10 @@ class ErrorResponse:
         )
 
     @staticmethod
-    def _from_suspicious_operation(_exception: SuspiciousOperation) -> JsonResponse:
+    def _from_suspicious_operation(exception: SuspiciousOperation) -> JsonResponse:
+        # Django logs these under django.security.<Class> only when it handles the exception itself; this handler
+        # consumes it, so the log line is kept here, with the traceback, while the response stays generic.
+        logging.getLogger(f"django.security.{type(exception).__name__}").error(str(exception), exc_info=exception)
         return ErrorResponse.create_error_response(
             error_detail={"message": "Invalid request", "code": "suspicious_operation"},
             api_error_code=ApiErrorCodeNumeric.SECURITY_ERROR,

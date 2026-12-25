@@ -1,4 +1,5 @@
 import json
+import logging
 from types import SimpleNamespace
 
 import pytest
@@ -45,6 +46,15 @@ def test_suspicious_operation_returns_generic_bad_request(exception_class):
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert _body(response)["code"] == ApiErrorCodeNumeric.SECURITY_ERROR
     assert _body(response)["details"] == {"message": "Invalid request", "code": "suspicious_operation"}
+
+
+def test_suspicious_operation_is_logged_under_django_security_with_traceback(caplog):
+    with caplog.at_level(logging.ERROR):
+        ErrorResponse.handle_exception(SuspiciousOperation("private context"))
+
+    [record] = [r for r in caplog.records if r.name == "django.security.SuspiciousOperation"]
+    assert record.getMessage() == "private context"
+    assert record.exc_info is not None
 
 
 def test_django_permission_denied_without_request_returns_generic_forbidden():
