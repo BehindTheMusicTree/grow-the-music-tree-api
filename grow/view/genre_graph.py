@@ -1,3 +1,4 @@
+import gc
 from datetime import timedelta
 
 from django.conf import settings
@@ -133,7 +134,15 @@ class GraphView(APIView):
         return super().handle_exception(exc)
 
 
-class ReferenceGraphView(GraphView):
+# Base of the views that load a whole graph payload. A comment: drf-spectacular would publish a docstring.
+class WholeGraphView(GraphView):
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        # DRF request/response cycles keep the previous request's payload alive until a full collection.
+        gc.collect()
+
+
+class ReferenceGraphView(WholeGraphView):
     def get_permissions(self):
         return [AllowAny()] if self.request.method == "GET" else [IsPipelineOrAdmin()]
 
@@ -179,7 +188,7 @@ class ReferenceGraphRevisionView(GraphView):
         )
 
 
-class ReferenceGraphRootsView(GraphView):
+class ReferenceGraphRootsView(WholeGraphView):
     permission_classes = [AllowAny]
 
     @extend_schema(
@@ -191,7 +200,7 @@ class ReferenceGraphRootsView(GraphView):
             return Response(root_contract(dataset), headers={"Cache-Control": "no-store"})
 
 
-class ReferenceGraphImportRunsView(GraphView):
+class ReferenceGraphImportRunsView(WholeGraphView):
     """
     Queues a reference graph import (same body as `PUT genres/graph/`) and answers 202 `{taskId}`; the merge runs in the
     worker, so the initial cutover over every song is not bound by the web `statement_timeout`. The checks here only
@@ -263,7 +272,7 @@ class ReferenceGraphImportRunsView(GraphView):
         return Response({"taskId": attempt.task_id}, status=status.HTTP_202_ACCEPTED)
 
 
-class ReferenceGraphRestoreView(GraphView):
+class ReferenceGraphRestoreView(WholeGraphView):
     permission_classes = [IsCuratorOrAdmin]
 
     @extend_schema(request=GraphRestoreInput, responses=GraphTokensSerializer)

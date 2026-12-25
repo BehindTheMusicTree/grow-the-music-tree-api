@@ -73,6 +73,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- The web container is no longer OOM-killed around genre graph requests (BehindTheMusicTree/grow-the-music-tree-api#994): Gunicorn workers fork from a preloaded master, a graph request releases the previous payload before loading the next, and glibc returns freed memory to the system.
 - Django permission denials in DRF views return 401 for anonymous callers or 403 for authenticated callers; suspicious requests return 400 with a generic error. Neither exposes the original exception text (#987).
 - `GET /v1/library/songs/selection/` with `playable=true` no longer counts the whole genre to give the total of a deep `from` anchor, which took 5-30 s on large genres (BehindTheMusicTree/grow-the-music-tree-api#956): playable songs are counted on a partial index by genre (migration `0231`, built concurrently), and the 1 024 predecessor cap is gone. Totals are unchanged.
 - The two index-only scan tests on genre graph attributions no longer fail when another database session holds an older snapshot during their `VACUUM` (BehindTheMusicTree/grow-the-music-tree-api#932).
