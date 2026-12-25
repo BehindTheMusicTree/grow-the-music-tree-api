@@ -73,6 +73,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Django permission denials in DRF views return 401 for anonymous callers or 403 for authenticated callers; suspicious requests return 400 with a generic error. Neither exposes the original exception text (#987).
 - `GET /v1/library/songs/selection/` with `playable=true` no longer counts the whole genre to give the total of a deep `from` anchor, which took 5-30 s on large genres (BehindTheMusicTree/grow-the-music-tree-api#956): playable songs are counted on a partial index by genre (migration `0231`, built concurrently), and the 1 024 predecessor cap is gone. Totals are unchanged.
 - Unhandled exceptions and integrity errors answered with a 500 are now logged with their traceback; the response is unchanged (BehindTheMusicTree/grow-the-music-tree-api#980).
 - Resolving a genre name conflict group, excluding a genre and accepting roots now take the catalogue source gate before the curation write lock, so they can no longer deadlock with a genre graph publication (#874). Covered by `tests/integration/curation/test_lock_order_concurrency.py`.

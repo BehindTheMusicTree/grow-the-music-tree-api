@@ -2,7 +2,8 @@ import logging
 import re
 from typing import Any
 
-from django.core.exceptions import NON_FIELD_ERRORS, DisallowedHost
+from django.core.exceptions import NON_FIELD_ERRORS, DisallowedHost, SuspiciousOperation
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
 from django.http import Http404, JsonResponse
@@ -387,7 +388,9 @@ class ErrorResponse:
         )
 
     @staticmethod
-    def _from_permission_denied_exception(exception: PermissionDenied) -> JsonResponse:
+    def _from_permission_denied_exception(exception: PermissionDenied | DjangoPermissionDenied) -> JsonResponse:
+        if isinstance(exception, DjangoPermissionDenied):
+            exception = PermissionDenied()
         try:
             detail = exception.detail
             message = detail["detail"] if isinstance(detail, dict) and "detail" in detail else exception.default_detail
@@ -437,6 +440,16 @@ class ErrorResponse:
         )
 
     @staticmethod
+    def _from_suspicious_operation(exception: SuspiciousOperation) -> JsonResponse:
+        # Django logs these only when it handles the exception itself, and its django.security loggers write nothing
+        # with DEBUG off, so they are logged here on the kit logger.
+        logger.error("Suspicious operation: %s", type(exception).__name__, exc_info=exception)
+        return ErrorResponse.create_error_response(
+            error_detail={"message": "Invalid request", "code": "suspicious_operation"},
+            api_error_code=ApiErrorCodeNumeric.SECURITY_ERROR,
+        )
+
+    @staticmethod
     def _from_django_validation_error(exception: DjangoValidationError) -> JsonResponse:
         # Same contract as serializer errors: every message with its code, and Django's NON_FIELD_ERRORS
         # key ("__all__") under DRF's non-field key, which as_serializer_error leaves untouched. Formatted
@@ -480,5 +493,8 @@ ErrorResponse.register_handler(ParseError, ErrorResponse._from_content_type_exce
 ErrorResponse.register_handler(UnsupportedMediaType, ErrorResponse._from_unsupported_media_type_exception)
 ErrorResponse.register_handler(MethodNotAllowed, ErrorResponse._from_method_not_allowed_exception)
 ErrorResponse.register_handler((Http404, NotFound), ErrorResponse._from_http_404_exception)
-ErrorResponse.register_handler(PermissionDenied, ErrorResponse._from_permission_denied_exception)
+ErrorResponse.register_handler(
+    (PermissionDenied, DjangoPermissionDenied), ErrorResponse._from_permission_denied_exception
+)
 ErrorResponse.register_handler(DisallowedHost, ErrorResponse._from_disallowed_host_exception)
+ErrorResponse.register_handler(SuspiciousOperation, ErrorResponse._from_suspicious_operation)
