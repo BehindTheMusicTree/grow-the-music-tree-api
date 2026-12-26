@@ -103,11 +103,18 @@ def create_changeset(
     changes: Mapping[tuple[str, str], dict],
     origin: str = Changeset.Origin.MANUAL,
 ) -> Changeset:
-    """Record a draft: `changes` maps `(object_type, object_id)` to the new value."""
+    """Record a draft: `changes` maps `(object_type, object_id)` to the new value. `revert` drafts reverts."""
     if not changes:
         raise ReferenceRefused("empty_changeset")
-    for (object_type, _object_id), after in changes.items():
+    if origin == Changeset.Origin.REVERT or not reason:
+        raise ReferenceRefused("invalid_value")
+    content.check_text(reason)
+    max_id_length = Revision._meta.get_field("object_id").max_length
+    for (object_type, object_id), after in changes.items():
         _domain_of(object_type)
+        if not 0 < len(object_id) <= max_id_length:
+            raise ReferenceRefused("invalid_value")
+        content.check_text(object_id)
         content.check_value(after)
     with transaction.atomic():
         state = ReferenceState.objects.get(pk=1)

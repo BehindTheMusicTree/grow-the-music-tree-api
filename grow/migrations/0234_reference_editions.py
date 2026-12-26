@@ -23,12 +23,12 @@ CREATE_TRIGGERS = [
     """
     CREATE FUNCTION grow_reference_revision_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
+        -- Lock first: a `status` filter would be pushed below the lock and skip a draft being published. The
+        -- check is a second statement, whose snapshot shows that publication once the lock is granted.
+        PERFORM 1 FROM grow_reference_changeset WHERE uuid IN (OLD.changeset_id, NEW.changeset_id) FOR SHARE;
         IF EXISTS (
-            SELECT 1 FROM (
-                SELECT status FROM grow_reference_changeset
-                WHERE uuid IN (OLD.changeset_id, NEW.changeset_id) FOR SHARE
-            ) AS parent
-            WHERE status <> 'draft'
+            SELECT 1 FROM grow_reference_changeset
+            WHERE uuid IN (OLD.changeset_id, NEW.changeset_id) AND status <> 'draft'
         ) THEN
             RAISE EXCEPTION '% on % refused: published reference history is immutable', TG_OP, TG_TABLE_NAME
                 USING ERRCODE = 'integrity_constraint_violation';
@@ -58,6 +58,13 @@ DROP_TRIGGERS = [
     "DROP FUNCTION grow_reference_revision_immutable()",
     "DROP FUNCTION grow_reference_immutable()",
 ]
+
+
+def refuse_to_drop_editions(apps, schema_editor):
+    alias = schema_editor.connection.alias
+    for model in ("RegionEdition", "GenreEdition"):
+        if apps.get_model("grow", model).objects.using(alias).exists():
+            raise RuntimeError("Reversing 0234 would destroy published reference editions")
 
 
 def create_singletons(apps, schema_editor):
@@ -338,4 +345,6 @@ class Migration(migrations.Migration):
         ),
         migrations.RunSQL(CREATE_TRIGGERS, DROP_TRIGGERS),
         migrations.RunPython(create_singletons, migrations.RunPython.noop),
+        # Last, so that it runs first on reversal.
+        migrations.RunPython(migrations.RunPython.noop, refuse_to_drop_editions),
     ]

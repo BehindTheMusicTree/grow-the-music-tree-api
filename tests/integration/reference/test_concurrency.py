@@ -4,7 +4,7 @@ from time import monotonic, sleep
 
 import psycopg
 import pytest
-from django.db import connection
+from django.db import IntegrityError, connection
 
 from grow.genre_music.source_gate import SOURCE_LOCK_KEY
 from grow.reference import service
@@ -91,6 +91,33 @@ def test_same_changeset_publishes_once(reference, actor):
     [refused] = [result for result in results if isinstance(result, ReferenceRefused)]
     assert refused.code == "changeset_not_draft"
     assert RegionEdition.objects.count() == 2
+
+
+REVISION_WRITES = [
+    "UPDATE grow_reference_revision SET object_id = 'Q9'",
+    "DELETE FROM grow_reference_revision",
+    "INSERT INTO grow_reference_revision (changeset_id, object_type, object_id, after) "
+    "SELECT changeset_id, object_type, 'Q9', after FROM grow_reference_revision",
+]
+
+
+@pytest.mark.parametrize("statement", REVISION_WRITES)
+def test_revision_write_waits_for_the_publication_then_is_refused(reference, actor, statement):
+    changeset = draft(actor, "Q1", {**Q1, "end": 1920})
+
+    def write():
+        with connection.cursor() as cursor:
+            cursor.execute(statement)
+
+    with other_session() as publisher, other_session() as observer, ThreadPoolExecutor(max_workers=1) as pool:
+        publisher.execute("UPDATE grow_reference_changeset SET status = 'published' WHERE uuid = %s", [changeset.pk])
+        future = pool.submit(in_connection, write)
+        try:
+            wait_for_blocked(observer, 1)
+        finally:
+            publisher.commit()
+        with pytest.raises(IntegrityError, match="immutable"):
+            future.result(timeout=30)
 
 
 def test_region_publication_does_not_wait_for_the_catalogue_gate(reference, actor):

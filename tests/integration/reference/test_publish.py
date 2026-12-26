@@ -231,6 +231,41 @@ def test_invalid_changesets_are_not_created(seeded, actor, changes, code):
     assert Changeset.objects.filter(status="draft").count() == 0
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"changes": {(PLACE, ""): Q1}},
+        {"changes": {(PLACE, "Q" * 256): Q1}},
+        {"changes": {(PLACE, "Q\x00"): Q1}},
+        {"changes": {(PLACE, "Q1"): {**Q1, "name": "a\x00"}}},
+        {"changes": {(PLACE, "Q1"): {**Q1, "name": "\ud800"}}},
+        {"reason": ""},
+        {"origin": "revert"},
+    ],
+)
+def test_unstorable_input_is_refused(seeded, actor, kwargs):
+    arguments = {"author": actor, "reason": "review", "changes": {(PLACE, "Q1"): end(1920)}, **kwargs}
+
+    with pytest.raises(ReferenceRefused) as error:
+        service.create_changeset(**arguments)
+    assert error.value.code == "invalid_value"
+
+
+def test_an_abandoned_changeset_is_closed(seeded, actor):
+    changeset = draft(actor, {(PLACE, "Q1"): end(1920)})
+    changeset.status = Changeset.Status.ABANDONED
+    changeset.save(update_fields=["status"])
+
+    for call, code in (
+        (lambda: service.preview(changeset), "changeset_not_draft"),
+        (lambda: service.publish(changeset, actor=actor), "changeset_not_draft"),
+        (lambda: service.revert(changeset, actor=actor), "changeset_not_published"),
+    ):
+        with pytest.raises(ReferenceRefused) as error:
+            call()
+        assert error.value.code == code
+
+
 def test_a_changeset_is_published_once(seeded, actor):
     changeset = draft(actor, {(PLACE, "Q1"): end(1920)})
     with pytest.raises(ReferenceRefused) as error:

@@ -17,17 +17,26 @@ def digest(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def check_text(text: str) -> None:
+    # Postgres stores neither NUL characters nor lone surrogates.
+    if "\x00" in text or any("\ud800" <= char <= "\udfff" for char in text):
+        raise ReferenceRefused("invalid_value")
+
+
 def _check_json(value) -> None:
     # Floats are refused: `jsonb` rewrites them, which would change the digest.
     if isinstance(value, dict):
         for key, item in value.items():
             if not isinstance(key, str):
                 raise ReferenceRefused("invalid_value")
+            check_text(key)
             _check_json(item)
     elif isinstance(value, list):
         for item in value:
             _check_json(item)
-    elif value is not None and not isinstance(value, str | int):
+    elif isinstance(value, str):
+        check_text(value)
+    elif value is not None and not isinstance(value, int):
         raise ReferenceRefused("invalid_value")
 
 
