@@ -21,7 +21,7 @@ from grow.filtering.set.song.SongFilterSet import SelectionSongFilterSet, SongFi
 from grow.genre_graph.selection import require_reference_graph
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_graph.snapshot import graph_snapshot
-from grow.genre_graph.song_selection import GENRELESS, parse_genre, selection_total
+from grow.genre_graph.song_selection import parse_genre, selection_total
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.song.Song import Song
@@ -218,11 +218,7 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
     @staticmethod
     def _selection_total_applies(params, cleaned) -> bool:
         # The genre projection has no artist, and the songs before an anchor are only indexed in pk order.
-        return (
-            cleaned["genre"] != GENRELESS
-            and "artist" not in params
-            and not (cleaned[Fields.FROM] is not None and cleaned["ordering"])
-        )
+        return "artist" not in params and not (cleaned[Fields.FROM] is not None and cleaned["ordering"])
 
     def _list_graph_songs(self):
         # Songs without semantic attributions remain available for later curation.
