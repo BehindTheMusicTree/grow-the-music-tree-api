@@ -171,14 +171,43 @@
       "parents": [
         {
           "id": "C@1600",
-          "relation": "point"
+          "relation": "political"
         },
         {
           "id": "C@1713",
-          "relation": "point"
+          "relation": "political"
         }
       ],
       "drawingId": "drawing-P",
+      "bbox": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "centroid": [
+        0.5,
+        0.5
+      ],
+      "overviewItemId": null,
+      "inheritedOverviewItemId": null,
+      "genres": [],
+      "songCount": 0,
+      "genreCount": 0
+    },
+    {
+      "id": "Q",
+      "name": "Q",
+      "kind": "district",
+      "startYear": 1700,
+      "endYear": 1900,
+      "parents": [
+        {
+          "id": "P",
+          "relation": "political"
+        }
+      ],
+      "drawingId": "drawing-Q",
       "bbox": [
         0,
         0,

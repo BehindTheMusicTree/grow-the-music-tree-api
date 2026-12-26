@@ -25,11 +25,13 @@ former state: it has an `endYear`, no children and no zone, and may be a member 
 may carry `startYear`/`endYear`; a `zone` has no dates.
 
 Version 2 (`region_map_graph`) is the dated graph: no reverse lists. Each region has a `kind` (`macro_region`, `country`,
-`subdivision`, `cultural_region` or `city`) and its own `startYear`/`endYear`, and parents itself through `parents`
+`subdivision`, `cultural_region`, `city` or `district`) and its own `startYear`/`endYear`, and parents itself through `parents`
 entries `{id, relation}` without dates: a link holds exactly while both regions exist (`world` always does). `relation`
-is `political` (administrative), `cultural` (area membership) or `point` (city attachment). Only `macro_region` and
-`cultural_region` may take `world` as a parent, always with `cultural`; a `city` takes only `point` parents, and `point`
-is reserved for cities. `region_map_graph_errors(graph)` checks what the schema cannot: these rules, effective
+is `political` (administrative) or `cultural` (area membership), for every kind. Only `macro_region` and
+`cultural_region` may take `world` as a parent, always with `cultural`. A `district` has at least one `city` or `district`
+among its parents (its other parents are free: a borough older than its city stays under the state until then), and only
+a `district` or a `city` may sit under a `city`. `bbox` tells how a place is drawn: a box of zero width and height is a
+point drawing, any other box a surface. `region_map_graph_errors(graph)` checks what the schema cannot: these rules, effective
 intervals, coverage (every region has an active parent in every selectable year it exists, `minYear` to `maxYear`, both
 inclusive), cycles, `buildYear` within the selector bounds, and the lineage: `members` lists each member once, as a region of the graph, in chronological
 order, with the dates of those regions, and ends with the region itself; `periodIds` names regions of the graph (metadata,

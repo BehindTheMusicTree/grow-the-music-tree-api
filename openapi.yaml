@@ -13713,7 +13713,6 @@ components:
           enum:
           - political
           - cultural
-          - point
     RegionMapGraph_region:
       type: object
       additionalProperties: false
@@ -13747,8 +13746,10 @@ components:
           - subdivision
           - cultural_region
           - city
-          description: Fixed for the entity's lifespan; a change of kind needs distinct
-            dated entities linked by succession.
+          - district
+          description: 'Fixed for the entity''s lifespan; a change of kind needs distinct
+            dated entities linked by succession. It does not say how the place is
+            drawn: see `bbox`.'
         isoCode:
           type: string
           pattern: ^[A-Z]{2}$
@@ -13779,6 +13780,8 @@ components:
           items:
             $ref: '#/components/schemas/RegionMapGraph_lineageMember'
         bbox:
+          description: Null when undrawn. A box of zero width and height is a point
+            drawing, any other box a surface.
           anyOf:
           - $ref: '#/components/schemas/RegionMapGraph_box'
           - type: 'null'
