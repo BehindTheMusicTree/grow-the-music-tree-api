@@ -24,6 +24,7 @@ from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
+from grow.serializer.schema.genre_selection import SelectionSongSerializer
 from grow.youtube_regions import attemptable, with_region_status
 from tests.integration.criteria.test_reference_graph import (
     assignment_revision,
@@ -1079,3 +1080,15 @@ def test_sparse_playable_page_reads_the_partial_index(songs, settings):
         cursor.execute(f"EXPLAIN {page}")
         plan = "\n".join(row[0] for row in cursor.fetchall())
     assert "Index Only Scan using grow_song_playable_genre_idx on grow_song" in plan
+
+
+def test_selection_page_reads_the_genre_without_attribution_queries(songs):
+    queryset = SelectionSongSerializer.setup_queryset(Song.objects.filter(pk__in=[s.pk for s in songs.values()]))
+    with CaptureQueriesContext(connection) as queries:
+        rows = SelectionSongSerializer(queryset, many=True).data
+    genres = {row["title"]: row["genre"] and row["genre"]["uuid"] for row in rows}
+    assert genres == {
+        **{name: str(_genre(identity).uuid) for name, identity in ASSIGNMENTS.items()},
+        "unassigned": None,
+    }
+    assert not [q["sql"] for q in queries if "genregraphattribution" in q["sql"]]
