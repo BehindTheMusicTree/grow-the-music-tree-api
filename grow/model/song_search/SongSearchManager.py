@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 import uuid
 from collections.abc import Iterable
 from enum import StrEnum
@@ -16,7 +17,16 @@ if TYPE_CHECKING:
     from grow.model.song.Song import Song
     from grow.model.song_search.SongSearch import SongSearch
 
-STATEMENT_TIMEOUT = "3s"
+# Budget of a search's matching, shared by its tiers.
+STATEMENT_TIMEOUT_MS = 3000
+
+
+# Exact title, then title prefix, then every word as a prefix.
+TIER_MATCHES = (
+    'title_key COLLATE "C" = %(folded)s',
+    'title_key COLLATE "C" LIKE %(prefix)s',
+    "document @@ to_tsquery('simple', %(tsquery)s)",
+)
 
 
 class GenreFilter(StrEnum):
@@ -45,15 +55,19 @@ class SongSearchManager(models.Manager["SongSearch"]):
         """
         Songs whose title and artist names hold every query word as a prefix, in any order. An exact title match
         comes first, then a title starting with the query, then the static `rank_score`. Postgres-only.
+
+        Each tier is its own statement and runs only while the earlier ones have not filled `limit`: a later tier
+        cannot change the results then, and reading its matches is what times a common query out.
         """
         from grow.model.song.Song import Song
 
         with transaction.atomic(), connection.cursor() as cursor:
             # The timeout turns a pathological query into the 503 `query_timeout` instead of a stuck worker.
+            deadline = time.monotonic() + STATEMENT_TIMEOUT_MS / 1000
             cursor.execute(
                 f"""SELECT set_config('statement_timeout', %s, true),
                     coalesce((SELECT ready FROM grow_song_search_state WHERE id = 1), false), {words("%s")}""",
-                [STATEMENT_TIMEOUT, query],
+                [str(STATEMENT_TIMEOUT_MS), query],
             )
             _, ready, folded = cursor.fetchone()
             if not ready:
@@ -62,34 +76,32 @@ class SongSearchManager(models.Manager["SongSearch"]):
             if not tokens:
                 return []
             filters, params = self._filters(genre, playable, country)
-            cursor.execute(
-                f"""WITH exact AS (
-                    SELECT track_id, rank_score, 2 AS tier FROM {TABLE}
-                    WHERE title_key COLLATE "C" = %(folded)s{filters}
-                    ORDER BY rank_score DESC, track_id LIMIT %(limit)s
-                ), prefix AS (
-                    SELECT track_id, rank_score, 1 AS tier FROM {TABLE}
-                    WHERE title_key COLLATE "C" LIKE %(prefix)s{filters}
-                    ORDER BY rank_score DESC, track_id LIMIT %(limit)s
-                ), tokens AS (
-                    SELECT track_id, rank_score, 0 AS tier FROM {TABLE}
-                    WHERE document @@ to_tsquery('simple', %(tsquery)s){filters}
-                    ORDER BY rank_score DESC, track_id LIMIT %(limit)s
-                )
-                SELECT track_id FROM (
-                    SELECT * FROM exact UNION ALL SELECT * FROM prefix UNION ALL SELECT * FROM tokens
-                ) found
-                GROUP BY track_id ORDER BY max(tier) DESC, max(rank_score) DESC, track_id LIMIT %(limit)s""",
-                {
-                    **params,
-                    "folded": folded,
-                    # `words` leaves only letters, digits and spaces, so no LIKE wildcard needs escaping.
-                    "prefix": folded + "%",
-                    "tsquery": " & ".join(f"'{token}':*" for token in tokens),
-                    "limit": limit,
-                },
+            params.update(
+                folded=folded,
+                # `words` leaves only letters, digits and spaces, so no LIKE wildcard needs escaping.
+                prefix=folded + "%",
+                tsquery=" & ".join(f"'{token}':*" for token in tokens),
+                limit=limit,
             )
-            track_ids = [row[0] for row in cursor.fetchall()]
+            # Best tier first; a song keeps the place of its first tier.
+            found: dict[uuid.UUID, None] = {}
+            for index, match in enumerate(TIER_MATCHES):
+                if index:
+                    # 0 would disable the timeout, so an exhausted budget leaves 1 ms.
+                    remaining_ms = max(1, int((deadline - time.monotonic()) * 1000))
+                    cursor.execute("SELECT set_config('statement_timeout', %s, true)", [str(remaining_ms)])
+                cursor.execute(
+                    f"SELECT track_id FROM {TABLE} WHERE {match}{filters}"
+                    " ORDER BY rank_score DESC, track_id LIMIT %(limit)s",
+                    params,
+                )
+                found.update(dict.fromkeys(row[0] for row in cursor.fetchall()))
+                if len(found) >= limit:
+                    break
+            track_ids = list(found)[:limit]
+            if index:
+                # The song fetch is not part of the match budget: don't leave it what remained before the last tier.
+                cursor.execute("SELECT set_config('statement_timeout', %s, true)", [str(STATEMENT_TIMEOUT_MS)])
             songs = Song.objects.select_related("membership_genre").prefetch_related("artists").in_bulk(track_ids)
         return [songs[track_id] for track_id in track_ids if track_id in songs]
 
