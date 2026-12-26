@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Improved
 
+- `GET library/songs/selection/` reads each song's genre from `membership_genre` instead of prefetching its attributions, so a page reads fewer database pages on a first read. Responses are unchanged, covered by a test (#1034).
 - The unit tests of the staging measurement tool (`benchmarks/staging_plans/tests`) now run in the `pytest / check` CI job, so a change to the API thresholds or helpers it uses that breaks it is caught there. They never contact staging.
 - The first read of playable songs on a genre with few of them (`GET library/songs/selection/` with `playable=true` or `playable_first=true`, default order) no longer reads most of the genre from disk: up to 5,000 playable songs, the page reads its ids from the playable index. Responses and cursors are unchanged (#1014).
 - The `pytest / check` CI job is about 40% shorter: tests are sent to workers one at a time, the throwaway test databases skip disk syncs, and `test_seed.py` imports the whole curation seed less often (#997).
