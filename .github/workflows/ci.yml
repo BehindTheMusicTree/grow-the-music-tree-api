@@ -45,11 +45,10 @@ jobs:
       # Fork PRs get no secrets: they keep anonymous pulls instead of failing the input check.
       dockerhub-login: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
       python-version: "3.14"
-      # The suite starts PostgreSQL 16 in Docker (testcontainers); pg_dump and pg_restore come from the client package.
+      # The suite starts PostgreSQL 16 in Docker (testcontainers); pg_dump and pg_restore 16 are in the ubuntu-24.04 image.
       runs-on: ubuntu-24.04
       pre-install-command: |
-        sudo apt-get update
-        sudo apt-get install -y postgresql-client-16
+        test -x /usr/lib/postgresql/16/bin/pg_dump
         echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       coverage-artifact: coverage-pytest
       uv-sync-args: "--all-extras"
