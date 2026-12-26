@@ -1,3 +1,4 @@
+import re
 from contextlib import contextmanager
 from io import StringIO
 from unittest.mock import patch
@@ -310,6 +311,21 @@ class TestSongSearch(AppTestCase):
         assert len(statements) == 2
         assert not any("to_tsquery" in statement for statement in statements)
 
+    def test_tiers_share_one_timeout_budget(self):
+        self.song("Numb")
+        rebuild_song_search()
+
+        with (
+            patch("grow.model.song_search.SongSearchManager.time") as clock,
+            CaptureQueriesContext(connection) as queries,
+        ):
+            clock.monotonic.side_effect = [0, 1, 2.5]
+            SongSearch.objects.search("numb", limit=5)
+
+        timeouts = [re.search(r"set_config\('statement_timeout', '(\d+)'", q["sql"]) for q in queries.captured_queries]
+        # Each later tier gets what is left; the song fetch gets a full timeout again.
+        assert [match.group(1) for match in timeouts if match] == ["3000", "2000", "500", "3000"]
+
     def test_same_results_as_merging_all_three_tiers(self):
         self.song("Numb", genre=None, youtube_video_id=None)
         self.song("Numb")
@@ -374,8 +390,8 @@ class TestSongSearch(AppTestCase):
         with CaptureQueriesContext(connection) as queries:
             assert len(self.titles("song")) == 3
         # SAVEPOINT/RELEASE of the read transaction excluded: ready+fold, three tiers (a timeout set before each of
-        # the last two), songs, artists.
-        assert len([q for q in queries if "SAVEPOINT" not in q["sql"]]) == 8
+        # the last two, then reset), songs, artists.
+        assert len([q for q in queries if "SAVEPOINT" not in q["sql"]]) == 9
 
     def test_cached_until_a_song_write(self):
         song = self.song("Comfortably Numb")

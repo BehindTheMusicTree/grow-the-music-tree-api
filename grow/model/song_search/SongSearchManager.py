@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from grow.model.song.Song import Song
     from grow.model.song_search.SongSearch import SongSearch
 
-# Budget of a whole search, shared by its statements.
+# Budget of a search's matching, shared by its tiers.
 STATEMENT_TIMEOUT_MS = 3000
 
 
@@ -99,6 +99,9 @@ class SongSearchManager(models.Manager["SongSearch"]):
                 if len(found) >= limit:
                     break
             track_ids = list(found)[:limit]
+            if index:
+                # The song fetch is not part of the match budget: don't leave it what remained before the last tier.
+                cursor.execute("SELECT set_config('statement_timeout', %s, true)", [str(STATEMENT_TIMEOUT_MS)])
             songs = Song.objects.select_related("membership_genre").prefetch_related("artists").in_bulk(track_ids)
         return [songs[track_id] for track_id in track_ids if track_id in songs]
 
