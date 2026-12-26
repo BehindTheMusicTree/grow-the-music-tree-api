@@ -449,7 +449,7 @@ def test_song_genre_write_median_latency_recorded(perf_record):
 
 # Cache cleared before each run: a cached query costs nothing, the SLO is on the projection lookup itself. Short and
 # common prefixes match the most rows, the worst case for the over-fetched token tier.
-SONG_SEARCH_SLO_MS = {"lo": 30, "love": 30, "the beat": 30, "nirvana smells": 20, "shado": 30}
+SONG_SEARCH_SLO_MS = {"lo": 30, "love": 30, "the beat": 30, "nirvana smells": 20, "shado": 30, "zzyzxq": 30}
 
 
 @pytest.mark.django_db(transaction=True)

@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- Reference engine `grow/reference/`: a changeset publishes the complete, immutable region and genre editions in one transaction, with per-object conflict detection, revert, and a per-domain owner (`pipeline` or `grow`); tables of migration `0235`, protected by triggers. No object type is registered yet, so nothing is publishable and no public behavior changes (#1026).
 - Curation entry responses expose `pendingGenreCreation`, true for a declared genre no import has created yet, so a client offers its cancellation only then (#1001).
 - Genre and genre playlist responses expose typed `classificationParents` and the unique `classificationRoot`; search also exposes this root. The genre tree (`genres/tree/`) adds `edges[].type` and `nodes[].classificationRootId`; `genre-playlists/tree/` is unchanged. Existing display hierarchy fields remain available but are deprecated. Migrations `0229`–`0230` backfill the projections from the published graph (#895).
 
@@ -82,6 +83,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Song search no longer times out on rare or misspelled words and on `playable=true` searches: the word tier reads the best ranked matches through a partial index before choosing how to read the rest, and playability is probed only for the songs about to be returned. Migration `0234` builds two partial indexes on `grow_song_search` concurrently (#655).
 - Song searches (`GET /v1/library/songs/search/`) for common titles and title starts no longer time out with 503 `query_timeout` (#655): each match tier runs only while the earlier ones have not filled `limit`, with unchanged results. Migration `0232` replaces the title index with one ordered by rank and sets autovacuum thresholds on the search table; `rebuild_song_search` keeps them.
 - The genreless song selection (`GET /v1/library/songs/selection/?genre=genreless`) no longer answers 503 on a large catalogue: it reads each song's genre column instead of excluding every attributed song with `NOT IN`, and its total comes from the count projection (#995).
 - Docker images no longer include the developer worktrees and agent scratch files (`.worktrees/`, `.agent-tmp/`), which made local builds run out of disk (#988).
