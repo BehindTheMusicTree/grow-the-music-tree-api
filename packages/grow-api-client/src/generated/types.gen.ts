@@ -3424,16 +3424,16 @@ export type RegionMapGraphGenre = {
  */
 export type RegionMapGraphParent = {
     id: string;
-    relation: 'political' | 'cultural' | 'point';
+    relation: 'political' | 'cultural';
 };
 
 export type RegionMapGraphRegion = {
     id: string;
     name: string;
     /**
-     * Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession.
+     * Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession. It does not say how the place is drawn: see `bbox`.
      */
-    kind: 'macro_region' | 'country' | 'subdivision' | 'cultural_region' | 'city';
+    kind: 'macro_region' | 'country' | 'subdivision' | 'cultural_region' | 'city' | 'district';
     isoCode?: string;
     startYear: number | null;
     endYear: number | null;
@@ -3443,6 +3443,9 @@ export type RegionMapGraphRegion = {
      */
     periodIds?: Array<string>;
     members?: Array<RegionMapGraphLineageMember>;
+    /**
+     * Null when undrawn. A box of zero width and height is a point drawing, any other box a surface.
+     */
     bbox: RegionMapGraphBox | null;
     mainBbox?: RegionMapGraphBox;
     centroid: [
@@ -6384,7 +6387,7 @@ export type GrowResponseRegionMapGraphRegion = {
     id: string;
     name: string;
     /**
-     * Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession.
+     * Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession. It does not say how the place is drawn: see `bbox`.
      */
     kind: string;
     isoCode?: string;
@@ -6396,6 +6399,9 @@ export type GrowResponseRegionMapGraphRegion = {
      */
     periodIds?: Array<string>;
     members?: Array<GrowResponseRegionMapGraphLineageMember>;
+    /**
+     * Null when undrawn. A box of zero width and height is a point drawing, any other box a surface.
+     */
     bbox: GrowResponseRegionMapGraphBox | null;
     mainBbox?: GrowResponseRegionMapGraphBox;
     centroid: [
