@@ -66,7 +66,13 @@ class GenreEdgeRuleManager(StandardResourceManager):
 
     @transaction.atomic
     def update_instance(
-        self, instance: GenreEdgeRule, actor: Any = None, *, keep_overview_placement: bool = False, **kwargs
+        self,
+        instance: GenreEdgeRule,
+        actor: Any = None,
+        *,
+        keep_overview_placement: bool = False,
+        known_overviews: frozenset[str] = frozenset(),
+        **kwargs,
     ) -> GenreEdgeRule:
         """`keep_overview_placement` lets an internal write rewrite a stored assert under an overview, never create one."""
         from grow.curation.edges import keeps_overview_placement
@@ -81,7 +87,7 @@ class GenreEdgeRuleManager(StandardResourceManager):
         self._check_rule_set(
             candidate.relation, candidate.item_id, candidate.target_item_id, candidate.action, instance.pk
         )
-        if not (keep_overview_placement and keeps_overview_placement(instance, candidate.item_id)):
+        if not (keep_overview_placement and keeps_overview_placement(instance, candidate.item_id, known_overviews)):
             self._check_overview_placement(
                 candidate.relation, candidate.item_id, candidate.target_item_id, candidate.action
             )

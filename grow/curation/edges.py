@@ -135,10 +135,11 @@ def is_overview_placement(relation: str, item_id: str, target_item_id: str, acti
     return kinds.get(target_item_id) == "overview" and kinds.get(item_id) != "overview"
 
 
-def keeps_overview_placement(stored: GenreEdgeRule, item_id: str) -> bool:
+def keeps_overview_placement(stored: GenreEdgeRule, item_id: str, known_overviews: frozenset[str]) -> bool:
     """Whether rewriting `stored` onto `item_id` only carries over a placement under an overview.
 
-    An `item_id` of unknown kind takes the stored item's: a replacement target may not be imported yet."""
+    An `item_id` of unknown kind takes the stored item's: a replacement target may not be imported yet.
+    `known_overviews` names ids the caller knows are overviews, ahead of the stored graph."""
     from grow.curation.rule_set import known_kinds
 
     if stored.relation != Relation.CLASSIFICATION or stored.action != Action.ASSERT:
@@ -146,6 +147,8 @@ def keeps_overview_placement(stored: GenreEdgeRule, item_id: str) -> bool:
     kinds = known_kinds(CurationEntry.objects.all(), {stored.item_id, stored.target_item_id, item_id})
     if kinds.get(stored.target_item_id) != "overview":
         return False
+    if item_id in known_overviews:
+        return True
     return kinds.get(stored.item_id) != "overview" or kinds.get(item_id) != "genre"
 
 

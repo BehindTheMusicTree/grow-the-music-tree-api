@@ -169,7 +169,13 @@ def _move_edges(source: str, target: str, actor: Any) -> None:
         refused = f"Overview replacement {source} -> {target} refused"
         try:
             GenreEdgeRule.objects.update_instance(
-                rule, actor=actor, keep_overview_placement=True, item_id=item_id, target_item_id=target_item_id
+                rule,
+                actor=actor,
+                keep_overview_placement=True,
+                # The import's graph, not yet stored, is what makes the target an overview.
+                known_overviews=frozenset({target}),
+                item_id=item_id,
+                target_item_id=target_item_id,
             )
         except ValidationError as error:
             raise GraphValidationError(f"{refused}: {'; '.join(error.messages)}") from error
