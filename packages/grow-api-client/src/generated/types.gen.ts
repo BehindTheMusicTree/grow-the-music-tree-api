@@ -2541,6 +2541,45 @@ export type SongYoutubeVideo = {
     readonly availability: SongYoutubeAvailability;
 };
 
+export type SourceDifference = {
+    objectId: string;
+    objectLabel: string | null;
+    objectKind: string | null;
+    field: string;
+    source: string;
+    sourceValue: string | null;
+    suggestedValue: string | null;
+    referenceValue: string | null;
+    valueLabel: string | null;
+};
+
+export type SourceDifferenceReport = {
+    reportedOn: string;
+    /**
+     * Differences of the report, whatever the filters.
+     */
+    count: number;
+};
+
+export type SourceDifferencesPage = {
+    /**
+     * Null when no report was ever received.
+     */
+    report: SourceDifferenceReport | null;
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<SourceDifference>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
+
+export type SourceDifferencesResult = {
+    objectType: string;
+    count: number;
+};
+
 /**
  * * `running` - running
  * * `succeeded` - succeeded
@@ -3468,6 +3507,50 @@ export type RegionMapGraphLineageMember = {
     name: string;
     startYear: number | null;
     endYear: number | null;
+};
+
+/**
+ * Source differences
+ *
+ * Every open difference between the sources and the reference for one object type: each report replaces the previous one. Values are strings, years included; a null year is an open bound.
+ */
+export type SourceDifferences = {
+    objectType: 'place';
+    differences: Array<{
+        /**
+         * Identifier of the object, e.g. `Q183`, `Q183@1871` or a Glottocode.
+         */
+        objectId: string;
+        /**
+         * Displayed name: the reference's, else the source's.
+         */
+        objectLabel: string | null;
+        /**
+         * Displayed kind: the reference's, else the source's.
+         */
+        objectKind: string | null;
+        /**
+         * `parents` and `periods` hold several values: one row per member, added (`suggestedValue`) or removed (`suggestedValue` null, the member in `referenceValue`).
+         */
+        field: 'label' | 'kind' | 'start_year' | 'end_year' | 'parents' | 'periods' | 'existence' | 'id';
+        source: string;
+        /**
+         * The source's raw value.
+         */
+        sourceValue: string | null;
+        /**
+         * The proposed value, in the reference's vocabulary.
+         */
+        suggestedValue: string | null;
+        /**
+         * The reference's current value.
+         */
+        referenceValue: string | null;
+        /**
+         * Readable name of the suggested value; for `existence`, of the genre behind it.
+         */
+        valueLabel: string | null;
+    }>;
 };
 
 /**
@@ -4708,6 +4791,45 @@ export type GrowResponseCurationListRule = {
      */
     pendingGenreCreation: boolean;
     listName: string;
+};
+
+export type GrowResponseSourceDifferencesPage = {
+    /**
+     * Null when no report was ever received.
+     */
+    report: GrowResponseSourceDifferenceReport | null;
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<GrowResponseSourceDifference>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
+
+export type GrowResponseSourceDifferenceReport = {
+    reportedOn: string;
+    /**
+     * Differences of the report, whatever the filters.
+     */
+    count: number;
+};
+
+export type GrowResponseSourceDifference = {
+    objectId: string;
+    objectLabel: string | null;
+    objectKind: string | null;
+    field: string;
+    source: string;
+    sourceValue: string | null;
+    suggestedValue: string | null;
+    referenceValue: string | null;
+    valueLabel: string | null;
+};
+
+export type GrowResponseSourceDifferencesResult = {
+    objectType: string;
+    count: number;
 };
 
 export type GrowResponseCurationStatus = {
@@ -9691,6 +9813,47 @@ export type V1CurationRulesRetrieveResponses = {
 };
 
 export type V1CurationRulesRetrieveResponse = V1CurationRulesRetrieveResponses[keyof V1CurationRulesRetrieveResponses];
+
+export type V1CurationSourceDifferencesRetrieveData = {
+    body?: never;
+    path?: never;
+    query: {
+        field?: 'end_year' | 'existence' | 'id' | 'kind' | 'label' | 'parents' | 'periods' | 'start_year';
+        object_type: 'place';
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Rows per page, capped by the server.
+         */
+        page_size?: number;
+        /**
+         * Exact source name.
+         */
+        source?: string;
+    };
+    url: '/v1/curation/source-differences/';
+};
+
+export type V1CurationSourceDifferencesRetrieveResponses = {
+    200: GrowResponseSourceDifferencesPage;
+};
+
+export type V1CurationSourceDifferencesRetrieveResponse = V1CurationSourceDifferencesRetrieveResponses[keyof V1CurationSourceDifferencesRetrieveResponses];
+
+export type V1CurationSourceDifferencesCreateData = {
+    body: SourceDifferences;
+    path?: never;
+    query?: never;
+    url: '/v1/curation/source-differences/';
+};
+
+export type V1CurationSourceDifferencesCreateResponses = {
+    200: GrowResponseSourceDifferencesResult;
+};
+
+export type V1CurationSourceDifferencesCreateResponse = V1CurationSourceDifferencesCreateResponses[keyof V1CurationSourceDifferencesCreateResponses];
 
 export type V1CurationStatusRetrieveData = {
     body?: never;
