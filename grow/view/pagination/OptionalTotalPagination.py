@@ -1,5 +1,7 @@
+from collections.abc import Callable
 from urllib.parse import parse_qs, urlsplit
 
+from django.db.models import QuerySet
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -64,6 +66,9 @@ class OptionalTotalPagination(AppPagination):
     # A view that knows the total without a COUNT(*) (the playback total of a selection) sets it before paginating;
     # None means count the queryset.
     precomputed_total: int | None = None
+    # A view that reads the playable part of `playable_first` from its own queryset sets it before paginating. It is
+    # only called when the page starts in that part.
+    playable_part: Callable[[], QuerySet] | None = None
 
     def paginate_queryset(self, queryset, request, view=None):
         self._cursor_mode = wants_cursor(request)
@@ -103,7 +108,8 @@ class OptionalTotalPagination(AppPagination):
             parts = [False] if cursor and cursor.playable is False else [True, False]
         rows: list = []
         for part in parts:
-            rows_of_part = queryset if part is None else queryset.filter(**{PLAYABLE_KEY: part})
+            source = self.playable_part() if part and self.playable_part else queryset
+            rows_of_part = source if part is None else source.filter(**{PLAYABLE_KEY: part})
             if cursor and cursor.playable == part:
                 rows_of_part = seek(
                     rows_of_part,

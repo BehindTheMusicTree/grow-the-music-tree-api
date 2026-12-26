@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Improved
 
+- The first read of playable songs on a genre with few of them (`GET library/songs/selection/` with `playable=true` or `playable_first=true`, default order) no longer reads most of the genre from disk: up to 5,000 playable songs, the page reads its ids from the playable index. Responses and cursors are unchanged (#1014).
 - The `pytest / check` CI job is about 40% shorter: tests are sent to workers one at a time, the throwaway test databases skip disk syncs, and `test_seed.py` imports the whole curation seed less often (#997).
 - The `pytest / check` CI job no longer runs an `apt-get` install that added nothing, and runs the `genre-kit` suite in parallel (#997).
 - `GET /v1/library/songs/selection/?with_total=true` no longer counts a whole genre live: all, playable and unplayable totals come from the genre count projection and, from a `from` song in the default order, from indexes (BehindTheMusicTree/grow-the-music-tree-api#993). They took 12 to 15 s on the largest genre. `from` with `ordering`, `artist` and `genreless` totals are unchanged. Tests compare each total with the listed songs.
