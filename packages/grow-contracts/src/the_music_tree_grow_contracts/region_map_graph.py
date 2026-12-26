@@ -157,7 +157,7 @@ def _check_edges(nodes: dict[str, dict[str, Any]], report: Report) -> list[_Edge
 
 
 def _lacks_urban_parent(region: dict[str, Any], nodes: dict[str, dict[str, Any]]) -> bool:
-    """Undecided, so False, while a link is broken: its own error must come first, the importer showing only one."""
+    """Undecided, so False, while a link is broken: this error would hide the link's own one, and the importer shows only the first."""
     parent_ids = [parent["id"] for parent in region["parents"]]
     if any(parent_id == region["id"] or (parent_id != WORLD and parent_id not in nodes) for parent_id in parent_ids):
         return False
