@@ -42,14 +42,9 @@ class TestStrictWireResponses(AppTestCase):
             self.get(f"/v1/genres/{genre.uuid}/")
             self.get(f"/v1/genres/{genre.uuid}/overview/")
 
-    def test_genre_playlist_reads(self):
-        listing = self.get("/v1/genre-playlists/").json()
-        results = listing["results"] if isinstance(listing, dict) else listing
-        assert results
-        self.get("/v1/genre-playlists/tree/", tree_name="global")
-        for item in results:
-            self.get(f"/v1/genre-playlists/{item['uuid']}/")
-            self.get(f"/v1/genre-playlists/{item['uuid']}/tracks/")
+    def test_genre_tree_reads(self):
+        install_graph_from_parents()
+        self.get("/v1/genres/tree/")
 
     def test_song_and_artist_reads(self):
         for song in (self.bare_song, self.playable, self.unplayable):
@@ -83,7 +78,6 @@ class TestStrictWireResponses(AppTestCase):
             "put", f"/v1/genres/{self.grandchild.uuid}/", {"name": "Renamed", "parent": str(self.child.uuid)}, 200
         )
         self.write("post", "/v1/tags/", {"name": "Dark"}, 201)
-        self.write("post", "/v1/manual-playlists/", {"name": "Mine"}, 201)
 
 
 class TestWireFixtures(AppTestCase):
@@ -98,11 +92,11 @@ class TestWireFixtures(AppTestCase):
             (ROOT / "tests/fixtures/openapi" / f"{name}.json").write_text(json.dumps(data, indent=2) + "\n")
         assert data == wire_fixture(name)
 
-    def test_genre_playlist_tree_fixture(self):
+    def test_genre_tree_fixture(self):
         root = self.model_fixture_factory.create_genre("Root")
         self.model_fixture_factory.create_genre("Child", parent=root)
         install_graph_from_parents()
-        self.check("genre-playlist-tree", "/v1/genre-playlists/tree/?tree_name=global")
+        self.check("genre-tree", "/v1/genres/tree/")
 
     def test_song_without_album_or_video_fixture(self):
         genre = self.model_fixture_factory.create_genre("Root")

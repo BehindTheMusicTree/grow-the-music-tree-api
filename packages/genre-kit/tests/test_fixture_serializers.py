@@ -5,12 +5,15 @@ from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework import serializers
-
-from tests.fixture_app.models import Criteria, CriteriaPlaylist, Genre, Track, TrackPlaylistRel
-from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 from the_music_tree_genre_kit.criteria.playlist.bootstrap_criterialess_playlists_for_user import (
     bootstrap_criterialess_playlists_for_user,
 )
+from the_music_tree_genre_kit.serializer.model.criteria.playlist.output.minimum import (
+    build_criteria_playlist_minimum_serializer,
+)
+
+from tests.fixture_app.models import Criteria, CriteriaPlaylist, Genre, Track, TrackPlaylistRel
+from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 from the_music_tree_genre_kit.serializer.model.criteria.output.detailed_tracks import (
@@ -19,9 +22,6 @@ from the_music_tree_genre_kit.serializer.model.criteria.output.detailed_tracks i
 from the_music_tree_genre_kit.serializer.model.criteria.output.minimum import build_criteria_minimum_serializer
 from the_music_tree_genre_kit.serializer.model.criteria.output.side import CriteriaSideSerializerMixin
 from the_music_tree_genre_kit.serializer.model.criteria.output.simple import build_criteria_simple_serializer
-from the_music_tree_genre_kit.serializer.model.criteria.playlist.output.minimum import (
-    build_criteria_playlist_minimum_serializer,
-)
 
 
 @pytest.fixture

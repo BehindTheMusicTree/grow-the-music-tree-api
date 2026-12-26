@@ -20,7 +20,6 @@ from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
 
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.track.bulk_import import assignment_publication
 from grow.track.bulk_import.assignment_publication import assignment_write_transaction, publish_assignments
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
@@ -36,7 +35,6 @@ EVIDENCE = {"decisionId": "import-test", "source": "fixture", "rationale": "Revi
 def population():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    GenrePlaylist.objects.get_or_create(criteria=None, type_id=0)
     payload = json.loads((Path(__file__).parents[3] / "fixtures/genre_graph/regional-v6.json").read_text())
     dataset = import_graph(payload)
     factory = ModelFixtureFactory(None)

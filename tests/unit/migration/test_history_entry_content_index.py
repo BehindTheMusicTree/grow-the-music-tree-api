@@ -9,6 +9,9 @@ OLD_INDEX = "grow_histor_user_id_8cb111_idx"
 NEW_INDEX = "grow_history_content_idx"
 
 
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
+
+
 def _index_columns() -> dict[str, list[str]]:
     with connection.cursor() as cursor:
         constraints = connection.introspection.get_constraints(cursor, "grow_history_entry")

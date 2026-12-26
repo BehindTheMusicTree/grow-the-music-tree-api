@@ -16,7 +16,6 @@ class CriteriaOutputFieldKey(StrEnum):
     ASCENDANTS = "ascendants"
     DESCENDANTS = "descendants"
     CHILDREN = "children"
-    CRITERIA_PLAYLIST = "criteria_playlist"
     SIDE = "side"
     WIKIDATA_ID = "wikidata_id"
     TMT_ID = "tmt_id"

@@ -1,3 +1,4 @@
+import pytest
 from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
@@ -7,6 +8,9 @@ from the_music_tree_grow_contracts.curation_lists import ITEM_ID_COLUMNS
 BEFORE = "0222_repair_place_anchoring_decisions"
 AFTER = "0223_region_parent_overrides_action"
 LIST_NAME = "region_parent_overrides"
+
+
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
 
 
 def _model(name: str):

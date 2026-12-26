@@ -7,6 +7,9 @@ BEFORE = [("grow", "0165_drop_alias_legacy_unmigrated")]
 AFTER = [("grow", "0166_genre_alias_target_ids")]
 
 
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
+
+
 def migrate(targets):
     executor = MigrationExecutor(connection)
     executor.migrate(targets)

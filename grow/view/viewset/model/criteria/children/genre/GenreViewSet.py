@@ -18,7 +18,6 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
-from the_music_tree_genre_kit.playlist.Playlist import Playlist
 
 from grow.artist_selection_counts.reader import projected_artist_exact_counts
 from grow.bulk_import.analyze import analyze
@@ -42,10 +41,9 @@ from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationSyncState import CurationSyncState
+from grow.model.genre_catalogue.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.import_run.ImportRun import ImportRun
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
-from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
 from grow.model.song.SongCurationManager import SongCurationManager
 from grow.openapi.documents import component_ref, object_schema
@@ -66,7 +64,7 @@ from grow.serializer.model.criteria.children.genre.output.name_conflict_group im
 from grow.serializer.model.criteria.children.genre.output.simple import GenreSimpleSerializer
 from grow.serializer.model.criteria.children.genre.search import GenreSearchQuerySerializer, GenreSearchResultSerializer
 from grow.serializer.model.criteria.output.overview import CriteriaOverviewSerializer
-from grow.serializer.model.song.output.without_playlists import SongWithoutPlaylistsSerializer
+from grow.serializer.model.song.output.detailed import SongDetailedSerializer
 from grow.serializer.schema.common import PAGE_PARAMETERS, DetailSerializer, TaskIdSerializer, paginated_serializer
 from grow.serializer.schema.genre import (
     GenreAliasConflictSerializer,
@@ -345,7 +343,7 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
     )
     def link_suggestions(self, request: Request, *args, **kwargs) -> Response:
         songs = SongCurationManager.link_suggestions(self.get_object())
-        data = SongWithoutPlaylistsSerializer(songs, many=True, context=self.get_serializer_context()).data
+        data = SongDetailedSerializer(songs, many=True, context=self.get_serializer_context()).data
         return Response(
             [{**item, "shared_artists": song.shared_artists} for item, song in zip(data, songs, strict=True)]
         )

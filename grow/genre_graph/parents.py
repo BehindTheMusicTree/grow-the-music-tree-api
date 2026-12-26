@@ -78,10 +78,10 @@ def parent_rows(queryset):
 
 
 def root_closures():
-    """The closures of the declared roots: the unique index of the closures leads with the root's playlist."""
+    """The closures of the declared roots: the unique index of the closures leads with the root."""
     return GenreClosure.objects.filter(
         scope=CLASSIFICATION_SCOPE,
-        playlist__criteria_id__in=GenreClassificationRoot.objects.values("genre_id"),
+        ancestor_id__in=GenreClassificationRoot.objects.values("genre_id"),
     )
 
 

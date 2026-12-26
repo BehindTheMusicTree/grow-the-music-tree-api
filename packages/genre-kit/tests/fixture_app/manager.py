@@ -2,7 +2,6 @@ from the_music_tree_api_kit.public_standard_resource.StandardResourceManager imp
 
 from the_music_tree_genre_kit.criteria.AbstractCriteriaManager import AbstractCriteriaManager
 from the_music_tree_genre_kit.criteria.children.genre.AbstractGenreManager import AbstractGenreManager
-from the_music_tree_genre_kit.criteria.playlist.AbstractCriteriaPlaylistManager import AbstractCriteriaPlaylistManager
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 from the_music_tree_genre_kit.track.AbstractTrackManager import AbstractTrackManager
@@ -40,7 +39,3 @@ class AlbumManager(StandardResourceManager):
 
 class TrackManager(AbstractTrackManager):
     genre_field = "genre"
-
-
-class CriteriaPlaylistManager(AbstractCriteriaPlaylistManager):
-    pass

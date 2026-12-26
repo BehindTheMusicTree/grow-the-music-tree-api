@@ -3,13 +3,11 @@ from uuid import UUID, uuid4
 
 from django.db import connections, transaction
 from django.db.models import Count
-from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphNode
 
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.genre_catalogue.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
-from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
 
 Bucket = UUID | None
@@ -78,14 +76,13 @@ class CatalogueReport:
     mismatches: dict[Bucket, tuple[int, int]] = field(default_factory=dict)
     negatives: dict[Bucket, int] = field(default_factory=dict)
     unexpected: set[Bucket] = field(default_factory=set)
-    missing_playlists: set[Bucket] = field(default_factory=set)
 
     @property
     def valid(self) -> bool:
-        return not (self.mismatches or self.negatives or self.unexpected or self.missing_playlists)
+        return not (self.mismatches or self.negatives or self.unexpected)
 
 
-def _report(expected, actual, required, playlists):
+def _report(expected, actual, required):
     # Sparse absent buckets and explicit zero buckets both mean zero.
     return CatalogueReport(
         expected=expected,
@@ -97,20 +94,14 @@ def _report(expected, actual, required, playlists):
         },
         negatives={key: count for key, count in actual.items() if count < 0},
         unexpected=actual.keys() - required,
-        missing_playlists=required - playlists,
     )
 
 
 def _compare(using):
     expected = catalogue_bucket_counts(using=using)
     required = set(Genre.objects.using(using).all().values_list("pk", flat=True)) | {None}
-    playlists = set(
-        CriteriaPlaylist.objects.using(using)
-        .filter(type_id=CriteriaTypePks.GENRE)
-        .values_list("criteria_id", flat=True)
-    )
     return {
-        "catalogue": _report(expected, stored_catalogue_bucket_counts(using=using), required, playlists),
+        "catalogue": _report(expected, stored_catalogue_bucket_counts(using=using), required),
     }
 
 
@@ -126,8 +117,6 @@ def verify_catalogue_counts(*, repair: bool = False, using: str = "default") -> 
         GenreTreeVersion.objects.using(using).select_for_update().get(pk=1)
         reports = _compare(using)
         if repair and any(not report.valid for report in reports.values()):
-            if any(report.missing_playlists for report in reports.values()):
-                raise ValueError("Catalogue configuration is invalid; repair cannot create or remove playlists")
             expected = reports["catalogue"].expected
             GenreCatalogueCount.objects.using(using).all().delete()
             GenreCatalogueCount.objects.using(using).bulk_create(

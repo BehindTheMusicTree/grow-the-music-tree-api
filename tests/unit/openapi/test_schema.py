@@ -107,8 +107,7 @@ def test_genre_operations_have_typed_responses(schema):
     assert "GenreTree" not in schema["components"]["schemas"]
     assert _ok_body(schema, "/v1/genres/tree/")["$ref"].endswith("/SelectionTree")
     assert not [path for path in paths if "/trees/" in path or path.endswith("/secondary-parents/")]
-    tree_params = {p["name"] for p in paths["/v1/genre-playlists/tree/"]["get"]["parameters"]}
-    assert "tree_name" in tree_params
+    assert not [path for path in paths if "playlist" in path]
 
 
 def test_graph_revision_is_a_public_required_nullable_uuid(schema):
@@ -130,11 +129,6 @@ def test_library_viewsets_generate_without_errors():
         "AlbumViewSet",
         "RegionMapViewSet",
         "TagViewSet",
-        "PlaylistViewSet",
-        "ManualPlaylistViewSet",
-        "CriteriaPlaylistViewSet",
-        "TagPlaylistViewSet",
-        "GenrePlaylistViewSet",
         "Curation",
     )
     errors = [message for message in GENERATOR_STATS._error_cache if any(f"[{view}" in message for view in views)]
@@ -239,24 +233,6 @@ def test_song_curation_operations_are_typed(schema):
     assert set(schema["components"]["schemas"][assign]["properties"]) == {"previous", "undoToken", "warning"}
     assert set(paths["/v1/library/songs/assign-genre/undo/"]["post"]["responses"]) == {"204"}
     assert set(paths["/v1/library/songs/{uuid}/"]["delete"]["responses"]) == {"204"}
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/v1/playlists/{uuid}/tracks/",
-        "/v1/manual-playlists/{uuid}/tracks/",
-        "/v1/tag-playlists/{uuid}/tracks/",
-        "/v1/genre-playlists/{uuid}/tracks/",
-    ],
-)
-def test_playlist_tracks_document_only_the_parameters_they_read(schema, path):
-    """The tracks action never calls `filter_queryset`: the viewset's filterset parameters do not apply."""
-    operation = schema["paths"][path]["get"]
-    names = {p["name"] for p in operation["parameters"]}
-    assert {"from", "page", "page_size"} <= names
-    assert not names & {"ordering", "created_on", "name", "parent"}
-    assert "Mix into" not in operation["description"]
 
 
 def test_tag_destroy_and_overview_are_typed(schema):
@@ -544,7 +520,6 @@ def test_adaptation_refuses_malformed_discriminator(discriminator):
         ("/v1/tags/", "post", "201", "CriteriaDetailed"),
         ("/v1/tags/{uuid}/", "put", "200", "CriteriaDetailed"),
         ("/v1/tags/{uuid}/", "patch", "200", "CriteriaDetailed"),
-        ("/v1/manual-playlists/", "post", "201", "ManualPlaylistDetailed"),
     ],
 )
 def test_write_operations_answer_with_the_detailed_schema(schema, path, method, status, component):
@@ -563,30 +538,6 @@ def test_write_responses_never_reuse_the_request_schema(schema):
                 body = response.get("content", {}).get("application/json", {}).get("schema", {}).get("$ref")
                 if request and code in {"200", "201"}:
                     assert body != request, f"{method.upper()} {path} answers with its request schema {request}"
-
-
-_SUMMARY_FIELDS = {"tracksCount", "genreOnlyTracksCount", "genreAndSubgenresTracksCount", "catalogue"}
-
-
-@pytest.mark.parametrize(
-    ("component", "declared"),
-    [
-        ("GenrePlaylistTreeRow", True),
-        ("GenrePlaylistSimple", True),
-        ("GenrePlaylistDetailed", True),
-        ("CriteriaPlaylistSimple", False),
-        ("CriteriaPlaylistDetailed", False),
-    ],
-)
-def test_genre_playlist_summaries_are_declared(schema, component, declared):
-    components = schema["components"]["schemas"]
-    body = components[component]
-    present = set(body["properties"]) & _SUMMARY_FIELDS
-    if declared:
-        assert present >= _SUMMARY_FIELDS
-        assert set(body["required"]) >= _SUMMARY_FIELDS
-    else:
-        assert present <= {"tracksCount"}
 
 
 def test_graph_roots_are_public_with_a_closed_role(schema):

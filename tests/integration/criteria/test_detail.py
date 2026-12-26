@@ -1,10 +1,8 @@
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode
 
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from tests.integration.criteria.GenreTestCase import GenreTestCase
 from tests.utils.essential_songs import add_essential_song
 from tests.utils.song_graph import install_graph_from_parents, install_song_graph, link_extra_parents
@@ -204,48 +202,19 @@ class TestCriteriaDetail(GenreTestCase):
         }
         assert response.json()["tracksCount"] == 2
 
-    def test_playlist_summary_counts_actual_members_by_scope(self):
-        parent = self.model_fixture_factory.create_genre("Parent")
-        child = self.model_fixture_factory.create_genre("Child", parent=parent)
-        regional = self.model_fixture_factory.create_genre("Regional", tree_name="regional")
-        link_extra_parents(regional, parent)
-        direct = self.model_fixture_factory.create_song("Direct", genre=parent)
-        child_song = self.model_fixture_factory.create_song("Child song", genre=child)
-        regional_song = self.model_fixture_factory.create_song("Regional song", genre=regional)
-        install_graph_from_parents()
-        # Edit the playlist after the install, which publishes every song's playlist rels.
-        playlist = GenrePlaylist.objects.get(criteria=parent)
-        TrackPlaylistRel.objects.filter(playlist=playlist, track=child_song).delete()
-        TrackPlaylistRel.objects.get_or_create(playlist=playlist, track=regional_song, defaults={"user": None})
-
-        response = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid}))
-
-        assert response.status_code == 200
-        summary = response.json()["criteriaPlaylist"]
-        assert summary["uuid"] == str(playlist.uuid)
-        assert summary["genreOnlyTracksCount"] == 1
-        assert summary["genreAndSubgenresTracksCount"] == {"global": 1, "regional": 2, "all": 2}
-        assert TrackPlaylistRel.objects.filter(playlist=playlist, track=direct).exists()
-
-    def test_child_only_catalogue_matches_tree(self):
+    def test_child_only_catalogue(self):
         parent = self.model_fixture_factory.create_genre("Parent")
         child = self.model_fixture_factory.create_genre("Child", parent=parent)
         self.model_fixture_factory.create_song("Child song", genre=child, youtube_video_id=None)
 
         install_graph_from_parents()
         detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid})).json()
-        tree = self.api_client.get(reverse("genre-playlist-list") + "tree/", {"tree_name": "global"}).json()
-        tree_parent = next(row for row in tree if row["name"] == "Parent")
-        assert (
-            detail["catalogue"]
-            == tree_parent["catalogue"]
-            == {
-                "genreOnlyTracksCount": 0,
-                "genreAndSubgenresTracksCount": {"global": 1, "regional": 0, "all": 1},
-            }
-        )
+        assert detail["catalogue"] == {
+            "genreOnlyTracksCount": 0,
+            "genreAndSubgenresTracksCount": {"global": 1, "regional": 0, "all": 1},
+        }
 
-    def test_catalogue_tree_includes_descendants_from_another_tree(self):
+    def test_catalogue_includes_descendants_from_another_tree(self):
         parent = self.model_fixture_factory.create_genre("Canonical")
         regional = self.model_fixture_factory.create_genre("Regional", tree_name="regional")
         link_extra_parents(regional, parent)
@@ -253,16 +222,10 @@ class TestCriteriaDetail(GenreTestCase):
 
         install_graph_from_parents()
         detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid})).json()
-        tree = self.api_client.get(reverse("genre-playlist-list") + "tree/", {"tree_name": "global"}).json()
-        tree_parent = next(row for row in tree if row["name"] == "Canonical")
-        assert (
-            detail["catalogue"]
-            == tree_parent["catalogue"]
-            == {
-                "genreOnlyTracksCount": 0,
-                "genreAndSubgenresTracksCount": {"global": 0, "regional": 1, "all": 1},
-            }
-        )
+        assert detail["catalogue"] == {
+            "genreOnlyTracksCount": 0,
+            "genreAndSubgenresTracksCount": {"global": 0, "regional": 1, "all": 1},
+        }
 
     def test_scoped_catalogue_includes_direct_and_regional_descendants(self):
         parent = self.model_fixture_factory.create_genre("Canonical parent")
@@ -278,8 +241,6 @@ class TestCriteriaDetail(GenreTestCase):
         install_graph_from_parents()
         parent_counts = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid})).json()["catalogue"]
         regional_counts = self.api_client.get(reverse("genre-detail", kwargs={"pk": regional.uuid})).json()["catalogue"]
-        tree = self.api_client.get(reverse("genre-playlist-list") + "tree/", {"tree_name": "global"}).json()
-        assert parent_counts == next(row for row in tree if row["name"] == parent.name)["catalogue"]
         assert parent_counts == {
             "genreOnlyTracksCount": 1,
             "genreAndSubgenresTracksCount": {"global": 2, "regional": 3, "all": 4},

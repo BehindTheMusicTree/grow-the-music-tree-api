@@ -6,8 +6,6 @@ from the_music_tree_api_kit.field.foreign_key.PrivateForeignKey import PrivateFo
 from the_music_tree_api_kit.field.foreign_key.PrivateManyToManyField import PrivateManyToManyField
 from the_music_tree_api_kit.trackable_play_count.TrackablePlayCount import TrackablePlayCount
 
-from the_music_tree_genre_kit.playlist.Fields import Fields as PlaylistFields
-
 from .Fields import Fields
 from .TrackManager import TrackManager
 
@@ -48,12 +46,6 @@ class Track(TrackablePlayCount):
         validators=[MinValueValidator(0), MaxValueValidator(settings.TRACK_RATING_VALUE_MAX)],
     )
     language = AppCharField(max_length=settings.LANGUAGE_LEN_MAX, blank=True, default=None, null=True)
-    playlists = PrivateManyToManyField(
-        "the_music_tree_genre_kit.Playlist",
-        through="the_music_tree_genre_kit.TrackPlaylistRel",
-        related_name=PlaylistFields.TRACKS_RELATED_NAME,
-    )
-
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="%(class)ss", null=True, blank=True
     )

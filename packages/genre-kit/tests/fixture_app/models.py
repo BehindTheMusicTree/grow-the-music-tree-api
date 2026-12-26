@@ -13,19 +13,12 @@ from tests.fixture_app.manager import (
     AlbumManager,
     ArtistManager,
     CriteriaManager,
-    CriteriaPlaylistManager,
     GenreManager,
     TrackManager,
 )
 from the_music_tree_genre_kit.criteria.AbstractCriteria import AbstractCriteria
 from the_music_tree_genre_kit.criteria.children.genre.AbstractGenreCriteria import AbstractGenreCriteria
 from the_music_tree_genre_kit.criteria.Fields import Fields as CriteriaFields
-from the_music_tree_genre_kit.criteria.playlist.AbstractCriteriaPlaylist import AbstractCriteriaPlaylist
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
-from the_music_tree_genre_kit.manual_playlist.AbstractManualPlaylist import AbstractManualPlaylist
-from the_music_tree_genre_kit.playlist.Fields import Fields as PlaylistFields
-from the_music_tree_genre_kit.playlist.Playlist import Playlist as KitPlaylist
-from the_music_tree_genre_kit.playlist.PlaylistManager import PlaylistManager as KitPlaylistManager
 from the_music_tree_genre_kit.track.Track import Track as KitTrack
 from the_music_tree_genre_kit.track.YoutubeUnplayableReason import YoutubeUnplayableReason
 
@@ -103,30 +96,3 @@ class Track(KitTrack):
 
     class Meta:
         app_label = "fixture_app"
-
-
-class CriteriaPlaylist(AbstractCriteriaPlaylist, KitPlaylist):  # type: ignore[django-manager-missing]
-    playlist = PrivateOneToOneField(
-        KitPlaylist, on_delete=models.CASCADE, parent_link=True, related_name=PlaylistFields.CRITERIA_PLAYLIST
-    )
-
-    objects: CriteriaPlaylistManager = CriteriaPlaylistManager()
-
-    class Meta:
-        app_label = "fixture_app"
-
-
-class ManualPlaylist(AbstractManualPlaylist, KitPlaylist):  # type: ignore[django-manager-missing]
-    playlist = PrivateOneToOneField(
-        KitPlaylist, on_delete=models.CASCADE, parent_link=True, related_name=PlaylistFields.MANUAL_PLAYLIST
-    )
-
-    objects: KitPlaylistManager = KitPlaylistManager()
-
-    class Meta:
-        app_label = "fixture_app"
-
-
-CriteriaPlaylistManager.track_playlist_rel_model = TrackPlaylistRel
-CriteriaPlaylistManager.track_model = Track
-TrackManager.criteria_playlist_model = CriteriaPlaylist

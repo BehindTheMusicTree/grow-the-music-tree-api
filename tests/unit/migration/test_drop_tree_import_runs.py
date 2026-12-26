@@ -6,6 +6,9 @@ BEFORE = [("grow", "0191_song_genre_trigger_empty_scope")]
 AFTER = [("grow", "0192_genre_graph_import_run")]
 
 
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
+
+
 def migrate(targets):
     executor = MigrationExecutor(connection)
     executor.migrate(targets)

@@ -1,5 +1,5 @@
 -- Synthetic Grow catalogue calibrated on staging aggregates (profile.json, 2026-11-21), for the catalogue benchmark
--- (#511). Run with psql against a migrated schema: -v songs=N -v artists=N -v albums=N -v genres=6133 -v tagged_genres=N -v rel_stride=N
+-- (#511). Run with psql against a migrated schema: -v songs=N -v artists=N -v albums=N -v genres=6133 -v tagged_genres=N
 -- (genres must be 6133: the graph level sizes are tuned for it).
 -- Same seed and variables give the same rows. Skews follow profile.json: songs per artist (largest artist about 0.45% of songs),
 -- largest genre about 4.7% of the genre-tagged tracks, 49% of tracks without a genre.
@@ -59,12 +59,6 @@ INSERT INTO grow_genre (criteria_ptr_id, is_excluded, is_manually_edited, source
                         is_umbrella)
 SELECT md5('g' || i)::uuid, false, false, 'pipeline', false, false, false FROM synthetic_genre_parent;
 
-INSERT INTO the_music_tree_genre_kit_playlist (uuid, created_on, play_count)
-SELECT md5('p' || i)::uuid, now(), 0 FROM generate_series(1, :genres) AS i;
-
-INSERT INTO grow_criteria_playlist (playlist_id, criteria_id, type_id, views_count)
-SELECT md5('p' || i)::uuid, md5('g' || i)::uuid, 0, 0 FROM generate_series(1, :genres) AS i;
-
 -- Tracks: 49% have no genre. The others are split between the first :tagged_genres genres by a quota curve that
 -- interpolates, in log-log, the staging quantiles of tracks per genre (rank fraction -> tracks: 0.001 -> 753109,
 -- 0.01 -> 170444, 0.1 -> 18153, 0.5 -> 755, 1 -> 1; profile.json). A track draws its genre from the quota CDF.
@@ -101,12 +95,6 @@ FROM synthetic_track_genre;
 INSERT INTO the_music_tree_genre_kit_track_artists (track_id, artist_id)
 SELECT md5('t' || i)::uuid, md5('a' || (1 + floor((:artists - 1) * power(random(), 2.7)))::bigint)::uuid
 FROM generate_series(1, :songs) AS i;
-
--- Playlist membership: tagged tracks only, each in its own genre's playlist. Staging has 653k rels for 31M songs.
-INSERT INTO the_music_tree_genre_kit_track_playlist_rel (created_on, position, playlist_id, track_id, genre_id)
-SELECT now(), row_number() OVER (PARTITION BY genre ORDER BY i), md5('p' || genre)::uuid, md5('t' || i)::uuid,
-       md5('g' || genre)::uuid
-FROM synthetic_track_genre WHERE genre IS NOT NULL AND i % :rel_stride = 0;
 
 UPDATE grow_artist a SET recording_count = c.n
 FROM (SELECT artist_id, count(*) AS n FROM the_music_tree_genre_kit_track_artists GROUP BY artist_id) c

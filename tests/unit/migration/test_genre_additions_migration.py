@@ -8,6 +8,9 @@ AFTER = [("grow", "0175_genre_additions")]
 GLOBAL, OVERVIEW, IDENTITY = "global_parent_additions", "regional_overview_additions", "local_identities"
 
 
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
+
+
 def migrate(targets):
     executor = MigrationExecutor(connection)
     executor.migrate(targets)

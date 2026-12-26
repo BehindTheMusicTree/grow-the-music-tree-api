@@ -41,7 +41,6 @@ TERMINAL_ATTEMPT_STATES = (
 # User data the reset refuses to drop silently. Catalogue tables carry no owner (their owner columns are dropped by
 # migration 0218), so only the user-facing rows remain.
 USER_DATA_CHECKS = {
-    "manual playlists": "SELECT EXISTS (SELECT 1 FROM grow_manual_playlist)",
     "plays": "SELECT EXISTS (SELECT 1 FROM grow_play)",
 }
 
@@ -60,14 +59,14 @@ def wiped_tables() -> list[str]:
 
 class Command(BaseCommand):
     help = (
-        "Empty the catalogue (songs, artists, genres, playlists, graph, imports) and keep the curation, users and "
+        "Empty the catalogue (songs, artists, genres, graph, imports) and keep the curation, users and "
         "run history, so the next import starts from an empty base."
     )
 
     def add_arguments(self, parser):
         parser.add_argument("--confirm", required=True, help="Name of the database to empty")
         parser.add_argument("--dry-run", action="store_true", help="List the tables and estimated rows, then exit")
-        parser.add_argument("--include-user-data", action="store_true", help="Also wipe plays and manual playlists")
+        parser.add_argument("--include-user-data", action="store_true", help="Also wipe plays")
 
     def handle(self, *args, confirm, dry_run, include_user_data, **options):
         name = connection.settings_dict["NAME"]

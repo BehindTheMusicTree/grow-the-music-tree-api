@@ -11,6 +11,9 @@ AFTER = [("grow", "0209_genre_merge_operation")]
 migration = importlib.import_module("grow.migrations.0209_genre_merge_operation")
 
 
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
+
+
 def migrate(targets):
     executor = MigrationExecutor(connection)
     executor.migrate(targets)

@@ -2,6 +2,10 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.db.models import IntegerField, Value
 from rest_framework.exceptions import ValidationError
+from the_music_tree_genre_kit.serializer.model.criteria.playlist.output.summary import (
+    CriteriaCoverageCountsSerializer,
+    build_criteria_playlist_summary_serializer,
+)
 
 from tests.fixture_app.models import Criteria, CriteriaPlaylist, Track
 from the_music_tree_genre_kit.criteria.selection.counts import CriteriaCoverageCounts
@@ -11,10 +15,6 @@ from the_music_tree_genre_kit.criteria.selection.coverage import (
     parse_coverage,
 )
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
-from the_music_tree_genre_kit.serializer.model.criteria.playlist.output.summary import (
-    CriteriaCoverageCountsSerializer,
-    build_criteria_playlist_summary_serializer,
-)
 
 
 def make_criteria(user, kind, name, parent=None):

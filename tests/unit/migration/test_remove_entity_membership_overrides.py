@@ -7,6 +7,9 @@ BEFORE = [("grow", "0188_remove_cultural_role_lists")]
 AFTER = [("grow", "0189_remove_entity_membership_overrides")]
 
 
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
+
+
 def migrate(targets):
     executor = MigrationExecutor(connection)
     executor.migrate(targets)

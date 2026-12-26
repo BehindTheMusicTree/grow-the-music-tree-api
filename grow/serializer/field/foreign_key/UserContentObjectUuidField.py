@@ -5,7 +5,6 @@ from django.contrib.contenttypes.models import ContentType
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from the_music_tree_api_kit.serializer.field.foreign_key.PrivateUuidField import PrivateUuidField
-from the_music_tree_genre_kit.playlist.Playlist import Playlist
 
 from grow.model.ContentObjectFields import ContentObjectFields
 from grow.model.song.Song import Song
@@ -38,13 +37,7 @@ class PrivateContentUuidField(PrivateUuidField):
         kwargs["read_only"] = False
         super().__init__(**kwargs)
         # Initialize content type cache as None
-        self._playlist_ct = None
         self._track_ct = None
-
-    def _get_playlist_ct(self):
-        if self._playlist_ct is None:
-            self._playlist_ct = ContentType.objects.get_for_model(Playlist)
-        return self._playlist_ct
 
     def _get_track_ct(self):
         if self._track_ct is None:
@@ -60,10 +53,6 @@ class PrivateContentUuidField(PrivateUuidField):
         except ValueError, AttributeError, TypeError:
             self.fail("invalid")
             return {}  # Never reached due to fail()
-
-        playlist = Playlist.objects.filter(uuid=uuid).first()
-        if playlist:
-            return {ContentObjectFields.CONTENT_TYPE: self._get_playlist_ct(), ContentObjectFields.CONTENT: playlist}
 
         track = Song.objects.filter(uuid=uuid).first()
         if track:

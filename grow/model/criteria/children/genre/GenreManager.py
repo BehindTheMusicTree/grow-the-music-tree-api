@@ -83,11 +83,6 @@ class PendingGenreInUse(Exception):
 class GenreManager(AbstractGenreManager, CriteriaManager):
     model: Genre
 
-    def _get_direct_tracks(self, instance: Genre) -> QuerySet:
-        from grow.model.song.Song import Song
-
-        return Song.objects.filter(membership_genre=instance)
-
     def _is_required_root(self, instance: Genre) -> bool:
         return instance.parent_id is None and instance.name in REQUIRED_ROOT_GENRE_NAMES
 
@@ -793,7 +788,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 "tree_name",
                 "is_umbrella",
                 name=F(Fields.NAME_INTERNAL),
-                genre_playlist_uuid=F("criteria_playlist__uuid"),
                 views_count=genre_views_count(),
             )
         )
@@ -922,7 +916,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                     "tree_name",
                     "is_umbrella",
                     name=F(Fields.NAME_INTERNAL),
-                    genre_playlist_uuid=F("criteria_playlist__uuid"),
                     root_uuid=F("root__uuid"),
                     root_name=F(f"root__{Fields.NAME_INTERNAL}"),
                     views_count=genre_views_count(),
