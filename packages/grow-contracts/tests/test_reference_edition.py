@@ -1,5 +1,4 @@
 import pytest
-
 from the_music_tree_grow_contracts import (
     canonical_bytes,
     digest,
