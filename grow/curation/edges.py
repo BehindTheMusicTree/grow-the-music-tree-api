@@ -24,6 +24,10 @@ Action = GenreEdgeRule.Action
 
 RULE_ITEM_COLUMNS = ("item_id", "target_item_id")
 
+OVERVIEW_PLACEMENT_CLOSED = (
+    "A genre is not classified under an overview by hand: anchor it on its place in place_anchorings instead (#622)"
+)
+
 
 def edge_rules() -> models.QuerySet[GenreEdgeRule]:
     return GenreEdgeRule.objects.all()
@@ -112,10 +116,40 @@ def upsert_edge_row(row: dict[str, Any]) -> UpsertResult:
             action=row["action"],
             reason=row["reason"],
             decision_id=row["decision_id"] or None,
+            keep_overview_placement=True,
         )
     except ValidationError as e:
         errors = e.message_dict if hasattr(e, "error_dict") else {"edge": e.messages}
         raise InvalidRow({field: "; ".join(messages) for field, messages in errors.items()}) from e
+
+
+def is_overview_placement(relation: str, item_id: str, target_item_id: str, action: str) -> bool:
+    """Whether a rule asserts a genre (or an item of unknown kind) under a known overview.
+
+    A target of unknown kind (not imported yet) passes, as in the other kind checks."""
+    from grow.curation.rule_set import known_kinds
+
+    if relation != Relation.CLASSIFICATION or action != Action.ASSERT:
+        return False
+    kinds = known_kinds(CurationEntry.objects.all(), {item_id, target_item_id})
+    return kinds.get(target_item_id) == "overview" and kinds.get(item_id) != "overview"
+
+
+def keeps_overview_placement(stored: GenreEdgeRule, item_id: str, known_overviews: frozenset[str]) -> bool:
+    """Whether rewriting `stored` onto `item_id` only carries over a placement under an overview.
+
+    An `item_id` of unknown kind takes the stored item's: a replacement target may not be imported yet.
+    `known_overviews` names ids the caller knows are overviews, ahead of the stored graph."""
+    from grow.curation.rule_set import known_kinds
+
+    if stored.relation != Relation.CLASSIFICATION or stored.action != Action.ASSERT:
+        return False
+    kinds = known_kinds(CurationEntry.objects.all(), {stored.item_id, stored.target_item_id, item_id})
+    if kinds.get(stored.target_item_id) != "overview":
+        return False
+    if item_id in known_overviews:
+        return True
+    return kinds.get(stored.item_id) != "overview" or kinds.get(item_id) != "genre"
 
 
 def find_edge_candidate_error(

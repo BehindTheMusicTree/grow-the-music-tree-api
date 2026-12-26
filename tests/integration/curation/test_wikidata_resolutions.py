@@ -123,6 +123,56 @@ class TestWikidataResolutions(AppTestCase):
         [item] = self._review()
         assert (item["ruleId"], item["reason"], item["target"]) == (rule.decision_id, "redirect_conflict", NEW)
 
+    def _stored_overview_parent(self, item_id: str, target_item_id: str) -> GenreEdgeRule:
+        # `bulk_create` skips the manager, which refuses new genre -> overview asserts (#622).
+        GenreEdgeRule.objects.bulk_create(
+            [GenreEdgeRule(relation="classification", item_id=item_id, target_item_id=target_item_id, action="assert")]
+        )
+        return GenreEdgeRule.objects.get(item_id=item_id, target_item_id=target_item_id)
+
+    def _overview(self, item_id: str) -> None:
+        _entry(
+            "regional_overview_types",
+            item_id,
+            decision_id=f"o-{item_id}",
+            decision_source="gold",
+            overview_type="current",
+        )
+
+    def test_remap_overview_under_overview_then_rewritten(self):
+        for item_id in ("Q999999040", OLD, NEW):
+            self._overview(item_id)
+        rule = self._stored_overview_parent("Q999999040", OLD)
+
+        response = self._report([{"rule_id": str(rule.uuid), "column": "target_item_id", "from": OLD, "to": NEW}])
+
+        assert response.json() == {"remappedCount": 1, "reviewCount": 0}, response.content
+        rule.refresh_from_db()
+        assert rule.target_item_id == NEW
+
+    def test_remap_nested_overview_onto_an_unknown_id_then_rewritten(self):
+        for item_id in ("Q999999040", OLD):
+            self._overview(item_id)
+        rule = self._stored_overview_parent(OLD, "Q999999040")
+
+        response = self._report([{"rule_id": str(rule.uuid), "column": "item_id", "from": OLD, "to": NEW}])
+
+        assert response.json() == {"remappedCount": 1, "reviewCount": 0}, response.content
+        rule.refresh_from_db()
+        assert rule.item_id == NEW
+
+    def test_remap_genre_parent_onto_overview_then_review_item(self):
+        self._overview(NEW)
+        rule = self._stored_overview_parent("Q999999040", OLD)
+
+        response = self._report([{"rule_id": str(rule.uuid), "column": "target_item_id", "from": OLD, "to": NEW}])
+
+        assert response.json() == {"remappedCount": 0, "reviewCount": 1}, response.content
+        rule.refresh_from_db()
+        assert rule.target_item_id == OLD
+        [item] = self._review()
+        assert (item["reason"], item["target"]) == ("redirect_conflict", NEW)
+
     def test_remap_onto_the_rules_other_end_then_self_edge_review_item(self):
         for column, other_column in (("item_id", "target_item_id"), ("target_item_id", "item_id")):
             with self.subTest(column=column):

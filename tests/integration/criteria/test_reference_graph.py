@@ -1618,6 +1618,17 @@ def _assert_refused_atomically(case, match, decision=None):
     assert reference_dataset().revision == case.original.revision
 
 
+def _stored_overview_parent(item_id, overview_id, reason):
+    """A genre -> overview assert from before #622: `bulk_create` skips the manager, which now refuses it."""
+    GenreEdgeRule.objects.bulk_create(
+        [
+            GenreEdgeRule(
+                relation="classification", item_id=item_id, target_item_id=overview_id, action="assert", reason=reason
+            )
+        ]
+    )
+
+
 def test_overview_replacement_refused_when_an_incident_edge_appears_after_the_export(payload):
     def before():
         # An edge may name a LOCAL item only once genre_additions declares it.
@@ -1640,9 +1651,7 @@ def test_overview_replacement_refused_when_an_incident_edge_appears_after_the_ex
 
     case = _replacement_case(payload, before)
     # An overview is only ever a classification end, so the edge that appears after the export is a classification.
-    GenreEdgeRule.objects.create(
-        relation="classification", item_id="Q8", target_item_id=SOURCE, action="assert", reason="test"
-    )
+    _stored_overview_parent("Q8", SOURCE, "test")
 
     _assert_refused_atomically(case, rf"{SOURCE} -> {TARGET} refused: edges")
 
@@ -1731,15 +1740,9 @@ def _referenced_by_source():
         )
         # An overview is only ever a classification end. Q7 is a child of both: the target's own rule must win over
         # the one projected from the source. Q8 is a child of the source alone and moves onto the target.
-        GenreEdgeRule.objects.create(
-            relation="classification", item_id="Q7", target_item_id=TARGET, action="assert", reason="target"
-        )
-        GenreEdgeRule.objects.create(
-            relation="classification", item_id="Q7", target_item_id=SOURCE, action="assert", reason="source"
-        )
-        GenreEdgeRule.objects.create(
-            relation="classification", item_id="Q8", target_item_id=SOURCE, action="assert", reason="child"
-        )
+        _stored_overview_parent("Q7", TARGET, "target")
+        _stored_overview_parent("Q7", SOURCE, "source")
+        _stored_overview_parent("Q8", SOURCE, "child")
 
     return before
 
@@ -1853,6 +1856,55 @@ def test_overview_transfer_orders_essential_songs_on_a_wikidata_target(payload):
         ("00000000-0000-4000-8000-00000000000c", 3),
     ]
     assert _essential(SOURCE) == []
+
+
+@pytest.mark.parametrize("target_is_stored_genre", [False, True])
+def test_overview_transfer_moves_a_nested_overview_onto_its_target(target_is_stored_genre):
+    CurationEntry.objects.filter().delete()
+    GenreEdgeRule.objects.filter().delete()
+    source, target, parent = "Q900101", "Q900102", "Q900103"
+    for item_id in (source, parent):
+        CurationEntry.objects.create(
+            list_name="regional_overview_types",
+            key=item_id,
+            values={"decision_id": f"o-{item_id}", "decision_source": "gold", "overview_type": "current"},
+            reason="test",
+        )
+    GenreEdgeRule.objects.create(
+        relation="classification", item_id=source, target_item_id=parent, action="assert", reason="test"
+    )
+    if target_is_stored_genre:
+        CurationEntry.objects.create(
+            list_name="global_roots",
+            key=target,
+            values={"decision_id": "r-target", "decision_source": "gold"},
+            reason="test",
+        )
+
+    with transaction.atomic():
+        apply_overview_transfers({source: target}, {target: "Music of Reggae"})
+
+    assert GenreEdgeRule.objects.get().item_id == target
+
+
+def test_overview_transfer_refuses_an_edge_the_rule_set_rejects():
+    CurationEntry.objects.filter().delete()
+    GenreEdgeRule.objects.filter().delete()
+    source, target, other = "Q900101", "Q900102", "Q900103"
+    for item_id in (source, target, other):
+        CurationEntry.objects.create(
+            list_name="regional_overview_types",
+            key=item_id,
+            values={"decision_id": f"o-{item_id}", "decision_source": "gold", "overview_type": "current"},
+            reason="test",
+        )
+    for item_id, parent_id in ((other, source), (target, other)):
+        GenreEdgeRule.objects.create(
+            relation="classification", item_id=item_id, target_item_id=parent_id, action="assert", reason="test"
+        )
+
+    with pytest.raises(GraphValidationError, match=f"{source} -> {target} refused: "), transaction.atomic():
+        apply_overview_transfers({source: target}, {target: "Music of Reggae"})
 
 
 def _materialized_essential_songs(identity):
