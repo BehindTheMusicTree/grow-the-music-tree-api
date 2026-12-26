@@ -90,6 +90,7 @@ To time a migration on prod-sized data without touching the local DB, see [Migra
 | `ADMIN_GOOGLE_SUB`       | yes      | —         | Google account `sub` that gets the `admin` role; any other verified Google account is a read-only `viewer` |
 | `DATABASE_URL`           | yes      | —         | PostgreSQL connection string; other database backends are rejected at startup                                                   |
 | `TRUSTED_PROXY_COUNT`    | yes      | —         | Proxy hops in front of the app (`0` when clients connect directly). Anonymous search throttles take the client from that many `X-Forwarded-For` entries; startup fails when missing or not a non-negative integer |
+| `GROW_ENVIRONMENT`       | yes      | —         | `local`, `staging` or `production`: the deployment this process runs in, carried by reference exports. Startup fails otherwise |
 | `DEBUG`                  | no       | `false`   |                                                                                                            |
 | `ALLOWED_HOSTS`          | no       | `""`      | Comma-separated                                                                                            |
 | `APP_VERSION`            | no       | `pyproject.toml` version | SemVer reported as `version` in `/health/`; set by the build (`scripts/build_version.py`), so a `develop` image reports its planned development version |
