@@ -19,7 +19,7 @@ fi
 # so this starts a throwaway PostgreSQL 16 and removes it on exit.
 run_genre_kit_tests() {
   local cid port i
-  cid=$(docker run -d --rm -e POSTGRES_USER=graph_test -e POSTGRES_PASSWORD=graph_test -e POSTGRES_DB=graph_test -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1::5432 postgres:16-alpine)
+  cid=$(docker run -d --rm -e POSTGRES_USER=graph_test -e POSTGRES_PASSWORD=graph_test -e POSTGRES_DB=graph_test -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1::5432 postgres:16-alpine ${TEST_PG_NO_DURABILITY:+-c fsync=off -c synchronous_commit=off -c full_page_writes=off})
   trap "docker rm -f '$cid' >/dev/null 2>&1 || true" EXIT
   for i in $(seq 1 60); do
     docker exec "$cid" pg_isready -h 127.0.0.1 -U graph_test >/dev/null 2>&1 && break

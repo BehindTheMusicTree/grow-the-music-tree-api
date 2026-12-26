@@ -16,7 +16,12 @@ from tests.utils.song_graph import reset_extra_parents, reset_song_genres
 @pytest.fixture(scope="session")
 def postgres_container():
     """One PostgreSQL 16 server per test session, like prod, staging and perf."""
-    with PostgresContainer("postgres:16-alpine", driver=None) as container:
+    container = PostgresContainer("postgres:16-alpine", driver=None)
+    if os.environ.get("TEST_PG_NO_DURABILITY"):
+        container = container.with_command(
+            "postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off"
+        )
+    with container:
         yield container
 
 

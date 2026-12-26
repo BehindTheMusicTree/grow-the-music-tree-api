@@ -60,7 +60,7 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
-  pytest-load:
+  pytest-nodur:
     needs: [route]
     if: needs.route.outputs.applicable == 'true'
     uses: BehindTheMusicTree/github-workflows/.github/workflows/python-check.yml@c16d7689ce6088b3929d2b9a16f956e4e80a1d40 # v7.0.4
@@ -75,11 +75,12 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y postgresql-client-16
         echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-      coverage-artifact: coverage-pytest-load
+      coverage-artifact: coverage-pytest-nodur
       uv-sync-args: "--all-extras"
       # One PostgreSQL container per xdist worker; serially the suite runs about 30 minutes.
       env: |
-        PYTEST_ADDOPTS=-n auto -v --durations=0 --durations-min=0.01
+        PYTEST_ADDOPTS=-n auto --dist worksteal -v --durations=0 --durations-min=0.01
+        TEST_PG_NO_DURABILITY=1
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
