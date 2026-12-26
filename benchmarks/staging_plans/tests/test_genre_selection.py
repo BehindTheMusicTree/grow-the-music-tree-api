@@ -53,6 +53,19 @@ class RouteStatementTest(unittest.TestCase):
     def _page(self, path: str, anchor: UUID | None = None) -> str:
         return tool.route_statement(21354, path, "page", anchor, "true", "")
 
+    def test_playable_path_looks_ids_up_on_the_genre_column(self):
+        sql = self._page("playable")
+        self.assertIn('"grow_song"."track_id" = ANY(ARRAY(', sql)
+        self.assertIn('."genre_id" = ANY(ARRAY(', sql)
+
+    def test_api_path_of_a_playable_page_with_few_playable_songs(self):
+        tool.setup_django()
+        from grow.genre_graph.selection import SPARSE_PLAYABLE_MAX_SONGS
+
+        self.assertEqual(tool.route_api_path(100, "page", "true", playable=SPARSE_PLAYABLE_MAX_SONGS), "playable")
+        self.assertEqual(tool.route_api_path(100, "page", "true", playable=SPARSE_PLAYABLE_MAX_SONGS + 1), "array")
+        self.assertEqual(tool.route_api_path(100, "page", "none", playable=0), "array")
+
     def test_each_path_has_its_marker(self):
         array, probe, semi = (self._page(path) for path in ("array", "probe", "semi"))
         self.assertIn('"grow_song"."track_id" = ANY(ARRAY(', array)
@@ -153,6 +166,16 @@ class MainTest(unittest.TestCase):
         self.assertEqual(lines[-1], "| 21354 | >300,000 | genre | probe | predecessors | 80000000 | playable | 500 |")
         self.assertIn("country unknown", lines[0])
         self.assertTrue(queries[-1].startswith("SET LOCAL jit = off; EXPLAIN (ANALYZE, BUFFERS) "))
+
+    def test_selection_route_names_the_playable_api_path_without_measuring_it(self):
+        args = ["--route", "selection", "--nodes", "21354", "--paths", "probe", "--parts", "true", "--runs", "1"]
+        lines, _ = self._main(
+            [*args, "--statements", "page"],
+            _completed(stdout="size\n426000\n"),
+            _completed(stdout="size\n269\n"),
+            _completed(stdout="Execution Time: 500.0 ms\n"),
+        )
+        self.assertEqual(lines[-1], "| 21354 | >300,000 | playable | probe | page | - | playable | 500 |")
 
     def test_list_route_refuses_the_probe(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):

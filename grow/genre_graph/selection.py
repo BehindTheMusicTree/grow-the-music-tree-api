@@ -1,4 +1,5 @@
 import operator
+import time
 from functools import lru_cache, reduce
 from uuid import UUID
 
@@ -19,8 +20,11 @@ from the_music_tree_genre_kit.genre_graph.storage import effective_attributions,
 
 from grow.genre_graph.service import DATASET_KEY, reference_dataset
 from grow.genre_music.selection import SubgenreScope, parse_subgenres
+from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable, projected_selection_counts
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
+from grow.model.song.Song import Song
+from grow.youtube_regions import attemptable, with_region_status
 
 _LEGACY_SCOPES = {
     SubgenreScope.GLOBAL: GraphScope.RESTRICTED,
@@ -34,6 +38,14 @@ _LEGACY_SCOPES = {
 # the semi-join only wins again from ~400k (staging measurements, see the README Performance section).
 # Above it, `/selection/` pages in pk order probe each song's node (#955), and counts and sorts keep the semi-join.
 SMALL_SELECTION_MAX_SONGS = 300_000
+
+# Up to this many playable songs, a page of playable songs looks its ids up on `grow_song_playable_genre_idx`
+# instead of rejecting the unplayable songs one by one, which reads most of a genre with few of them (#1014).
+# Every entry of the selection is read, so past a few thousand the plan above wins (staging calibration, README).
+SPARSE_PLAYABLE_MAX_SONGS = 5_000
+
+# Videos and regions change without a new graph revision: how long a worker keeps a playable count to choose a plan.
+PLAYABLE_COUNT_TTL_SECONDS = 600
 
 
 class _InIdArray(Func):
@@ -171,6 +183,38 @@ def _fits_id_array(
     return _selection_track_ids(node, parts)[: SMALL_SELECTION_MAX_SONGS + 1].count() <= SMALL_SELECTION_MAX_SONGS
 
 
+def _membership_genres(node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool], ...]) -> QuerySet:
+    """Genres whose songs the selection holds, matched on the songs' genre column, as a subquery."""
+    return Genre.objects.filter(graph_node_id__in=_selected_nodes(node, parts)).order_by().values("pk")
+
+
+@lru_cache(maxsize=4096)
+def _playable_count(
+    node: GenreGraphNode,
+    parts: tuple[tuple[GraphScope, bool], ...],
+    _revision: UUID,
+    _membership_revision: UUID,
+    _period: int,
+) -> int:
+    # Like `_fits_id_array`, a plan choice: a stale count changes the page's cost, never its rows.
+    node_ids = set(_selected_nodes(node, parts).values_list("pk", flat=True))
+    # Unknown country: the index scan reads every playable entry before the viewer's country filters them.
+    _, playable = projected_selection_counts(node_ids=node_ids, country=None)
+    return playable
+
+
+def _has_few_playable(
+    node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool], ...], dataset: GenreGraphDataset
+) -> bool:
+    period = int(time.monotonic() // PLAYABLE_COUNT_TTL_SECONDS)
+    try:
+        playable = _playable_count(node, parts, dataset.revision, dataset.membership_revision, period)
+    except GenreSelectionCountsUnavailable:
+        # Never zero: a dense genre would then scan all its playable entries.
+        return False
+    return playable <= SPARSE_PLAYABLE_MAX_SONGS
+
+
 def require_reference_graph() -> GenreGraphDataset:
     try:
         return reference_dataset()
@@ -237,8 +281,7 @@ def select_songs_by_membership_genre(
     if resolved is None:
         return songs.none()
     _, node, parts = resolved
-    genres = Genre.objects.filter(graph_node_id__in=_selected_nodes(node, tuple(parts))).order_by().values("pk")
-    return songs.filter(_InIdArray(F("membership_genre_id"), ArraySubquery(genres)))
+    return songs.filter(_InIdArray(F("membership_genre_id"), ArraySubquery(_membership_genres(node, tuple(parts)))))
 
 
 def selected_genre_attributions(*, genre_id, coverage: CriteriaCoverage, subgenres=None) -> QuerySet:
@@ -267,10 +310,14 @@ def select_songs(
     subgenres=None,
     use_legacy_size: bool = True,
     pk_page: bool = False,
+    playable_only: bool = False,
+    country: str | None = None,
 ) -> QuerySet:
     """``pk_page``: the caller reads a bounded number of rows in pk order (only without ``use_legacy_size``).
 
     A count must leave it unset: past the threshold it would walk every song of the catalogue.
+
+    ``playable_only``: the caller keeps only the songs attemptable in ``country``, and still filters on it.
     """
     dataset = require_reference_graph()
     genres = Genre.objects.select_related("graph_node")
@@ -282,6 +329,14 @@ def select_songs(
     genre, node, parts = resolved
     if not use_legacy_size:
         selection = tuple(parts)
+        if pk_page and playable_only and _has_few_playable(node, selection, dataset):
+            playable = with_region_status(
+                Song.objects.filter(
+                    _InIdArray(F("membership_genre_id"), ArraySubquery(_membership_genres(node, selection)))
+                ),
+                country,
+            ).filter(attemptable(country))
+            return songs.filter(_InIdArray(F("pk"), ArraySubquery(playable.order_by().values("pk"))))
         track_ids = _selection_track_ids(node, selection)
         if _fits_id_array(node, selection, dataset.revision, dataset.membership_revision):
             return songs.filter(_InIdArray(F("pk"), ArraySubquery(track_ids)))
