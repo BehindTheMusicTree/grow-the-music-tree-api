@@ -13,6 +13,7 @@ from .places import places_errors as places_errors
 from .region_map_graph import parent_coverage_gaps as parent_coverage_gaps
 from .region_map_graph import region_map_graph_errors as region_map_graph_errors
 from .region_map_index import region_map_index_errors as region_map_index_errors
+from .source_differences import source_differences_errors as source_differences_errors
 
 SCHEMAS_DIR = Path(__file__).parent / "schemas"
 SCHEMA_NAMES = (
@@ -25,6 +26,7 @@ SCHEMA_NAMES = (
     "places",
     "curation_resolutions",
     "curation_export",
+    "source_differences",
 )
 
 

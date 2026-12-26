@@ -147,3 +147,32 @@ class CurationReviewItemSerializer(serializers.Serializer):
     target = serializers.CharField(allow_null=True)
     evidence = serializers.DictField(allow_null=True)
     reported_on = serializers.DateTimeField()
+
+
+class SourceDifferenceSerializer(serializers.Serializer):
+    object_id = serializers.CharField()
+    object_label = serializers.CharField(allow_null=True)
+    object_kind = serializers.CharField(allow_null=True)
+    field = serializers.CharField()
+    source = serializers.CharField()
+    source_value = serializers.CharField(allow_null=True)
+    suggested_value = serializers.CharField(allow_null=True)
+    reference_value = serializers.CharField(allow_null=True)
+    value_label = serializers.CharField(allow_null=True)
+
+
+class SourceDifferenceReportSerializer(serializers.Serializer):
+    reported_on = serializers.DateTimeField()
+    count = serializers.IntegerField(help_text="Differences of the report, whatever the filters.")
+
+
+class SourceDifferencesResultSerializer(serializers.Serializer):
+    object_type = serializers.CharField()
+    count = serializers.IntegerField()
+
+
+SourceDifferencesPageSerializer = paginated_serializer(
+    "SourceDifferencesPageSerializer",
+    SourceDifferenceSerializer,
+    report=SourceDifferenceReportSerializer(allow_null=True, help_text="Null when no report was ever received."),
+)

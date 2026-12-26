@@ -28,6 +28,8 @@ from grow.model.curation.CurationExport import CurationExport
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
+from grow.model.curation.SourceDifference import SourceDifference
+from grow.model.curation.SourceDifferenceReport import SourceDifferenceReport
 from grow.model.curation.WikidataItem import WikidataItem
 from grow.model.genealogy.GenealogySnapshot import GenealogySnapshot
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
@@ -123,6 +125,8 @@ __all__ = [
     "SongImportStaging",
     "SongSearch",
     "SongSearchState",
+    "SourceDifference",
+    "SourceDifferenceReport",
     "Tag",
     "TagPlaylist",
     "Track",
