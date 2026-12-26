@@ -46,6 +46,7 @@ from grow.curation.rows import (
 )
 from grow.curation.rule_set import MERGE_LIST, global_parent_map, known_kinds
 from grow.genre_music.source_gate import lock_catalogue_sources
+from grow.genre_music.views import genre_views_count
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationEntryManager import OverviewLabelClash, deferred_overview_labels
@@ -793,7 +794,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 "is_umbrella",
                 name=F(Fields.NAME_INTERNAL),
                 genre_playlist_uuid=F("criteria_playlist__uuid"),
-                views_count=Coalesce(F("criteria_playlist__views_count"), 0),
+                views_count=genre_views_count(),
             )
         )
         rows += [
@@ -924,7 +925,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                     genre_playlist_uuid=F("criteria_playlist__uuid"),
                     root_uuid=F("root__uuid"),
                     root_name=F(f"root__{Fields.NAME_INTERNAL}"),
-                    views_count=Coalesce(F("criteria_playlist__views_count"), 0),
+                    views_count=genre_views_count(),
                     rank=match_rank("folded_name", folded_query),
                     score=TrigramWordSimilarity(folded_query, "folded_name"),
                     reached_roots=ArraySubquery(

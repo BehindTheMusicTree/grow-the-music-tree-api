@@ -150,6 +150,8 @@ DEPENDENTS = {
         missing_reference("track_id", TRACK),
         missing_reference("playlist_id", PLAYLIST),
     ),
+    # Retained: preparation has no rebuild command for it, and only songs trigger writes to it.
+    "grow_genre_view_weight": (missing_reference("genre_id", "grow_genre", "criteria_ptr_id"),),
     # Derived rows carry titles and names: pruning them with their sources is a privacy requirement too. The state
     # tables are singletons without references.
     "grow_song_search": (missing_reference("track_id", "grow_song", "track_id"),),

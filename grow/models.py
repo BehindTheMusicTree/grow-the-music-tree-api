@@ -31,6 +31,7 @@ from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.curation.WikidataItem import WikidataItem
 from grow.model.genealogy.GenealogySnapshot import GenealogySnapshot
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
+from grow.model.genre_views.GenreViewWeight import GenreViewWeight
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
@@ -88,6 +89,7 @@ __all__ = [
     "GenreSelectionState",
     "GenreTmtIdRedirect",
     "GenreTreeVersion",
+    "GenreViewWeight",
     "HistoryEntry",
     "ImportAttempt",
     "ImportPart",

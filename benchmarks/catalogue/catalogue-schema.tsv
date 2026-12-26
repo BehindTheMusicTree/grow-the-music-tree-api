@@ -282,6 +282,8 @@ grow_genre_tmt_id_redirect|genre_id|uuid|NO
 grow_genre_tree_version|id|bigint|NO
 grow_genre_tree_version|token|uuid|NO
 grow_genre_tree_version|closure_token|uuid|NO
+grow_genre_view_weight|genre_id|uuid|NO
+grow_genre_view_weight|views_count|bigint|NO
 grow_history_entry|uuid|uuid|NO
 grow_history_entry|created_on|timestamp with time zone|NO
 grow_history_entry|updated_on|timestamp with time zone|YES

@@ -37,6 +37,7 @@ from grow.model.criteria.Criteria import Criteria
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
+from grow.model.genre_views.GenreViewWeight import GenreViewWeight
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
@@ -74,7 +75,7 @@ ASSIGNMENT_MODELS = (
     ArtistSelectionPolicy,
     ArtistSelectionState,
 )
-SONG_PROJECTION_MODELS = (Song, GenreCatalogueCount, GenreMembershipCount, TrackPlaylistRel)
+SONG_PROJECTION_MODELS = (Song, GenreCatalogueCount, GenreViewWeight, GenreMembershipCount, TrackPlaylistRel)
 
 
 def merge_reference_graph_import_run(

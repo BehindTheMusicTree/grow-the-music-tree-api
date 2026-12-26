@@ -56,8 +56,8 @@ def insert(table, **values):
 
 class CataloguePolicyTest(unittest.TestCase):
     def test_inventory_and_dispositions_are_exhaustive(self):
-        self.assertEqual(len(TABLES), 84)
-        self.assertEqual(sum(map(len, TABLES.values())), 507)
+        self.assertEqual(len(TABLES), 85)
+        self.assertEqual(sum(map(len, TABLES.values())), 509)
         self.assertEqual(TABLES.keys(), catalogue.RETAIN | catalogue.DERIVED | catalogue.EMPTY | catalogue.REBUILD)
 
     def test_verifications_aggregate_instead_of_probing_for_a_first_row(self):
@@ -252,6 +252,8 @@ class CataloguePostgresFixture(unittest.TestCase):
         ):
             for number in (1, 3, 4):
                 statements.append(insert(table, id=number, **{left: uid(1), right: uid(number)}))
+        for number in (1, 99):
+            statements.append(insert("grow_genre_view_weight", genre_id=uid(number)))
         for table in ("grow_artist_alias", "grow_artist_link"):
             for number in (1, 3):
                 statements.append(insert(table, id=number, artist_id=uid(number)))
@@ -278,6 +280,7 @@ class CataloguePostgresTest(CataloguePostgresFixture):
             f"{TRACK}_artists": 2,
             "grow_artist_membership": 2,
             "grow_genre_essential_songs": 1,
+            "grow_genre_view_weight": 1,
             # Derived rows of user songs and missing songs are pruned, the state rows survive.
             "grow_song_search": 2,
             "grow_artist_song": 2,

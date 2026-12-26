@@ -23,6 +23,7 @@ from grow.bulk_import.run_steps import run_steps
 from grow.bulk_import.staging_partitions import purge_orphan_staging
 from grow.genre_music.catalogue_verification import stored_catalogue_bucket_counts, verify_catalogue_counts
 from grow.genre_music.membership import membership_bucket_counts, stored_membership_bucket_counts
+from grow.genre_music.views import genre_views_count
 from grow.genre_selection_counts import projection as selection_counts
 from grow.genre_selection_counts.verification import check as check_selection_counts
 from grow.model.artist.Artist import Artist
@@ -420,6 +421,11 @@ class TestImportRunMerge(AppTestCase):
             if playlist.views_count or label(playlist) in expected
         }
         assert actual == expected
+        # Rock and Pop have no descendants: the rollup must match their own playlist.
+        views = dict(Genre.objects.annotate(total=genre_views_count()).values_list("_name", "total"))
+        assert {name: total for name, total in views.items() if total} == {
+            name: total for name, total in actual.items() if total and name != "Genreless"
+        }
         return actual
 
     def test_playlist_views_count_follows_full_and_delta_runs_and_deletions(self):
