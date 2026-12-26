@@ -124,7 +124,14 @@ class TestSourceDifferences(AppTestCase):
         assert (len(page["results"]), page["totalPages"]) == (1, 2)
 
     def test_invalid_query(self):
-        for params in ({}, {"object_type": "genre"}, {"object_type": "place", "field": "colour"}):
+        self._report(_difference())
+        invalid = (
+            {},
+            {"object_type": "genre"},
+            {"object_type": "place", "field": "colour"},
+            {"object_type": "place", "source": "a\x00b"},
+        )
+        for params in invalid:
             response = self.api_client.get(path=self.url, data=params)
 
             assert response.status_code == status.HTTP_400_BAD_REQUEST, params

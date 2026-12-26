@@ -1,3 +1,5 @@
+import re
+
 from django.db import transaction
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -25,6 +27,7 @@ from grow.view.permission.IsPipelineOrAdmin import IsPipelineOrAdmin
 _PROPERTIES = load_schema("source_differences")["properties"]
 OBJECT_TYPES = _PROPERTIES["objectType"]["enum"]
 FIELDS = _PROPERTIES["differences"]["items"]["properties"]["field"]["enum"]
+SOURCE_PATTERN = _PROPERTIES["differences"]["items"]["properties"]["source"]["pattern"]
 _BATCH_SIZE = 1000
 
 
@@ -105,6 +108,9 @@ class SourceDifferencesView(CurationView):
                 raise ValidationError({"field": f"Must be one of {', '.join(FIELDS)}"})
             queryset = queryset.filter(field=params["field"])
         if "source" in params:
+            # A NUL would fail in the database.
+            if not re.search(SOURCE_PATTERN, params["source"]):
+                raise ValidationError({"source": f"Must match {SOURCE_PATTERN}"})
             queryset = queryset.filter(source=params["source"])
         paginator = AppPagination()
         with transaction.atomic():
