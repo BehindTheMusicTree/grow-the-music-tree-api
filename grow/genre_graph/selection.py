@@ -1,4 +1,5 @@
 import operator
+import time
 from functools import lru_cache, reduce
 from uuid import UUID
 
@@ -42,6 +43,9 @@ SMALL_SELECTION_MAX_SONGS = 300_000
 # instead of rejecting the unplayable songs one by one, which reads most of a genre with few of them (#1014).
 # Every entry of the selection is read, so past a few thousand the plan above wins (staging calibration, README).
 SPARSE_PLAYABLE_MAX_SONGS = 5_000
+
+# Videos and regions change without a new graph revision: how long a worker keeps a playable count to choose a plan.
+PLAYABLE_COUNT_TTL_SECONDS = 600
 
 
 class _InIdArray(Func):
@@ -184,11 +188,27 @@ def _membership_genres(node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool
     return Genre.objects.filter(graph_node_id__in=_selected_nodes(node, parts)).order_by().values("pk")
 
 
-def _has_few_playable(node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool], ...]) -> bool:
+@lru_cache(maxsize=4096)
+def _playable_count(
+    node: GenreGraphNode,
+    parts: tuple[tuple[GraphScope, bool], ...],
+    _revision: UUID,
+    _membership_revision: UUID,
+    _period: int,
+) -> int:
+    # Like `_fits_id_array`, a plan choice: a stale count changes the page's cost, never its rows.
     node_ids = set(_selected_nodes(node, parts).values_list("pk", flat=True))
+    # Unknown country: the index scan reads every playable entry before the viewer's country filters them.
+    _, playable = projected_selection_counts(node_ids=node_ids, country=None)
+    return playable
+
+
+def _has_few_playable(
+    node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool], ...], dataset: GenreGraphDataset
+) -> bool:
+    period = int(time.monotonic() // PLAYABLE_COUNT_TTL_SECONDS)
     try:
-        # Unknown country: the index scan reads every playable entry before the viewer's country filters them.
-        _, playable = projected_selection_counts(node_ids=node_ids, country=None)
+        playable = _playable_count(node, parts, dataset.revision, dataset.membership_revision, period)
     except GenreSelectionCountsUnavailable:
         # Never zero: a dense genre would then scan all its playable entries.
         return False
@@ -309,7 +329,7 @@ def select_songs(
     genre, node, parts = resolved
     if not use_legacy_size:
         selection = tuple(parts)
-        if pk_page and playable_only and _has_few_playable(node, selection):
+        if pk_page and playable_only and _has_few_playable(node, selection, dataset):
             playable = with_region_status(
                 Song.objects.filter(
                     _InIdArray(F("membership_genre_id"), ArraySubquery(_membership_genres(node, selection)))

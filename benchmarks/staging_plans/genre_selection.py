@@ -234,7 +234,7 @@ def attribution_size_statement(node_id: int) -> str:
 
 
 def playable_size_statement(node_id: int) -> str:
-    """The playable songs of the ``extended`` selection, read from the projection as ``_has_few_playable`` does."""
+    """The playable songs of the ``extended`` selection, read from the projection as ``_playable_count`` does."""
     setup_django()
     from django.db.models import Sum
     from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode, GraphScope

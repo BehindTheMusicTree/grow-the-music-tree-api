@@ -968,6 +968,7 @@ def _sparse_setup(songs, settings, country):
     songs["french dub"].youtube_region_restriction = {"mode": "allowed", "countries": ["FR"]}
     songs["french dub"].save(update_fields=["youtube_region_restriction"])
     rebuild_genre_selection_counts()
+    selection._playable_count.cache_clear()
     headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": country} if country else {}
     params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "page_size": 1}
     return APIClient(), params, headers
@@ -1008,6 +1009,32 @@ def test_playable_page_plan_follows_the_playable_count(songs, settings, monkeypa
     assert path() == "playable-array"
     monkeypatch.setattr(selection, "SPARSE_PLAYABLE_MAX_SONGS", 1)
     assert path() == ("array" if small_selection_max else "probe")
+
+
+def test_playable_count_is_read_once_per_period(songs, settings, monkeypatch):
+    _, params, headers = _sparse_setup(songs, settings, "FR")
+    now = [0.0]
+    monkeypatch.setattr(selection.time, "monotonic", lambda: now[0])
+    reads = []
+
+    def counts(**_):
+        reads.append(1)
+        if len(reads) == 1:
+            raise GenreSelectionCountsUnavailable
+        return 3, 2 if len(reads) == 2 else 5_001
+
+    monkeypatch.setattr(selection, "projected_selection_counts", counts)
+
+    def path():
+        _, page, _ = _selection_read("song-selection", {**params, "playable": "true"}, headers)
+        return _path(page)
+
+    # An unavailable projection is not remembered.
+    assert [path(), path(), path()] == ["array", "playable-array", "playable-array"]
+    assert len(reads) == 2
+    now[0] = selection.PLAYABLE_COUNT_TTL_SECONDS
+    assert path() == "array"
+    assert len(reads) == 3
 
 
 def test_playable_page_keeps_the_current_plan_without_the_projection(songs, settings, monkeypatch):
