@@ -77,6 +77,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Common song searches (`GET /v1/library/songs/search/`) no longer answer 503 `query_timeout` (#655): each match tier runs only while the earlier ones have not filled `limit`, with unchanged results. Migration `0232` replaces the title index with one ordered by rank and sets autovacuum thresholds on the search table; `rebuild_song_search` keeps them.
 - The genreless song selection (`GET /v1/library/songs/selection/?genre=genreless`) no longer answers 503 on a large catalogue: it reads each song's genre column instead of excluding every attributed song with `NOT IN`, and its total comes from the count projection (#995).
 - Docker images no longer include the developer worktrees and agent scratch files (`.worktrees/`, `.agent-tmp/`), which made local builds run out of disk (#988).
 - The web container is no longer OOM-killed around genre graph requests (BehindTheMusicTree/grow-the-music-tree-api#994): Gunicorn workers fork from a preloaded master, a graph request releases the previous payload before loading the next, and glibc returns freed memory to the system.
