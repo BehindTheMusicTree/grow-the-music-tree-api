@@ -2,7 +2,7 @@
 
 Reference genre/tag/tree service for `grow-the-music-tree-frontend`.
 
-Depends on the genre graph contract [`the-music-tree-genre-graph`](https://github.com/BehindTheMusicTree/the-music-tree-genre-graph) through `packages/genre-kit`, which provides the shared genre/tag/criteria/tree logic in this repository.
+Depends on the genre graph contract [`the-music-tree-genre-graph`](https://github.com/BehindTheMusicTree/the-music-tree-core) through `packages/genre-kit`, which provides the shared genre/tag/criteria/tree logic in this repository.
 
 **Kit ownership:** the API Kit and the Genre Kit now live in this repository's uv workspace, under `packages/api-kit` and `packages/genre-kit`, and are edited here. Their standalone repositories are maintained only until cutover; changes to them are not merged back.
 
