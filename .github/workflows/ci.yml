@@ -55,7 +55,7 @@ jobs:
       uv-sync-args: "--all-extras"
       # One PostgreSQL container per xdist worker; serially the suite runs about 30 minutes.
       env: |
-        PYTEST_ADDOPTS=-n auto --dist worksteal -v --durations=0 --durations-min=0.01
+        PYTEST_ADDOPTS=-n auto --dist load --maxschedchunk=1 -v --durations=0 --durations-min=0.01
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -79,7 +79,7 @@ jobs:
       uv-sync-args: "--all-extras"
       # One PostgreSQL container per xdist worker; serially the suite runs about 30 minutes.
       env: |
-        PYTEST_ADDOPTS=-n auto --dist worksteal -v --durations=0 --durations-min=0.01
+        PYTEST_ADDOPTS=-n auto --dist load --maxschedchunk=1 -v --durations=0 --durations-min=0.01
         TEST_PG_NO_DURABILITY=1
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
