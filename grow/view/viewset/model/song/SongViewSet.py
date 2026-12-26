@@ -52,6 +52,7 @@ from grow.view.pagination.OptionalTotalPagination import (
     OptionalTotalPagination,
     next_cursor_link,
     wants_cursor,
+    wants_playable_first,
     wants_total,
 )
 from grow.view.pagination.song_cursor import SongCursor, cursor_ordering
@@ -174,6 +175,8 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
                 songs = SelectionSongSerializer.setup_queryset(filters.qs)
                 if wants_total(request):
                     self.paginator.precomputed_total = self._selection_total(request, filters)
+                if wants_playable_first(request):
+                    self.paginator.playable_part = lambda: self._playable_part(request)
                 page = self.paginate_queryset(songs)
                 data = SelectionSongSerializer(page, many=True, context=self.get_serializer_context()).data
                 response = self.get_paginated_response(data)
@@ -183,6 +186,12 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         except GenreGraphDataset.DoesNotExist:
             require_reference_graph()
             raise
+
+    def _playable_part(self, request):
+        filters = SelectionSongFilterSet(
+            data=request.query_params, queryset=self.get_queryset(), request=request, playable_part=True
+        )
+        return SelectionSongSerializer.setup_queryset(filters.qs)
 
     def _selection_total(self, request, filters: SelectionSongFilterSet) -> int:
         """The total of a `/selection/` listing: from `selection_total` when it applies, else a count of its own queryset.

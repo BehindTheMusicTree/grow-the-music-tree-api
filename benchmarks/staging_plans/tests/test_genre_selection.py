@@ -53,6 +53,19 @@ class RouteStatementTest(unittest.TestCase):
     def _page(self, path: str, anchor: UUID | None = None) -> str:
         return tool.route_statement(21354, path, "page", anchor, "true", "")
 
+    def test_playable_path_looks_ids_up_on_the_genre_column(self):
+        sql = self._page("playable")
+        self.assertIn('"grow_song"."track_id" = ANY(ARRAY(', sql)
+        self.assertIn('."genre_id" = ANY(ARRAY(', sql)
+
+    def test_api_path_of_a_playable_page_with_few_playable_songs(self):
+        tool.setup_django()
+        from grow.genre_graph.selection import SPARSE_PLAYABLE_MAX_SONGS
+
+        self.assertEqual(tool.route_api_path(100, "page", "true", playable=SPARSE_PLAYABLE_MAX_SONGS), "playable")
+        self.assertEqual(tool.route_api_path(100, "page", "true", playable=SPARSE_PLAYABLE_MAX_SONGS + 1), "array")
+        self.assertEqual(tool.route_api_path(100, "page", "none", playable=0), "array")
+
     def test_each_path_has_its_marker(self):
         array, probe, semi = (self._page(path) for path in ("array", "probe", "semi"))
         self.assertIn('"grow_song"."track_id" = ANY(ARRAY(', array)
