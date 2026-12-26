@@ -1,6 +1,6 @@
 """Measure a genre's song selection on staging, through each selection path.
 
-Manual tool, never run in CI. It reads the staging database through ``vps-read.sh db-query`` (read-only role,
+Manual tool: CI runs its unit tests, never a measurement. It reads the staging database through ``vps-read.sh db-query`` (read-only role,
 ``statement_timeout`` 30 s), so it needs the SSH alias set up in ``~/git/infrastructure``. It prints a Markdown
 table to stdout (progress goes to stderr) for a PR description or the performance plan::
 

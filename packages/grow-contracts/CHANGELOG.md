@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Breaking for a strict consumer: `region_map_graph` (version 2) adds the `district` kind and drops the `point` relation: a `city` takes `political` or `cultural` parents like any other region. A `district` needs a `city` or `district` among its parents, and only districts and cities may sit under a `city`. A `bbox` of zero width and height is a point drawing, any other box a surface.
 - Adds `PRUNING_LISTS`: `EXCLUSIVE_LISTS` plus `umbrella_non_stylistic_genres`, the lists whose items the pipeline drops from the genre trees. No schema change.
 - Adds the `places` schema (`places.json`, `identifier` and `placeId`) and `places_errors`: the places the pipeline accepts as genre origins, sent optionally with a region map import.
 - Breaking for a strict consumer: `curation_export` carries a new required list `genre_origins` (`item_id, place_id, reason`, keyed by `item_id` and `place_id`): the places where a genre was born, replacing its country of origin claims.
