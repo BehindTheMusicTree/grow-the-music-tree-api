@@ -3022,7 +3022,7 @@ export type CurationExport = {
     }>;
     entity_additions: Array<{
         entity_id: string;
-        entity_kind: 'cultural_region' | 'macro_region' | 'city' | 'admin_unit' | 'country' | '';
+        entity_kind: 'cultural_region' | 'macro_region' | 'city' | 'subdivision' | 'country' | '';
         reason: string;
     }>;
     iso_3166_qids: Array<unknown & {
@@ -3070,7 +3070,7 @@ export type CurationExport = {
         wikidata_id: string;
         start_year: string;
         end_year: string;
-        entity_kind: 'cultural_region' | 'macro_region' | 'city' | 'admin_unit' | 'country' | '';
+        entity_kind: 'cultural_region' | 'macro_region' | 'city' | 'subdivision' | 'country' | '';
         reason: string;
     }>;
     federated_state_overrides: Array<{

@@ -864,7 +864,7 @@
               "cultural_region",
               "macro_region",
               "city",
-              "admin_unit",
+              "subdivision",
               "country",
               ""
             ]
@@ -1174,7 +1174,7 @@
               "cultural_region",
               "macro_region",
               "city",
-              "admin_unit",
+              "subdivision",
               "country",
               ""
             ]

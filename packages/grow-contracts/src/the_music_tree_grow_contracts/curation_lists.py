@@ -66,8 +66,8 @@ COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
     "regional_overview_types": {"overview_type": ("current", "historical")},
     "genre_merges": {"operation": ("replace", "merge")},
     "region_overrides": {"region_id": ("americas", "europe", "africa", "asia", "oceania", "religions")},
-    "entity_additions": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
-    "entity_period_splits": {"entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")},
+    "entity_additions": {"entity_kind": ("cultural_region", "macro_region", "city", "subdivision", "country")},
+    "entity_period_splits": {"entity_kind": ("cultural_region", "macro_region", "city", "subdivision", "country")},
     ISO_3166_QIDS_LIST: {"decision": ("map", "unmapped")},
     REGION_PARENT_LIST: {"action": ("add", "remove")},
 }
@@ -371,9 +371,9 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("entity_id",),
         ("entity_id", "entity_kind", "reason"),
         "Wikidata items ingested as cultural entities although no bulk class covers them; a blank `entity_kind` "
-        "keeps them undrawn, `cultural_region` or `macro_region` makes them a map zone, `city` a point under its administrative unit, `admin_unit` a drawn administrative unit (a former region), "
+        "keeps them undrawn, `cultural_region` or `macro_region` makes them a map zone, `city` a point under its administrative unit, `subdivision` a drawn administrative unit (a former region), "
         "`country` a former state (civilization, colony) drawn from a historical source; dated by its time span. "
-        "`cultural_region` replaces a Wikidata type, as `admin_unit` and `country` do.",
+        "`cultural_region` replaces a Wikidata type, as `subdivision` and `country` do.",
     ),
     ISO_3166_QIDS_LIST: CurationList(
         "geohistory",
