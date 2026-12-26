@@ -432,10 +432,13 @@ class TestCase(AppTestCase):
         )
         city = self._create({"entity_id": "Q12345", "entity_kind": "city", "reason": "testing"}, "entity_additions")
         admin = self._create(
-            {"entity_id": "Q1173", "entity_kind": "admin_unit", "reason": "testing"}, "entity_additions"
+            {"entity_id": "Q1173", "entity_kind": "subdivision", "reason": "testing"}, "entity_additions"
         )
         former_state = self._create(
             {"entity_id": "Q11768", "entity_kind": "historical_country", "reason": "testing"}, "entity_additions"
+        )
+        old_name = self._create(
+            {"entity_id": "Q1174", "entity_kind": "admin_unit", "reason": "testing"}, "entity_additions"
         )
         country = self._create(
             {"entity_id": "Q207353", "entity_kind": "country", "reason": "testing"}, "entity_additions"
@@ -445,10 +448,11 @@ class TestCase(AppTestCase):
         )
 
         assert former_state.status_code == status.HTTP_400_BAD_REQUEST
+        assert old_name.status_code == status.HTTP_400_BAD_REQUEST
         assert country.status_code == status.HTTP_201_CREATED
         assert country.json()["row"]["entity_kind"] == "country"
         assert admin.status_code == status.HTTP_201_CREATED
-        assert admin.json()["row"]["entity_kind"] == "admin_unit"
+        assert admin.json()["row"]["entity_kind"] == "subdivision"
         assert city.status_code == status.HTTP_201_CREATED
         assert city.json()["row"]["entity_kind"] == "city"
         assert blank.status_code == status.HTTP_201_CREATED
