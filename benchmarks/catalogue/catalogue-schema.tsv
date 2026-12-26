@@ -239,6 +239,12 @@ grow_genre_edge_rule|target_item_id|character varying|NO
 grow_genre_edge_rule|action|character varying|NO
 grow_genre_edge_rule|reason|text|NO
 grow_genre_edge_rule|decision_id|character varying|NO
+grow_genre_edition|number|integer|NO
+grow_genre_edition|rules_version|character varying|NO
+grow_genre_edition|published_on|timestamp with time zone|NO
+grow_genre_edition|changeset_id|uuid|NO
+grow_genre_edition|content_id|character varying|NO
+grow_genre_edition|region_edition_id|integer|NO
 grow_genre_essential_songs|id|bigint|NO
 grow_genre_essential_songs|genre_id|uuid|NO
 grow_genre_essential_songs|song_id|uuid|NO
@@ -358,6 +364,35 @@ grow_play|created_on|timestamp with time zone|NO
 grow_play|updated_on|timestamp with time zone|YES
 grow_play|object_pk|uuid|NO
 grow_play|content_type_id|integer|NO
+grow_reference_changeset|uuid|uuid|NO
+grow_reference_changeset|reason|text|NO
+grow_reference_changeset|status|character varying|NO
+grow_reference_changeset|origin|character varying|NO
+grow_reference_changeset|created_on|timestamp with time zone|NO
+grow_reference_changeset|author_id|integer|YES
+grow_reference_changeset|published_by_id|integer|YES
+grow_reference_changeset|reverts_id|uuid|YES
+grow_reference_changeset|base_genre_edition_id|integer|YES
+grow_reference_changeset|base_region_edition_id|integer|YES
+grow_reference_content|sha256|character varying|NO
+grow_reference_content|body|bytea|NO
+grow_reference_content|size|bigint|NO
+grow_reference_ownership|domain|character varying|NO
+grow_reference_ownership|owner|character varying|NO
+grow_reference_revision|id|bigint|NO
+grow_reference_revision|object_type|character varying|NO
+grow_reference_revision|object_id|character varying|NO
+grow_reference_revision|before|jsonb|YES
+grow_reference_revision|after|jsonb|NO
+grow_reference_revision|changeset_id|uuid|NO
+grow_reference_state|id|smallint|NO
+grow_reference_state|current_genre_id|integer|YES
+grow_reference_state|current_region_id|integer|YES
+grow_region_edition|number|integer|NO
+grow_region_edition|rules_version|character varying|NO
+grow_region_edition|published_on|timestamp with time zone|NO
+grow_region_edition|changeset_id|uuid|NO
+grow_region_edition|content_id|character varying|NO
 grow_region_map_file|sha256|character varying|NO
 grow_region_map_file|body|bytea|NO
 grow_region_map_file|size|integer|NO
