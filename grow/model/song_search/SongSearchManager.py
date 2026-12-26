@@ -35,7 +35,8 @@ TIER_MATCHES = (
 TOP_RANK_MIN = 1500
 TOP_BAND = f"(playable OR rank_score >= {TOP_RANK_MIN})"
 BAND_MATCHES_MAX = 2000
-# Without it, the bitmap scans of the word tier read cold heap pages one by one.
+# Without it, the bitmap scans of the word tier read cold heap pages one by one. Left alone where the server has it at 0,
+# the only value platforms without `posix_fadvise` (macOS) accept.
 IO_CONCURRENCY = 200
 
 _COLUMNS = "track_id, rank_score, has_genre, playable"
@@ -79,7 +80,8 @@ class SongSearchManager(models.Manager["SongSearch"]):
             deadline = time.monotonic() + STATEMENT_TIMEOUT_MS / 1000
             cursor.execute(
                 f"""SELECT set_config('statement_timeout', %s, true),
-                    set_config('effective_io_concurrency', %s, true),
+                    CASE WHEN current_setting('effective_io_concurrency') <> '0'
+                        THEN set_config('effective_io_concurrency', %s, true) END,
                     coalesce((SELECT ready FROM grow_song_search_state WHERE id = 1), false), {words("%s")}""",
                 [str(STATEMENT_TIMEOUT_MS), str(IO_CONCURRENCY), query],
             )
@@ -151,8 +153,9 @@ class SongSearchManager(models.Manager["SongSearch"]):
         )
         band_size = next(count for track_id, count in rows if track_id is None)
         if band_size > BAND_MATCHES_MAX:
-            where = f"{WORD_MATCH}{filters}" + (f" AND {probe.format(row=TABLE)}" if probe else "")
-            return run(f"SELECT track_id FROM {TABLE} WHERE {where} {_ORDER} LIMIT %(limit)s")
+            # Postgres may walk the rank index or sort a GIN read (the partial one, with `playable`): either way the
+            # probe stops at `limit`.
+            return run(self._sorted(f"SELECT {_COLUMNS} FROM {TABLE} WHERE {WORD_MATCH}", filters, probe))
         matches = [row for row in rows if row[0] is not None]
         if playable or len(matches) >= params["limit"]:
             return matches

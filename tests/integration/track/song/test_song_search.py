@@ -339,17 +339,26 @@ class TestSongSearch(AppTestCase):
         with patch("grow.model.song_search.SongSearchManager.BAND_MATCHES_MAX", 1):
             statements = self.tier_statements("numb", limit=5)
 
-        assert statements[-1].startswith("SELECT track_id FROM grow_song_search WHERE document @@")
+        assert statements[-1].startswith("SELECT track_id FROM (SELECT")
+        assert "WHERE document @@" in statements[-1]
 
     def test_playable_is_probed_on_the_sorted_matches_only(self):
-        self.song("Numb")
+        self.song("Encore", "Numb Band")
+        self.song("Outro", "Numb Band")
         rebuild_song_search()
 
-        with CaptureQueriesContext(connection) as queries:
-            SongSearch.objects.search("numb", limit=1, playable=True)
-        (statement,) = [q["sql"] for q in queries if "FROM grow_song s " in q["sql"]]
+        # Within the bound of the best ranked matches, then over it.
+        for bound in (BAND_MATCHES_MAX, 1):
+            with (
+                patch("grow.model.song_search.SongSearchManager.BAND_MATCHES_MAX", bound),
+                CaptureQueriesContext(connection) as queries,
+            ):
+                SongSearch.objects.search("numb", limit=1, playable=True)
+            probed = [q["sql"] for q in queries if "FROM grow_song s " in q["sql"]]
 
-        assert statement.index("OFFSET 0) ranked") < statement.index("FROM grow_song s ")
+            assert probed
+            for statement in probed:
+                assert statement.index("OFFSET 0) ranked") < statement.index("FROM grow_song s "), (bound, statement)
 
     def test_tiers_share_one_timeout_budget(self):
         self.song("Numb")
