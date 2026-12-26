@@ -10,7 +10,7 @@ import * as z from 'zod';
 export const zSourceDifferences = z.object({
     objectType: z.enum(['place']),
     differences: z.array(z.object({
-        objectId: z.string().max(255).regex(/^\S+$/),
+        objectId: z.string().max(255).regex(/^(?:\S+(?![\s\S]))$/),
         objectLabel: z.string().nullable(),
         objectKind: z.string().nullable(),
         field: z.enum([
@@ -23,7 +23,7 @@ export const zSourceDifferences = z.object({
             'existence',
             'id'
         ]),
-        source: z.string().max(64).regex(/^[a-z][a-z0-9_]*$/),
+        source: z.string().max(64).regex(/^(?:[a-z][a-z0-9_]*(?![\s\S]))$/),
         sourceValue: z.string().nullable(),
         suggestedValue: z.string().nullable(),
         referenceValue: z.string().nullable(),

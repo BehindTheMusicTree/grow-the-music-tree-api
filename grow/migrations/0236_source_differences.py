@@ -39,7 +39,6 @@ class Migration(migrations.Migration):
             ],
             options={
                 'db_table': 'grow_source_difference',
-                'constraints': [models.UniqueConstraint(fields=('report', 'object_id', 'field', 'source', 'source_value'), name='source_difference_unique', nulls_distinct=False)],
             },
         ),
     ]

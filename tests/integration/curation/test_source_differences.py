@@ -1,13 +1,20 @@
+import json
+import secrets
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
+import pytest
 from django.conf import settings
+from django.db import OperationalError, connection, transaction
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.curation.SourceDifference import SourceDifference
+from grow.model.curation.SourceDifferenceReport import SourceDifferenceReport
 from grow.model.import_run.ImportRun import ImportRun
+from grow.view.source_difference import AppPagination
 from tests.integration.permission.test_google_id_token_auth import VERIFY, VIEWER_CLAIMS
 from tests.utils.AppTestCase import AppTestCase
 
@@ -87,6 +94,21 @@ class TestSourceDifferences(AppTestCase):
         assert self.pipeline.post(self.url, [], format="json").status_code == status.HTTP_400_BAD_REQUEST
         assert list(SourceDifference.objects.values_list("reference_value", flat=True)) == ["1983"]
 
+    def test_an_unstorable_string_is_refused_and_a_long_value_kept(self):
+        self._report(_difference())
+        for value in ("a\x00b", "\ud800"):
+            # `json.dumps` escapes the surrogate, which the test client's renderer cannot encode.
+            document = {"objectType": "place", "differences": [_difference(sourceValue=value)]}
+            response = self.pipeline.post(self.url, json.dumps(document), content_type="application/json")
+
+            assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        assert self._read()["report"]["count"] == 1
+
+        # Incompressible and longer than a B-tree entry can be.
+        long_value = secrets.token_hex(8000)
+        assert self._report(_difference(sourceValue=long_value)).status_code == status.HTTP_200_OK
+        assert self._read()["results"][0]["sourceValue"] == long_value
+
     def test_filters_and_pagination(self):
         self._report(
             _difference(),
@@ -123,3 +145,37 @@ class TestSourceDifferences(AppTestCase):
 
         assert not CurationReviewItem.objects.exists()
         assert not ImportRun.objects.exists()
+
+
+def _lock_report_from_another_connection() -> None:
+    try:
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("SET LOCAL lock_timeout = '200ms'")
+            SourceDifferenceReport.objects.select_for_update().get(pk="place")
+    finally:
+        connection.close()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_report_cannot_replace_the_one_being_read():
+    pipeline = APIClient()
+    pipeline.credentials(HTTP_X_API_KEY=settings.PIPELINE_API_KEY)
+    url = reverse("curation-source-differences")
+    pipeline.post(url, {"objectType": "place", "differences": [_difference()]}, format="json")
+    paginate = AppPagination.paginate_queryset
+
+    def paginate_while_another_report_arrives(*args, **kwargs):
+        with ThreadPoolExecutor(1) as executor, pytest.raises(OperationalError, match="lock timeout"):
+            executor.submit(_lock_report_from_another_connection).result()
+        return paginate(*args, **kwargs)
+
+    admin = APIClient()
+    with (
+        patch.object(AppPagination, "paginate_queryset", paginate_while_another_report_arrives),
+        patch("grow.view.permission.IsAdmin.IsAdmin.has_permission", return_value=True),
+    ):
+        response = admin.get(url, {"object_type": "place"})
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["report"]["count"] == 1

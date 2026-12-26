@@ -99,7 +99,7 @@ class SourceDifferencesView(CurationView):
         object_type = params.get("object_type")
         if object_type not in OBJECT_TYPES:
             raise ValidationError({"object_type": f"Must be one of {', '.join(OBJECT_TYPES)}"})
-        queryset = SourceDifference.objects.filter(report_id=object_type)
+        queryset = SourceDifference.objects.all()
         if "field" in params:
             if params["field"] not in FIELDS:
                 raise ValidationError({"field": f"Must be one of {', '.join(FIELDS)}"})
@@ -107,12 +107,18 @@ class SourceDifferencesView(CurationView):
         if "source" in params:
             queryset = queryset.filter(source=params["source"])
         paginator = AppPagination()
-        page = paginator.paginate_queryset(
-            queryset.order_by("field", "object_label", "object_id", "source", "source_value", "pk"),
-            request,
-            view=self,
-        )
-        response = paginator.get_paginated_response(SourceDifferenceSerializer(page, many=True).data)
-        report = SourceDifferenceReport.objects.filter(pk=object_type).first()
+        with transaction.atomic():
+            # The lock a report takes: the count, the rows and the report come from the same one.
+            report = SourceDifferenceReport.objects.select_for_update().filter(pk=object_type).first()
+            page = paginator.paginate_queryset(
+                queryset.filter(report=report).order_by(
+                    "field", "object_label", "object_id", "source", "source_value", "pk"
+                )
+                if report
+                else queryset.none(),
+                request,
+                view=self,
+            )
+            response = paginator.get_paginated_response(SourceDifferenceSerializer(page, many=True).data)
         response.data["report"] = report and {"reported_on": report.reported_on, "count": report.count}
         return response

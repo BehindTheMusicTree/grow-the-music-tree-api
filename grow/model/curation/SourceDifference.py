@@ -2,7 +2,9 @@ from django.db import models
 
 
 class SourceDifference(models.Model):
-    """One difference of the last report, see the `source_differences` contract. Reports are replaced, never kept."""
+    """One difference of the last report, see the `source_differences` contract. Reports are replaced, never kept.
+
+    Uniqueness is checked by the contract, not by an index: `source_value` is unbounded."""
 
     report = models.ForeignKey("grow.SourceDifferenceReport", on_delete=models.CASCADE, related_name="differences")
     object_id = models.CharField(max_length=255)
@@ -17,10 +19,3 @@ class SourceDifference(models.Model):
 
     class Meta:
         db_table = "grow_source_difference"
-        constraints = [
-            models.UniqueConstraint(
-                fields=["report", "object_id", "field", "source", "source_value"],
-                nulls_distinct=False,
-                name="source_difference_unique",
-            )
-        ]

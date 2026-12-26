@@ -14064,7 +14064,7 @@ components:
             properties:
               objectId:
                 type: string
-                pattern: ^\S+$
+                pattern: ^(?:\S+(?![\s\S]))$
                 maxLength: 255
                 description: Identifier of the object, e.g. `Q183`, `Q183@1871` or
                   a Glottocode.
@@ -14094,7 +14094,7 @@ components:
                   null, the member in `referenceValue`).'
               source:
                 type: string
-                pattern: ^[a-z][a-z0-9_]*$
+                pattern: ^(?:[a-z][a-z0-9_]*(?![\s\S]))$
                 maxLength: 64
               sourceValue:
                 type:
