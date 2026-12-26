@@ -1,6 +1,6 @@
 """Changesets and the immutable editions they publish.
 
-Published rows are protected by the triggers of migration 0234.
+Published rows are protected by the triggers of migration 0235.
 """
 
 from uuid import uuid7

@@ -7,8 +7,8 @@ from tests.integration.reference import fakes
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
-BEFORE = [("grow", "0233_curation_entity_kind_subdivision")]
-AFTER = [("grow", "0234_reference_editions")]
+BEFORE = [("grow", "0234_song_search_top_band_indexes")]
+AFTER = [("grow", "0235_reference_editions")]
 
 
 def migrate(targets):

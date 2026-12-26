@@ -64,7 +64,7 @@ def refuse_to_drop_editions(apps, schema_editor):
     alias = schema_editor.connection.alias
     for model in ("RegionEdition", "GenreEdition"):
         if apps.get_model("grow", model).objects.using(alias).exists():
-            raise RuntimeError("Reversing 0234 would destroy published reference editions")
+            raise RuntimeError("Reversing 0235 would destroy published reference editions")
 
 
 def create_singletons(apps, schema_editor):
@@ -78,7 +78,7 @@ def create_singletons(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0233_curation_entity_kind_subdivision"),
+        ("grow", "0234_song_search_top_band_indexes"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
