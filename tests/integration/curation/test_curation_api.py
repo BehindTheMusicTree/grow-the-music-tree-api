@@ -841,7 +841,7 @@ class TestCase(AppTestCase):
         declare = CurationEntry.objects.create(
             list_name="genre_additions",
             key="LOCAL:x",
-            values={"item_id": "LOCAL:x", "is_overview": True, "label": "X", **PROVENANCE},
+            values={"item_id": "LOCAL:x", "is_overview": False, "label": "X", **PROVENANCE},
             reason="testing",
         )
         assert self._edge("Q1", "LOCAL:x").status_code == status.HTTP_201_CREATED
