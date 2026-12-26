@@ -29,6 +29,12 @@ def _key(list_name: str, row: dict[str, str]) -> tuple[str, ...]:
     return tuple(row[c] for c in CURATION_LISTS[list_name].key)
 
 
+def _write_header_only_lists(directory: Path) -> None:
+    for list_name, spec in CURATION_LISTS.items():
+        (directory / f"{list_name}.csv").write_text(",".join(spec.columns) + "\n", encoding="utf-8")
+    (directory / "genre_edges.csv").write_text(",".join(EDGE_COLUMNS) + "\n", encoding="utf-8")
+
+
 class TestCase(AppTestCase):
     def test_seed_csv_headers_match_registry(self):
         for list_name, curation_list in CURATION_LISTS.items():
@@ -46,7 +52,9 @@ class TestCase(AppTestCase):
     def test_import_command_then_idempotent_upsert(self):
         total = CurationEntry.objects.count() + GenreEdgeRule.objects.count()
         # Migrated edges carry the decision ids of their former entries; the seed CSV carries its own.
-        call_command("import_curation_csvs", str(SEED_DIR), stdout=StringIO())
+        first = StringIO()
+        call_command("import_curation_csvs", str(SEED_DIR), stdout=first)
+        assert first.getvalue().startswith("0 created, ")
         out = StringIO()
 
         call_command("import_curation_csvs", str(SEED_DIR), stdout=out)
@@ -56,13 +64,15 @@ class TestCase(AppTestCase):
 
     def test_import_command_changed_row_then_updated_with_history(self):
         entry = CurationEntry.objects.filter(list_name="theme_genres").first()
-        # Migrated edges carry the decision ids of their former entries; the seed CSV carries its own.
-        call_command("import_curation_csvs", str(SEED_DIR), stdout=StringIO())
         old_updated_on = entry.updated_on
         CurationEntry.objects.filter(pk=entry.pk).update(reason="stale reason")
         out = StringIO()
 
-        call_command("import_curation_csvs", str(SEED_DIR), stdout=out)
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d)
+            _write_header_only_lists(directory)
+            shutil.copy(SEED_DIR / "theme_genres.csv", directory)
+            call_command("import_curation_csvs", str(directory), stdout=out)
 
         assert out.getvalue().strip().startswith("0 created, 1 updated, ")
         entry.refresh_from_db()
@@ -121,9 +131,7 @@ class TestCase(AppTestCase):
         CurationEntry.objects.upsert(name, {"alias_qid": "Q1", "canonical_qid": "Q2", "reason": "Same place"})
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)
-            for list_name, spec in CURATION_LISTS.items():
-                (directory / f"{list_name}.csv").write_text(",".join(spec.columns) + "\n", encoding="utf-8")
-            (directory / "genre_edges.csv").write_text(",".join(EDGE_COLUMNS) + "\n", encoding="utf-8")
+            _write_header_only_lists(directory)
             file = directory / f"{name}.csv"
             header = "alias_qid,canonical_qid,reason\n"
             file.write_text(header + "Q2,Q3,r\nQ2,Q3,r\n", encoding="utf-8")
@@ -144,8 +152,7 @@ class TestCase(AppTestCase):
     def test_b13_missing_list_file_then_error_without_substitution(self):
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)
-            for path in SEED_DIR.glob("*.csv"):
-                shutil.copy(path, directory)
+            _write_header_only_lists(directory)
             (directory / "genre_edges.csv").unlink()
 
             try:
@@ -154,10 +161,3 @@ class TestCase(AppTestCase):
                 assert "genre_edges" in str(e)
             else:
                 raise AssertionError("expected CommandError")
-
-    def test_header_only_graph_lists_then_import_ok(self):
-        out = StringIO()
-
-        call_command("import_curation_csvs", str(SEED_DIR), stdout=out)
-
-        assert "0 created" in out.getvalue()

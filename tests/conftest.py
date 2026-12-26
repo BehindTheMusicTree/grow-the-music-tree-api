@@ -16,7 +16,9 @@ from tests.utils.song_graph import reset_extra_parents, reset_song_genres
 @pytest.fixture(scope="session")
 def postgres_container():
     """One PostgreSQL 16 server per test session, like prod, staging and perf."""
-    with PostgresContainer("postgres:16-alpine", driver=None) as container:
+    # The database is thrown away with the session, so nothing needs to survive a crash.
+    durability_off = "postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off"
+    with PostgresContainer("postgres:16-alpine", driver=None).with_command(durability_off) as container:
         yield container
 
 
