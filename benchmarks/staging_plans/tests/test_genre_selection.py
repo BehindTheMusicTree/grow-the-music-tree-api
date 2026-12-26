@@ -167,6 +167,16 @@ class MainTest(unittest.TestCase):
         self.assertIn("country unknown", lines[0])
         self.assertTrue(queries[-1].startswith("SET LOCAL jit = off; EXPLAIN (ANALYZE, BUFFERS) "))
 
+    def test_selection_route_names_the_playable_api_path_without_measuring_it(self):
+        args = ["--route", "selection", "--nodes", "21354", "--paths", "probe", "--parts", "true", "--runs", "1"]
+        lines, _ = self._main(
+            [*args, "--statements", "page"],
+            _completed(stdout="size\n426000\n"),
+            _completed(stdout="size\n269\n"),
+            _completed(stdout="Execution Time: 500.0 ms\n"),
+        )
+        self.assertEqual(lines[-1], "| 21354 | >300,000 | playable | probe | page | - | playable | 500 |")
+
     def test_list_route_refuses_the_probe(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             tool.parse_args(["--paths", "probe"])
