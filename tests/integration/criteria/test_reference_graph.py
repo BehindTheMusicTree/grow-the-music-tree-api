@@ -1858,6 +1858,27 @@ def test_overview_transfer_orders_essential_songs_on_a_wikidata_target(payload):
     assert _essential(SOURCE) == []
 
 
+def test_overview_transfer_moves_a_nested_overview_onto_a_target_not_imported_yet():
+    CurationEntry.objects.filter().delete()
+    GenreEdgeRule.objects.filter().delete()
+    source, target, parent = "Q900101", "Q900102", "Q900103"
+    for item_id in (source, parent):
+        CurationEntry.objects.create(
+            list_name="regional_overview_types",
+            key=item_id,
+            values={"decision_id": f"o-{item_id}", "decision_source": "gold", "overview_type": "current"},
+            reason="test",
+        )
+    GenreEdgeRule.objects.create(
+        relation="classification", item_id=source, target_item_id=parent, action="assert", reason="test"
+    )
+
+    with transaction.atomic():
+        apply_overview_transfers({source: target}, {target: "Music of Reggae"})
+
+    assert GenreEdgeRule.objects.get().item_id == target
+
+
 def test_overview_transfer_refuses_an_edge_the_rule_set_rejects():
     CurationEntry.objects.filter().delete()
     GenreEdgeRule.objects.filter().delete()

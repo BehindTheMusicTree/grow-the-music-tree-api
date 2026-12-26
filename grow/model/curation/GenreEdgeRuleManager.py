@@ -68,8 +68,8 @@ class GenreEdgeRuleManager(StandardResourceManager):
     def update_instance(
         self, instance: GenreEdgeRule, actor: Any = None, *, keep_overview_placement: bool = False, **kwargs
     ) -> GenreEdgeRule:
-        """`keep_overview_placement` lets an internal write rewrite a stored genre -> overview assert, never create one."""
-        from grow.curation.edges import is_overview_placement
+        """`keep_overview_placement` lets an internal write rewrite a stored assert under an overview, never create one."""
+        from grow.curation.edges import keeps_overview_placement
 
         self._lock()
         if not kwargs.get("decision_id"):
@@ -81,10 +81,7 @@ class GenreEdgeRuleManager(StandardResourceManager):
         self._check_rule_set(
             candidate.relation, candidate.item_id, candidate.target_item_id, candidate.action, instance.pk
         )
-        if not (
-            keep_overview_placement
-            and is_overview_placement(instance.relation, instance.item_id, instance.target_item_id, instance.action)
-        ):
+        if not (keep_overview_placement and keeps_overview_placement(instance, candidate.item_id)):
             self._check_overview_placement(
                 candidate.relation, candidate.item_id, candidate.target_item_id, candidate.action
             )

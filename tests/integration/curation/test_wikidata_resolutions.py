@@ -150,6 +150,17 @@ class TestWikidataResolutions(AppTestCase):
         rule.refresh_from_db()
         assert rule.target_item_id == NEW
 
+    def test_remap_nested_overview_onto_an_unknown_id_then_rewritten(self):
+        for item_id in ("Q999999040", OLD):
+            self._overview(item_id)
+        rule = self._stored_overview_parent(OLD, "Q999999040")
+
+        response = self._report([{"rule_id": str(rule.uuid), "column": "item_id", "from": OLD, "to": NEW}])
+
+        assert response.json() == {"remappedCount": 1, "reviewCount": 0}, response.content
+        rule.refresh_from_db()
+        assert rule.item_id == NEW
+
     def test_remap_genre_parent_onto_overview_then_review_item(self):
         self._overview(NEW)
         rule = self._stored_overview_parent("Q999999040", OLD)
