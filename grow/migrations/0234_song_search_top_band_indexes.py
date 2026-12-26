@@ -30,7 +30,7 @@ class Migration(migrations.Migration):
     atomic = False
 
     dependencies = [
-        ("grow", "0232_song_search_title_rank_index"),
+        ("grow", "0233_curation_entity_kind_subdivision"),
     ]
 
     operations = [migrations.RunPython(_forwards, _backwards)]

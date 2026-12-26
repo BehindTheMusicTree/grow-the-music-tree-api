@@ -29,7 +29,7 @@ TIER_MATCHES = (
     WORD_MATCH,
 )
 
-# The best ranked songs, indexed apart (`grow_song_search_top_gin`, migration 0233: the predicates must match). The word
+# The best ranked songs, indexed apart (`grow_song_search_top_gin`, migration 0234: the predicates must match). The word
 # tier reads a word's matches among them first: a rare word has few, which makes reading all its matches cheap, while a
 # word with more than the bound has enough of them to walk the rank index.
 TOP_RANK_MIN = 1500
