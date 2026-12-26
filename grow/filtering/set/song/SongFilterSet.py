@@ -204,9 +204,11 @@ SongFilterSet.base_filters[Fields.FROM] = UUIDFilter(method="filter_from")
 class SelectionSongFilterSet(SongFilterSet):
     genre = CharFilter(method="filter_genre", required=True)
 
-    def __init__(self, *args, counting: bool = False, **kwargs):
+    def __init__(self, *args, counting: bool = False, playable_part: bool = False, **kwargs):
+        """``playable_part``: the queryset serves the playable part of a `playable_first` page."""
         super().__init__(*args, **kwargs)
         self._counting = counting
+        self._playable_part = playable_part
 
     def filter_genre(self, queryset: QuerySet[Song], name: str, value: str) -> QuerySet[Song]:
         genre = parse_genre(value)
@@ -225,6 +227,8 @@ class SelectionSongFilterSet(SongFilterSet):
             subgenres=self.data.get("subgenres"),
             # `/selection/` always pages by cursor: without an ordering (nor an artist, which implies one), by pk.
             pk_page=not self._counting and not cursor_ordering(self.data),
+            playable_only=self._playable_part or self.form.cleaned_data.get("playable") is True,
+            country=viewer_country(self.request),
         )
 
 
