@@ -201,6 +201,18 @@ def test_district_needs_an_urban_parent_but_not_only_urban_parents(parents, erro
     assert _errors(graph) == errors
 
 
+@pytest.mark.parametrize(
+    ("parent_id", "error"),
+    [
+        ("NYCX", "BK.parents[0]: parent 'NYCX' is not a region"),
+        ("BK", "BK.parents[0]: must not be its own parent"),
+    ],
+)
+def test_district_with_a_broken_link_reports_only_that_link(parent_id, error):
+    graph = _urban_graph(_region("BK", "district", parents=[_parent(parent_id), _parent("NY")]))
+    assert _errors(graph) == [error]
+
+
 def test_district_may_sit_under_a_district():
     graph = _urban_graph(
         _region("BK", "district", parents=[_parent("NYC"), _parent("NY")]),

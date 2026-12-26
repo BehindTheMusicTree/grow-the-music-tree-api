@@ -151,12 +151,17 @@ def _check_edges(nodes: dict[str, dict[str, Any]], report: Report) -> list[_Edge
                 report(region_id, field, f"effective interval [{_year(start)}, {_year(end)}) to {parent_id} is empty")
                 continue
             edges.append(_Edge(region_id, field, parent_id, relation, start, end))
-        if kind == DISTRICT and not any(
-            parent["id"] != region_id and parent["id"] in nodes and nodes[parent["id"]]["kind"] in URBAN_KINDS
-            for parent in region["parents"]
-        ):
+        if kind == DISTRICT and _lacks_urban_parent(region, nodes):
             report(region_id, "parents", "a district needs a city or a district among its parents")
     return edges
+
+
+def _lacks_urban_parent(region: dict[str, Any], nodes: dict[str, dict[str, Any]]) -> bool:
+    """Undecided, so False, while a link is broken: its own error must come first, the importer showing only one."""
+    parent_ids = [parent["id"] for parent in region["parents"]]
+    if any(parent_id == region["id"] or (parent_id != WORLD and parent_id not in nodes) for parent_id in parent_ids):
+        return False
+    return not any(parent_id != WORLD and nodes[parent_id]["kind"] in URBAN_KINDS for parent_id in parent_ids)
 
 
 def parent_coverage_gaps(
