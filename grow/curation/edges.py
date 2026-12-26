@@ -127,7 +127,7 @@ def overview_placement_error(relation: str, item_id: str, target_item_id: str, a
     """Why a manual classification assert under a known overview is refused, if any.
 
     A target of unknown kind (not imported yet) passes, as in the other kind checks."""
-    from grow.curation.rule_set import known_kinds
+    from grow.curation.rule_set import LOCAL_PREFIX, known_kinds
 
     if relation != Relation.CLASSIFICATION or action != Action.ASSERT:
         return None
@@ -135,10 +135,9 @@ def overview_placement_error(relation: str, item_id: str, target_item_id: str, a
     if kinds.get(target_item_id) != "overview":
         return None
     if kinds.get(item_id) == "overview":
-        return (
-            "An overview is not classified under another overview by hand: pin it to its place in "
-            "tradition_placement_overrides or correct the place hierarchy (#992)"
-        )
+        # `tradition_placement_overrides` only takes Wikidata ids.
+        pin = "" if item_id.startswith(LOCAL_PREFIX) else "pin it to its place in tradition_placement_overrides or "
+        return f"An overview is not classified under another overview by hand: {pin}correct the place hierarchy (#992)"
     return GENRE_UNDER_OVERVIEW_CLOSED
 
 

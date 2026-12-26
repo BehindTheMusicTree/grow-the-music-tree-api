@@ -754,7 +754,8 @@ paths:
         '400':
           description: 'The rule is refused. A classification assert under an overview
             cannot be created or edited: anchor a genre in `place_anchorings`; pin
-            an overview in `tradition_placement_overrides` or correct the place hierarchy.'
+            a Wikidata overview in `tradition_placement_overrides` or correct the
+            place hierarchy.'
         '503':
           description: Curation temporarily busy; retry shortly.
   /v1/curation/edges/{uuid}/:
@@ -814,7 +815,8 @@ paths:
         '400':
           description: 'The rule is refused. A classification assert under an overview
             cannot be created or edited: anchor a genre in `place_anchorings`; pin
-            an overview in `tradition_placement_overrides` or correct the place hierarchy.'
+            a Wikidata overview in `tradition_placement_overrides` or correct the
+            place hierarchy.'
         '503':
           description: Curation temporarily busy; retry shortly.
     delete:

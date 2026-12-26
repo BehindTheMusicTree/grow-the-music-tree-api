@@ -9397,7 +9397,7 @@ export type V1CurationEdgesCreateData = {
 
 export type V1CurationEdgesCreateErrors = {
     /**
-     * The rule is refused. A classification assert under an overview cannot be created or edited: anchor a genre in `place_anchorings`; pin an overview in `tradition_placement_overrides` or correct the place hierarchy.
+     * The rule is refused. A classification assert under an overview cannot be created or edited: anchor a genre in `place_anchorings`; pin a Wikidata overview in `tradition_placement_overrides` or correct the place hierarchy.
      */
     400: unknown;
     /**
@@ -9463,7 +9463,7 @@ export type V1CurationEdgesPartialUpdateData = {
 
 export type V1CurationEdgesPartialUpdateErrors = {
     /**
-     * The rule is refused. A classification assert under an overview cannot be created or edited: anchor a genre in `place_anchorings`; pin an overview in `tradition_placement_overrides` or correct the place hierarchy.
+     * The rule is refused. A classification assert under an overview cannot be created or edited: anchor a genre in `place_anchorings`; pin a Wikidata overview in `tradition_placement_overrides` or correct the place hierarchy.
      */
     400: unknown;
     /**

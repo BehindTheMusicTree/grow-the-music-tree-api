@@ -266,6 +266,18 @@ class TestEdgeKindRules(AppTestCase):
         prohibited = self._post(**edge, action="prohibit")
         assert prohibited.status_code == status.HTTP_201_CREATED, prohibited.content
 
+    def test_post_local_overview_under_an_overview_then_no_pin_advice(self):
+        local = "LOCAL:andean-music"
+        self._overview(self.OV)
+        self._overview(local)
+
+        response = self._post(relation="classification", itemId=local, targetItemId=self.OV, action="assert")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        message = response.json()["details"]["fieldErrors"]["targetItemId"][0]["message"]
+        assert "correct the place hierarchy" in message
+        assert "tradition_placement_overrides" not in message
+
     def test_patch_turning_a_rule_into_an_overview_parent_then_400(self):
         self._overview(self.OV)
         self._overview(self.OV2)
