@@ -12183,7 +12183,7 @@ components:
                 - cultural_region
                 - macro_region
                 - city
-                - admin_unit
+                - subdivision
                 - country
                 - ''
               reason:
@@ -12402,7 +12402,7 @@ components:
                 - cultural_region
                 - macro_region
                 - city
-                - admin_unit
+                - subdivision
                 - country
                 - ''
               reason:
