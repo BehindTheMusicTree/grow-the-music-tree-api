@@ -42,7 +42,9 @@ def _reject_genreless_selection(coverage, subgenres):
         raise ValidationError({"subgenres": "Genreless has no subgenres."})
 
 
-def select_genre_songs(songs, *, genre, coverage, subgenres, pk_page: bool = False):
+def select_genre_songs(
+    songs, *, genre, coverage, subgenres, pk_page: bool = False, playable_only: bool = False, country: str | None = None
+):
     if genre is None:
         require_reference_graph()
         _reject_genreless_selection(coverage, subgenres)
@@ -55,6 +57,8 @@ def select_genre_songs(songs, *, genre, coverage, subgenres, pk_page: bool = Fal
         subgenres=subgenres,
         use_legacy_size=False,
         pk_page=pk_page,
+        playable_only=playable_only,
+        country=country,
     )
 
 

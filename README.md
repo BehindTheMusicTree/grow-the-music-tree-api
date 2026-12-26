@@ -314,6 +314,18 @@ Past the threshold, `/selection/` pages in pk order probe each song's node inste
 
 Playable counts (the predecessors of a `from` anchor, and the live playable total) match `grow_song.genre_id` and read only the partial index `grow_song_playable_genre_idx`, so their cost follows the genre's playable songs, not its size (#956). Other counts keep the semi-join.
 
+Playable pages in the default order (`playable=true`, and the first part of `playable_first=true`) of a selection with at most `SPARSE_PLAYABLE_MAX_SONGS` (5,000) playable songs, whatever its size, read their ids from `grow_song_playable_genre_idx` instead of rejecting the unplayable songs one by one (#1014). The count comes from the projected selection counts, and each worker keeps it for up to 10 minutes per graph and membership revision; when they cannot be read and no count is kept, the page uses the other plan. Every entry of the selection is read, so past a few thousand the other plan wins. Staging, one first read each, unknown country, JIT off, new plan run first (`reads`: pages read outside PostgreSQL's cache):
+
+| songs | playable | new ms / reads | previous ms / reads |
+| ---: | ---: | ---: | ---: |
+| 9,222 | 128 | 569 / 193 | 12,997 / 7,667 |
+| 19,086 | 606 | 911 / 307 | 3,558 / 2,505 |
+| 17,852 | 1,647 | 446 / 437 | 835 / 701 |
+| 33,141 | 2,484 | 587 / 879 | 1,623 / 820 |
+| 64,187 | 4,004 | 215 / 180 | 332 / 159 |
+| 36,443 | 5,251 | 1,062 / 597 | 238 / 372 |
+| 202,786 | 25,999 | 3,174 / 2,288 | 199 / 1,175 |
+
 ## Data sources and licenses
 
 The code in this repository is licensed under Apache 2.0. The data served by the `/v1/*` endpoints is produced by `the-music-tree-pipelines` (a private repository) and keeps the license of its source:
