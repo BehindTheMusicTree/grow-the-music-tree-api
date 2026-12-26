@@ -407,7 +407,7 @@ def measure_selection(args: argparse.Namespace, vps: Vps) -> None:
     for node_id in args.nodes:
         size = scalar_size(vps.run(attribution_size_statement(node_id)), node_id)
         playable = None
-        if "playable" in args.paths:
+        if "page" in args.statements and "true" in args.parts:
             playable = scalar_size(vps.run(playable_size_statement(node_id)), node_id)
         for path, statement, anchor, part in _selection_cells(args):
             print(f"measuring node {node_id} {path} {statement} {anchor} {part}", file=sys.stderr)
