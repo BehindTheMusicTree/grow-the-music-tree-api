@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -22,11 +22,24 @@ STATEMENT_TIMEOUT_MS = 3000
 
 
 # Exact title, then title prefix, then every word as a prefix.
+WORD_MATCH = "document @@ to_tsquery('simple', %(tsquery)s)"
 TIER_MATCHES = (
     'title_key COLLATE "C" = %(folded)s',
     'title_key COLLATE "C" LIKE %(prefix)s',
-    "document @@ to_tsquery('simple', %(tsquery)s)",
+    WORD_MATCH,
 )
+
+# The best ranked songs, indexed apart (`grow_song_search_top_gin`, migration 0233: the predicates must match). The word
+# tier reads a word's matches among them first: a rare word has few, which makes reading all its matches cheap, while a
+# word with more than the bound has enough of them to walk the rank index.
+TOP_RANK_MIN = 1500
+TOP_BAND = f"(playable OR rank_score >= {TOP_RANK_MIN})"
+BAND_MATCHES_MAX = 2000
+# Without it, the bitmap scans of the word tier read cold heap pages one by one.
+IO_CONCURRENCY = 200
+
+_COLUMNS = "track_id, rank_score, has_genre, playable"
+_ORDER = "ORDER BY rank_score DESC, track_id"
 
 
 class GenreFilter(StrEnum):
@@ -66,16 +79,17 @@ class SongSearchManager(models.Manager["SongSearch"]):
             deadline = time.monotonic() + STATEMENT_TIMEOUT_MS / 1000
             cursor.execute(
                 f"""SELECT set_config('statement_timeout', %s, true),
+                    set_config('effective_io_concurrency', %s, true),
                     coalesce((SELECT ready FROM grow_song_search_state WHERE id = 1), false), {words("%s")}""",
-                [str(STATEMENT_TIMEOUT_MS), query],
+                [str(STATEMENT_TIMEOUT_MS), str(IO_CONCURRENCY), query],
             )
-            _, ready, folded = cursor.fetchone()
+            *_, ready, folded = cursor.fetchone()
             if not ready:
                 raise SongSearchUnavailable
             tokens = folded.split()[:QUERY_TOKENS_MAX]
             if not tokens:
                 return []
-            filters, params = self._filters(genre, playable, country)
+            filters, probe, params = self._filters(genre, playable, country)
             params.update(
                 folded=folded,
                 # `words` leaves only letters, digits and spaces, so no LIKE wildcard needs escaping.
@@ -83,41 +97,95 @@ class SongSearchManager(models.Manager["SongSearch"]):
                 tsquery=" & ".join(f"'{token}':*" for token in tokens),
                 limit=limit,
             )
-            # Best tier first; a song keeps the place of its first tier.
-            found: dict[uuid.UUID, None] = {}
-            for index, match in enumerate(TIER_MATCHES):
-                if index:
+            statements = 0
+
+            def run(sql: str) -> list[tuple]:
+                nonlocal statements
+                if statements:
                     # 0 would disable the timeout, so an exhausted budget leaves 1 ms.
                     remaining_ms = max(1, int((deadline - time.monotonic()) * 1000))
                     cursor.execute("SELECT set_config('statement_timeout', %s, true)", [str(remaining_ms)])
-                cursor.execute(
-                    f"SELECT track_id FROM {TABLE} WHERE {match}{filters}"
-                    " ORDER BY rank_score DESC, track_id LIMIT %(limit)s",
-                    params,
-                )
-                found.update(dict.fromkeys(row[0] for row in cursor.fetchall()))
+                statements += 1
+                cursor.execute(sql, params)
+                return cursor.fetchall()
+
+            # Best tier first; a song keeps the place of its first tier.
+            found: dict[uuid.UUID, None] = {}
+            for match in TIER_MATCHES:
+                if match == WORD_MATCH:
+                    rows = self._word_matches(run, filters, probe, params, playable)
+                else:
+                    rows = run(self._sorted(f"SELECT {_COLUMNS} FROM {TABLE} WHERE {match}", filters, probe))
+                found.update(dict.fromkeys(row[0] for row in rows))
                 if len(found) >= limit:
                     break
             track_ids = list(found)[:limit]
-            if index:
-                # The song fetch is not part of the match budget: don't leave it what remained before the last tier.
+            if statements > 1:
+                # The song fetch is not part of the match budget: don't leave it what remained before the last read.
                 cursor.execute("SELECT set_config('statement_timeout', %s, true)", [str(STATEMENT_TIMEOUT_MS)])
             songs = Song.objects.select_related("membership_genre").prefetch_related("artists").in_bulk(track_ids)
         return [songs[track_id] for track_id in track_ids if track_id in songs]
 
+    def _word_matches(
+        self,
+        run: Callable[[str], list[tuple]],
+        filters: str,
+        probe: str,
+        params: dict,
+        playable: bool | None,
+    ) -> list[tuple]:
+        """
+        The best `limit` songs holding every word. Postgres cannot estimate how many songs match a prefix, and walking
+        the rank index for a word with few of them, or with only low-ranked ones, reads the whole table.
+        """
+        # Playable songs only need the playable part of the band, and have then read all their matches.
+        band = "playable" if playable else TOP_BAND
+        params["band_bound"] = BAND_MATCHES_MAX + 1
+        # Below TOP_RANK_MIN, songs outside the band may outrank the playable ones inside it.
+        floor = "" if playable else f" AND rank_score >= {TOP_RANK_MIN}"
+        best = self._sorted("SELECT * FROM band", floor + filters, probe)
+        rows = run(
+            f"WITH band AS MATERIALIZED (SELECT {_COLUMNS} FROM {TABLE} WHERE {WORD_MATCH} AND {band}"
+            " LIMIT %(band_bound)s)"
+            f" SELECT NULL::uuid, count(*) FROM band UNION ALL SELECT found.track_id, NULL FROM ({best}) found"
+        )
+        band_size = next(count for track_id, count in rows if track_id is None)
+        if band_size > BAND_MATCHES_MAX:
+            where = f"{WORD_MATCH}{filters}" + (f" AND {probe.format(row=TABLE)}" if probe else "")
+            return run(f"SELECT track_id FROM {TABLE} WHERE {where} {_ORDER} LIMIT %(limit)s")
+        matches = [row for row in rows if row[0] is not None]
+        if playable or len(matches) >= params["limit"]:
+            return matches
+        every = self._sorted("SELECT * FROM matches", filters, probe)
+        return run(f"WITH matches AS MATERIALIZED (SELECT {_COLUMNS} FROM {TABLE} WHERE {WORD_MATCH}) {every}")
+
     @staticmethod
-    def _filters(genre: GenreFilter, playable: bool | None, country: str | None = None) -> tuple[str, dict]:
-        filters, params = "", {}
+    def _sorted(source: str, conditions: str, probe: str) -> str:
+        """
+        The first `limit` rows of `source` (a SELECT with a WHERE clause or none) by rank. The `playable` probe of
+        `grow_song` runs on the sorted rows, so it stops at `limit` instead of probing every match before the sort.
+        """
+        where = f"{source}{conditions}" if " WHERE " in source else f"{source} WHERE true{conditions}"
+        outer = f" WHERE {probe.format(row='ranked')}" if probe else ""
+        return f"SELECT track_id FROM ({where} {_ORDER} OFFSET 0) ranked{outer} LIMIT %(limit)s"
+
+    @staticmethod
+    def _filters(genre: GenreFilter, playable: bool | None, country: str | None = None) -> tuple[str, str, dict]:
+        """The conditions on projection columns, the `grow_song` probe (a `{row}` template) and their parameters."""
+        filters, probe, params = "", "", {}
         if genre == GenreFilter.WITH:
             filters += " AND has_genre"
         elif genre == GenreFilter.WITHOUT:
             filters += " AND NOT has_genre"
         if playable is not None:
             predicate, region_params = attemptable_sql(country)
-            filters += f" AND EXISTS (SELECT 1 FROM grow_song s WHERE s.track_id = {TABLE}.track_id AND ({predicate}) = %(playable)s)"
+            if playable:
+                # Attemptable implies the projection's region-independent `playable`, which the indexes can use.
+                filters += " AND playable"
+            probe = f"(SELECT ({predicate}) FROM grow_song s WHERE s.track_id = {{row}}.track_id) = %(playable)s"
             params.update(region_params)
             params["playable"] = playable
-        return filters, params
+        return filters, probe, params
 
     def refresh(self, track_ids: Iterable[uuid.UUID]) -> None:
         """Re-derives the given songs' rows after an ORM write; songs that no longer exist lose theirs."""
