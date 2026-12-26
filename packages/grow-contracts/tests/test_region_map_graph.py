@@ -102,6 +102,7 @@ def test_every_kind_round_trips_and_is_required():
         "subdivision",
         "cultural_region",
         "city",
+        "district",
     }
     for region in _fixture()["regions"]:
         broken = _fixture()
@@ -155,16 +156,71 @@ def test_world_takes_no_political_parent():
     assert _errors(graph) == ["M.parents[0]: the world only takes cultural parents, got political"]
 
 
-def test_point_relation_is_reserved_for_cities():
+def test_point_relation_is_rejected_by_the_schema():
     graph = _fixture()
-    _region_by_id(graph, "V")["parents"] = [_parent("M", "point")]
-    assert _errors(graph) == ["V.parents[0]: relation point is reserved for cities, not country"]
+    _region_by_id(graph, "P")["parents"][0]["relation"] = "point"
+    assert first_error("region_map_graph", graph) == (
+        "regions/4/parents/0/relation: 'point' is not one of ['political', 'cultural']"
+    )
 
 
-def test_city_takes_only_point_parents():
-    graph = _fixture()
-    _region_by_id(graph, "P")["parents"] = [_parent("C@1600", "point"), _parent("C@1713", "political")]
-    assert _errors(graph) == ["P.parents[1]: a city takes only point parents, got political"]
+@pytest.mark.parametrize("relation", ["political", "cultural"])
+def test_city_takes_either_relation_even_under_a_city(relation):
+    graph = _urban_graph(
+        _region("NYC2", "city", start=1624, parents=[_parent("NYC", relation)]),
+        _region("NYC3", "city", start=1624, parents=[_parent("NY", relation)]),
+    )
+    assert _errors(graph) == []
+
+
+def _urban_graph(*regions: dict) -> dict:
+    return _graph(
+        [
+            _region("M", "macro_region", parents=[_parent("world", "cultural")]),
+            _region("NY", "subdivision", parents=[_parent("M", "cultural")]),
+            _region("NYC", "city", start=1624, parents=[_parent("NY")]),
+            *regions,
+        ]
+    )
+
+
+NEEDS_URBAN_PARENT = "BK.parents: a district needs a city or a district among its parents"
+
+
+@pytest.mark.parametrize(
+    ("parents", "errors"),
+    [
+        (["NYC", "NY"], []),
+        (["NYC"], ["BK.parents: no parent covers [1600, 1624)"]),
+        (["NY"], [NEEDS_URBAN_PARENT]),
+        ([], [NEEDS_URBAN_PARENT, "BK.parents: no parent covers [1600, 2027)"]),
+    ],
+)
+def test_district_needs_an_urban_parent_but_not_only_urban_parents(parents, errors):
+    graph = _urban_graph(_region("BK", "district", parents=[_parent(parent_id) for parent_id in parents]))
+    assert _errors(graph) == errors
+
+
+def test_district_may_sit_under_a_district():
+    graph = _urban_graph(
+        _region("BK", "district", parents=[_parent("NYC"), _parent("NY")]),
+        _region("WB", "district", parents=[_parent("BK", "cultural")]),
+    )
+    assert _errors(graph) == []
+
+
+def test_district_and_city_parent_errors_come_in_a_stable_order():
+    graph = _urban_graph(
+        _region("BK", "district", parents=[_parent("world", "cultural")]),
+        _region("Z", "subdivision", end=1624, parents=[_parent("NYC")]),
+    )
+    assert _errors(graph) == [
+        NEEDS_URBAN_PARENT,
+        "BK.parents[0]: a district must not be a child of world",
+        "Z.parents: no parent covers [1600, 1624)",
+        "Z.parents[0]: a subdivision must not be a child of the city NYC",
+        "Z.parents[0]: effective interval [1624, 1624) to NYC is empty",
+    ]
 
 
 def test_country_and_subdivision_may_share_a_macro_region():

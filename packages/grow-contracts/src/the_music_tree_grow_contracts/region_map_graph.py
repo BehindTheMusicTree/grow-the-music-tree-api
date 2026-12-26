@@ -5,8 +5,9 @@ its endpoints do, so its effective interval is the intersection of the two regio
 active). An empty effective interval is an error, and so is a selectable year in which a region exists without any
 active parent.
 
-Relations: `political` (administrative parentage), `cultural` (area membership) and `point` (city attachment, reserved
-for cities). The world takes only cultural parents, and only macro-regions and cultural regions may take it.
+Relations: `political` (administrative parentage) and `cultural` (area membership), for every kind. The world takes
+only cultural parents, and only macro-regions and cultural regions may take it. A district has at least one city or
+district among its parents, and only districts and cities may sit under a city.
 """
 
 from collections import defaultdict
@@ -20,8 +21,9 @@ from .region_map_sources import region_map_sources_errors
 WORLD = "world"
 POLITICAL = "political"
 CULTURAL = "cultural"
-POINT = "point"
 CITY = "city"
+DISTRICT = "district"
+URBAN_KINDS = frozenset({CITY, DISTRICT})
 WORLD_KINDS = frozenset({"macro_region", "cultural_region"})
 
 Report = Callable[[str, str, str], None]
@@ -142,15 +144,18 @@ def _check_edges(nodes: dict[str, dict[str, Any]], report: Report) -> list[_Edge
                     report(region_id, field, f"the world only takes cultural parents, got {relation}")
                 elif kind not in WORLD_KINDS:
                     report(region_id, field, f"a {kind} must not be a child of world")
-            if relation == POINT and kind != CITY:
-                report(region_id, field, f"relation point is reserved for cities, not {kind}")
-            if kind == CITY and relation != POINT:
-                report(region_id, field, f"a city takes only point parents, got {relation}")
+            elif nodes[parent_id]["kind"] == CITY and kind not in URBAN_KINDS:
+                report(region_id, field, f"a {kind} must not be a child of the city {parent_id}")
             start, end = _active_interval(region, None if parent_id == WORLD else nodes[parent_id])
             if start >= end:
                 report(region_id, field, f"effective interval [{_year(start)}, {_year(end)}) to {parent_id} is empty")
                 continue
             edges.append(_Edge(region_id, field, parent_id, relation, start, end))
+        if kind == DISTRICT and not any(
+            parent["id"] != region_id and parent["id"] in nodes and nodes[parent["id"]]["kind"] in URBAN_KINDS
+            for parent in region["parents"]
+        ):
+            report(region_id, "parents", "a district needs a city or a district among its parents")
     return edges
 
 
