@@ -1,20 +1,15 @@
 """Canonical form of an edition content, `{object_type: {object_id: value}}`."""
 
 import gzip
-import hashlib
 import json
+
+from the_music_tree_grow_contracts import canonical_bytes, digest
 
 from grow.reference.errors import ReferenceRefused
 
+__all__ = ["STATUSES", "canonical_bytes", "check_text", "check_value", "digest", "load_content", "load_raw"]
+
 STATUSES = ("active", "retired")
-
-
-def canonical_bytes(value) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
-
-
-def digest(raw: bytes) -> str:
-    return hashlib.sha256(raw).hexdigest()
 
 
 def check_text(text: str) -> None:
@@ -51,10 +46,14 @@ def check_value(value) -> None:
     _check_json(value)
 
 
-def load_content(edition) -> dict:
-    """Read the content of a region or genre edition, checked against its sha256."""
+def load_raw(edition) -> bytes:
+    """Read the canonical bytes of a region or genre edition, checked against its sha256."""
     stored = edition.content
     raw = gzip.decompress(bytes(stored.body))
     if digest(raw) != stored.sha256:
         raise ValueError(f"Reference content does not match its sha256 {stored.sha256}")
-    return json.loads(raw)
+    return raw
+
+
+def load_content(edition) -> dict:
+    return json.loads(load_raw(edition))

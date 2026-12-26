@@ -11726,6 +11726,143 @@ components:
       - 'null'
       minimum: -32768
       maximum: 32767
+    ReferenceChangeset:
+      title: Changeset
+      description: A changeset of the reference with its revisions.
+      type: object
+      additionalProperties: false
+      required:
+      - schemaVersion
+      - environment
+      - uuid
+      - status
+      - origin
+      - reason
+      - author
+      - publishedBy
+      - createdOn
+      - reverts
+      - base
+      - contentSha256
+      - regionEdition
+      - genreEdition
+      - revisions
+      properties:
+        schemaVersion:
+          const: 1
+        environment:
+          type: string
+          enum:
+          - local
+          - staging
+          - production
+        uuid:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - draft
+          - published
+          - abandoned
+        origin:
+          type: string
+          enum:
+          - manual
+          - proposal
+          - import
+          - revert
+        reason:
+          type: string
+          minLength: 1
+        author:
+          type:
+          - string
+          - 'null'
+        publishedBy:
+          type:
+          - string
+          - 'null'
+        createdOn:
+          type: string
+          format: date-time
+        reverts:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        base:
+          type: object
+          additionalProperties: false
+          required:
+          - regionEdition
+          - genreEdition
+          properties:
+            regionEdition:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+            genreEdition:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+        contentSha256:
+          type: string
+          pattern: ^(?:[0-9a-f]{64}(?![\s\S]))$
+          description: Digest of the revisions, to send back when updating or publishing.
+        regionEdition:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+        genreEdition:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+        revisions:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ReferenceChangeset_revision'
+    ReferenceChangeset_revision:
+      type: object
+      additionalProperties: false
+      required:
+      - objectType
+      - objectId
+      - before
+      - after
+      properties:
+        objectType:
+          type: string
+        objectId:
+          type: string
+        before:
+          anyOf:
+          - $ref: '#/components/schemas/ReferenceChangeset_value'
+          - type: 'null'
+          description: Null for a creation.
+        after:
+          $ref: '#/components/schemas/ReferenceChangeset_value'
+    ReferenceChangeset_value:
+      type: object
+      required:
+      - status
+      description: The object's value, whose other fields belong to its type.
+      properties:
+        status:
+          type: string
+          enum:
+          - active
+          - retired
+        replacedBy:
+          type:
+          - string
+          - 'null'
+          description: Present exactly on a retired object.
     CurationExport:
       title: Curation export
       type: object
@@ -13155,6 +13292,142 @@ components:
               placeId:
                 type: string
                 pattern: \S
+    ReferenceEdition:
+      title: Reference edition
+      description: One immutable region or genre edition with its complete content.
+      type: object
+      additionalProperties: false
+      required:
+      - schemaVersion
+      - environment
+      - kind
+      - number
+      - sha256
+      - rulesVersion
+      - publishedOn
+      - changeset
+      - regionEdition
+      - licenses
+      - content
+      properties:
+        schemaVersion:
+          const: 1
+        environment:
+          type: string
+          enum:
+          - local
+          - staging
+          - production
+        kind:
+          type: string
+          enum:
+          - region
+          - genre
+        number:
+          type: integer
+          minimum: 1
+        sha256:
+          type: string
+          pattern: ^(?:[0-9a-f]{64}(?![\s\S]))$
+          description: Digest of the canonical bytes of `content` alone.
+        rulesVersion:
+          type: string
+          minLength: 1
+        publishedOn:
+          type: string
+          format: date-time
+        changeset:
+          type: string
+          format: uuid
+        regionEdition:
+          anyOf:
+          - $ref: '#/components/schemas/ReferenceEdition_editionRef'
+          - type: 'null'
+          description: The region edition a genre edition was checked against; null
+            for a region edition.
+        licenses:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReferenceEdition_credit'
+        content:
+          type: object
+          description: Object values by object type, then by object id.
+          additionalProperties:
+            type: object
+            additionalProperties:
+              $ref: '#/components/schemas/ReferenceEdition_value'
+      if:
+        properties:
+          kind:
+            const: region
+      then:
+        properties:
+          regionEdition:
+            type: 'null'
+      else:
+        properties:
+          regionEdition:
+            type: object
+    ReferenceEdition_editionRef:
+      type: object
+      additionalProperties: false
+      required:
+      - number
+      - sha256
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        sha256:
+          type: string
+          pattern: ^(?:[0-9a-f]{64}(?![\s\S]))$
+    ReferenceEdition_credit:
+      type: object
+      additionalProperties: false
+      required:
+      - credit
+      - license
+      - licenseUrl
+      - sourceUrl
+      - citation
+      properties:
+        credit:
+          type: string
+          minLength: 1
+        license:
+          type: string
+          minLength: 1
+        licenseUrl:
+          type:
+          - string
+          - 'null'
+          pattern: ^https://
+        sourceUrl:
+          type:
+          - string
+          - 'null'
+          pattern: ^https://
+        citation:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+    ReferenceEdition_value:
+      type: object
+      required:
+      - status
+      description: The object's value, whose other fields belong to its type.
+      properties:
+        status:
+          type: string
+          enum:
+          - active
+          - retired
+        replacedBy:
+          type:
+          - string
+          - 'null'
+          description: Present exactly on a retired object.
     RegionMap:
       type: object
       additionalProperties: false

@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/BehindTheMusicTree/grow-the-music-tree-api/main/packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/reference_edition.schema.json",
+  "title": "Reference edition",
+  "description": "One immutable region or genre edition with its complete content.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "environment",
+    "kind",
+    "number",
+    "sha256",
+    "rulesVersion",
+    "publishedOn",
+    "changeset",
+    "regionEdition",
+    "licenses",
+    "content"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "local",
+        "staging",
+        "production"
+      ]
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "region",
+        "genre"
+      ]
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{64}(?![\\s\\S]))$",
+      "description": "Digest of the canonical bytes of `content` alone."
+    },
+    "rulesVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "publishedOn": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "changeset": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "regionEdition": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/editionRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The region edition a genre edition was checked against; null for a region edition."
+    },
+    "licenses": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/credit"
+      }
+    },
+    "content": {
+      "type": "object",
+      "description": "Object values by object type, then by object id.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/value"
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "kind": {
+        "const": "region"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "regionEdition": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "regionEdition": {
+        "type": "object"
+      }
+    }
+  },
+  "$defs": {
+    "editionRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "sha256"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{64}(?![\\s\\S]))$"
+        }
+      }
+    },
+    "credit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "credit",
+        "license",
+        "licenseUrl",
+        "sourceUrl",
+        "citation"
+      ],
+      "properties": {
+        "credit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1
+        },
+        "licenseUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^https://"
+        },
+        "sourceUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^https://"
+        },
+        "citation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      }
+    },
+    "value": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "description": "The object's value, whose other fields belong to its type.",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "retired"
+          ]
+        },
+        "replacedBy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Present exactly on a retired object."
+        }
+      }
+    }
+  }
+}
