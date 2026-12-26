@@ -751,6 +751,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/CurationRule'
           description: ''
+        '400':
+          description: 'The rule is refused, among others a new genre -> overview
+            classification assert: anchor the genre in `place_anchorings` instead.'
         '503':
           description: Curation temporarily busy; retry shortly.
   /v1/curation/edges/{uuid}/:
@@ -807,6 +810,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/CurationRule'
           description: ''
+        '400':
+          description: 'The rule is refused, among others a new genre -> overview
+            classification assert: anchor the genre in `place_anchorings` instead.'
         '503':
           description: Curation temporarily busy; retry shortly.
     delete:

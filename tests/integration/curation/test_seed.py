@@ -108,6 +108,35 @@ class TestCase(AppTestCase):
 
         assert CurationEntry.objects.count() == total
 
+    def test_import_command_rejects_new_genre_under_overview(self):
+        overview = "Q999999002"
+        CurationEntry.objects.create(
+            list_name="regional_overview_types",
+            key=overview,
+            values={"decision_id": "o", "decision_source": "gold", "overview_type": "current"},
+            reason="testing",
+        )
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d)
+            for path in SEED_DIR.glob("*.csv"):
+                shutil.copy(path, directory)
+            row = dict.fromkeys(EDGE_COLUMNS, "") | {
+                "decision_id": "d-new-placement",
+                "relation": "classification",
+                "item_id": "Q999999001",
+                "target_item_id": overview,
+                "action": "assert",
+                "reason": "testing",
+            }
+            with (directory / "genre_edges.csv").open("a", newline="", encoding="utf-8") as f:
+                csv.DictWriter(f, EDGE_COLUMNS).writerow(row)
+            total = GenreEdgeRule.objects.count()
+
+            with pytest.raises(CommandError, match="place_anchorings"):
+                call_command("import_curation_csvs", str(directory), stdout=StringIO())
+
+        assert GenreEdgeRule.objects.count() == total
+
     def test_import_command_bad_row_then_error_and_rollback(self):
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)

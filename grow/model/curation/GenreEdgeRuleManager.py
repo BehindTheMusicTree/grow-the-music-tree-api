@@ -38,6 +38,13 @@ class GenreEdgeRuleManager(StandardResourceManager):
         if error:
             raise InvalidRow({error[0]: error[1]})
 
+    @staticmethod
+    def _check_overview_placement(relation: str, item_id: str, target_item_id: str, action: str) -> None:
+        from grow.curation.edges import OVERVIEW_PLACEMENT_CLOSED, is_overview_placement
+
+        if is_overview_placement(relation, item_id, target_item_id, action):
+            raise InvalidRow({"target_item_id": OVERVIEW_PLACEMENT_CLOSED})
+
     def _lock(self) -> None:
         lock_writes(self.all())
 
@@ -48,6 +55,9 @@ class GenreEdgeRuleManager(StandardResourceManager):
             kwargs.pop("decision_id", None)
         self._validate(self.model(**kwargs))
         self._check_rule_set(kwargs["relation"], kwargs["item_id"], kwargs["target_item_id"], kwargs["action"])
+        self._check_overview_placement(
+            kwargs["relation"], kwargs["item_id"], kwargs["target_item_id"], kwargs["action"]
+        )
         instance = super().create(**kwargs)
         HistoryEntry.objects.record(
             instance, action=HistoryAction.CREATED, actor=actor, new_value=self._snapshot(instance)
@@ -55,7 +65,12 @@ class GenreEdgeRuleManager(StandardResourceManager):
         return instance
 
     @transaction.atomic
-    def update_instance(self, instance: GenreEdgeRule, actor: Any = None, **kwargs) -> GenreEdgeRule:
+    def update_instance(
+        self, instance: GenreEdgeRule, actor: Any = None, *, keep_overview_placement: bool = False, **kwargs
+    ) -> GenreEdgeRule:
+        """`keep_overview_placement` lets an internal write rewrite a stored genre -> overview assert, never create one."""
+        from grow.curation.edges import is_overview_placement
+
         self._lock()
         if not kwargs.get("decision_id"):
             kwargs.pop("decision_id", None)
@@ -66,6 +81,13 @@ class GenreEdgeRuleManager(StandardResourceManager):
         self._check_rule_set(
             candidate.relation, candidate.item_id, candidate.target_item_id, candidate.action, instance.pk
         )
+        if not (
+            keep_overview_placement
+            and is_overview_placement(instance.relation, instance.item_id, instance.target_item_id, instance.action)
+        ):
+            self._check_overview_placement(
+                candidate.relation, candidate.item_id, candidate.target_item_id, candidate.action
+            )
         instance = super().update_instance(instance, **kwargs)
         HistoryEntry.objects.record(
             instance,
@@ -95,6 +117,7 @@ class GenreEdgeRuleManager(StandardResourceManager):
         reason: str = "",
         actor: Any = None,
         decision_id: str | None = None,
+        keep_overview_placement: bool = False,
     ) -> UpsertResult:
         """Makes `action` the canonical rule on the `(item_id, relation, target_item_id)` triplet, recording history.
         An existing rule keeps its `decision_id` unless one is given. Raises `ValidationError`."""
@@ -109,5 +132,5 @@ class GenreEdgeRuleManager(StandardResourceManager):
             return "created"
         if all(getattr(existing, k) == v for k, v in fields.items()):
             return "unchanged"
-        self.update_instance(existing, actor=actor, **fields)
+        self.update_instance(existing, actor=actor, keep_overview_placement=keep_overview_placement, **fields)
         return "updated"

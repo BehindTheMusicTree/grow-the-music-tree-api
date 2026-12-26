@@ -438,6 +438,12 @@ class _EdgePatchSerializer(_StrictSerializer):
     reason = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
 
 
+_EDGE_REFUSED = OpenApiResponse(
+    description="The rule is refused, among others a new genre -> overview classification assert: anchor the genre in "
+    "`place_anchorings` instead."
+)
+
+
 class CurationEdgesView(CurationView):
     """The curated genre edges: classification, derivation and influence decisions, asserted or prohibited."""
 
@@ -481,7 +487,14 @@ class CurationEdgesView(CurationView):
         response.data["labels"] = _edge_labels(rules)
         return response
 
-    @extend_schema(request=_EdgeSerializer, responses={status.HTTP_201_CREATED: CurationRuleSerializer, **_BUSY})
+    @extend_schema(
+        request=_EdgeSerializer,
+        responses={
+            status.HTTP_201_CREATED: CurationRuleSerializer,
+            status.HTTP_400_BAD_REQUEST: _EDGE_REFUSED,
+            **_BUSY,
+        },
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         bound_lock_wait(edge_rules())
@@ -567,7 +580,14 @@ class CurationEdgeView(CurationView):
     def get(self, request: Request, uuid: str) -> Response:
         return Response(_serialize_edge(get_object_or_404(edge_rules(), uuid=uuid)))
 
-    @extend_schema(request=_EdgePatchSerializer, responses={status.HTTP_200_OK: CurationRuleSerializer, **_BUSY})
+    @extend_schema(
+        request=_EdgePatchSerializer,
+        responses={
+            status.HTTP_200_OK: CurationRuleSerializer,
+            status.HTTP_400_BAD_REQUEST: _EDGE_REFUSED,
+            **_BUSY,
+        },
+    )
     @transaction.atomic
     def patch(self, request: Request, uuid: str) -> Response:
         rule = self._get(uuid)

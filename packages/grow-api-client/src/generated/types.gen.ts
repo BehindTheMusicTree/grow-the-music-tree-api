@@ -9391,6 +9391,10 @@ export type V1CurationEdgesCreateData = {
 
 export type V1CurationEdgesCreateErrors = {
     /**
+     * The rule is refused, among others a new genre -> overview classification assert: anchor the genre in `place_anchorings` instead.
+     */
+    400: unknown;
+    /**
      * Curation temporarily busy; retry shortly.
      */
     503: unknown;
@@ -9452,6 +9456,10 @@ export type V1CurationEdgesPartialUpdateData = {
 };
 
 export type V1CurationEdgesPartialUpdateErrors = {
+    /**
+     * The rule is refused, among others a new genre -> overview classification assert: anchor the genre in `place_anchorings` instead.
+     */
+    400: unknown;
     /**
      * Curation temporarily busy; retry shortly.
      */

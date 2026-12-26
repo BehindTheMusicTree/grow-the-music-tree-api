@@ -24,6 +24,10 @@ Action = GenreEdgeRule.Action
 
 RULE_ITEM_COLUMNS = ("item_id", "target_item_id")
 
+OVERVIEW_PLACEMENT_CLOSED = (
+    "A genre is not classified under an overview by hand: anchor it on its place in place_anchorings instead (#622)"
+)
+
 
 def edge_rules() -> models.QuerySet[GenreEdgeRule]:
     return GenreEdgeRule.objects.all()
@@ -112,10 +116,23 @@ def upsert_edge_row(row: dict[str, Any]) -> UpsertResult:
             action=row["action"],
             reason=row["reason"],
             decision_id=row["decision_id"] or None,
+            keep_overview_placement=True,
         )
     except ValidationError as e:
         errors = e.message_dict if hasattr(e, "error_dict") else {"edge": e.messages}
         raise InvalidRow({field: "; ".join(messages) for field, messages in errors.items()}) from e
+
+
+def is_overview_placement(relation: str, item_id: str, target_item_id: str, action: str) -> bool:
+    """Whether a rule asserts a genre (or an item of unknown kind) under a known overview.
+
+    A target of unknown kind (not imported yet) passes, as in the other kind checks."""
+    from grow.curation.rule_set import known_kinds
+
+    if relation != Relation.CLASSIFICATION or action != Action.ASSERT:
+        return False
+    kinds = known_kinds(CurationEntry.objects.all(), {item_id, target_item_id})
+    return kinds.get(target_item_id) == "overview" and kinds.get(item_id) != "overview"
 
 
 def find_edge_candidate_error(
