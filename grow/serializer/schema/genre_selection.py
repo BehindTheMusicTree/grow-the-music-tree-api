@@ -1,13 +1,8 @@
-from typing import override
-
-from django.db.models import Prefetch
-from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
-from the_music_tree_genre_kit.genre_graph.storage import effective_attributions
 
 from grow.genre_graph.models import ClassificationEdgeType
-from grow.genre_graph.service import DATASET_KEY
 from grow.serializer.model.criteria.output.minimum import CriteriaMinimumSerializer
 from grow.serializer.model.song.output.without_playlists import SongWithoutPlaylistsSerializer
 from grow.serializer.schema.common import paginated_serializer
@@ -36,28 +31,8 @@ class SelectionSongsQuery(SelectionScopeQuery):
 
 
 class SelectionSongSerializer(SongWithoutPlaylistsSerializer):
-    genre = serializers.SerializerMethodField()
-
-    @classmethod
-    @override
-    def setup_queryset(cls, queryset, prefix=""):
-        return queryset.select_related(f"{prefix}album").prefetch_related(
-            f"{prefix}artists",
-            Prefetch(
-                f"{prefix}graph_attributions",
-                queryset=effective_attributions(key=DATASET_KEY).select_related("node__grow_criteria"),
-                to_attr="selection_attributions",
-            ),
-        )
-
-    @extend_schema_field(CriteriaMinimumSerializer(allow_null=True))
-    def get_genre(self, song):
-        if not song.selection_attributions:
-            return None
-        criteria = getattr(song.selection_attributions[0].node, "grow_criteria", None)
-        if criteria is None:
-            return None
-        return CriteriaMinimumSerializer(criteria, context=self.context).data
+    # Kept apart from its parent for the name of its OpenAPI component, which also marks `genre` read-only.
+    genre = CriteriaMinimumSerializer(source="membership_genre", allow_null=True, read_only=True)
 
 
 SelectionSongPageSerializer = paginated_serializer(

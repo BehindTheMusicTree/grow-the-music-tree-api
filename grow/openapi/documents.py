@@ -22,6 +22,7 @@ GROW_DOCUMENTS = {
     "places": "AcceptedPlaces",
     "region_map": "RegionMap",
     "region_map_graph": "RegionMapGraph",
+    "source_differences": "SourceDifferences",
     "synthesized_overview_alerts": "SynthesizedOverviewAlerts",
 }
 

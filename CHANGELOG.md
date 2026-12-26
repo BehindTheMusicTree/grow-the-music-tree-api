@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- `POST /v1/curation/source-differences/` (pipeline key or admin) stores the differences between the sources and the place registry, each report replacing the previous one, and `GET` lists them for admins, filtered by field and source, with the date of the last report (BehindTheMusicTree/the-music-tree-pipelines#970). The `source_differences` contract is published in `the-music-tree-grow-contracts`.
 - Reference engine `grow/reference/`: a changeset publishes the complete, immutable region and genre editions in one transaction, with per-object conflict detection, revert, and a per-domain owner (`pipeline` or `grow`); tables of migration `0235`, protected by triggers. No object type is registered yet, so nothing is publishable and no public behavior changes (#1026).
 - Curation entry responses expose `pendingGenreCreation`, true for a declared genre no import has created yet, so a client offers its cancellation only then (#1001).
 - Genre and genre playlist responses expose typed `classificationParents` and the unique `classificationRoot`; search also exposes this root. The genre tree (`genres/tree/`) adds `edges[].type` and `nodes[].classificationRootId`; `genre-playlists/tree/` is unchanged. Existing display hierarchy fields remain available but are deprecated. Migrations `0229`–`0230` backfill the projections from the published graph (#895).
@@ -68,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Improved
 
+- `GET library/songs/selection/` reads each song's genre from `membership_genre` instead of prefetching its attributions, so a page reads fewer database pages on a first read. Responses are unchanged, covered by a test (#1034).
 - The unit tests of the staging measurement tool (`benchmarks/staging_plans/tests`) now run in the `pytest / check` CI job, so a change to the API thresholds or helpers it uses that breaks it is caught there. They never contact staging.
 - The first read of playable songs on a genre with few of them (`GET library/songs/selection/` with `playable=true` or `playable_first=true`, default order) no longer reads most of the genre from disk: up to 5,000 playable songs, the page reads its ids from the playable index. Responses and cursors are unchanged (#1014).
 - The `pytest / check` CI job is about 40% shorter: tests are sent to workers one at a time, the throwaway test databases skip disk syncs, and `test_seed.py` imports the whole curation seed less often (#997).
