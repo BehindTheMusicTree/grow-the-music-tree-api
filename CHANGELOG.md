@@ -82,6 +82,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Song search no longer times out on rare or misspelled words and on `playable=true` searches: the word tier reads the best ranked matches through a partial index before choosing how to read the rest, and playability is probed only for the songs about to be returned. Migration `0234` builds two partial indexes on `grow_song_search` concurrently (#655).
 - Song searches (`GET /v1/library/songs/search/`) for common titles and title starts no longer time out with 503 `query_timeout` (#655): each match tier runs only while the earlier ones have not filled `limit`, with unchanged results. Migration `0232` replaces the title index with one ordered by rank and sets autovacuum thresholds on the search table; `rebuild_song_search` keeps them.
 - The genreless song selection (`GET /v1/library/songs/selection/?genre=genreless`) no longer answers 503 on a large catalogue: it reads each song's genre column instead of excluding every attributed song with `NOT IN`, and its total comes from the count projection (#995).
 - Docker images no longer include the developer worktrees and agent scratch files (`.worktrees/`, `.agent-tmp/`), which made local builds run out of disk (#988).
