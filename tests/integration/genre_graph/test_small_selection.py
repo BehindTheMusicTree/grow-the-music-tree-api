@@ -12,12 +12,12 @@ from rest_framework.test import APIClient
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage, parse_coverage
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, GenreGraphNode, GraphScope
-from the_music_tree_genre_kit.genre_graph.storage import selected_attributions
+from the_music_tree_genre_kit.genre_graph.storage import effective_attributions, selected_attributions
 
 from grow.genre_graph import selection
 from grow.genre_graph.models import GenreClassificationParent
 from grow.genre_graph.selection import _parts_size, _selection_parts, _selection_size
-from grow.genre_graph.service import reference_dataset, write_song_attributions
+from grow.genre_graph.service import DATASET_KEY, reference_dataset, write_song_attributions
 from grow.genre_selection_counts.projection import rebuild as rebuild_genre_selection_counts
 from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable
 from grow.model.criteria.children.genre.Genre import Genre
@@ -798,16 +798,80 @@ def test_selection_total_equals_the_listed_songs(songs, settings, monkeypatch, p
         assert not [sql for sql in _count_statements(queries) if '"grow_song"."track_id" IN (SELECT' in sql]
 
 
-@pytest.mark.parametrize("genre", ["genreless", " genreless "])
-def test_genreless_total_is_not_taken_from_the_genre_projection(songs, genre):
-    # A padded value passes the filterset as genreless: it must keep the live count, not a zero from the projection.
+def _genreless_setup(songs, settings):
+    """Genreless songs with a video, without one and restricted to FR, next to the attributed ones."""
+    settings.VIEWER_CONTEXT_TOKEN = "trusted"
+    factory = ModelFixtureFactory(None)
+    factory.create_song("silent", None, youtube_video_id=None)
+    factory.create_song("french only", None, youtube_region_restriction={"mode": "allowed", "countries": ["FR"]})
+
+
+def _genreless_titles(country, playable):
+    songs = Song.objects.exclude(pk__in=effective_attributions(key=DATASET_KEY).values("track_id"))
+    if playable is not None:
+        songs = with_region_status(songs, country)
+        songs = songs.filter(attemptable(country)) if playable == "true" else songs.exclude(attemptable(country))
+    return [song.title for song in songs.order_by("pk")]
+
+
+@pytest.mark.parametrize("playable", [None, "true", "false"])
+def test_genreless_page_reads_the_genre_column(songs, playable):
+    """#995: `NOT IN` over the attributions cannot be an anti-join, so the whole catalogue was rescanned per song."""
+    params = {"genre": "genreless", **({"playable": playable} if playable else {})}
+    _, page, _ = _selection_read("song-selection", params, {})
+    assert '"grow_song"."genre_id" IS NULL' in page
+    assert '"grow_song"."track_id" IN (SELECT' not in page
+
+
+@pytest.mark.parametrize("midpoint", [UUID(int=0), UUID(int=2**128 - 1)], ids=["from-anchor", "before-anchor"])
+@pytest.mark.parametrize("country", ["FR", "US", None])
+@pytest.mark.parametrize("playable", [None, "true", "false"])
+def test_genreless_selection_lists_and_totals_the_unattributed_songs(
+    songs, settings, monkeypatch, playable, country, midpoint
+):
+    _genreless_setup(songs, settings)
+    rebuild_genre_selection_counts()
+    monkeypatch.setattr("grow.genre_graph.song_selection.UUID_MIDPOINT", midpoint)
+    params = {"genre": "genreless", **({"playable": playable} if playable else {})}
+    headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": country or ""}
     client = APIClient()
-    params = {"genre": genre, "with_total": "true", "page_size": 1}
-    first = client.get(reverse("song-selection"), params)
-    anchor = client.get(reverse("song-selection"), {"genre": "genreless", "page_size": 1}).json()["results"][0]["uuid"]
-    anchored = client.get(reverse("song-selection"), {**params, "from": anchor})
-    assert first.json()["overallTotal"] == 1
-    assert anchored.json()["overallTotal"] == 1
+    listed = client.get(reverse("song-selection"), {**params, "page_size": 100}, **headers).json()["results"]
+    assert [row["title"] for row in listed] == _genreless_titles(country, playable)
+    ids = [row["uuid"] for row in listed]
+    assert ids
+    for index, anchor in enumerate([None, *ids]):
+        query = {**params, "with_total": "true", "page_size": 1, **({"from": anchor} if anchor else {})}
+        response = client.get(reverse("song-selection"), query, **headers)
+        assert response.json()["overallTotal"] == len(ids) - max(index - 1, 0), anchor
+
+
+@pytest.mark.parametrize("genre", ["genreless", " genreless "])
+def test_genreless_total_is_taken_from_the_projection(songs, genre):
+    # A padded value passes the filterset as genreless.
+    rebuild_genre_selection_counts()
+    with CaptureQueriesContext(connection) as queries:
+        response = APIClient().get(reverse("song-selection"), {"genre": genre, "with_total": "true", "page_size": 1})
+    assert response.json()["overallTotal"] == 1
+    assert not [sql for sql in _count_statements(queries) if '"grow_song"' in sql]
+
+
+@pytest.mark.parametrize("playable", [None, "true", "false"])
+def test_genreless_total_is_counted_without_a_usable_projection(songs, settings, monkeypatch, playable):
+    _genreless_setup(songs, settings)
+
+    def unavailable(**_):
+        raise GenreSelectionCountsUnavailable
+
+    monkeypatch.setattr("grow.genre_graph.song_selection.projected_selection_counts", unavailable)
+    params = {"genre": "genreless", "with_total": "true", **({"playable": playable} if playable else {})}
+    response = APIClient().get(reverse("song-selection"), params)
+    assert response.json()["overallTotal"] == len(_genreless_titles(None, playable))
+
+
+@pytest.mark.parametrize("extra", [{"coverage": "direct"}, {"subgenres": "extended"}])
+def test_genreless_total_refuses_genre_options(songs, extra):
+    params = {"genre": "genreless", "with_total": "true", **extra}
+    assert APIClient().get(reverse("song-selection"), params).status_code == 400
 
 
 @pytest.mark.parametrize("extra", [{"playable_first": "true"}, {"ordering": "title"}, {"ordering": "-albumYear"}])
