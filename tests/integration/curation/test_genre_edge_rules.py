@@ -177,7 +177,7 @@ class TestEndpoints(AppTestCase):
 
 
 class TestEdgeKindRules(AppTestCase):
-    G1, G2, OV = "Q999990011", "Q999990012", "Q999990013"
+    G1, G2, OV, OV2 = "Q999990011", "Q999990012", "Q999990013", "Q999990014"
 
     def _post(self, **body):
         return self.api_client.post(path=reverse("curation-edges"), data=body, format="json")
@@ -228,7 +228,7 @@ class TestEdgeKindRules(AppTestCase):
         assert not GenreEdgeRule.objects.filter(item_id__in=[self.OV, A]).exists()
 
     def _stored(self, item: str, target: str, action: str = "assert") -> GenreEdgeRule:
-        # `bulk_create` skips the manager, which refuses new genre -> overview asserts (#622).
+        # `bulk_create` skips the manager, which refuses new asserts under overviews.
         GenreEdgeRule.objects.bulk_create(
             [GenreEdgeRule(relation="classification", item_id=item, target_item_id=target, action=action, reason="r")]
         )
@@ -249,14 +249,36 @@ class TestEdgeKindRules(AppTestCase):
             assert "targetItemId" in response.content.decode()
         assert not GenreEdgeRule.objects.filter(target_item_id=self.OV).exists()
 
-    def test_overview_classified_under_an_overview_then_201(self):
-        other = "Q999990014"
+    def _assert_overview_parent_refused(self, response):
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        message = response.json()["details"]["fieldErrors"]["targetItemId"][0]["message"]
+        assert "tradition_placement_overrides" in message
+        assert "correct the place hierarchy" in message
+
+    def test_post_overview_classification_under_an_overview(self):
         self._overview(self.OV)
-        self._overview(other)
+        self._overview(self.OV2)
+        edge = {"relation": "classification", "itemId": self.OV2, "targetItemId": self.OV}
 
-        response = self._post(relation="classification", itemId=other, targetItemId=self.OV, action="assert")
+        self._assert_overview_parent_refused(self._post(**edge, action="assert"))
+        assert not GenreEdgeRule.objects.filter(item_id=self.OV2).exists()
 
-        assert response.status_code == status.HTTP_201_CREATED, response.content
+        prohibited = self._post(**edge, action="prohibit")
+        assert prohibited.status_code == status.HTTP_201_CREATED, prohibited.content
+
+    def test_patch_turning_a_rule_into_an_overview_parent_then_400(self):
+        self._overview(self.OV)
+        self._overview(self.OV2)
+        prohibited = self._stored(self.OV2, self.OV, action="prohibit")
+        other = self._stored(self.OV, A)
+
+        self._assert_overview_parent_refused(self._patch(prohibited, action="assert"))
+        self._assert_overview_parent_refused(self._patch(other, targetItemId=self.OV2))
+
+        prohibited.refresh_from_db()
+        other.refresh_from_db()
+        assert prohibited.action == "prohibit"
+        assert other.target_item_id == A
 
     def test_stored_overview_placement_reason_patch_then_400(self):
         self._overview(self.OV)
@@ -297,6 +319,21 @@ class TestEdgeKindRules(AppTestCase):
 
         assert export.status_code == status.HTTP_200_OK, export.content
         assert any(e["item_id"] == A and e["target_item_id"] == self.OV for e in export.json()["edges"])
+        assert deleted.status_code == status.HTTP_204_NO_CONTENT, deleted.content
+
+    def test_stored_overview_parent_stays_readable_exported_and_deletable(self):
+        self._overview(self.OV)
+        self._overview(self.OV2)
+        rule = self._stored(self.OV2, self.OV)
+        path = reverse("curation-edge", args=[rule.uuid])
+
+        read = self.api_client.get(path=path)
+        export = self.api_client.get(path=reverse("curation-export"))
+        deleted = self.api_client.delete(path=path)
+
+        assert read.status_code == status.HTTP_200_OK, read.content
+        assert export.status_code == status.HTTP_200_OK, export.content
+        assert any(e["item_id"] == self.OV2 and e["target_item_id"] == self.OV for e in export.json()["edges"])
         assert deleted.status_code == status.HTTP_204_NO_CONTENT, deleted.content
 
 
