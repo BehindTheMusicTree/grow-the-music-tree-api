@@ -1,4 +1,4 @@
-"""The guard of `0237_retire_playlists`: it drops nothing unless the view weights equal the oracle."""
+"""The guard of `0238_retire_playlists`: it drops nothing unless the view weights equal the oracle."""
 
 import uuid
 
@@ -10,7 +10,7 @@ from tests.utils.pre_retirement_db import LAST_REVERSIBLE
 
 pytestmark = pytest.mark.usefixtures("pre_retirement_db")
 
-RETIREMENT = [("grow", "0237_retire_playlists")]
+RETIREMENT = [("grow", "0238_retire_playlists")]
 
 # Frozen: the closure projection as it was while each row also pointed at the ancestor's playlist.
 PROJECT_SQL = """
@@ -167,7 +167,7 @@ def test_genre_without_playlist_aborts_and_drops_nothing(linked_catalogue):
 def assert_nothing_dropped():
     assert fetch("SELECT count(*) FROM grow_criteria_playlist WHERE criteria_id IS NOT NULL") == [(2,)]
     assert fetch("SELECT count(*) FROM the_music_tree_genre_kit_track_playlist_rel") == [(3,)]
-    assert ("grow", "0237_retire_playlists") not in MigrationExecutor(connection).loader.applied_migrations
+    assert ("grow", "0238_retire_playlists") not in MigrationExecutor(connection).loader.applied_migrations
 
 
 def test_only_playlist_plays_are_deleted(linked_catalogue):

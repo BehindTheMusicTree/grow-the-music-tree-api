@@ -7,7 +7,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-LAST_REVERSIBLE = [("grow", "0236_genre_view_weights")]
+LAST_REVERSIBLE = [("grow", "0237_genre_view_weights")]
 
 
 def _targets():

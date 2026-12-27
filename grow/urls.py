@@ -51,6 +51,7 @@ from grow.view.region_map import (
     RegionMapIndexView,
     RegionMapViewSet,
 )
+from grow.view.source_difference import SourceDifferencesView
 from grow.view.viewset.model.album.AlbumViewSet import AlbumViewSet
 from grow.view.viewset.model.artist.ArtistViewSet import ArtistViewSet
 from grow.view.viewset.model.criteria.children.genre.GenreViewSet import GenreViewSet
@@ -121,6 +122,11 @@ urlpatterns += [
         f"{settings.API_ROOT_BASE}curation/place-anchorings/resolution/",
         PlaceAnchorResolutionView.as_view(),
         name="curation-place-anchor-resolution",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}curation/source-differences/",
+        SourceDifferencesView.as_view(),
+        name="curation-source-differences",
     ),
     path(
         f"{settings.API_ROOT_BASE}curation/wikidata-resolutions/",

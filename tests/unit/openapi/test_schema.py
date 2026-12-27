@@ -269,6 +269,24 @@ def test_paginated_curation_views_document_the_real_envelope(schema, path, page)
     assert {"page", "page_size"} <= names
 
 
+def test_source_differences_page_documents_its_report(schema):
+    path = "/v1/curation/source-differences/"
+    assert _ok_body(schema, path)["$ref"].endswith("/SourceDifferencesPage")
+    properties = schema["components"]["schemas"]["SourceDifferencesPage"]["properties"]
+    assert set(properties) == {
+        "overallTotal",
+        "next",
+        "previous",
+        "results",
+        "page",
+        "pageSize",
+        "totalPages",
+        "report",
+    }
+    names = {p["name"] for p in schema["paths"][path]["get"]["parameters"]}
+    assert {"object_type", "field", "source", "page", "page_size"} <= names
+
+
 def test_curation_rows_keep_their_snake_case_columns(schema):
     """The renderer skips the `row` subtree, so the schema declares it as a free-form object."""
     row = schema["components"]["schemas"]["CurationRule"]["properties"]["row"]
@@ -415,6 +433,7 @@ def test_genealogy_import_and_read_use_the_same_json_contract(schema):
         ("genealogy", "traditionLinks", "tradition_links", {}),
         ("region_map", "tileset", "tileSet", 123),
         ("curation_export", "exported_on", "exportedOn", []),
+        ("source_differences", "objectType", "object_type", 1),
     ],
 )
 def test_embedded_contract_matches_package_on_positive_and_negative_examples(schema, name, key, wrong_case, wrong_type):

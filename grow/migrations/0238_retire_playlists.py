@@ -263,7 +263,7 @@ def reproject_closure(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0236_genre_view_weights"),
+        ("grow", "0237_genre_view_weights"),
         ("the_music_tree_genre_kit", "0034_remove_track_genre"),
         migrations.swappable_dependency(settings.CRITERIA_MODEL),
     ]

@@ -73,6 +73,8 @@ EMPTY = frozenset(
         "grow_song_assignment_staging",
         "grow_song_genre_undo",
         "grow_song_import_staging",
+        "grow_source_difference",
+        "grow_source_difference_report",
         "grow_user_profile",
         f"{GRAPH}access",
         f"{GRAPH}assignmentstate",

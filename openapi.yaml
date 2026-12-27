@@ -277,8 +277,8 @@ paths:
   /v1/artists/{uuid}/genre-counts/:
     get:
       operationId: v1_artists_genre_counts_list
-      description: Sparse per-genre-playlist counts of the artist's songs, for pruning
-        the genre tree to their footprint.
+      description: Sparse per-genre counts of the artist's songs, for pruning the
+        genre tree to their footprint.
       parameters:
       - in: path
         name: uuid
@@ -1129,6 +1129,82 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CurationRules'
+          description: ''
+  /v1/curation/source-differences/:
+    get:
+      operationId: v1_curation_source_differences_retrieve
+      description: The differences between the sources and the reference, as the pipeline's
+        last report listed them.
+      parameters:
+      - in: query
+        name: field
+        schema:
+          type: string
+          enum:
+          - end_year
+          - existence
+          - id
+          - kind
+          - label
+          - parents
+          - periods
+          - start_year
+      - in: query
+        name: object_type
+        schema:
+          type: string
+          enum:
+          - place
+        required: true
+      - in: query
+        name: page
+        schema:
+          type: integer
+        description: 1-based page number.
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+        description: Rows per page, capped by the server.
+      - in: query
+        name: source
+        schema:
+          type: string
+        description: Exact source name.
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceDifferencesPage'
+          description: ''
+    post:
+      operationId: v1_curation_source_differences_create
+      description: The `source_differences` document, validated against its schema.
+        Replaces every difference of its object type; an invalid document changes
+        nothing.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SourceDifferences'
+        required: true
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceDifferencesResult'
           description: ''
   /v1/curation/status/:
     get:
@@ -8867,6 +8943,110 @@ components:
       - id
       - unplayableReason
       - viewCount
+    SourceDifference:
+      type: object
+      properties:
+        objectId:
+          type: string
+        objectLabel:
+          type:
+          - string
+          - 'null'
+        objectKind:
+          type:
+          - string
+          - 'null'
+        field:
+          type: string
+        source:
+          type: string
+        sourceValue:
+          type:
+          - string
+          - 'null'
+        suggestedValue:
+          type:
+          - string
+          - 'null'
+        referenceValue:
+          type:
+          - string
+          - 'null'
+        valueLabel:
+          type:
+          - string
+          - 'null'
+      required:
+      - field
+      - objectId
+      - objectKind
+      - objectLabel
+      - referenceValue
+      - source
+      - sourceValue
+      - suggestedValue
+      - valueLabel
+    SourceDifferenceReport:
+      type: object
+      properties:
+        reportedOn:
+          type: string
+          format: date-time
+        count:
+          type: integer
+          description: Differences of the report, whatever the filters.
+      required:
+      - count
+      - reportedOn
+    SourceDifferencesPage:
+      type: object
+      properties:
+        report:
+          oneOf:
+          - $ref: '#/components/schemas/SourceDifferenceReport'
+          - type: 'null'
+          description: Null when no report was ever received.
+        overallTotal:
+          type: integer
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceDifference'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+      required:
+      - next
+      - overallTotal
+      - page
+      - pageSize
+      - previous
+      - report
+      - results
+      - totalPages
+    SourceDifferencesResult:
+      type: object
+      properties:
+        objectType:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - objectType
     StateEnum:
       enum:
       - running
@@ -11910,6 +12090,92 @@ components:
           type:
           - integer
           - 'null'
+    SourceDifferences:
+      title: Source differences
+      description: 'Every open difference between the sources and the reference for
+        one object type: each report replaces the previous one. Values are strings,
+        years included; a null year is an open bound.'
+      type: object
+      additionalProperties: false
+      required:
+      - objectType
+      - differences
+      properties:
+        objectType:
+          type: string
+          enum:
+          - place
+        differences:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - objectId
+            - objectLabel
+            - objectKind
+            - field
+            - source
+            - sourceValue
+            - suggestedValue
+            - referenceValue
+            - valueLabel
+            properties:
+              objectId:
+                type: string
+                pattern: ^(?:\S+(?![\s\S]))$
+                maxLength: 255
+                description: Identifier of the object, e.g. `Q183`, `Q183@1871` or
+                  a Glottocode.
+              objectLabel:
+                type:
+                - string
+                - 'null'
+                description: 'Displayed name: the reference''s, else the source''s.'
+              objectKind:
+                type:
+                - string
+                - 'null'
+                description: 'Displayed kind: the reference''s, else the source''s.'
+              field:
+                type: string
+                enum:
+                - label
+                - kind
+                - start_year
+                - end_year
+                - parents
+                - periods
+                - existence
+                - id
+                description: '`parents` and `periods` hold several values: one row
+                  per member, added (`suggestedValue`) or removed (`suggestedValue`
+                  null, the member in `referenceValue`).'
+              source:
+                type: string
+                pattern: ^(?:[a-z][a-z0-9_]*(?![\s\S]))$
+                maxLength: 64
+              sourceValue:
+                type:
+                - string
+                - 'null'
+                description: The source's raw value.
+              suggestedValue:
+                type:
+                - string
+                - 'null'
+                description: The proposed value, in the reference's vocabulary.
+              referenceValue:
+                type:
+                - string
+                - 'null'
+                description: The reference's current value.
+              valueLabel:
+                type:
+                - string
+                - 'null'
+                description: Readable name of the suggested value; for `existence`,
+                  of the genre behind it.
     SynthesizedOverviewAlerts:
       title: Synthesized overview alerts
       type: object
