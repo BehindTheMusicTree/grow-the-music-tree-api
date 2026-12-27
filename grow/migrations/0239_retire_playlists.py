@@ -71,9 +71,7 @@ COMPARISON = f"""CREATE TEMP TABLE retire_comparison ON COMMIT DROP AS
 
 ANOMALIES = {
     "genre without a playlist": "playlist_id IS NULL",
-    "genre with several playlists": (
-        "id IN (SELECT id FROM retire_comparison GROUP BY id HAVING count(*) > 1)"
-    ),
+    "genre with several playlists": ("id IN (SELECT id FROM retire_comparison GROUP BY id HAVING count(*) > 1)"),
     "song linked twice": "duplicates <> 0",
     "stored counter differs from its links": "stored IS DISTINCT FROM linked",
     "new weight differs from the oracle": "weighted IS DISTINCT FROM oracle",
@@ -185,9 +183,7 @@ DROP_TRIGGERS = [
         "sync_rel_genre_from_track",
         "views_count_song_update",
     ),
-    *_drop_triggers(
-        TRACK, *[f"genre_membership_t_{event}" for event in _EVENTS], "rebuild_genre_membership_counts"
-    ),
+    *_drop_triggers(TRACK, *[f"genre_membership_t_{event}" for event in _EVENTS], "rebuild_genre_membership_counts"),
     *_drop_triggers(
         REL,
         *[f"genre_membership_r_{event}" for event in _EVENTS],
@@ -293,9 +289,7 @@ class Migration(migrations.Migration):
         migrations.DeleteModel(name="CriteriaPlaylist"),
         migrations.AddConstraint(
             model_name="genreclosure",
-            constraint=models.UniqueConstraint(
-                fields=("ancestor", "scope", "descendant"), name="genre_closure_unique"
-            ),
+            constraint=models.UniqueConstraint(fields=("ancestor", "scope", "descendant"), name="genre_closure_unique"),
         ),
         migrations.RunPython(reproject_closure),
     ]
