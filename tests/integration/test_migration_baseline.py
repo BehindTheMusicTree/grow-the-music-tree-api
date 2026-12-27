@@ -113,7 +113,8 @@ def test_empty_database_gets_the_seeded_catalogue_and_a_complete_history_is_left
     assert _query(database_url, "SELECT nextval('auth_user_id_seq'), nextval('grow_user_profile_id_seq')") == [(4, 2)]
 
     replaced = {*_replaced(CORE), *_replaced(CATALOGUE)}
-    assert _grow_history(database_url) == replaced | {CORE, CATALOGUE}
+    history = replaced | {path.stem for path in (ROOT / "grow" / "migrations").glob("0*.py")}
+    assert _grow_history(database_url) == history
 
     # A database migrated by the previous version records the replaced names only.
     _execute(database_url, "DELETE FROM django_migrations WHERE app = 'grow' AND name IN (%s, %s)", [CORE, CATALOGUE])
@@ -125,7 +126,7 @@ def test_empty_database_gets_the_seeded_catalogue_and_a_complete_history_is_left
         assert result.returncode == 0, result.stdout + result.stderr
         assert "No migrations to apply." in result.stdout
         assert (_schema(database_url), _seeded_rows(database_url)) == (schema, rows)
-    assert _grow_history(database_url) == replaced | {CORE, CATALOGUE}
+    assert _grow_history(database_url) == history
 
 
 @pytest.mark.parametrize("names", [["0001_initial"], _replaced(CORE), _replaced(CATALOGUE)])
