@@ -256,6 +256,8 @@ class Migration(migrations.Migration):
     ]
 
     dependencies = [
+        # The seeded user has no `last_login`, which is mandatory in the first `auth` migrations.
+        ('auth', '0012_alter_user_first_name_max_length'),
         ("grow", "0001_baseline_core"),
         ("contenttypes", "0002_remove_content_type_name"),
         ("the_music_tree_genre_kit", "0034_remove_track_genre"),
