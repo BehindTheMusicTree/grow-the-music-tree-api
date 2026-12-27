@@ -267,6 +267,23 @@ export const zGrowResponseCurationExport = z.object({
         place_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         reason: z.string().min(1)
     })),
+    identity_periods: z.array(z.object({
+        period_id: z.string().min(1),
+        label: z.string().min(1),
+        adjective: z.string().min(1),
+        kind: z.string(),
+        definition: z.string().min(1),
+        start_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
+        end_year: z.string().regex(/^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$/),
+        overview_item_id: z.string().regex(/^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)?$/),
+        source: z.string().min(1),
+        reason: z.string().min(1)
+    })),
+    identity_places: z.array(z.object({
+        period_id: z.string().min(1),
+        place_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        reason: z.string().min(1)
+    })),
     tradition_link_overrides: z.array(z.object({
         from_wikidata_id: z.string().regex(/^(?:Q[0-9]+)$/),
         to_wikidata_id: z.string().regex(/^(?:Q[0-9]+)$/),

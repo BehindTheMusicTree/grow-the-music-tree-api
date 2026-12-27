@@ -1121,3 +1121,36 @@ def test_selection_page_reads_the_genre_without_attribution_queries(songs):
         "unassigned": None,
     }
     assert not [q["sql"] for q in queries if "genregraphattribution" in q["sql"]]
+
+
+def test_intersection_overview_songs_count_from_both_the_country_and_the_identity(songs, payload):
+    identity, intersection = "LOCAL:identity-franco-main", "LOCAL:intersection-france-franco-main"
+    mapping = {genre.graph_node.identity: str(genre.pk) for genre in Genre.objects.select_related("graph_node")}
+    mapping[identity] = mapping[intersection] = None
+    payload["nodes"] += [
+        {"id": identity, "name": "Francophone music", "isOverview": True, "isUmbrella": True},
+        {"id": intersection, "name": "Francophone music of France", "isOverview": True, "isUmbrella": False},
+    ]
+    relation = next(row for row in payload["relations"] if row["childId"] == "LOCAL:france")
+    payload["relations"] += [
+        {**relation, "childId": identity},
+        {**relation, "childId": intersection, "parentId": "LOCAL:france"},
+        {**relation, "childId": intersection, "parentId": identity},
+    ]
+    dataset = import_graph(payload, mapping, reference_dataset().revision)
+    song = ModelFixtureFactory(None).create_song("intersection", None)
+    write_song_attributions(
+        song_id=song.pk,
+        attributions={intersection: [PROVENANCE]},
+        expected_revision=dataset.revision,
+        expected_membership_revision=dataset.membership_revision,
+        expected_assignment_revision=assignment_revision(song.pk),
+    )
+
+    def titles(node):
+        response = APIClient().get(reverse("song-selection"), {"genre": _genre(node).pk, "subgenres": "extended"})
+        assert response.status_code == 200, response.content
+        return [row["title"] for row in response.json()["results"]]
+
+    assert titles("LOCAL:france").count("intersection") == 1
+    assert titles(identity) == ["intersection"]

@@ -18,6 +18,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     ENTITY_ID_COLUMNS,
     ENTITY_ID_PATTERN,
     EXCLUSIVE_LISTS,
+    GENERATED_ID_PREFIXES,
     GENRE_ALIAS_LIST,
     GENRE_RETIREMENT_WAVE_APPROVALS_LIST,
     GRAPH_ITEM_ID_PATTERN,
@@ -569,10 +570,9 @@ def find_manual_overview_errors(entries: models.QuerySet, list_name: str, parsed
         }
     if parsed.values.get("is_overview"):
         return {} if stored is not None and stored.values.get("is_overview") else {"is_overview": MANUAL_OVERVIEW_ERROR}
-    if stored is None and parsed.key.startswith(GENERATED_OVERVIEW_PREFIX):
-        return {
-            "item_id": f"{GENERATED_OVERVIEW_PREFIX}* ids are reserved for generated overviews. {MANUAL_OVERVIEW_ERROR}"
-        }
+    if stored is None and parsed.key.startswith(GENERATED_ID_PREFIXES):
+        prefix = next(p for p in GENERATED_ID_PREFIXES if parsed.key.startswith(p))
+        return {"item_id": f"{prefix}* ids are reserved for generated overviews. {MANUAL_OVERVIEW_ERROR}"}
     return {}
 
 

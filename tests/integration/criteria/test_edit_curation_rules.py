@@ -504,6 +504,13 @@ class TestAdminCreatedGenreAdoption(GenreTestCase):
         assert response.status_code == status.HTTP_201_CREATED, response.content
         assert Genre.objects.get(uuid=response.json()["uuid"]).wikidata_id == "LOCAL:genre-region"
 
+    def test_create_genre_named_like_a_generated_prefix_then_minted_outside_it(self):
+        for name, item_id in (("Identity", "LOCAL:genre-identity"), ("Intersection X", "LOCAL:genre-intersection-x")):
+            response = self._post_genre(data={"name": name, "parent": str(self.rock.uuid)})
+
+            assert response.status_code == status.HTTP_201_CREATED, response.content
+            assert Genre.objects.get(uuid=response.json()["uuid"]).wikidata_id == item_id
+
     def test_create_with_slug_taken_by_existing_genre_or_seeded_list_then_suffixed(self):
         self.model_fixture_factory.create_genre("Squatter", wikidata_id="LOCAL:lol-music")
         CurationEntry.objects.create(

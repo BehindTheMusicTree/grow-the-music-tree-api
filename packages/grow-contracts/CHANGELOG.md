@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Breaking for a strict consumer: `curation_export` carries the new required lists `identity_periods` (`period_id, label, adjective, kind, definition, start_year, end_year, overview_item_id, source, reason`) and `identity_places` (`period_id, place_id, reason`). Adds `validate_identity_registry` and `GENERATED_ID_PREFIXES`.
 - Adds the `changeset` and `reference_edition` schemas (the exports of the grow reference), with `canonical_bytes`, `digest` and `reference_edition_errors`, which checks an edition's `sha256` against its content.
 - Adds the `source_differences` schema (the differences between the sources and the reference for one object type) and `source_differences_errors`, which checks what the schema cannot.
 - Breaking for a strict consumer: `curation_export` replaces `admin_unit` with `subdivision` in `entity_additions.entity_kind` and `entity_period_splits.entity_kind`; API migration `0233` renames the existing rows.

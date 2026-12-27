@@ -1,0 +1,141 @@
+from django.urls import reverse
+from rest_framework import status
+
+from grow.model.curation.CurationEntry import CurationEntry
+from tests.integration.curation.test_place_anchorings import COUNTRY, SUBDIVISION, TestCase
+from tests.integration.region_map.test_region_map import _member, _region
+
+PERIODS = "identity_periods"
+PLACES = "identity_places"
+FRANCO = "identity:franco@main"
+EXPORT = reverse("curation-export")
+ENDED = "Q33946"
+
+
+def _period(period_id: str = FRANCO, **values: str) -> dict:
+    return {
+        "period_id": period_id,
+        "label": "Francophonie",
+        "adjective": "Francophone",
+        "kind": "linguistic",
+        "definition": "Places where French is spoken",
+        "start_year": "",
+        "end_year": "",
+        "overview_item_id": "",
+        "source": "testing",
+        "reason": "testing",
+        **values,
+    }
+
+
+def _place(place_id: str = COUNTRY, period_id: str = FRANCO) -> dict:
+    return {"period_id": period_id, "place_id": place_id, "reason": "testing"}
+
+
+class IdentityTestCase(TestCase):
+    def setUp(self):
+        super().setUp()
+        self._sync(
+            [
+                _region(COUNTRY, genres=[], childIds=[SUBDIVISION]),
+                _region(SUBDIVISION, genres=[], kind="admin_unit", parentId=COUNTRY),
+                _region(
+                    ENDED, genres=[], childIds=[], startYear=1918, endYear=1992, members=[_member(ENDED, 1918, 1992)]
+                ),
+            ]
+        )
+
+    def _post(self, list_name: str, row: dict):
+        return self.api_client.post(
+            path=reverse("curation-entries", kwargs={"list_name": list_name}), data={"row": row}, format="json"
+        )
+
+    def _url(self, list_name: str, response) -> str:
+        return reverse("curation-entry", kwargs={"list_name": list_name, "uuid": response.json()["uuid"]})
+
+    def _assert_refused(self, response, text: str) -> None:
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        assert text in str(response.json()), response.json()
+
+
+class TestIdentityRegistryWrites(IdentityTestCase):
+    def test_create_then_exported(self):
+        assert self._post(PERIODS, _period()).status_code == status.HTTP_201_CREATED
+        assert self._post(PLACES, _place()).status_code == status.HTTP_201_CREATED
+
+        export = self.api_client.get(path=EXPORT).json()
+
+        assert export[PERIODS] == [_period()]
+        assert export[PLACES] == [_place()]
+
+    def test_unknown_place_then_refused(self):
+        self._post(PERIODS, _period())
+
+        self._assert_refused(self._post(PLACES, _place("Q1")), "Unknown place Q1")
+
+    def test_unknown_period_then_refused(self):
+        self._assert_refused(self._post(PLACES, _place()), "unknown periods")
+
+    def test_place_outside_the_period_then_refused(self):
+        self._post(PERIODS, _period(start_year="1992"))
+
+        self._assert_refused(self._post(PLACES, _place(ENDED)), "does not exist during")
+
+    def test_years_changed_to_exclude_an_associated_place_then_refused(self):
+        period = self._post(PERIODS, _period())
+        self._post(PLACES, _place(ENDED))
+
+        response = self.api_client.patch(
+            path=self._url(PERIODS, period), data={"row": {"start_year": "1992"}}, format="json"
+        )
+
+        self._assert_refused(response, "does not exist during")
+
+    def test_unknown_overview_then_refused(self):
+        self._assert_refused(self._post(PERIODS, _period(overview_item_id="Q1")), "not a known overview")
+
+    def test_known_overview_then_adopted(self):
+        response = self._post(PERIODS, _period(overview_item_id="LOCAL:lusophone-music"))
+
+        assert response.status_code == status.HTTP_201_CREATED, response.content
+
+    def test_associated_period_delete_then_refused(self):
+        period = self._post(PERIODS, _period())
+        place = self._post(PLACES, _place())
+        url = self._url(PERIODS, period)
+
+        self._assert_refused(self.api_client.delete(path=url), "unknown periods")
+        assert self.api_client.delete(path=self._url(PLACES, place)).status_code == status.HTTP_204_NO_CONTENT
+        assert self.api_client.delete(path=url).status_code == status.HTTP_204_NO_CONTENT
+
+    def test_associated_period_rename_then_refused(self):
+        period = self._post(PERIODS, _period())
+        self._post(PLACES, _place())
+
+        response = self.api_client.patch(
+            path=self._url(PERIODS, period), data={"row": {"period_id": "identity:franco@other"}}, format="json"
+        )
+
+        self._assert_refused(response, "unknown periods")
+
+    def test_stored_invalid_registry_then_export_409(self):
+        CurationEntry.objects.create(list_name=PLACES, key=f"{FRANCO}\t{COUNTRY}", values={}, reason="r")
+
+        assert self.api_client.get(path=EXPORT).status_code == status.HTTP_409_CONFLICT
+
+
+class TestIdentityPlaceWithoutRegionMap(TestCase):
+    def test_no_region_map_then_refused(self):
+        CurationEntry.objects.create(
+            list_name=PERIODS,
+            key=FRANCO,
+            values={k: v for k, v in _period().items() if k not in ("period_id", "reason")},
+            reason="r",
+        )
+
+        response = self.api_client.post(
+            path=reverse("curation-entries", kwargs={"list_name": PLACES}), data={"row": _place()}, format="json"
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "No region map imported yet" in str(response.json())
