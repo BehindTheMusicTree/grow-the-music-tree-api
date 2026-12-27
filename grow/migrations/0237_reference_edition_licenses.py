@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     """The tables are empty, so the default only lets the columns be added."""
 
-    dependencies = [("grow", "0236_source_differences")]
+    dependencies = [("grow", "0002_baseline_catalogue")]
 
     operations = [
         migrations.AddField(

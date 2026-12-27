@@ -13,7 +13,6 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import DatabaseError, IntegrityError, connection, transaction
-from django.db.migrations.loader import MigrationLoader
 from django.urls import reverse
 from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import ValidationError
@@ -82,9 +81,6 @@ from tests.utils.openapi import assert_response_matches_schema
 from tests.utils.song_graph import move_song_genre, reject_scalar_genre_projection
 
 pytestmark = pytest.mark.django_db(transaction=True)
-
-
-from tests.utils.historical_owner_columns import owner_columns
 
 
 @pytest.fixture(autouse=True)
@@ -2217,23 +2213,6 @@ def test_database_preserves_permanent_graph_bindings(payload, mutation):
     assert genre.graph_node.identity == "LOCAL:dub"
 
 
-def test_permanent_binding_migration_rejects_invalid_existing_rows(payload):
-    migration = import_module("grow.migrations.0132_permanent_graph_bindings")
-    import_graph(payload)
-    genre = Genre.objects.get(genre_graph_id="LOCAL:dub")
-    editor = connection.schema_editor(atomic=False)
-    migration.remove_guards(apps, editor)
-    try:
-        Genre.objects.filter(pk=genre.pk).update(genre_graph_id="LOCAL:invalid")
-        with pytest.raises(RuntimeError, match="Existing graph binding"):
-            migration.install_guards(apps, editor)
-    finally:
-        Genre.objects.filter(pk=genre.pk).update(genre_graph_id="LOCAL:dub")
-        migration.install_guards(apps, editor)
-    with pytest.raises(IntegrityError, match="Permanent graph"), transaction.atomic():
-        Genre.objects.filter(pk=genre.pk).update(graph_node=None)
-
-
 @pytest.mark.parametrize("dataset_key,identity", [("other", "LOCAL:free"), ("grow", "LOCAL:different")])
 def test_unbound_genre_cannot_claim_incompatible_free_node(dataset_key, identity):
     dataset = GenreGraphDataset.objects.create(
@@ -2518,41 +2497,6 @@ def test_absorbed_identity_redirects_to_the_target_that_keeps_its_id(payload):
     assert response.json()["tmtId"] == ids["Q222"]
     missing = APIClient().get(reverse("genre-by-tmt-id", kwargs={"tmt_id": "tmtg_0000000000"}))
     assert missing.status_code == 404
-
-
-def test_backfill_mints_live_identities_and_redirects_retired_ones(payload, owner_columns):
-    renamed = _renamed(payload, {"LOCAL:french-dub": "Q111", "LOCAL:dub": "Q222"})
-    first = import_graph(renamed)
-    changed = _without_identity(renamed, "Q111")
-    mapping = _mapping_of(first.revision)
-    del mapping["Q111"]
-    import_reference_graph(
-        payload=changed,
-        mapping=mapping,
-        expected_revision=first.revision,
-        curation_exported_on=changed["curationExportedOn"],
-        retirements={"Q111": _retirement("Q222")},
-    )
-    # Rewind to the state before migration 0197: no ids, no redirects.
-    GenreTmtIdRedirect.objects.all().delete()
-    Genre.objects.filter(genre_graph_id__isnull=False).update(tmt_id=None)
-
-    backfill = import_module("grow.migrations.0197_criteria_tmt_id").backfill
-    historical = MigrationLoader(connection).project_state(("grow", "0197_criteria_tmt_id")).apps
-    # Migration 0199 dropped GenreGraphImport.has_initial_assignment_backup, so the 0197 state would select a missing column;
-    # the backfill only reads the live table's retirements and created_on.
-    historical_only = SimpleNamespace(
-        get_model=lambda app, name: (
-            apps.get_model(app, name) if name == "GenreGraphImport" else historical.get_model(app, name)
-        )
-    )
-    backfill(historical_only, SimpleNamespace(connection=connection))
-
-    ids = _tmt_ids()
-    assert ids["Q222"] == mint_tmt_id("Q222")
-    assert ids["Q111"] is None
-    assert GenreTmtIdRedirect.objects.get(tmt_id=mint_tmt_id("Q111")).genre.genre_graph_id == "Q222"
-    assert GenreTmtIdRedirect.objects.count() == 1
 
 
 def test_reactivated_identity_mints_the_first_free_attempt(payload):
