@@ -91,21 +91,30 @@
       "kind": {
         "const": "region"
       }
-    }
+    },
+    "required": [
+      "kind"
+    ]
   },
   "then": {
     "properties": {
       "regionEdition": {
         "type": "null"
       }
-    }
+    },
+    "required": [
+      "regionEdition"
+    ]
   },
   "else": {
     "properties": {
       "regionEdition": {
         "type": "object"
       }
-    }
+    },
+    "required": [
+      "regionEdition"
+    ]
   },
   "$defs": {
     "editionRef": {

@@ -30,7 +30,15 @@ def wire_validator(document, fragment):
 
 
 # Embedded Gold contracts (embed_wire_contracts): their optionality belongs to the pipeline contract.
-EMBEDDED_CONTRACT_PREFIXES = ("GenreGraph_", "LegacyGenreGraph_", "RegionMap_", "RegionMapGraph_", "LegacyRegionMap")
+EMBEDDED_CONTRACT_PREFIXES = (
+    "GenreGraph_",
+    "LegacyGenreGraph_",
+    "RegionMap_",
+    "RegionMapGraph_",
+    "LegacyRegionMap",
+    "ReferenceChangeset_",
+    "ReferenceEdition_",
+)
 
 # Response properties that are really omitted from some responses, by component: dict-built responses whose keys
 # depend on the data. Every other readable property is always emitted, hence required.
@@ -46,6 +54,7 @@ CONDITIONAL_RESPONSE_FIELDS: dict[str, frozenset[str]] = {
     "PipelineRun": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
     "PipelineRunHistory": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
     "PipelineRunLatest": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
+    "ReferenceError": frozenset({"conflicts", "problems"}),
     "RegionMapImportRunStatus": frozenset({"error", "progress", "result"}),
 }
 
