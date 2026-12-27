@@ -16,10 +16,12 @@ DRAFT_7 = "http://json-schema.org/draft-07/schema#"
 DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema"
 GROW_DOCUMENTS = {
     "artist": "ArtistImportRow",
+    "changeset": "ReferenceChangeset",
     "curation_export": "CurationExport",
     "genealogy": "Genealogy",
     "hidden_regions": "HiddenRegions",
     "places": "AcceptedPlaces",
+    "reference_edition": "ReferenceEdition",
     "region_map": "RegionMap",
     "region_map_graph": "RegionMapGraph",
     "source_differences": "SourceDifferences",

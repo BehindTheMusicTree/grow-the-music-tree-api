@@ -19,6 +19,8 @@ from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS, EDGE_CO
 | `curation_resolutions` | Curation resolutions the pipeline reports |
 | `curation_export` | `GET /v1/curation/export/` response |
 | `source_differences` | Differences between the sources and the reference for one object type (`POST /v1/curation/source-differences/`); `source_differences_errors` checks what the schema cannot |
+| `changeset` | Export of a reference changeset with its revisions (`GET /v1/reference/changesets/<uuid>/export/`) |
+| `reference_edition` | Export of a region or genre edition (`GET /v1/reference/editions/<regions\|genres>/<n>/export/`); `reference_edition_errors` checks its `sha256` |
 
 `region_map` regions are dated. A `country` carries `startYear` and `endYear` (null when open) and, for a head, `members`:
 its lineage of states in chronological order, the last one being the head itself. A `country` without `members` is a

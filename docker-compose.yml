@@ -49,6 +49,7 @@ services:
       ADMIN_GOOGLE_SUB: ${ADMIN_GOOGLE_SUB:-dev-only-admin-sub}
       YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-dev-only-youtube-key}
       TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT-0}
+      GROW_ENVIRONMENT: ${GROW_ENVIRONMENT-local}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/gtmt_api}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
@@ -91,6 +92,7 @@ services:
       ADMIN_GOOGLE_SUB: ${ADMIN_GOOGLE_SUB:-dev-only-admin-sub}
       YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-dev-only-youtube-key}
       TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT-0}
+      GROW_ENVIRONMENT: ${GROW_ENVIRONMENT-local}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
       DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/gtmt_api}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}

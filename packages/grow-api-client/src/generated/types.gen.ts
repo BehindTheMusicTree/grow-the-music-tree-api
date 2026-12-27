@@ -345,6 +345,74 @@ export type CatalogueMergeResult = {
  */
 export type CategoryEnum = 'theme' | 'technique' | 'out_of_scope' | 'duplicate';
 
+export type ChangesetDetail = {
+    uuid: string;
+    status: ChangesetStatusEnum;
+    origin: ChangesetOriginEnum;
+    reason: string;
+    /**
+     * Pseudo; null for an import.
+     */
+    author: string | null;
+    publishedBy: string | null;
+    createdOn: string;
+    reverts: string | null;
+    base: EditionNumbers;
+    /**
+     * Region edition this changeset published.
+     */
+    regionEdition: number | null;
+    genreEdition: number | null;
+    contentSha256: string;
+    revisions: Array<Revision>;
+};
+
+/**
+ * * `manual` - Manual
+ * * `proposal` - Proposal
+ * * `import` - Import
+ * * `revert` - Revert
+ */
+export type ChangesetOriginEnum = 'manual' | 'proposal' | 'import' | 'revert';
+
+export type ChangesetPage = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<ChangesetSummary>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
+
+/**
+ * * `draft` - Draft
+ * * `published` - Published
+ * * `abandoned` - Abandoned
+ */
+export type ChangesetStatusEnum = 'draft' | 'published' | 'abandoned';
+
+export type ChangesetSummary = {
+    uuid: string;
+    status: ChangesetStatusEnum;
+    origin: ChangesetOriginEnum;
+    reason: string;
+    /**
+     * Pseudo; null for an import.
+     */
+    author: string | null;
+    publishedBy: string | null;
+    createdOn: string;
+    reverts: string | null;
+    base: EditionNumbers;
+    /**
+     * Region edition this changeset published.
+     */
+    regionEdition: number | null;
+    genreEdition: number | null;
+    revisionCount: number;
+};
+
 /**
  * * `classification` - Classification
  * * `succession` - Succession
@@ -398,11 +466,33 @@ export type CommonsImageRepresentation = {
     licenseUrl: string | null;
 };
 
+export type Conflict = {
+    objectType: string;
+    objectId: string;
+    base: {
+        [key: string]: unknown;
+    } | null;
+    current: {
+        [key: string]: unknown;
+    } | null;
+    proposed: {
+        [key: string]: unknown;
+    };
+};
+
 export type Count = {
     /**
      * Rows loaded from the uploaded body.
      */
     count: number;
+};
+
+export type Credit = {
+    credit: string;
+    license: string;
+    licenseUrl: string | null;
+    sourceUrl: string | null;
+    citation: string | null;
 };
 
 export type CriteriaAscendant = {
@@ -923,6 +1013,42 @@ export type CurationWrittenEntry = {
 
 export type Detail = {
     detail: string;
+};
+
+export type Edition = {
+    kind: ReferenceEditionKindEnum;
+    number: number;
+    sha256: string;
+    rulesVersion: string;
+    publishedOn: string;
+    changeset: string;
+    regionEdition: EditionRef | null;
+    licenses: Array<Credit>;
+    /**
+     * Bytes of the canonical content.
+     */
+    size: number;
+    isCurrent: boolean;
+};
+
+export type EditionNumbers = {
+    regionEdition: number | null;
+    genreEdition: number | null;
+};
+
+export type EditionPage = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<Edition>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
+
+export type EditionRef = {
+    number: number;
+    sha256: string;
 };
 
 export type ForegroundStep = {
@@ -2181,6 +2307,59 @@ export type PlaylistSimple = {
     readonly createdOn: string;
 };
 
+export type Preview = {
+    contentSha256: string;
+    conflicts: Array<Conflict>;
+    problems: Array<Problem>;
+    touched: Array<Touched>;
+    songsTouched: number;
+    regionChanges: boolean;
+    genreChanges: boolean;
+};
+
+export type Problem = {
+    code: string;
+    objectType: string;
+    objectId: string;
+    details: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * * `unknown_object_type` - unknown_object_type
+ * * `invalid_value` - invalid_value
+ * * `empty_changeset` - empty_changeset
+ * * `unknown_base_edition` - unknown_base_edition
+ * * `reference_invalid` - reference_invalid
+ * * `changeset_not_draft` - changeset_not_draft
+ * * `changeset_not_published` - changeset_not_published
+ * * `changeset_changed` - changeset_changed
+ * * `import_not_revertible` - import_not_revertible
+ * * `import_not_editable` - import_not_editable
+ * * `domain_not_owned` - domain_not_owned
+ * * `reference_not_seeded` - reference_not_seeded
+ * * `region_edition_missing` - region_edition_missing
+ * * `edition_conflict` - edition_conflict
+ */
+export type ReferenceCodeEnum = 'unknown_object_type' | 'invalid_value' | 'empty_changeset' | 'unknown_base_edition' | 'reference_invalid' | 'changeset_not_draft' | 'changeset_not_published' | 'changeset_changed' | 'import_not_revertible' | 'import_not_editable' | 'domain_not_owned' | 'reference_not_seeded' | 'region_edition_missing' | 'edition_conflict';
+
+/**
+ * * `region` - region
+ * * `genre` - genre
+ */
+export type ReferenceEditionKindEnum = 'region' | 'genre';
+
+export type ReferenceError = {
+    code: ReferenceCodeEnum;
+    /**
+     * What is wrong with a malformed body.
+     */
+    message?: string;
+    conflicts?: Array<Conflict>;
+    problems?: Array<Problem>;
+};
+
 export type ReferenceGraph = {
     revision: string;
     membershipRevision: string;
@@ -2237,6 +2416,17 @@ export type RegionMapMergeResult = {
  * * `influence` - Influence
  */
 export type RelationEnum = 'classification' | 'derivation' | 'influence';
+
+export type Revision = {
+    objectType: string;
+    objectId: string;
+    before: {
+        [key: string]: unknown;
+    } | null;
+    after: {
+        [key: string]: unknown;
+    };
+};
 
 /**
  * * `admin` - admin
@@ -2599,6 +2789,11 @@ export type TaskId = {
     taskId: string;
 };
 
+export type Touched = {
+    objectType: string;
+    objectId: string;
+};
+
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
@@ -2894,6 +3089,57 @@ export type ArtistImportRow = {
 export type ArtistImportRowMbid = string;
 
 export type ArtistImportRowYear = number | null;
+
+/**
+ * Changeset
+ *
+ * A changeset of the reference with its revisions.
+ */
+export type ReferenceChangeset = {
+    schemaVersion: 1;
+    environment: 'local' | 'staging' | 'production';
+    uuid: string;
+    status: 'draft' | 'published' | 'abandoned';
+    origin: 'manual' | 'proposal' | 'import' | 'revert';
+    reason: string;
+    author: string | null;
+    publishedBy: string | null;
+    createdOn: string;
+    reverts: string | null;
+    base: {
+        regionEdition: number | null;
+        genreEdition: number | null;
+    };
+    /**
+     * Digest of the revisions, to send back when updating or publishing.
+     */
+    contentSha256: string;
+    regionEdition: number | null;
+    genreEdition: number | null;
+    revisions: Array<ReferenceChangesetRevision>;
+};
+
+export type ReferenceChangesetRevision = {
+    objectType: string;
+    objectId: string;
+    /**
+     * Null for a creation.
+     */
+    before: ReferenceChangesetValue | null;
+    after: ReferenceChangesetValue;
+};
+
+/**
+ * The object's value, whose other fields belong to its type.
+ */
+export type ReferenceChangesetValue = {
+    status: 'active' | 'retired';
+    /**
+     * Present exactly on a retired object.
+     */
+    replacedBy?: string | null;
+    [key: string]: unknown;
+};
 
 /**
  * Curation export
@@ -3245,6 +3491,63 @@ export type AcceptedPlaces = {
         identifier: string;
         placeId: string;
     }>;
+};
+
+/**
+ * Reference edition
+ *
+ * One immutable region or genre edition with its complete content.
+ */
+export type ReferenceEdition = {
+    schemaVersion: 1;
+    environment: 'local' | 'staging' | 'production';
+    kind: 'region' | 'genre';
+    number: number;
+    /**
+     * Digest of the canonical bytes of `content` alone.
+     */
+    sha256: string;
+    rulesVersion: string;
+    publishedOn: string;
+    changeset: string;
+    /**
+     * The region edition a genre edition was checked against; null for a region edition.
+     */
+    regionEdition: ReferenceEditionEditionRef | null;
+    licenses: Array<ReferenceEditionCredit>;
+    /**
+     * Object values by object type, then by object id.
+     */
+    content: {
+        [key: string]: {
+            [key: string]: ReferenceEditionValue;
+        };
+    };
+};
+
+export type ReferenceEditionEditionRef = {
+    number: number;
+    sha256: string;
+};
+
+export type ReferenceEditionCredit = {
+    credit: string;
+    license: string;
+    licenseUrl: string | null;
+    sourceUrl: string | null;
+    citation: string | null;
+};
+
+/**
+ * The object's value, whose other fields belong to its type.
+ */
+export type ReferenceEditionValue = {
+    status: 'active' | 'retired';
+    /**
+     * Present exactly on a retired object.
+     */
+    replacedBy?: string | null;
+    [key: string]: unknown;
 };
 
 export type RegionMap = {
@@ -6332,6 +6635,309 @@ export type GrowResponsePlayDetailed = {
     readonly createdOn: string;
 };
 
+export type GrowResponseChangesetPage = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<GrowResponseChangesetSummary>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
+
+export type GrowResponseChangesetSummary = {
+    uuid: string;
+    status: GrowResponseChangesetStatusEnum;
+    origin: GrowResponseChangesetOriginEnum;
+    reason: string;
+    /**
+     * Pseudo; null for an import.
+     */
+    author: string | null;
+    publishedBy: string | null;
+    createdOn: string;
+    reverts: string | null;
+    base: GrowResponseEditionNumbers;
+    /**
+     * Region edition this changeset published.
+     */
+    regionEdition: number | null;
+    genreEdition: number | null;
+    revisionCount: number;
+};
+
+/**
+ * * `draft` - Draft
+ * * `published` - Published
+ * * `abandoned` - Abandoned
+ */
+export type GrowResponseChangesetStatusEnum = string;
+
+/**
+ * * `manual` - Manual
+ * * `proposal` - Proposal
+ * * `import` - Import
+ * * `revert` - Revert
+ */
+export type GrowResponseChangesetOriginEnum = string;
+
+export type GrowResponseEditionNumbers = {
+    regionEdition: number | null;
+    genreEdition: number | null;
+};
+
+export type GrowResponseChangesetDetail = {
+    uuid: string;
+    status: GrowResponseChangesetStatusEnum;
+    origin: GrowResponseChangesetOriginEnum;
+    reason: string;
+    /**
+     * Pseudo; null for an import.
+     */
+    author: string | null;
+    publishedBy: string | null;
+    createdOn: string;
+    reverts: string | null;
+    base: GrowResponseEditionNumbers;
+    /**
+     * Region edition this changeset published.
+     */
+    regionEdition: number | null;
+    genreEdition: number | null;
+    contentSha256: string;
+    revisions: Array<GrowResponseRevision>;
+};
+
+export type GrowResponseRevision = {
+    objectType: string;
+    objectId: string;
+    before: {
+        [key: string]: unknown;
+    } | null;
+    after: {
+        [key: string]: unknown;
+    };
+};
+
+export type GrowResponseReferenceError = {
+    code: GrowResponseReferenceCodeEnum;
+    /**
+     * What is wrong with a malformed body.
+     */
+    message?: string;
+    conflicts?: Array<GrowResponseConflict>;
+    problems?: Array<GrowResponseProblem>;
+};
+
+/**
+ * * `unknown_object_type` - unknown_object_type
+ * * `invalid_value` - invalid_value
+ * * `empty_changeset` - empty_changeset
+ * * `unknown_base_edition` - unknown_base_edition
+ * * `reference_invalid` - reference_invalid
+ * * `changeset_not_draft` - changeset_not_draft
+ * * `changeset_not_published` - changeset_not_published
+ * * `changeset_changed` - changeset_changed
+ * * `import_not_revertible` - import_not_revertible
+ * * `import_not_editable` - import_not_editable
+ * * `domain_not_owned` - domain_not_owned
+ * * `reference_not_seeded` - reference_not_seeded
+ * * `region_edition_missing` - region_edition_missing
+ * * `edition_conflict` - edition_conflict
+ */
+export type GrowResponseReferenceCodeEnum = string;
+
+export type GrowResponseConflict = {
+    objectType: string;
+    objectId: string;
+    base: {
+        [key: string]: unknown;
+    } | null;
+    current: {
+        [key: string]: unknown;
+    } | null;
+    proposed: {
+        [key: string]: unknown;
+    };
+};
+
+export type GrowResponseProblem = {
+    code: string;
+    objectType: string;
+    objectId: string;
+    details: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * Changeset
+ *
+ * A changeset of the reference with its revisions.
+ */
+export type GrowResponseReferenceChangeset = {
+    schemaVersion: 1;
+    environment: string;
+    uuid: string;
+    status: string;
+    origin: string;
+    reason: string;
+    author: string | null;
+    publishedBy: string | null;
+    createdOn: string;
+    reverts: string | null;
+    base: {
+        regionEdition: number | null;
+        genreEdition: number | null;
+    };
+    /**
+     * Digest of the revisions, to send back when updating or publishing.
+     */
+    contentSha256: string;
+    regionEdition: number | null;
+    genreEdition: number | null;
+    revisions: Array<GrowResponseReferenceChangesetRevision>;
+};
+
+export type GrowResponseReferenceChangesetRevision = {
+    objectType: string;
+    objectId: string;
+    /**
+     * Null for a creation.
+     */
+    before: GrowResponseReferenceChangesetValue | null;
+    after: GrowResponseReferenceChangesetValue;
+};
+
+/**
+ * The object's value, whose other fields belong to its type.
+ */
+export type GrowResponseReferenceChangesetValue = {
+    status: string;
+    /**
+     * Present exactly on a retired object.
+     */
+    replacedBy?: string | null;
+    [key: string]: unknown;
+};
+
+export type GrowResponsePreview = {
+    contentSha256: string;
+    conflicts: Array<GrowResponseConflict>;
+    problems: Array<GrowResponseProblem>;
+    touched: Array<GrowResponseTouched>;
+    songsTouched: number;
+    regionChanges: boolean;
+    genreChanges: boolean;
+};
+
+export type GrowResponseTouched = {
+    objectType: string;
+    objectId: string;
+};
+
+export type GrowResponseEditionPage = {
+    overallTotal: number;
+    next: string | null;
+    previous: string | null;
+    results: Array<GrowResponseEdition>;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+};
+
+export type GrowResponseEdition = {
+    kind: GrowResponseReferenceEditionKindEnum;
+    number: number;
+    sha256: string;
+    rulesVersion: string;
+    publishedOn: string;
+    changeset: string;
+    regionEdition: GrowResponseEditionRef | null;
+    licenses: Array<GrowResponseCredit>;
+    /**
+     * Bytes of the canonical content.
+     */
+    size: number;
+    isCurrent: boolean;
+};
+
+/**
+ * * `region` - region
+ * * `genre` - genre
+ */
+export type GrowResponseReferenceEditionKindEnum = string;
+
+export type GrowResponseEditionRef = {
+    number: number;
+    sha256: string;
+};
+
+export type GrowResponseCredit = {
+    credit: string;
+    license: string;
+    licenseUrl: string | null;
+    sourceUrl: string | null;
+    citation: string | null;
+};
+
+/**
+ * Reference edition
+ *
+ * One immutable region or genre edition with its complete content.
+ */
+export type GrowResponseReferenceEdition = {
+    schemaVersion: 1;
+    environment: string;
+    kind: string;
+    number: number;
+    /**
+     * Digest of the canonical bytes of `content` alone.
+     */
+    sha256: string;
+    rulesVersion: string;
+    publishedOn: string;
+    changeset: string;
+    /**
+     * The region edition a genre edition was checked against; null for a region edition.
+     */
+    regionEdition: GrowResponseReferenceEditionEditionRef | null;
+    licenses: Array<GrowResponseReferenceEditionCredit>;
+    /**
+     * Object values by object type, then by object id.
+     */
+    content: {
+        [key: string]: {
+            [key: string]: GrowResponseReferenceEditionValue;
+        };
+    };
+};
+
+export type GrowResponseReferenceEditionEditionRef = {
+    number: number;
+    sha256: string;
+};
+
+export type GrowResponseReferenceEditionCredit = {
+    credit: string;
+    license: string;
+    licenseUrl: string | null;
+    sourceUrl: string | null;
+    citation: string | null;
+};
+
+/**
+ * The object's value, whose other fields belong to its type.
+ */
+export type GrowResponseReferenceEditionValue = {
+    status: string;
+    /**
+     * Present exactly on a retired object.
+     */
+    replacedBy?: string | null;
+    [key: string]: unknown;
+};
+
 export type GrowResponseRegionMapImportRunStatus = {
     status: GrowResponseImportRunStatusEnum;
     /**
@@ -6892,6 +7498,21 @@ export type BlankEnumWritable = '';
  * * `duplicate` - duplicate
  */
 export type CategoryEnumWritable = 'theme' | 'technique' | 'out_of_scope' | 'duplicate';
+
+/**
+ * * `manual` - Manual
+ * * `proposal` - Proposal
+ * * `import` - Import
+ * * `revert` - Revert
+ */
+export type ChangesetOriginEnumWritable = 'manual' | 'proposal' | 'import' | 'revert';
+
+/**
+ * * `draft` - Draft
+ * * `published` - Published
+ * * `abandoned` - Abandoned
+ */
+export type ChangesetStatusEnumWritable = 'draft' | 'published' | 'abandoned';
 
 /**
  * * `classification` - Classification
@@ -7654,6 +8275,30 @@ export type PlaylistSimpleWritable = {
     type: string;
     tracksCount: number;
 };
+
+/**
+ * * `unknown_object_type` - unknown_object_type
+ * * `invalid_value` - invalid_value
+ * * `empty_changeset` - empty_changeset
+ * * `unknown_base_edition` - unknown_base_edition
+ * * `reference_invalid` - reference_invalid
+ * * `changeset_not_draft` - changeset_not_draft
+ * * `changeset_not_published` - changeset_not_published
+ * * `changeset_changed` - changeset_changed
+ * * `import_not_revertible` - import_not_revertible
+ * * `import_not_editable` - import_not_editable
+ * * `domain_not_owned` - domain_not_owned
+ * * `reference_not_seeded` - reference_not_seeded
+ * * `region_edition_missing` - region_edition_missing
+ * * `edition_conflict` - edition_conflict
+ */
+export type ReferenceCodeEnumWritable = 'unknown_object_type' | 'invalid_value' | 'empty_changeset' | 'unknown_base_edition' | 'reference_invalid' | 'changeset_not_draft' | 'changeset_not_published' | 'changeset_changed' | 'import_not_revertible' | 'import_not_editable' | 'domain_not_owned' | 'reference_not_seeded' | 'region_edition_missing' | 'edition_conflict';
+
+/**
+ * * `region` - region
+ * * `genre` - genre
+ */
+export type ReferenceEditionKindEnumWritable = 'region' | 'genre';
 
 /**
  * * `classification` - Classification
@@ -8949,6 +9594,45 @@ export type GrowResponsePaginatedPlayDetailedListWritable = {
 export type GrowResponsePlayDetailedWritable = {
     contentType: string;
 };
+
+/**
+ * * `draft` - Draft
+ * * `published` - Published
+ * * `abandoned` - Abandoned
+ */
+export type GrowResponseChangesetStatusEnumWritable = string;
+
+/**
+ * * `manual` - Manual
+ * * `proposal` - Proposal
+ * * `import` - Import
+ * * `revert` - Revert
+ */
+export type GrowResponseChangesetOriginEnumWritable = string;
+
+/**
+ * * `unknown_object_type` - unknown_object_type
+ * * `invalid_value` - invalid_value
+ * * `empty_changeset` - empty_changeset
+ * * `unknown_base_edition` - unknown_base_edition
+ * * `reference_invalid` - reference_invalid
+ * * `changeset_not_draft` - changeset_not_draft
+ * * `changeset_not_published` - changeset_not_published
+ * * `changeset_changed` - changeset_changed
+ * * `import_not_revertible` - import_not_revertible
+ * * `import_not_editable` - import_not_editable
+ * * `domain_not_owned` - domain_not_owned
+ * * `reference_not_seeded` - reference_not_seeded
+ * * `region_edition_missing` - region_edition_missing
+ * * `edition_conflict` - edition_conflict
+ */
+export type GrowResponseReferenceCodeEnumWritable = string;
+
+/**
+ * * `region` - region
+ * * `genre` - genre
+ */
+export type GrowResponseReferenceEditionKindEnumWritable = string;
 
 export type GrowResponsePaginatedCriteriaPlaylistSimpleListWritable = {
     overallTotal: number;
@@ -11484,6 +12168,274 @@ export type V1PlaysRetrieveResponses = {
 };
 
 export type V1PlaysRetrieveResponse = V1PlaysRetrieveResponses[keyof V1PlaysRetrieveResponses];
+
+export type V1ReferenceChangesetsListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Rows per page, capped by the server.
+         */
+        page_size?: number;
+        status?: 'abandoned' | 'draft' | 'published';
+    };
+    url: '/v1/reference/changesets/';
+};
+
+export type V1ReferenceChangesetsListResponses = {
+    200: GrowResponseChangesetPage;
+};
+
+export type V1ReferenceChangesetsListResponse = V1ReferenceChangesetsListResponses[keyof V1ReferenceChangesetsListResponses];
+
+export type V1ReferenceChangesetsCreateData = {
+    body: {
+        reason: string;
+        base: {
+            regionEdition: number | null;
+            genreEdition: number | null;
+        };
+        changes: Array<{
+            objectType: string;
+            objectId: string;
+            value: {
+                [key: string]: unknown;
+            };
+        }>;
+    };
+    path?: never;
+    query?: never;
+    url: '/v1/reference/changesets/';
+};
+
+export type V1ReferenceChangesetsCreateErrors = {
+    400: GrowResponseReferenceError;
+    409: GrowResponseReferenceError;
+};
+
+export type V1ReferenceChangesetsCreateError = V1ReferenceChangesetsCreateErrors[keyof V1ReferenceChangesetsCreateErrors];
+
+export type V1ReferenceChangesetsCreateResponses = {
+    201: GrowResponseChangesetDetail;
+};
+
+export type V1ReferenceChangesetsCreateResponse = V1ReferenceChangesetsCreateResponses[keyof V1ReferenceChangesetsCreateResponses];
+
+export type V1ReferenceChangesetsRetrieveData = {
+    body?: never;
+    path: {
+        uuid: string;
+    };
+    query?: never;
+    url: '/v1/reference/changesets/{uuid}/';
+};
+
+export type V1ReferenceChangesetsRetrieveResponses = {
+    200: GrowResponseChangesetDetail;
+};
+
+export type V1ReferenceChangesetsRetrieveResponse = V1ReferenceChangesetsRetrieveResponses[keyof V1ReferenceChangesetsRetrieveResponses];
+
+export type V1ReferenceChangesetsUpdateData = {
+    body: {
+        reason: string;
+        base: {
+            regionEdition: number | null;
+            genreEdition: number | null;
+        };
+        changes: Array<{
+            objectType: string;
+            objectId: string;
+            value: {
+                [key: string]: unknown;
+            };
+        }>;
+        contentSha256: string;
+    };
+    path: {
+        uuid: string;
+    };
+    query?: never;
+    url: '/v1/reference/changesets/{uuid}/';
+};
+
+export type V1ReferenceChangesetsUpdateErrors = {
+    400: GrowResponseReferenceError;
+    409: GrowResponseReferenceError;
+};
+
+export type V1ReferenceChangesetsUpdateError = V1ReferenceChangesetsUpdateErrors[keyof V1ReferenceChangesetsUpdateErrors];
+
+export type V1ReferenceChangesetsUpdateResponses = {
+    200: GrowResponseChangesetDetail;
+};
+
+export type V1ReferenceChangesetsUpdateResponse = V1ReferenceChangesetsUpdateResponses[keyof V1ReferenceChangesetsUpdateResponses];
+
+export type V1ReferenceChangesetsAbandonCreateData = {
+    body?: never;
+    path: {
+        uuid: string;
+    };
+    query?: never;
+    url: '/v1/reference/changesets/{uuid}/abandon/';
+};
+
+export type V1ReferenceChangesetsAbandonCreateErrors = {
+    400: GrowResponseReferenceError;
+    409: GrowResponseReferenceError;
+};
+
+export type V1ReferenceChangesetsAbandonCreateError = V1ReferenceChangesetsAbandonCreateErrors[keyof V1ReferenceChangesetsAbandonCreateErrors];
+
+export type V1ReferenceChangesetsAbandonCreateResponses = {
+    200: GrowResponseChangesetDetail;
+};
+
+export type V1ReferenceChangesetsAbandonCreateResponse = V1ReferenceChangesetsAbandonCreateResponses[keyof V1ReferenceChangesetsAbandonCreateResponses];
+
+export type V1ReferenceChangesetsExportRetrieveData = {
+    body?: never;
+    path: {
+        uuid: string;
+    };
+    query?: never;
+    url: '/v1/reference/changesets/{uuid}/export/';
+};
+
+export type V1ReferenceChangesetsExportRetrieveResponses = {
+    200: GrowResponseReferenceChangeset;
+};
+
+export type V1ReferenceChangesetsExportRetrieveResponse = V1ReferenceChangesetsExportRetrieveResponses[keyof V1ReferenceChangesetsExportRetrieveResponses];
+
+export type V1ReferenceChangesetsPreviewRetrieveData = {
+    body?: never;
+    path: {
+        uuid: string;
+    };
+    query?: never;
+    url: '/v1/reference/changesets/{uuid}/preview/';
+};
+
+export type V1ReferenceChangesetsPreviewRetrieveErrors = {
+    400: GrowResponseReferenceError;
+    409: GrowResponseReferenceError;
+};
+
+export type V1ReferenceChangesetsPreviewRetrieveError = V1ReferenceChangesetsPreviewRetrieveErrors[keyof V1ReferenceChangesetsPreviewRetrieveErrors];
+
+export type V1ReferenceChangesetsPreviewRetrieveResponses = {
+    200: GrowResponsePreview;
+};
+
+export type V1ReferenceChangesetsPreviewRetrieveResponse = V1ReferenceChangesetsPreviewRetrieveResponses[keyof V1ReferenceChangesetsPreviewRetrieveResponses];
+
+export type V1ReferenceChangesetsPublishCreateData = {
+    body: {
+        contentSha256: string;
+    };
+    path: {
+        uuid: string;
+    };
+    query?: never;
+    url: '/v1/reference/changesets/{uuid}/publish/';
+};
+
+export type V1ReferenceChangesetsPublishCreateErrors = {
+    400: GrowResponseReferenceError;
+    409: GrowResponseReferenceError;
+};
+
+export type V1ReferenceChangesetsPublishCreateError = V1ReferenceChangesetsPublishCreateErrors[keyof V1ReferenceChangesetsPublishCreateErrors];
+
+export type V1ReferenceChangesetsPublishCreateResponses = {
+    200: GrowResponseEditionNumbers;
+};
+
+export type V1ReferenceChangesetsPublishCreateResponse = V1ReferenceChangesetsPublishCreateResponses[keyof V1ReferenceChangesetsPublishCreateResponses];
+
+export type V1ReferenceChangesetsRevertCreateData = {
+    body?: never;
+    path: {
+        uuid: string;
+    };
+    query?: never;
+    url: '/v1/reference/changesets/{uuid}/revert/';
+};
+
+export type V1ReferenceChangesetsRevertCreateErrors = {
+    400: GrowResponseReferenceError;
+    409: GrowResponseReferenceError;
+};
+
+export type V1ReferenceChangesetsRevertCreateError = V1ReferenceChangesetsRevertCreateErrors[keyof V1ReferenceChangesetsRevertCreateErrors];
+
+export type V1ReferenceChangesetsRevertCreateResponses = {
+    201: GrowResponseChangesetDetail;
+};
+
+export type V1ReferenceChangesetsRevertCreateResponse = V1ReferenceChangesetsRevertCreateResponses[keyof V1ReferenceChangesetsRevertCreateResponses];
+
+export type V1ReferenceEditionsListData = {
+    body?: never;
+    path: {
+        kind: 'genres' | 'regions';
+    };
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Rows per page, capped by the server.
+         */
+        page_size?: number;
+    };
+    url: '/v1/reference/editions/{kind}/';
+};
+
+export type V1ReferenceEditionsListResponses = {
+    200: GrowResponseEditionPage;
+};
+
+export type V1ReferenceEditionsListResponse = V1ReferenceEditionsListResponses[keyof V1ReferenceEditionsListResponses];
+
+export type V1ReferenceEditionsRetrieveData = {
+    body?: never;
+    path: {
+        kind: 'genres' | 'regions';
+        number: number;
+    };
+    query?: never;
+    url: '/v1/reference/editions/{kind}/{number}/';
+};
+
+export type V1ReferenceEditionsRetrieveResponses = {
+    200: GrowResponseEdition;
+};
+
+export type V1ReferenceEditionsRetrieveResponse = V1ReferenceEditionsRetrieveResponses[keyof V1ReferenceEditionsRetrieveResponses];
+
+export type V1ReferenceEditionsExportRetrieveData = {
+    body?: never;
+    path: {
+        kind: 'genres' | 'regions';
+        number: number;
+    };
+    query?: never;
+    url: '/v1/reference/editions/{kind}/{number}/export/';
+};
+
+export type V1ReferenceEditionsExportRetrieveResponses = {
+    200: GrowResponseReferenceEdition;
+};
+
+export type V1ReferenceEditionsExportRetrieveResponse = V1ReferenceEditionsExportRetrieveResponses[keyof V1ReferenceEditionsExportRetrieveResponses];
 
 export type V1RegionsMapImportRunsCreateData = {
     body?: FullImportRunCreateRequest;

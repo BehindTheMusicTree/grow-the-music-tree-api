@@ -30,6 +30,10 @@ SPECTACULAR_SETTINGS = {
     "OAS_VERSION": "3.1.0",
     "PREPROCESSING_HOOKS": ["grow.openapi.hooks.drop_unimplemented_actions"],
     "ENUM_NAME_OVERRIDES": {
+        "ReferenceCodeEnum": "grow.serializer.schema.reference.REFERENCE_CODES",
+        "ReferenceEditionKindEnum": "grow.serializer.schema.reference.EDITION_KINDS",
+        "ChangesetStatusEnum": "grow.reference.models.Changeset.Status",
+        "ChangesetOriginEnum": "grow.reference.models.Changeset.Origin",
         "ImportRunStatusEnum": ["pending", "success", "failed"],
         "StateEnum": ["running", "succeeded", "failed", "cancelled"],
         "ImportAttemptStateEnum": "grow.bulk_import.ImportAttempt.ImportAttempt.State",

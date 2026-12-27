@@ -205,6 +205,7 @@ django_run() {
     -e ADMIN_GOOGLE_SUB=rehearsal \
     -e YOUTUBE_API_KEY=rehearsal \
     -e TRUSTED_PROXY_COUNT=0 \
+    -e GROW_ENVIRONMENT=local \
     "$image" "$@"
 }
 

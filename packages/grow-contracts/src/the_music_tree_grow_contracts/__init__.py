@@ -10,6 +10,9 @@ from jsonschema.protocols import Validator
 
 from .place_graph import place_graph_parts as place_graph_parts
 from .places import places_errors as places_errors
+from .reference_edition import canonical_bytes as canonical_bytes
+from .reference_edition import digest as digest
+from .reference_edition import reference_edition_errors as reference_edition_errors
 from .region_map_graph import parent_coverage_gaps as parent_coverage_gaps
 from .region_map_graph import region_map_graph_errors as region_map_graph_errors
 from .region_map_index import region_map_index_errors as region_map_index_errors
@@ -27,6 +30,8 @@ SCHEMA_NAMES = (
     "curation_resolutions",
     "curation_export",
     "source_differences",
+    "changeset",
+    "reference_edition",
 )
 
 
