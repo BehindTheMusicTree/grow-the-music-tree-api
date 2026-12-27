@@ -15,7 +15,7 @@ _KitCriteriaSimpleSerializer = build_criteria_simple_serializer(Criteria)
 
 class GraphClassificationMixin(serializers.Serializer):
     """The genre's parents and root in the published graph, read once per batch of serialized siblings and shared
-    through the request context (genre playlist summaries fill the same key)."""
+    through the request context (genre summaries fill the same key)."""
 
     classification_parents = serializers.SerializerMethodField()
     classification_root = serializers.SerializerMethodField()

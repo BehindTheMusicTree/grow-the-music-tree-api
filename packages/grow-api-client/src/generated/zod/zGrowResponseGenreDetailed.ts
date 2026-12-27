@@ -8,7 +8,6 @@ import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js'
 import { zGrowResponseCriteriaRoot } from './zGrowResponseCriteriaRoot.js';
 import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
 import { zGrowResponseGenreAncestorEdge } from './zGrowResponseGenreAncestorEdge.js';
-import { zGrowResponseGenreCataloguePlaylist } from './zGrowResponseGenreCataloguePlaylist.js';
 import { zGrowResponseGenreLocation } from './zGrowResponseGenreLocation.js';
 import { zGrowResponseGenreRegion } from './zGrowResponseGenreRegion.js';
 import { zGrowResponseGenreRelative } from './zGrowResponseGenreRelative.js';
@@ -30,7 +29,6 @@ export const zGrowResponseGenreDetailed = z.object({
     ascendants: z.array(zGrowResponseCriteriaAscendant).readonly(),
     root: zGrowResponseCriteriaRoot,
     children: z.array(zGrowResponseGenreRelative).readonly(),
-    criteriaPlaylist: zGrowResponseGenreCataloguePlaylist.readonly(),
     tracksCount: z.int().readonly(),
     side: z.union([
         zGrowResponseCriteriaSide,

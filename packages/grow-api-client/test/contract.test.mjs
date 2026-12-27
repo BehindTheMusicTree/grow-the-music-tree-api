@@ -14,7 +14,7 @@ import {
   zV1CurationExportRetrieveResponse,
   zV1GenealogyRetrieveResponse,
   zV1GenresHistoryListResponse,
-  zV1GenrePlaylistsTreeListResponse,
+  zV1GenresTreeRetrieveResponse,
   zV1LibrarySongsRetrieveResponse,
 } from "@behindthemusictree/grow-api";
 
@@ -24,7 +24,7 @@ function fixture(name) {
 
 for (const [name, schema] of [
   ["genre-history", zV1GenresHistoryListResponse],
-  ["genre-playlist-tree", zV1GenrePlaylistsTreeListResponse],
+  ["genre-tree", zV1GenresTreeRetrieveResponse],
   ["song-without-album-or-video", zV1LibrarySongsRetrieveResponse],
   ["genealogy", zV1GenealogyRetrieveResponse],
   ["region-map", zRegionMapIndexResponse],
@@ -109,7 +109,6 @@ test("the region map lexicon keys genres by itemId only", () => {
     uuid: "52f36b7f-321c-430d-add9-8ee961d0f817",
     name: "Music of the region",
     treeName: "regional",
-    genrePlaylistUuid: null,
     isUmbrella: false,
     viewsCount: 0,
   }];

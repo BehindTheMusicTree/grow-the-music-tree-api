@@ -87,13 +87,3 @@ class Song(KitTrack):
             ", ".join(artist.name for artist in artists) if self.artists.exists() else f"no {TrackFields.ARTISTS}"
         )
         return f"{self.uuid} | '{self.title}' by {artists_str}"
-
-    @property
-    def playlists_with_positions(self) -> list[tuple[str, int | None]]:
-        from the_music_tree_genre_kit.criteria.track_playlist_rel.Fields import Fields as TrackPlaylistRelFields
-        from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
-
-        track_playlist_rels = TrackPlaylistRel.objects.filter(user=self.user, track=self)
-        return list(
-            track_playlist_rels.values_list(TrackPlaylistRelFields.PLAYLIST + "__uuid", TrackPlaylistRelFields.POSITION)
-        )

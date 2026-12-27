@@ -7,7 +7,6 @@ import { zArtistMinimum } from './zArtistMinimum.js';
 import { zBlankEnum } from './zBlankEnum.js';
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zNullEnum } from './zNullEnum.js';
-import { zPlaylistMinimum } from './zPlaylistMinimum.js';
 import { zSongYoutubeVideo } from './zSongYoutubeVideo.js';
 import { zYoutubeUnplayableReason } from './zYoutubeUnplayableReason.js';
 
@@ -24,7 +23,6 @@ export const zSongFull = z.object({
     genre: zCriteriaMinimum.nullable(),
     rating: z.int().gte(0).lte(10).nullable(),
     language: z.string().max(3).nullable(),
-    playlists: z.array(zPlaylistMinimum),
     playCount: z.int().gte(0).lte(2147483647),
     youtubeVideo: zSongYoutubeVideo.nullable(),
     youtubeVideoId: z.string().max(11).nullable(),

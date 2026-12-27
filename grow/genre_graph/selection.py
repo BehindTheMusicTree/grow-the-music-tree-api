@@ -22,7 +22,7 @@ from grow.genre_graph.service import DATASET_KEY, reference_dataset
 from grow.genre_music.selection import SubgenreScope, parse_subgenres
 from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable, projected_selection_counts
 from grow.model.criteria.children.genre.Genre import Genre
-from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
+from grow.model.genre_catalogue.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
 from grow.youtube_regions import attemptable, with_region_status
 

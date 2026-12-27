@@ -8,7 +8,6 @@ from uuid import uuid4
 import pytest
 from django.apps import apps
 from django.db import IntegrityError, connection, connections, transaction
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphAssignmentState,
@@ -20,11 +19,8 @@ from the_music_tree_genre_kit.track.Track import Track
 
 from grow.genre_graph.service import write_song_attributions
 from grow.genre_music.catalogue_verification import catalogue_bucket_counts
-from grow.genre_music.membership import exact_membership_counts, membership_bucket_counts
 from grow.genre_selection_counts import sql_v1 as selection_counts
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import install_song_graph, move_song_genre
@@ -73,26 +69,6 @@ def test_assignment_evidence_does_not_duplicate_membership_and_clear_never_falls
         expected_assignment_revision=GenreGraphAssignmentState.objects.get(dataset=dataset, track_id=song.pk).revision,
     )
     assert Song.objects.get(pk=song.pk).membership_genre_id is None
-
-
-def test_membership_verification_uses_semantic_genre_for_existing_playlist_relations():
-    factory = ModelFixtureFactory(None)
-    display = factory.create_genre("Display")
-    semantic = factory.create_genre("Semantic")
-    song = factory.create_song("Song", display)
-    install_song_graph({display: [], semantic: [song]})
-    display_playlist = GenrePlaylist.objects.get(criteria=display)
-    semantic_playlist = GenrePlaylist.objects.get(criteria=semantic)
-    TrackPlaylistRel.objects.get_or_create(playlist=semantic_playlist, track=song, defaults={"user": None})
-    # A stale relation left in the display playlist: verification must count it under the semantic genre.
-    TrackPlaylistRel.objects.get_or_create(playlist=display_playlist, track=song, defaults={"user": None})
-
-    buckets = membership_bucket_counts()
-    assert buckets[(display_playlist.pk, semantic.pk)] == 1
-    assert buckets[(semantic_playlist.pk, semantic.pk)] == 1
-    exact = exact_membership_counts()
-    assert exact.get(display_playlist.pk, 0) == 0
-    assert exact[semantic_playlist.pk] == 1
 
 
 def test_kit_unique_constraint_rejects_a_second_node_for_a_track_in_the_dataset():
@@ -235,7 +211,6 @@ def test_scoped_attribution_delete_still_refreshes_songs():
 def test_concurrent_raw_assignments_leave_a_single_attribution():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    CriteriaPlaylist.objects.get_or_create(criteria=None, type_id=0)
     factory = ModelFixtureFactory(None)
     song = factory.create_song("Song", None)
     dataset = GenreGraphDataset.objects.create(
@@ -267,7 +242,6 @@ def test_concurrent_raw_assignments_leave_a_single_attribution():
 def test_membership_and_graph_revision_share_read_snapshot():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    CriteriaPlaylist.objects.get_or_create(criteria=None, type_id=0)
     factory = ModelFixtureFactory(None)
     first = factory.create_genre("First")
     second = factory.create_genre("Second")

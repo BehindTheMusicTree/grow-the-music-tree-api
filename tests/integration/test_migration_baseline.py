@@ -77,8 +77,6 @@ def _seeded_rows(url):
         "auth_user",
         "grow_user_profile",
         "the_music_tree_genre_kit_criteriatype",
-        "the_music_tree_genre_kit_playlist",
-        "grow_criteria_playlist",
         "grow_genre_tree_version",
         "grow_reference_ownership",
         "grow_reference_state",
@@ -96,11 +94,6 @@ def test_empty_database_gets_the_seeded_catalogue_and_a_complete_history_is_left
         (0, "genre"),
         (1, "tag"),
     ]
-    assert _query(
-        database_url,
-        "SELECT c.type_id FROM grow_criteria_playlist c JOIN the_music_tree_genre_kit_playlist p "
-        "ON p.uuid = c.playlist_id WHERE c.criteria_id IS NULL AND p.user_id IS NULL ORDER BY c.type_id",
-    ) == [(0,), (1,)]
     assert _query(database_url, "SELECT domain, owner FROM grow_reference_ownership ORDER BY domain") == [
         ("genres", "pipeline"),
         ("places", "pipeline"),
@@ -158,7 +151,8 @@ def test_partial_history_is_refused_before_any_change(database_url, names):
 
 
 def test_baselines_cannot_be_reversed(database_url):
-    result = _migrate(database_url)
+    # Some later migrations are irreversible too: stop here, so that the baseline is what refuses.
+    result = _migrate(database_url, "grow", CATALOGUE)
     assert result.returncode == 0, result.stdout + result.stderr
     schema = _schema(database_url)
 
@@ -167,8 +161,7 @@ def test_baselines_cannot_be_reversed(database_url):
     assert result.returncode != 0
     assert "IrreversibleError" in result.stderr
     assert CATALOGUE in _grow_history(database_url)
-    # Migrations added after the baseline may reverse first: the baseline tables must all survive.
-    assert set(_schema(database_url)["tables"]) == set(schema["tables"])
+    assert _schema(database_url) == schema
 
 
 @pytest.mark.django_db

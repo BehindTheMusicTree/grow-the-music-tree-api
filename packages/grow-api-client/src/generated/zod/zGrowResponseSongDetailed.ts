@@ -7,7 +7,6 @@ import { zGrowResponseArtistMinimum } from './zGrowResponseArtistMinimum.js';
 import { zGrowResponseBlankEnum } from './zGrowResponseBlankEnum.js';
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
-import { zGrowResponsePlaylistMinimum } from './zGrowResponsePlaylistMinimum.js';
 import { zGrowResponseSongYoutubeVideo } from './zGrowResponseSongYoutubeVideo.js';
 import { zGrowResponseYoutubeUnplayableReason } from './zGrowResponseYoutubeUnplayableReason.js';
 
@@ -36,7 +35,6 @@ export const zGrowResponseSongDetailed = z.object({
     genre: zGrowResponseCriteriaMinimum.nullable(),
     rating: z.int().gte(0).lte(10).nullable(),
     language: z.string().max(3).nullable(),
-    playlists: z.array(zGrowResponsePlaylistMinimum),
     playCount: z.int().gte(0).lte(2147483647),
     youtubeVideo: zGrowResponseSongYoutubeVideo.nullable(),
     youtubeVideoId: z.string().max(11).nullable(),

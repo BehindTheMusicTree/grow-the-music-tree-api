@@ -15,8 +15,7 @@ from grow.serializer.model.criteria.output.ascendant import CriteriaAscendantSer
 from grow.serializer.model.criteria.output.detailed import CriteriaDetailedSerializer
 from grow.serializer.model.criteria.output.relative import GenreRelativeSerializer, is_overview
 from grow.serializer.model.criteria.output.simple import GraphClassificationMixin
-from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer
-from grow.serializer.schema.genre import GenreCataloguePlaylistSerializer, GenreTreeCatalogueSerializer
+from grow.serializer.schema.genre_counts import GenreTreeCatalogueSerializer
 
 
 class GenreAncestorEdgeSerializer(serializers.Serializer):
@@ -57,17 +56,15 @@ class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializ
         "parents, sorted by (name, uuid). Empty for a global genre or a region overview."
     )
     catalogue = serializers.SerializerMethodField()
-    criteria_playlist = serializers.SerializerMethodField()
     tracks_count = serializers.SerializerMethodField()
 
     @cached_property
     def summary(self):
-        playlist_id = self.instance.criteria_playlist.pk
         # The classification of the genre comes with its summary, in one statement.
-        summaries, links, genres = summaries_and_links({playlist_id})
+        summaries, links, genres = summaries_and_links({self.instance.pk})
         context_links(self.context).update(links)
         self.context.setdefault(LOADED_CONTEXT_KEY, set()).update(genres)
-        return summaries[playlist_id]
+        return summaries[self.instance.pk]
 
     def _links(self, instance) -> ClassificationLinks:
         _ = self.summary
@@ -134,15 +131,6 @@ class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializ
     def get_tracks_count(self, instance):
         scopes = self.summary["catalogue"]["genre_and_subgenres_tracks_count"]
         return scopes.get("global", scopes["all"])
-
-    @extend_schema_field(GenreCataloguePlaylistSerializer)
-    def get_criteria_playlist(self, instance):
-        identity = CriteriaPlaylistMinimumSerializer(instance.criteria_playlist, context=self.context).data
-        return {
-            **identity,
-            "genre_only_tracks_count": self.summary["genre_only_tracks_count"],
-            "genre_and_subgenres_tracks_count": self.summary["genre_and_subgenres_tracks_count"],
-        }
 
     class Meta(CriteriaDetailedSerializer.Meta):
         fields = [

@@ -8,7 +8,6 @@ from django.db import connection, transaction
 from django.db.models import Count
 from django.utils.dateparse import parse_datetime
 from the_music_tree_genre_graph import GenreGraph, GraphValidationError
-from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 from the_music_tree_genre_kit.genre_graph.assignments import assignment_snapshot, register_evidence
 from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphAssignmentState,
@@ -59,7 +58,6 @@ from grow.model.curation.CurationExport import CurationExport
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.song.Song import Song
 
 DATASET_KEY = "grow"
@@ -540,9 +538,6 @@ def _publish_revision(
                 bound.append(genre)
         Genre.objects.bulk_update(bound, ["graph_node", "genre_graph_id", "wikidata_id"], batch_size=250)
         metadata = []
-        playlist_criteria = set(
-            CriteriaPlaylist.objects.filter(criteria_id__in=bindings.values()).values_list("criteria_id", flat=True)
-        )
         for identity, pk in bindings.items():
             data = graph.node(identity)
             genre = genres.get(pk)
@@ -568,8 +563,6 @@ def _publish_revision(
                 genre.is_umbrella = data.get("isUmbrella", False)
                 metadata.append(genre)
             genres[pk] = genre
-            if pk not in playlist_criteria:
-                CriteriaPlaylist.objects.create(criteria=genre, type_id=int(CriteriaTypePks.GENRE))
         Genre.objects.bulk_update(metadata, ["_name", "tree_name", "is_umbrella"], batch_size=250)
         assign_tmt_ids(bindings=bindings, unbound=unbound, genres=genres, retirements=retirements)
         for pk, (parent_id, root_id) in _project_display_tree(graph, bindings).items():

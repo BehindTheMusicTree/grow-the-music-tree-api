@@ -12,5 +12,4 @@ class TrackOutputFieldKey(StrEnum):
     GENRE = "genre"
     RATING = "rating"
     LANGUAGE = "language"
-    PLAYLISTS_PUBLIC = "playlists"
     PLAY_COUNT = "play_count"

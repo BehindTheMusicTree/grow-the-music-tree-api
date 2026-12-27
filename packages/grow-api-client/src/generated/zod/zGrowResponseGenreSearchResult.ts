@@ -14,7 +14,6 @@ export const zGrowResponseGenreSearchResult = z.object({
     wikidataId: z.string().nullable(),
     tmtId: z.string().nullable(),
     treeName: z.string(),
-    genrePlaylistUuid: z.uuid().nullable(),
     isUmbrella: z.boolean(),
     root: zGrowResponseGenreSearchRoot,
     classificationRoot: zGrowResponseGenreSearchClassificationRoot.nullable(),

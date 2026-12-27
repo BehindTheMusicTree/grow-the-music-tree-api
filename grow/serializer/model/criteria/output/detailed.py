@@ -10,7 +10,6 @@ from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.Fields import Fields as ModelFields
 from grow.serializer.model.criteria.output.ascendant import CriteriaAscendantSerializer
 from grow.serializer.model.criteria.output.minimum import CriteriaMinimumSerializer
-from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer
 
 from .CriteriaOutputFieldKey import CriteriaOutputFieldKey
 from .essential_songs import CriteriaEssentialSongsSerializerMixin, essential_song_rows_prefetch
@@ -49,7 +48,6 @@ class CriteriaDetailedSerializer(
     ascendants = serializers.SerializerMethodField()
     root = CriteriaRootSerializer()  # type: ignore
     children = CriteriaMinimumSerializer(many=True)
-    criteria_playlist = CriteriaPlaylistMinimumSerializer()
     name = AppCharField(source=ModelFields.NAME_INTERNAL)
 
     @classmethod
@@ -58,9 +56,6 @@ class CriteriaDetailedSerializer(
             f"{prefix}{ModelFields.PARENT}",
             f"{prefix}{ModelFields.ROOT}",
             f"{prefix}{ModelFields.ROOT}__{ModelFields.GENRE_CHILD}",
-        )
-        queryset = CriteriaPlaylistMinimumSerializer.setup_queryset(
-            queryset, prefix=f"{prefix}{ModelFields.CRITERIA_PLAYLIST}__"
         )
         return queryset.prefetch_related(
             *cls.children_prefetches(prefix),
@@ -88,7 +83,6 @@ class CriteriaDetailedSerializer(
             CriteriaOutputFieldKey.ASCENDANTS.value,
             CriteriaOutputFieldKey.ROOT.value,
             CriteriaOutputFieldKey.CHILDREN.value,
-            CriteriaOutputFieldKey.CRITERIA_PLAYLIST.value,
             CriteriaOutputFieldKey.TRACKS_COUNT_PUBLIC.value,
             CriteriaOutputFieldKey.SIDE.value,
             CriteriaOutputFieldKey.ESSENTIAL_SONGS.value,

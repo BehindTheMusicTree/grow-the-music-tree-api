@@ -14,8 +14,6 @@ TSV = catalogue.SCHEMA.read_text()
 TABLES = catalogue.verify_inventory(TSV)
 SQL = catalogue.projection_sql(TSV)
 TRACK = catalogue.TRACK
-PLAYLIST = catalogue.PLAYLIST
-REL = f"{TRACK}_playlist_rel"
 GRAPH = catalogue.GRAPH
 
 
@@ -56,8 +54,8 @@ def insert(table, **values):
 
 class CataloguePolicyTest(unittest.TestCase):
     def test_inventory_and_dispositions_are_exhaustive(self):
-        self.assertEqual(len(TABLES), 93)
-        self.assertEqual(sum(map(len, TABLES.values())), 558)
+        self.assertEqual(len(TABLES), 89)
+        self.assertEqual(sum(map(len, TABLES.values())), 536)
         self.assertEqual(TABLES.keys(), catalogue.RETAIN | catalogue.DERIVED | catalogue.EMPTY | catalogue.REBUILD)
 
     def test_verifications_aggregate_instead_of_probing_for_a_first_row(self):
@@ -226,24 +224,6 @@ class CataloguePostgresFixture(unittest.TestCase):
         )
         # Track without a Grow song and song without any track.
         statements.extend([insert(TRACK, uuid=uid(99)), insert("grow_song", track_id=uid(99_999))])
-        for number in (1, 2, 3, 4, 5, 6, 7):
-            statements.append(insert(PLAYLIST, uuid=uid(number), user_id=7 if number == 7 else None))
-            if number != 6:  # Manual playlist parent with no catalogue child.
-                statements.append(
-                    insert(
-                        "grow_criteria_playlist",
-                        playlist_id=uid(number),
-                        criteria_id=uid(number) if number <= 4 else None,
-                        type_id=1,
-                    )
-                )
-            statements.append(insert(REL, id=number, track_id=uid(1), playlist_id=uid(number), genre_id=uid(1)))
-        statements.extend(
-            [
-                insert(REL, id=8, track_id=uid(1), playlist_id=uid(1), genre_id=uid(1), user_id=7),
-                insert(REL, id=9, track_id=uid(3), playlist_id=uid(1)),
-            ]
-        )
         for table, left, right in (
             ("grow_album_album_artists", "album_id", "artist_id"),
             (f"{TRACK}_artists", "track_id", "artist_id"),
@@ -252,6 +232,8 @@ class CataloguePostgresFixture(unittest.TestCase):
         ):
             for number in (1, 3, 4):
                 statements.append(insert(table, id=number, **{left: uid(1), right: uid(number)}))
+        for number in (1, 99):
+            statements.append(insert("grow_genre_view_weight", genre_id=uid(number)))
         for table in ("grow_artist_alias", "grow_artist_link"):
             for number in (1, 3):
                 statements.append(insert(table, id=number, artist_id=uid(number)))
@@ -269,15 +251,13 @@ class CataloguePostgresTest(CataloguePostgresFixture):
             "grow_song": 2,
             "grow_criteria": 4,
             "grow_genre": 4,
-            PLAYLIST: 5,
-            "grow_criteria_playlist": 5,
-            REL: 5,
             "grow_artist_alias": 2,
             "grow_artist_link": 2,
             "grow_album_album_artists": 2,
             f"{TRACK}_artists": 2,
             "grow_artist_membership": 2,
             "grow_genre_essential_songs": 1,
+            "grow_genre_view_weight": 1,
             # Derived rows of user songs and missing songs are pruned, the state rows survive.
             "grow_song_search": 2,
             "grow_artist_song": 2,
@@ -317,11 +297,6 @@ class CataloguePostgresTest(CataloguePostgresFixture):
                 self.assertIn("catalogue verification failed", self.sql(SQL, success=False))
                 self.assertEqual(self.count(TRACK), 4, "failed projection committed deletions")
                 self.setUp()
-
-    def test_denormalized_genre_mismatch_rolls_back(self):
-        self.sql(f'UPDATE public."{REL}" SET genre_id = NULL WHERE id=1;')
-        self.assertIn("catalogue verification failed", self.sql(SQL, success=False))
-        self.assertEqual(self.count(TRACK), 4)
 
     def test_live_schema_drift_refused(self):
         for mutation in (

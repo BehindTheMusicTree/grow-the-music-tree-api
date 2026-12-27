@@ -46,7 +46,6 @@ def region_map_paths() -> dict[str, Any]:
             "uuid": {"type": "string", "format": "uuid"},
             "name": _STRING,
             "treeName": _STRING,
-            "genrePlaylistUuid": {"type": ["string", "null"], "format": "uuid"},
             "isUmbrella": {"type": "boolean"},
             "viewsCount": {"type": "integer"},
         }

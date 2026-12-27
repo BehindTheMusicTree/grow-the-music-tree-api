@@ -16,7 +16,6 @@ from grow.genre_selection_counts.models import GenreSelectionState
 pytestmark = pytest.mark.django_db
 
 TRACK = "the_music_tree_genre_kit_track"
-PLAYLIST = "the_music_tree_genre_kit_playlist"
 
 
 def _query(sql, params=None):
@@ -34,8 +33,6 @@ def test_inventory_of_triggers_watching_user_id():
     )
 
     assert sorted(rows) == [
-        (PLAYLIST, "bump_genre_tree_version"),
-        (PLAYLIST, "lock_genre_membership_sources"),
         (TRACK, "graph_track_owner"),
         (TRACK, "grow_artist_selection_begin"),
         (TRACK, "grow_artist_selection_gate"),
@@ -68,7 +65,6 @@ def _holds_source_lock():
         (TRACK, "grow_artist_selection_gate"),
         (TRACK, "grow_artist_selection_begin"),
         (TRACK, "lock_genre_membership_sources"),
-        (PLAYLIST, "lock_genre_membership_sources"),
     ],
 )
 def test_owner_update_takes_the_source_lock(table, trigger):
@@ -92,12 +88,3 @@ def test_owner_update_claims_the_selection_source_once_ready(trigger, state, set
     _fire_alone(TRACK, trigger)
 
     assert _query("SELECT current_setting(%s, true)", [setting]) == _query("SELECT %s::regclass::oid::text", [TRACK])
-
-
-def test_owner_update_of_a_playlist_bumps_the_genre_tree_version():
-    token = "SELECT token FROM grow_genre_tree_version WHERE id = 1"
-    before = _query(token)
-
-    _fire_alone(PLAYLIST, "bump_genre_tree_version")
-
-    assert before and _query(token) != before

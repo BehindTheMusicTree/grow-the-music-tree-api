@@ -5,11 +5,8 @@ from django.test.utils import CaptureQueriesContext
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_api_kit.exception.validation.FieldValidationErrorCode import FieldValidationErrorCode
 
-from tests.fixture_app.models import Criteria, CriteriaPlaylist, Genre, Track, TrackPlaylistRel
+from tests.fixture_app.models import Criteria, Genre, Track
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
-from the_music_tree_genre_kit.criteria.playlist.bootstrap_criterialess_playlists_for_user import (
-    bootstrap_criterialess_playlists_for_user,
-)
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 
@@ -30,11 +27,7 @@ def tag_type():
 
 
 @pytest.mark.django_db
-def test_delete_instance_of_root_criteria_transfers_direct_tracks_and_clears_genre_and_reroots_children(
-    user, genre_type, tag_type
-):
-    bootstrap_criterialess_playlists_for_user(user=user, criteria_playlist_model=CriteriaPlaylist)
-
+def test_delete_instance_of_root_criteria_clears_track_genre_and_reroots_children(user, genre_type, tag_type):
     root_criteria = Criteria(user=user, type=genre_type)
     root_criteria._name = "root"
     root_criteria.save()
@@ -43,23 +36,15 @@ def test_delete_instance_of_root_criteria_transfers_direct_tracks_and_clears_gen
     child_criteria._name = "child"
     child_criteria.save()
 
-    CriteriaPlaylist.objects.create(user=user, type=genre_type, criteria=root_criteria)
-    CriteriaPlaylist.objects.create(user=user, type=genre_type, criteria=child_criteria)
-
     genre_tagged_track = Track.objects.create(user=user, genre=root_criteria)
-    direct_track = Track.objects.create(user=user)
-    TrackPlaylistRel.objects.create(user=user, playlist=root_criteria.criteria_playlist, track=direct_track)
 
     Criteria.objects.delete_instance(root_criteria)
 
     genre_tagged_track.refresh_from_db()
     assert genre_tagged_track.genre is None
 
-    genreless_playlist = CriteriaPlaylist.objects.get(user=user, criteria=None, type=genre_type)
-    assert TrackPlaylistRel.objects.filter(playlist=genreless_playlist, track=direct_track).exists()
-
-    child_playlist = CriteriaPlaylist.objects.get(criteria=child_criteria)
-    assert child_playlist.is_root
+    child_criteria.refresh_from_db()
+    assert child_criteria.is_root
 
 
 @pytest.mark.django_db
@@ -145,14 +130,11 @@ def test_new_pop_child_allowed_after_previous_moved_to_core(user, genre_type):
 
 @pytest.mark.django_db
 def test_reparent_query_count_is_independent_of_track_count(user, genre_type, tag_type):
-    bootstrap_criterialess_playlists_for_user(user=user, criteria_playlist_model=CriteriaPlaylist)
-
     def count_reparent_queries(track_count):
         def genre(name, parent=None):
             criteria = Criteria(user=user, type=genre_type, parent=parent)
             criteria._name = name
             criteria.save()
-            CriteriaPlaylist.objects.create(user=user, type=genre_type, criteria=criteria)
             return criteria
 
         root = genre(f"root{track_count}")

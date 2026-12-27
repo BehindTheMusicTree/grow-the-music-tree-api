@@ -2,28 +2,26 @@ import json
 import os
 import time
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
-from django.db.models import Count
 from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
-from the_music_tree_genre_kit.criteria.track_playlist_rel.Fields import Fields as TrackPlaylistRelFields
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
 from grow.artist.bulk_import.merge import WRITTEN_MODELS as ARTIST_MERGE_MODELS
 from grow.artist_selection_counts.projection import rebuild as rebuild_artist_selection_counts
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.bulk_import.analyze import tables
 from grow.genre_graph.bulk_import.merge import GRAPH_REVISION_MODELS
+from grow.genre_graph.models import GenreClosure
 from grow.genre_selection_counts.projection import rebuild as rebuild_genre_selection_counts
 from grow.model.artist_song.ArtistSongState import ArtistSongState
 from grow.model.criteria.children.genre.Genre import Genre
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
+from grow.model.song.Song import Song
 from grow.model.song_search.SongSearchState import SongSearchState
 from grow.song_search.rebuild import rebuild_song_search
 from grow.track.bulk_import.merge import WRITTEN_MODELS as SONG_MERGE_MODELS
@@ -91,28 +89,28 @@ def _seed() -> None:
     _timed(f"{SONGS} (commit)", lambda: client.post(f"{runs}{run_id}/commit/"))
 
 
-def largest_genre_playlist() -> GenrePlaylist:
-    rels = TrackPlaylistRel._default_manager.filter(
-        **{f"{TrackPlaylistRelFields.PLAYLIST}__in": GenrePlaylist.objects.values("pk")}
-    )
-    counts = rels.values(TrackPlaylistRelFields.PLAYLIST).annotate(tracks=Count("pk")).order_by("-tracks")
-    return GenrePlaylist.objects.get(pk=counts[0][TrackPlaylistRelFields.PLAYLIST])
+def _genres_by_playable_songs() -> list[tuple[UUID, int]]:
+    """Genres with the number of playable songs in their subtree, largest first."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT c.ancestor_id, count(*) FROM {GenreClosure._meta.db_table} c "
+            f"JOIN {Song._meta.db_table} s ON s.genre_id = c.descendant_id "
+            "WHERE c.scope = 'extended' AND s.youtube_video_id IS NOT NULL AND s.youtube_unplayable_reason IS NULL "
+            "GROUP BY c.ancestor_id ORDER BY count(*) DESC, c.ancestor_id"
+        )
+        return cursor.fetchall()
+
+
+def largest_genre() -> Genre:
+    return Genre.objects.get(pk=_genres_by_playable_songs()[0][0])
 
 
 def mid_size_genre(*, exclude: Genre) -> Genre:
-    rels = TrackPlaylistRel._default_manager.filter(
-        **{f"{TrackPlaylistRelFields.PLAYLIST}__in": GenrePlaylist.objects.exclude(criteria=exclude).values("pk")}
-    )
-    counts = rels.values(TrackPlaylistRelFields.PLAYLIST).annotate(tracks=Count("pk")).filter(tracks__gte=200)
+    ids = [genre_id for genre_id, songs in _genres_by_playable_songs() if songs >= 200 and genre_id != exclude.pk]
     # A pop-side genre can't move under a root that already has a pop child, which would make the move invalid.
-    playlist = (
-        GenrePlaylist.objects.filter(
-            pk__in=[row[TrackPlaylistRelFields.PLAYLIST] for row in counts], criteria__parent__isnull=False
-        )
-        .exclude(criteria__genre__side=CriteriaSide.POP)
-        .order_by("criteria__name", "pk")[0]
+    return (
+        Genre.objects.filter(pk__in=ids, parent__isnull=False).exclude(side=CriteriaSide.POP).order_by("_name", "pk")[0]
     )
-    return playlist.criteria
 
 
 def _assert_imports_analyzed() -> None:

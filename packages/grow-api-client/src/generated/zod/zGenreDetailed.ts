@@ -8,7 +8,6 @@ import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaRoot } from './zCriteriaRoot.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
 import { zGenreAncestorEdge } from './zGenreAncestorEdge.js';
-import { zGenreCataloguePlaylist } from './zGenreCataloguePlaylist.js';
 import { zGenreLocation } from './zGenreLocation.js';
 import { zGenreRegion } from './zGenreRegion.js';
 import { zGenreRelative } from './zGenreRelative.js';
@@ -30,7 +29,6 @@ export const zGenreDetailed = z.object({
     ascendants: z.array(zCriteriaAscendant).readonly(),
     root: zCriteriaRoot,
     children: z.array(zGenreRelative).readonly(),
-    criteriaPlaylist: zGenreCataloguePlaylist.readonly(),
     tracksCount: z.int().readonly(),
     side: z.union([
         zCriteriaSide,

@@ -57,8 +57,7 @@ class CriteriaViewSet(GrowModelViewSet[Criteria]):
         When deleting a criteria:
         - If it has children and a parent, children are reassigned to the parent
         - If it has children but no parent, children become root criteria
-        - If it's a root criteria, tracks are moved to the criterialess playlist
-        - The criteria playlist is deleted along with the criteria
+        - If it's a root criteria, tracks become criteria-less
         """
         return self._handle_destroy()
 

@@ -25,8 +25,8 @@ class AbstractGenreCriteria(CommonsImage, models.Model):
             criteria = PrivateOneToOneField(Criteria, on_delete=models.CASCADE, parent_link=True, ...)
             objects: GenreManager = GenreManager()
 
-    List this mixin *first* in the concrete class's bases (same convention as
-    `AbstractCriteriaPlaylist`/`AbstractManualPlaylist`): its `_prepare_save` chains
+    List this mixin *first* in the concrete class's bases (it overrides
+    `_prepare_save`): its `_prepare_save` chains
     into `AbstractCriteria._prepare_save` via `super()`, so it must resolve before it
     in the MRO for the `side` validation below to actually run on save.
 

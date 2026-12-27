@@ -7,8 +7,8 @@ from grow.artist.bulk_import import merge as artist_merge
 from grow.artist_song import projection as artist_song_projection
 from grow.bulk_import.analyze import analyze_steps, tables
 from grow.genre_selection_counts import sql_v1 as selection_sql
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
+from grow.model.criteria.children.tag.Tag import Tag
+from grow.model.criteria.Criteria import Criteria
 from grow.song_search import projection
 from grow.track.bulk_import import merge as song_merge
 
@@ -32,6 +32,4 @@ def test_merge_analyzes_every_table_it_writes(module):
 
 
 def test_analyze_steps_dedupe_models_sharing_a_table():
-    assert analyze_steps([CriteriaPlaylist, GenrePlaylist]) == [
-        ("analyze_grow_criteria_playlist", "ANALYZE grow_criteria_playlist")
-    ]
+    assert analyze_steps([Criteria, Tag]) == [("analyze_grow_criteria", "ANALYZE grow_criteria")]

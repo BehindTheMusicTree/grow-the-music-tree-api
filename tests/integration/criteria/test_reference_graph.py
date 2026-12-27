@@ -20,7 +20,6 @@ from rest_framework.test import APIClient
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_genre_graph import GenreGraph, GraphValidationError, with_derived_umbrellas
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.genre_graph.assignments import assignment_snapshot
 from the_music_tree_genre_kit.genre_graph.models import (
@@ -62,7 +61,6 @@ from grow.genre_graph.service import (
 from grow.genre_graph.song_selection import genre_tree
 from grow.genre_graph.tmt_ids import mint_tmt_id
 from grow.genre_music.catalogue_verification import derived_song_genres, verify_catalogue_counts
-from grow.genre_music.membership import verify_membership_counts
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.children.genre.GenreEssentialSong import GenreEssentialSong
 from grow.model.criteria.children.genre.GenreManager import GenreManager
@@ -73,11 +71,10 @@ from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from grow.model.song.SongCurationManager import SongCurationManager
 from grow.model.user.UserProfile import UserProfile
-from tests.integration.criteria.playlist.test_catalogue_projection_concurrency import in_connection
+from tests.integration.criteria.catalogue.test_catalogue_projection_concurrency import in_connection
 from tests.utils.curation_export import record_export, record_graph_export
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.openapi import assert_response_matches_schema
@@ -91,8 +88,6 @@ def reference_configuration(db):
     # Response snapshots must own their transaction; transaction tests flush migration seeds.
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    if not GenrePlaylist.objects.filter(criteria=None).exists():
-        GenrePlaylist.objects.create(criteria=None, type_id=0)
 
 
 def assignment_revision(song_id):
@@ -1379,7 +1374,6 @@ def test_retirement_snapshots_and_reactivation_preserve_duplicate_label_uuid(pay
         expected_membership_revision=original.membership_revision,
         expected_assignment_revision=assignment_revision(song.pk),
     )
-    relation = TrackPlaylistRel.objects.create(track=song, playlist=retained.criteria_playlist)
     untouched = ModelFixtureFactory(None).create_song("Unaffected", None)
     changed = _without_identity(payload, "LOCAL:french-dub")
     mapping = dict(GenreGraphImport.objects.get(pk=original.revision).mapping)
@@ -1399,15 +1393,11 @@ def test_retirement_snapshots_and_reactivation_preserve_duplicate_label_uuid(pay
     expected = {target} if target else set()
     assert set(song.graph_attributions.values_list("node__identity", flat=True)) == expected
     song.refresh_from_db()
-    relation.refresh_from_db()
     expected_genre = mapping[target] if target else None
     assert (str(song.membership_genre_id) if song.membership_genre_id else None) == expected_genre
-    assert relation.genre_id == song.membership_genre_id
     assert Song.objects.get(pk=untouched.pk).membership_genre_id is None
     assert derived_song_genres() == {song.pk: song.membership_genre_id, untouched.pk: None}
     assert verify_catalogue_counts()["catalogue"].valid
-    expected_counts, stored_counts = verify_membership_counts()
-    assert expected_counts == stored_counts
     snapshot = GenreGraphAttributionRevision.objects.filter(
         track_id=song.pk, attributions__has_key="LOCAL:french-dub"
     ).latest("created_at")
@@ -2142,10 +2132,9 @@ def test_reference_graph_identity_binding_at_global_tree_scale(payload):
     assert str(Genre.objects.get(genre_graph_id="LOCAL:scale-0").pk) == retired_uuid
 
 
-def test_retirement_api_hides_archived_genres_and_playlists(payload):
+def test_retirement_api_hides_archived_genres(payload):
     original = import_graph(payload)
     retired = Genre.objects.get(genre_graph_id="LOCAL:french-dub")
-    playlist_id = retired.criteria_playlist.pk
     changed = _without_identity(payload, "LOCAL:french-dub")
     mapping = dict(GenreGraphImport.objects.get(pk=original.revision).mapping)
     del mapping["LOCAL:french-dub"]
@@ -2161,8 +2150,7 @@ def test_retirement_api_hides_archived_genres_and_playlists(payload):
     )
     assert response.status_code == 200, response.data
     client = APIClient()
-    for basename, pk in (("genre", retired.pk), ("genre-playlist", playlist_id), ("playlist", playlist_id)):
-        assert client.get(reverse(f"{basename}-detail", kwargs={"pk": pk})).status_code == 404
+    assert client.get(reverse("genre-detail", kwargs={"pk": retired.pk})).status_code == 404
     songs = client.get(reverse("song-list"), {"genre": str(retired.pk)})
     assert songs.status_code == 200, songs.content
     assert songs.json()["results"] == []
@@ -2370,7 +2358,6 @@ def test_error_after_final_projection_rolls_back_and_restores_setting(payload, m
         expected_membership_revision=original.membership_revision,
         expected_assignment_revision=assignment_revision(song.pk),
     )
-    relation, _ = TrackPlaylistRel.objects.get_or_create(track=song, playlist=genre.criteria_playlist)
     mapping = GenreGraphImport.objects.get(pk=original.revision).mapping
     del mapping["LOCAL:french-dub"]
     changed = _without_identity(payload, "LOCAL:french-dub")
@@ -2397,10 +2384,7 @@ def test_error_after_final_projection_rolls_back_and_restores_setting(payload, m
         assert cursor.fetchone()[0] == "off"
         assert reference_dataset().revision == original.revision
         assert Song.objects.get(pk=song.pk).membership_genre_id == genre.pk
-        assert TrackPlaylistRel.objects.get(pk=relation.pk).genre_id == genre.pk
         assert verify_catalogue_counts()["catalogue"].valid
-        expected, actual = verify_membership_counts()
-        assert expected == actual
 
 
 def test_graph_parents_lists_non_overview_classification_parents(payload):
