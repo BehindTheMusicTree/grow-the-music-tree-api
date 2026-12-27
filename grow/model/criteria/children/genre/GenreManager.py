@@ -47,7 +47,7 @@ from grow.curation.rows import (
 )
 from grow.curation.rule_set import MERGE_LIST, global_parent_map, known_kinds
 from grow.genre_music.source_gate import lock_catalogue_sources
-from grow.genre_music.views import genre_views_count
+from grow.genre_music.views import bulk_genre_views_count, genre_views_count
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationEntryManager import OverviewLabelClash, deferred_overview_labels
@@ -789,7 +789,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 "tree_name",
                 "is_umbrella",
                 name=F(Fields.NAME_INTERNAL),
-                views_count=genre_views_count(),
+                views_count=bulk_genre_views_count(),
             )
         )
         rows += [
