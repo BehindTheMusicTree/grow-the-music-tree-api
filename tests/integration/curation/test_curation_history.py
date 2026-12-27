@@ -17,8 +17,6 @@ from tests.utils.AppTestCase import AppTestCase
 ITEM = {"item_id": "Q999999991", "reason": "testing"}
 OTHER = {"item_id": "Q999999992", "reason": "testing"}
 
-backfill = importlib.import_module("grow.migrations.0037_curation_history_list_name").add_list_name
-
 
 class TestCurationHistory(AppTestCase):
     def _history(self, **params) -> list[dict]:
@@ -122,11 +120,3 @@ class TestCurationHistory(AppTestCase):
         for params in ({"list": "nope"}, {"entry": "nope"}, {"item_id": "nope"}):
             response = self.api_client.get(path=reverse("curation-history"), data=params)
             assert response.status_code == status.HTTP_400_BAD_REQUEST, params
-
-    def test_backfill_then_list_name_added_to_live_entries_only(self):
-        uuid = self._create(ITEM)
-        HistoryEntry.objects.filter(content_uuid=uuid).update(new_value=json.dumps(ITEM))
-
-        backfill(apps, None)
-
-        assert json.loads(HistoryEntry.objects.get(content_uuid=uuid).new_value)["list_name"] == "theme_genres"

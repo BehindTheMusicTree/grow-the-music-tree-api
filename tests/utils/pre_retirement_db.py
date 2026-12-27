@@ -38,12 +38,6 @@ def _run_on_maintenance_database(*statements: str) -> None:
             cursor.execute(statement)
 
 
-def discard_genres() -> None:
-    """Before remigrating to the leaves: the retirement guard refuses genres whose data predates their playlists."""
-    with connection.cursor() as cursor:
-        cursor.execute("TRUNCATE grow_criteria CASCADE")
-
-
 def build_template() -> str:
     """Create the template database once per test session (and per xdist worker)."""
     name = f"pre_retirement_{os.environ.get('PYTEST_XDIST_WORKER', 'main')}"
