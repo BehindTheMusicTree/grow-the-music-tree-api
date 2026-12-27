@@ -6,7 +6,10 @@ from django.db import connections
 from django.db.migrations.recorder import MigrationRecorder
 
 _BASELINE_MODULES = ("grow.migrations.0001_baseline_core", "grow.migrations.0002_baseline_catalogue")
-INCOMPLETE_HISTORY_ERROR = "Incomplete Grow migration history; migrate with the pre-baseline version first."
+INCOMPLETE_HISTORY_ERROR = (
+    "Incomplete Grow migration history; migrate with the pre-baseline version first "
+    "(recreate the database instead if its first installation was interrupted)."
+)
 
 
 class Command(MigrateCommand):

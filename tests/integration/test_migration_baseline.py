@@ -9,6 +9,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from django.db import connection
 from psycopg import sql
 
 from grow.management.commands.migrate import INCOMPLETE_HISTORY_ERROR
@@ -147,6 +148,30 @@ def test_partial_history_is_refused_before_any_change(database_url, names):
     assert result.returncode != 0
     assert INCOMPLETE_HISTORY_ERROR in result.stderr
     assert _schema(database_url) == schema
+
+
+def test_baselines_cannot_be_reversed(database_url):
+    result = _migrate(database_url)
+    assert result.returncode == 0, result.stdout + result.stderr
+    schema = _schema(database_url)
+
+    result = _migrate(database_url, "grow", CORE)
+
+    assert result.returncode != 0
+    assert "IrreversibleError" in result.stderr
+    assert CATALOGUE in _grow_history(database_url)
+    # Migrations added after the baseline may reverse first: the baseline tables must all survive.
+    assert set(_schema(database_url)["tables"]) == set(schema["tables"])
+
+
+@pytest.mark.django_db
+def test_essential_songs_have_one_unique_constraint_per_column_set():
+    with connection.cursor() as cursor:
+        constraints = connection.introspection.get_constraints(cursor, "grow_genre_essential_songs")
+
+    uniques = [tuple(c["columns"]) for c in constraints.values() if c["unique"] and not c["primary_key"]]
+
+    assert sorted(uniques) == [("genre_id", "position"), ("genre_id", "song_id")]
 
 
 def test_installation_interrupted_between_the_baselines_is_refused(database_url):

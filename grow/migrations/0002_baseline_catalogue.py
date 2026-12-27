@@ -1423,5 +1423,5 @@ class Migration(migrations.Migration):
             model_name='genre',
             constraint=models.CheckConstraint(condition=models.Q(models.Q(('image_license__isnull', False), ('image_page_url__isnull', False), ('image_url__isnull', False)), models.Q(('image_author__isnull', True), ('image_license__isnull', True), ('image_license_url__isnull', True), ('image_page_url__isnull', True), ('image_url__isnull', True)), _connector='OR'), name='grow_genre_image_complete'),
         ),
-        migrations.RunPython(install, migrations.RunPython.noop),
+        migrations.RunPython(install),
     ]
