@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.conf import settings
 from django.urls import reverse
 from rest_framework import status
@@ -117,6 +119,13 @@ class TestIdentityRegistryWrites(IdentityTestCase):
         response = self._post(PERIODS, _period(overview_item_id="LOCAL:lusophone-test-music"))
         assert response.status_code == status.HTTP_201_CREATED, response.content
         url = reverse("curation-entry", kwargs={"list_name": "genre_additions", "uuid": addition.uuid})
+        # Once imported, the addition's own node must not count as another declaration.
+        flags = patch(
+            "grow.genre_graph.service.reference_overview_flags",
+            return_value={"LOCAL:lusophone-test-music": True},
+        )
+        flags.start()
+        self.addCleanup(flags.stop)
 
         self._assert_refused(self.api_client.delete(path=url), "adopts the overview")
         for change in ({"item_id": "LOCAL:other-test-music"}, {"is_overview": False}):
@@ -149,12 +158,40 @@ class TestIdentityRegistryWrites(IdentityTestCase):
 
 
 class TestIdentityRegistryRemaps(IdentityTestCase):
+    def _report(self, remaps: list[dict]):
+        pipeline = APIClient()
+        pipeline.credentials(HTTP_X_API_KEY=settings.PIPELINE_API_KEY)
+        return pipeline.post(
+            path=reverse("curation-wikidata-resolutions"), data={"remaps": remaps, "review": []}, format="json"
+        )
+
+    def test_remap_of_adopted_addition_and_its_period_then_both_applied(self):
+        values = {"item_id": "Q999999900", "label": "music of X", "is_overview": True}
+        addition = CurationEntry.objects.create(
+            list_name="genre_additions",
+            key="Q999999900",
+            values={**values, "decision_id": "d", "decision_source": "testing"},
+            reason="r",
+        )
+        period = {k: v for k, v in _period(overview_item_id="Q999999900").items() if k not in ("period_id", "reason")}
+        CurationEntry.objects.create(list_name=PERIODS, key=FRANCO, values=period, reason="r")
+        change = {"from": "Q999999900", "to": "Q999999901"}
+
+        response = self._report(
+            [
+                {"list": "genre_additions", "key": "Q999999900", "column": "item_id", **change},
+                {"list": PERIODS, "key": FRANCO, "column": "overview_item_id", **change},
+            ]
+        )
+
+        assert response.json() == {"remappedCount": 2, "reviewCount": 0}, response.content
+        addition.refresh_from_db()
+        assert addition.key == "Q999999901"
+
     def test_remap_making_two_periods_adopt_one_overview_then_review(self):
         for period_id, overview in ((FRANCO, "Q999999901"), ("identity:luso@main", "Q999999900")):
             values = {k: v for k, v in _period(overview_item_id=overview).items() if k not in ("period_id", "reason")}
             CurationEntry.objects.create(list_name=PERIODS, key=period_id, values=values, reason="r")
-        pipeline = APIClient()
-        pipeline.credentials(HTTP_X_API_KEY=settings.PIPELINE_API_KEY)
         remap = {
             "list": PERIODS,
             "key": "identity:luso@main",
@@ -163,9 +200,7 @@ class TestIdentityRegistryRemaps(IdentityTestCase):
             "to": "Q999999901",
         }
 
-        response = pipeline.post(
-            path=reverse("curation-wikidata-resolutions"), data={"remaps": [remap], "review": []}, format="json"
-        )
+        response = self._report([remap])
 
         assert response.json() == {"remappedCount": 0, "reviewCount": 1}, response.content
         assert self.api_client.get(path=EXPORT).status_code == status.HTTP_200_OK

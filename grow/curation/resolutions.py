@@ -4,6 +4,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from the_music_tree_grow_contracts.curation_lists import IDENTITY_PERIODS_LIST
 
 from grow.curation.edges import edge_field, edge_rules
 from grow.curation.identity_registry import find_identity_registry_write_error
@@ -77,7 +78,9 @@ def apply_wikidata_resolutions(remaps: list[dict[str, Any]], review: list[dict[s
     for remap in remaps:
         by_entry[remap["list"], remap["key"]].append(remap)
     remapped = _remap_edges(edge_remaps, review)
-    for (list_name, key), entry_remaps in by_entry.items():
+    # Periods first: an adopted overview addition can only be renamed once its period names the new id.
+    periods_first = sorted(by_entry.items(), key=lambda item: item[0][0] != IDENTITY_PERIODS_LIST)
+    for (list_name, key), entry_remaps in periods_first:
         entry = entries.filter(list_name=list_name, key=key).first()
         if entry is None:
             continue

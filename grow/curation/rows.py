@@ -511,20 +511,15 @@ def _declaration_removal_error(entries: models.QuerySet, entry: Any) -> str | No
 
 def _adopted_overview_error(entries: models.QuerySet, entry: Any, written: ParsedRow | None = None) -> str | None:
     """Why dropping the addition `entry`, or replacing it with `written`, would leave an identity period adopting
-    something that is no longer a known overview, if it would."""
+    something that is no longer an overview, if it would. The stored graph can't vouch for it: an imported addition's
+    node only exists because of this row."""
     if not entry.values.get("is_overview"):
         return None
     if written is not None and written.key == entry.key and written.values.get("is_overview"):
         return None
     periods = entries.filter(list_name=IDENTITY_PERIODS_LIST, values__overview_item_id=entry.key)
     period = periods.order_by("key").values_list("key", flat=True).first()
-    if period is None:
-        return None
-    from grow.curation.rule_set import known_kinds
-
-    if known_kinds(entries.exclude(pk=entry.pk), [entry.key]).get(entry.key) == "overview":
-        return None
-    return f"{period} adopts the overview {entry.key}"
+    return f"{period} adopts the overview {entry.key}" if period else None
 
 
 def _identity_edge_error(entries: models.QuerySet, parsed: ParsedRow, renamed: Any) -> str | None:
