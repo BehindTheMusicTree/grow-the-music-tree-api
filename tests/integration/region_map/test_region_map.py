@@ -486,6 +486,47 @@ class TestRegionMapImportRun(AppTestCase):
         assert self._sync([lines]) == {"imported": 0, "skipped": 9}
         assert RegionMapSnapshot.objects.get() == snapshot
 
+    def test_v2_round_trip_keeps_mixed_lineages_and_revalidates_by_etag(self):
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        # A second lineage, apart from the 1713 transfer: two kinds, a gap, one drawing and a future end.
+        first = {"id": "D@1600", "name": "D@1600", "startYear": 1600, "endYear": 1650}
+        last = {"id": "D@1700", "name": "D@1700", "startYear": 1700, "endYear": 2100}
+        region = {
+            **next(region for region in graph["regions"] if region["id"] == "V"),
+            "parents": [{"id": "M", "relation": "cultural"}],
+            "drawingId": "drawing-D",
+        }
+        graph["regions"] += [
+            {**region, **first, "kind": "subdivision"},
+            {
+                **region,
+                **last,
+                "kind": "country",
+                "members": [first, last],
+                "periodIds": ["D@1600"],
+                "genres": [{"itemId": GENRE, "relation": "global"}],
+                "genreCount": 1,
+            },
+        ]
+        alerts = _line("synthesized_overview_alerts.json", {"alerts": []})
+
+        self._sync([[_line("index.json", graph), alerts]])
+
+        public = APIClient()
+        response = public.get(INDEX)
+        assert assert_response_matches_schema(response, INDEX) == graph
+        cached = public.get(INDEX, HTTP_IF_NONE_MATCH=response["ETag"])
+        assert cached.status_code == status.HTTP_304_NOT_MODIFIED
+
+        graph["regions"][-1]["name"] = "D renamed"
+        graph["regions"][-1]["members"][-1]["name"] = "D renamed"
+        self._sync([[_line("index.json", graph), alerts]])
+
+        updated = public.get(INDEX, HTTP_IF_NONE_MATCH=response["ETag"])
+        assert updated.status_code == status.HTTP_200_OK
+        assert updated["ETag"] != response["ETag"]
+        assert json.loads(updated.content) == graph
+
     def test_v2_places_are_stored_apart_from_the_graph(self):
         graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
         lines = [
