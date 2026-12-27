@@ -14,11 +14,7 @@ DROPPED_OWNER_TABLES = (
     "grow_bulk_import_run",
     "grow_import_attempt",
 )
-KIT_TABLES = (
-    "the_music_tree_genre_kit_track",
-    "the_music_tree_genre_kit_playlist",
-    "the_music_tree_genre_kit_track_playlist_rel",
-)
+KIT_TABLES = ("the_music_tree_genre_kit_track",)
 CONSTRAINTS = {f"{table}_no_catalogue_owner": True for table in KIT_TABLES}
 
 
