@@ -71,6 +71,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Improved
 
+- `GET genres/tree/` and a cold `GET regions/map/genres/` lexicon sum genre views once per request instead of once per genre; responses are unchanged, covered by tests (#1050).
 - Tests pin that the region map version 2 contract accepts macro and cultural regions with or without years, rejects a year that is not an integer, and that an import keeps a dated cultural region (#679).
 - `GET library/songs/selection/` reads each song's genre from `membership_genre` instead of prefetching its attributions, so a page reads fewer database pages on a first read. Responses are unchanged, covered by a test (#1034).
 - The unit tests of the staging measurement tool (`benchmarks/staging_plans/tests`) now run in the `pytest / check` CI job, so a change to the API thresholds or helpers it uses that breaks it is caught there. They never contact staging.
