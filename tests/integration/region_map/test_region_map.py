@@ -460,6 +460,7 @@ class TestRegionMapImportRun(AppTestCase):
 
     def test_v2_round_trip_serves_complete_graph(self):
         graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        next(region for region in graph["regions"] if region["id"] == "R").update(startYear=1500, endYear=2100)
         lines = [
             _line("index.json", graph),
             _line("synthesized_overview_alerts.json", {"alerts": []}),
