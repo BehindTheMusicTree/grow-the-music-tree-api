@@ -4,8 +4,9 @@ from django.db.migrations.executor import MigrationExecutor
 
 from grow.reference.models import ReferenceOwnership, ReferenceState
 from tests.integration.reference import fakes
+from tests.utils.pre_retirement_db import discard_genres
 
-pytestmark = pytest.mark.django_db(transaction=True)
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("pre_retirement_db")]
 
 BEFORE = [("grow", "0234_song_search_top_band_indexes")]
 AFTER = [("grow", "0235_reference_editions")]
@@ -16,9 +17,10 @@ def migrate(targets):
 
 
 @pytest.fixture
-def restore_schema():
+def restore_schema(pre_retirement_db):
     leaves = MigrationExecutor(connection).loader.graph.leaf_nodes()
     yield
+    discard_genres()
     migrate(leaves)
 
 

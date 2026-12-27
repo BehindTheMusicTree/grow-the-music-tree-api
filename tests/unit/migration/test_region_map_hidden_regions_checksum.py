@@ -1,5 +1,6 @@
 import gzip
 
+import pytest
 from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
@@ -9,6 +10,9 @@ BEFORE = "0206_artist_selection_counts"
 AFTER = "0207_drop_region_map_hidden_regions_checksum"
 INDEX_SHA = "a" * 64
 HIDDEN_SHA = "b" * 64
+
+
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
 
 
 def _apps(name: str):

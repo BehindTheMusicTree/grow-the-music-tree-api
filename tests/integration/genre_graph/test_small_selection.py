@@ -22,7 +22,7 @@ from grow.genre_graph.service import DATASET_KEY, reference_dataset, write_song_
 from grow.genre_selection_counts.projection import rebuild as rebuild_genre_selection_counts
 from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable
 from grow.model.criteria.children.genre.Genre import Genre
-from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
+from grow.model.genre_catalogue.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
 from grow.serializer.schema.genre_selection import SelectionSongSerializer
 from grow.youtube_regions import attemptable, with_region_status
@@ -130,10 +130,10 @@ def test_genre_tree_and_grouped_counts(songs):
         counts = client.get(reverse("genre-grouped-selection-counts"))
     assert len(tree_queries) <= 8
     assert len(count_queries) <= 9
-    tree_playlist_sql = [q["sql"].lower() for q in tree_queries if "playlist" in q["sql"].lower()]
-    assert len(tree_playlist_sql) == 2
-    assert any("grow_genre_classification_root" in sql and "grow_genre_closure" in sql for sql in tree_playlist_sql)
-    assert "track_playlist_rel" not in " ".join(q["sql"].lower() for q in tree_queries)
+    closure_sql = [q["sql"].lower() for q in tree_queries if "grow_genre_classification_root" in q["sql"].lower()]
+    assert len(closure_sql) == 1
+    assert "grow_genre_closure" in closure_sql[0]
+    assert not any("playlist" in q["sql"].lower() for q in tree_queries)
     assert not any("playlist" in q["sql"].lower() for q in count_queries)
     assert tree.status_code == counts.status_code == 200
     dub, french_dub = [str(_genre(identity).pk) for identity in ("LOCAL:dub", "LOCAL:french-dub")]
@@ -163,10 +163,8 @@ def test_genre_tree_carries_the_genre_fields_by_uuid(songs):
     Genre.objects.filter(pk=dub.pk).update(side=CriteriaSide.POP)
     Genre.objects.filter(pk=reggae.pk).update(is_umbrella=True)
     Genre.objects.filter(pk=french_dub.pk).update(wikidata_id=None)
-    # viewsCount reads the genre playlist counter until #805: sync memberships as a genre change does in production.
     for name, views in (("dub", 1000), ("french dub", 250), ("french reggae", 40)):
         Song.objects.filter(pk=songs[name].pk).update(youtube_view_count=views)
-        Song.objects.sync_genre_playlists(Song.objects.get(pk=songs[name].pk))
 
     _, nodes = _tree_nodes()
 
@@ -182,13 +180,44 @@ def test_genre_tree_carries_the_genre_fields_by_uuid(songs):
     assert nodes[str(reggae.pk)]["viewsCount"] == 1290
 
 
-def test_genre_tree_keeps_a_genre_without_a_playlist_at_zero_views(songs):
-    genre = _genre("LOCAL:french-reggae")
-    genre.criteria_playlist.delete()
+def test_genre_views_follow_view_and_playability_changes(songs):
+    dub, reggae = _genre("LOCAL:dub"), _genre("LOCAL:reggae")
+    song = Song.objects.filter(pk=songs["french dub"].pk)
 
-    _, nodes = _tree_nodes()
+    def views():
+        _, nodes = _tree_nodes()
+        return nodes[str(dub.pk)]["viewsCount"], nodes[str(reggae.pk)]["viewsCount"]
 
-    assert nodes[str(genre.pk)]["viewsCount"] == 0
+    song.update(youtube_view_count=None)
+    assert views() == (0, 0)
+    song.update(youtube_view_count=40)
+    assert views() == (40, 40)
+    song.update(youtube_view_count=55)
+    assert views() == (55, 55)
+    song.update(youtube_unplayable_reason="private")
+    assert views() == (0, 0)
+    song.update(youtube_unplayable_reason=None)
+    assert views() == (55, 55)
+    song.update(youtube_video_id=None)
+    assert views() == (0, 0)
+
+
+def test_genre_views_move_with_a_reparented_genre(songs, payload):
+    dub, roots, reggae = [_genre(f"LOCAL:{name}") for name in ("dub", "roots", "reggae")]
+    Song.objects.filter(pk=songs["french dub"].pk).update(youtube_view_count=250)
+
+    def views():
+        _, nodes = _tree_nodes()
+        return tuple(nodes[str(genre.pk)]["viewsCount"] for genre in (dub, roots, reggae))
+
+    assert views() == (250, 0, 250)
+    relation = next(
+        row for row in payload["relations"] if (row["childId"], row["parentId"]) == ("LOCAL:french-dub", "LOCAL:dub")
+    )
+    relation["parentId"] = "LOCAL:roots"
+    import_graph(payload, revision=reference_dataset().revision)
+
+    assert views() == (0, 250, 250)
 
 
 def test_genre_tree_keeps_one_node_per_genre_and_every_parent_edge(songs):

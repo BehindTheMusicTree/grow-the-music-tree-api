@@ -12,7 +12,7 @@ from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.song.Song import Song
 from grow.model.song.SongCurationManager import SongCurationManager
 from grow.model.user.UserProfile import UserProfile
-from tests.integration.criteria.playlist.test_catalogue_projection_concurrency import in_connection
+from tests.integration.criteria.catalogue.test_catalogue_projection_concurrency import in_connection
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import install_graph_from_parents
 

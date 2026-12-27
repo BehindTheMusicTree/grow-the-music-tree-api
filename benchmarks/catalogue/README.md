@@ -99,7 +99,7 @@ first failure, logging a timestamped line per step:
 2. `verify_song_membership`: one set-based query, so a drifted dump fails before hours of rebuilds;
 3. `rebuild_song_search --if-stale`, `rebuild_artist_song --if-stale`: a stale fingerprint rebuilds, there is no
    fallback for an image without `--if-stale`;
-4. `verify_genre_membership_counts --repair`, then `verify_genre_catalogue_counts --repair`;
+4. `verify_genre_catalogue_counts --repair`;
 5. `VACUUM (ANALYZE)` of every `public` table, then a check that none lacks `last_analyze` (partitioned parents excluded:
    PostgreSQL never sets it on them). PostgreSQL 16 restores neither planner statistics nor the visibility map, and
    without them plans and index-only scans differ from prod.
@@ -170,7 +170,7 @@ CI qualifies it with `tests/test_hosted.py` (fake Docker),
 
 `synthetic/generate.sh <database-url> [scale-divisor]` fills a migrated, empty database with a synthetic catalogue
 calibrated on aggregates read from staging (`synthetic/profile.json`, no row data): songs per artist, tracks per genre,
-49% untagged tracks, genre graph depth, playlist rel volume. Divisor 1 is the staging scale (31M songs);
+49% untagged tracks, genre graph depth. Divisor 1 is the staging scale (31M songs);
 `generate.sql` is seeded (`setseed`), so the same variables give the same rows. It is an alternative to a prod bundle
 for catalogue benchmarks; it carries no prod data and is generated on the current schema, so a migration does not invalidate
 it, though one that adds a required column breaks the generator loudly until it is updated.

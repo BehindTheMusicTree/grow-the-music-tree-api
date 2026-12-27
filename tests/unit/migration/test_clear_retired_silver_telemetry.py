@@ -1,3 +1,4 @@
+import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
@@ -12,6 +13,9 @@ SPLIT_STEP = {
     "state": "running",
 }
 RETIRED_STEP = {**SPLIT_STEP, "stage": "building_wikidata_silver"}
+
+
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
 
 
 def migrate(targets):

@@ -32,7 +32,6 @@ class GenreSearchResultSerializer(serializers.Serializer):
     wikidata_id = serializers.CharField(allow_null=True)
     tmt_id = serializers.CharField(allow_null=True)
     tree_name = serializers.CharField()
-    genre_playlist_uuid = serializers.UUIDField(allow_null=True)
     is_umbrella = serializers.BooleanField()
     root = GenreSearchRootSerializer(source="*")
     classification_root = GenreSearchClassificationRootSerializer(allow_null=True)

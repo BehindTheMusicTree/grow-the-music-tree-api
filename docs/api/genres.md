@@ -30,7 +30,7 @@ adopts the existing app-created genres the same way; a genre whose chain has no 
 
 ## Creating a genre through curation
 
-Admin only. No `Genre`, playlist, history entry or tree version is written: the next graph import creates the genre.
+Admin only. No `Genre`, history entry or tree version is written: the next graph import creates the genre.
 
 - `POST /v1/curation/genres/` with `{"name", "parent"}`, `parent` being the uuid of a global genre of the reference
   graph, not excluded. It writes a `genre_additions` entry and a `classification` edge and answers 201

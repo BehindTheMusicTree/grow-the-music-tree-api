@@ -39,7 +39,6 @@ from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from grow.workload.consumer import WORKER_LOCK, consume_once, try_lock
 from grow.workload.WorkerJob import WorkerJob
@@ -54,8 +53,6 @@ pytestmark = pytest.mark.django_db(transaction=True)
 def reference_configuration(db):
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    if not GenrePlaylist.objects.filter(criteria=None).exists():
-        GenrePlaylist.objects.create(criteria=None, type_id=0)
 
 
 @pytest.fixture

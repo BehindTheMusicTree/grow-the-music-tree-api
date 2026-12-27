@@ -1,9 +1,13 @@
+import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
 BEFORE = [("grow", "0195_entity_period_splits_list")]
 AFTER = [("grow", "0196_retire_place_relation_overrides")]
+
+
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
 
 
 def migrate(targets):

@@ -19,7 +19,6 @@ export const zGrowResponseSongFullWritable = z.object({
     genre: z.null(),
     rating: z.int().gte(0).lte(10).nullable(),
     language: z.string().max(3).nullable(),
-    playlists: z.array(z.unknown()),
     playCount: z.int().gte(0).lte(2147483647),
     youtubeVideo: zGrowResponseSongYoutubeVideoWritable.nullable(),
     youtubeVideoId: z.string().max(11).nullable(),

@@ -19,7 +19,6 @@ from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.model.pipeline_run.PipelineRunRequest import PipelineRunRequest
 from grow.model.play.Play import Play
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
@@ -38,7 +37,6 @@ class TestResetCatalogue(TransactionTestCase):
         CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
         CriteriaType.objects.get_or_create(pk=1, defaults={"label": "tag"})
         GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-        CriteriaPlaylist.objects.ensure_criterialess(None)
         self.admin = User.objects.create(username="admin-sub")
         factory = ModelFixtureFactory(default_user=None)
         genre = factory.create_genre("Rock")
@@ -81,13 +79,6 @@ class TestResetCatalogue(TransactionTestCase):
         assert GenreTreeVersion.objects.get(pk=1).token != token
         assert CriteriaType.objects.count() == 2
         verify_catalogue_counts()
-
-    def test_creates_criterialess_playlists_idempotently(self):
-        self.reset()
-        assert CriteriaPlaylist.objects.count() == 0
-        CriteriaPlaylist.objects.ensure_criterialess(None)
-        CriteriaPlaylist.objects.ensure_criterialess(None)
-        assert CriteriaPlaylist.objects.filter(criteria=None).count() == 2
 
     def test_dry_run_changes_nothing(self):
         output = self.reset(dry_run=True)

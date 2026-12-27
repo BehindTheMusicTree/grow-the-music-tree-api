@@ -1,3 +1,4 @@
+import pytest
 from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
@@ -5,6 +6,9 @@ from django.test import TransactionTestCase
 
 BEFORE = [("grow", "0089_region_overrides_curation_list")]
 AFTER = [("grow", "0090_region_map_tileset_index")]
+
+
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
 
 
 class TestCase(TransactionTestCase):

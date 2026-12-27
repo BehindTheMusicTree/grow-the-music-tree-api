@@ -10,7 +10,7 @@ from grow.genre_music.source_gate import SOURCE_LOCK_KEY
 from grow.reference import service
 from grow.reference.errors import EditionConflict, ReferenceRefused
 from grow.reference.models import RegionEdition
-from tests.integration.criteria.playlist.test_catalogue_projection_concurrency import in_connection
+from tests.integration.criteria.catalogue.test_catalogue_projection_concurrency import in_connection
 from tests.integration.reference import fakes
 from tests.integration.reference.fakes import PLACE, Q1, Q2
 

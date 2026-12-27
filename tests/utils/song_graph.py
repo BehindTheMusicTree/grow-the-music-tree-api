@@ -208,10 +208,6 @@ def install_graph_from_parents():
         assignments[overview] = []
         overrides[overview] = {"isOverview": True}
         regional = dict.fromkeys(tops, overview)
-    dataset = install_song_graph(
+    return install_song_graph(
         assignments, classifications=classifications, relations=expressions, node_overrides=overrides, regional=regional
     )
-    # install_song_graph writes attributions only; the genre playlist rels come from the song side, as in the song import merge.
-    for song, _genre in _SONG_GENRES:
-        Song.objects.sync_genre_playlists(song)
-    return dataset

@@ -1,5 +1,6 @@
 import importlib
 
+import pytest
 from django.db import DatabaseError, connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
@@ -23,12 +24,11 @@ DROPPED_OWNER_TABLES = (
     "grow_bulk_import_run",
     "grow_import_attempt",
 )
-KIT_TABLES = (
-    "the_music_tree_genre_kit_track",
-    "the_music_tree_genre_kit_playlist",
-    "the_music_tree_genre_kit_track_playlist_rel",
-)
+KIT_TABLES = ("the_music_tree_genre_kit_track",)
+# Dropped by grow 0239 and genre-kit 0035.
+RETIRED_KIT_TABLES = ("the_music_tree_genre_kit_playlist", "the_music_tree_genre_kit_track_playlist_rel")
 CONSTRAINTS = {f"{table}_no_catalogue_owner": True for table in KIT_TABLES}
+PRE_RETIREMENT_CONSTRAINTS = {f"{table}_no_catalogue_owner": True for table in KIT_TABLES + RETIRED_KIT_TABLES}
 
 
 def _constraints() -> dict[str, bool]:
@@ -64,6 +64,7 @@ class CatalogueOwnerColumnTestCase(AppTestCase):
         assert _tables_with_owner_column(KIT_TABLES) == sorted(KIT_TABLES)
 
 
+@pytest.mark.usefixtures("pre_retirement_db")
 class CatalogueOwnerMigrationTestCase(TransactionTestCase):
     def tearDown(self):
         # The flush that follows only knows the current models: leave the schema at the leaf migration.

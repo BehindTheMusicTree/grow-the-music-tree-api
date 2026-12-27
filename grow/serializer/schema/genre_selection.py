@@ -4,7 +4,7 @@ from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 
 from grow.genre_graph.models import ClassificationEdgeType
 from grow.serializer.model.criteria.output.minimum import CriteriaMinimumSerializer
-from grow.serializer.model.song.output.without_playlists import SongWithoutPlaylistsSerializer
+from grow.serializer.model.song.output.detailed import SongDetailedSerializer
 from grow.serializer.schema.common import paginated_serializer
 
 
@@ -30,7 +30,7 @@ class SelectionSongsQuery(SelectionScopeQuery):
     with_total = serializers.BooleanField(required=False)
 
 
-class SelectionSongSerializer(SongWithoutPlaylistsSerializer):
+class SelectionSongSerializer(SongDetailedSerializer):
     # Kept apart from its parent for the name of its OpenAPI component, which also marks `genre` read-only.
     genre = CriteriaMinimumSerializer(source="membership_genre", allow_null=True, read_only=True)
 

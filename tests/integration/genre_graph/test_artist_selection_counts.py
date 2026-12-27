@@ -9,7 +9,6 @@ from django.db import DatabaseError, OperationalError, connection, transaction
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
 from grow.artist_selection_counts import projection
 from grow.artist_selection_counts import sql_v1 as sql
@@ -394,8 +393,6 @@ def test_track_then_credits_then_song_in_one_transaction_leaves_the_buckets_exac
     rebuild()
     song.artists.add(artist)
     # Each statement touches one source; the deferred foreign keys hold the intermediate state until commit.
-    # Playlist rels are not a source: removed first, as the merge does.
-    TrackPlaylistRel.objects.filter(track_id=song.pk).delete()
     with transaction.atomic(), connection.cursor() as cursor:
         cursor.execute(f"DELETE FROM {sql.TRACK} WHERE uuid = %s", [song.pk])
         cursor.execute(f"DELETE FROM {sql.CREDIT} WHERE track_id = %s", [song.pk])

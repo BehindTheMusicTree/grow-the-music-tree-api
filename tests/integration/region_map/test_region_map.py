@@ -355,7 +355,6 @@ class TestRegionMapGenres(AppTestCase):
                 "uuid": str(chanson.uuid),
                 "name": "Chanson",
                 "treeName": CriteriaTreeName.GLOBAL,
-                "genrePlaylistUuid": str(chanson.criteria_playlist.uuid),
                 "isUmbrella": False,
                 "viewsCount": 0,
             }

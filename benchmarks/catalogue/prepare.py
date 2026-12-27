@@ -65,7 +65,6 @@ def main() -> None:
     # A command without --if-stale fails on the unknown option: an old image has no fingerprint, so no fallback.
     step("rebuild song search", "rebuild_song_search", "--if-stale")
     step("rebuild artist song", "rebuild_artist_song", "--if-stale")
-    step("repair genre membership counts", "verify_genre_membership_counts", "--repair")
     step("repair genre catalogue counts", "verify_genre_catalogue_counts", "--repair")
     step("rebuild genre selection counts", "rebuild_genre_selection_counts", "--if-stale")
     step("rebuild artist selection counts", "rebuild_artist_selection_counts", "--if-stale")

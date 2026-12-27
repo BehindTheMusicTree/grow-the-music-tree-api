@@ -19,10 +19,10 @@ from grow.genre_music.summary_inputs import clear_summary_inputs_cache
 from grow.model.artist.Artist import Artist
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.children.tag.Tag import Tag
-from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
+from grow.model.genre_catalogue.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
 from grow.youtube_regions import attemptable, with_region_status
-from perf.conftest import assert_within_slo, largest_genre_playlist, mid_size_genre
+from perf.conftest import assert_within_slo, largest_genre, mid_size_genre
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.query_budget import QueryCounts
 from tests.utils.song_graph import move_song_genre
@@ -34,20 +34,11 @@ RUNS = 10
 # rounded up to 10 ms (100 ms above 1 s). Postgres 16, pinned Gold fixtures; calibration links in README.
 # Median, not p95: over back-to-back runs p95 is the single worst outlier (GC, noisy CI runners), not a tail.
 SLO_MS = {
-    "genre-playlist-list?page_size=30": 360,
-    "genre-playlist-list?page_size=100": 470,
-    "tag-playlist-list?page_size=100": 50,
-    "playlist-list?page_size=100": 200,
     "genre-list?page_size=100": 140,
-    "genre-playlist-detail (largest genre)": 140,
-    "playlist-detail (largest genre)": 120,
-    "genre-playlist-tracks?page_size=100 (largest genre)": 260,
     "artist-genre-counts (Canned Heat)": 30,
     # Calibrated the same way on 2026-11-19 (five develop runs, README "Performance").
     "artist-songs?ordering=title (Canned Heat)": 130,
     "artist-songs?ordering=-albumYear (Canned Heat)": 110,
-    "genre-playlist-tracks (front: viewer FR, coverage+subgenres)": 340,
-    "genre-playlist-tracks (front: viewer FR, genre_only)": 30,
     # Calibrated on develop run 50106888799 (2026-12-17): pooled p50 6.0 ms and 8.4 ms, ceiling 3x rounded up.
     "genre selection counts (largest genre, genre_only)": 20,
     "genre selection counts (largest genre, regional)": 30,
@@ -57,8 +48,6 @@ VIEWER_TOKEN = "perf-viewer-token"
 # The front always sends the trusted viewer headers, so regional policies are evaluated per row, not skipped.
 VIEWER_HEADERS = {"HTTP_X_VIEWER_CONTEXT_TOKEN": VIEWER_TOKEN, "HTTP_X_VIEWER_COUNTRY": "FR"}
 HEADERS = {
-    "genre-playlist-tracks (front: viewer FR, coverage+subgenres)": VIEWER_HEADERS,
-    "genre-playlist-tracks (front: viewer FR, genre_only)": VIEWER_HEADERS,
     "songs tracklist (genre, playable, title, first page)": VIEWER_HEADERS,
     "songs tracklist (genre, playable, title, third page)": VIEWER_HEADERS,
     "songs tracklist (genre, playable, -albumYear, from)": VIEWER_HEADERS,
@@ -81,10 +70,6 @@ HEADERS = {
     "genre selection counts (grouped, artist small)": VIEWER_HEADERS,
 }
 SONGS_PAGE_SIZE = 100
-
-
-def _large_playlist(name: str) -> str:
-    return reverse(name, kwargs={"pk": largest_genre_playlist().uuid})
 
 
 def _largest_artist_genre_counts() -> str:
@@ -110,7 +95,7 @@ def _songs_get(params: dict) -> dict:
 
 
 def _largest_genre_uuid() -> str:
-    return str(largest_genre_playlist().criteria.uuid)
+    return str(largest_genre().uuid)
 
 
 def _songs_tracklist(ordering: str, page: int) -> tuple[str, dict]:
@@ -226,28 +211,10 @@ def _songs_by_rare_artist_name() -> tuple[str, dict]:
 
 
 PATHS = {
-    "genre-playlist-list?page_size=30": lambda: (reverse("genre-playlist-list"), {"page_size": 30}),
-    "genre-playlist-list?page_size=100": lambda: (reverse("genre-playlist-list"), {"page_size": 100}),
-    "tag-playlist-list?page_size=100": lambda: (reverse("tag-playlist-list"), {"page_size": 100}),
-    "playlist-list?page_size=100": lambda: (reverse("playlist-list"), {"page_size": 100}),
     "genre-list?page_size=100": lambda: (reverse("genre-list"), {"page_size": 100}),
-    "genre-playlist-detail (largest genre)": lambda: (_large_playlist("genre-playlist-detail"), {}),
-    "playlist-detail (largest genre)": lambda: (_large_playlist("playlist-detail"), {}),
-    "genre-playlist-tracks?page_size=100 (largest genre)": lambda: (
-        _large_playlist("genre-playlist-tracks"),
-        {"page_size": 100},
-    ),
     "artist-genre-counts (Canned Heat)": lambda: (_largest_artist_genre_counts(), {}),
     "artist-songs?ordering=title (Canned Heat)": lambda: _artist_songs("title"),
     "artist-songs?ordering=-albumYear (Canned Heat)": lambda: _artist_songs("-albumYear"),
-    "genre-playlist-tracks (front: viewer FR, coverage+subgenres)": lambda: (
-        _large_playlist("genre-playlist-tracks"),
-        {"page_size": 100, "coverage": "genre_and_subgenres", "subgenres": "all"},
-    ),
-    "genre-playlist-tracks (front: viewer FR, genre_only)": lambda: (
-        _large_playlist("genre-playlist-tracks"),
-        {"page_size": 100, "coverage": "genre_only"},
-    ),
     # No SLO yet: reported as "pending calibration" so the A/B tracks them before the cursor change.
     "songs tracklist (genre, playable, title, first page)": lambda: _songs_tracklist("title", 1),
     "songs tracklist (genre, playable, title, third page)": lambda: _songs_tracklist("title", 3),
@@ -257,7 +224,7 @@ PATHS = {
     # No SLO yet: reported as "pending calibration" until a Perf run on develop measures them.
     "songs genre panel (playableFirst, first page)": _songs_genre_panel_playable_first_first_page,
     "artist-songs?page=1&playableFirst (Canned Heat)": _artist_songs_playable_first,
-    # New reads: report timings alongside the existing song and playlist baselines before calibrating an SLO.
+    # New reads: report timings alongside the existing song baselines before calibrating an SLO.
     "genre selection playback (largest genre)": lambda: (
         reverse("song-selection"),
         {"genre": _largest_genre_uuid(), "subgenres": "extended", "playable": "true", "page_size": 100},
@@ -363,41 +330,14 @@ def test_selection_total_matches_the_live_count(settings, playable):
     assert anchored.json()["overallTotal"] == total - offset
 
 
-# Cold serializes the whole ~1.7k-row tree; warm and not-modified only read the version token.
-TREE_SLO_MS = {"cold": 1100, "warm": 10, "not-modified": 10}
-
-
-@pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("mode", TREE_SLO_MS)
-def test_genre_tree_median_latency_within_slo(mode, perf_record):
-    client = AppApiClient()
-    path, params = reverse("genre-playlist-tree"), {"tree_name": "global"}
-    etag = client.get(path, params)["ETag"]
-    headers = {"HTTP_IF_NONE_MATCH": etag} if mode == "not-modified" else {}
-
-    timings = []
-    for _ in range(RUNS):
-        if mode == "cold":
-            cache.clear()
-        start = time.perf_counter()
-        response = client.get(path, params, **headers)
-        timings.append((time.perf_counter() - start) * 1000)
-        assert response.status_code in (status.HTTP_200_OK, status.HTTP_304_NOT_MODIFIED)
-
-    p50 = statistics.median(timings)
-    print(f"\ngenre-playlist-tree ({mode})".ljust(39) + f"p50={p50:8.1f}ms")
-    perf_record(f"genre-playlist-tree ({mode})", timings, slo_ms=TREE_SLO_MS[mode])
-    assert_within_slo(p50, TREE_SLO_MS[mode])
-
-
-# Reparenting a ~250-track genre under the biggest playlist's genre timed out (gunicorn 30s) before the set-based track moves.
+# Reparenting a ~250-track genre under the biggest genre timed out (gunicorn 30s) before the set-based track moves.
 REPARENT_SLO_MS = 1800
 
 
 @pytest.mark.django_db(transaction=True)
 def test_genre_reparent_median_latency_within_slo(perf_record):
     client = AppApiClient()
-    target = largest_genre_playlist().criteria
+    target = largest_genre()
     moved = mid_size_genre(exclude=target)
     original_parent = moved.parent
     url = reverse("genre-detail", kwargs={"pk": moved.uuid})

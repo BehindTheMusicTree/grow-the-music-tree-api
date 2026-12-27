@@ -1,13 +1,19 @@
 from uuid import uuid4
 
+import pytest
 from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 from django.utils import timezone
 
+from tests.utils.pre_retirement_db import discard_genres
+
 BEFORE = "0224_review_item_root_reasons"
 AFTER = "0226_genre_wikidata_id_from_graph_identity"
+
+
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
 
 
 def _apps(name: str):
@@ -16,6 +22,7 @@ def _apps(name: str):
 
 class TestCase(TransactionTestCase):
     def tearDown(self):
+        discard_genres()
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
         super().tearDown()

@@ -1,9 +1,7 @@
-from rest_framework import serializers
 from the_music_tree_api_kit.view.viewset.model.AppModelViewSet import AppModelViewSet
 
-from tests.fixture_app.models import Criteria, CriteriaPlaylist, Track, TrackPlaylistRel
+from tests.fixture_app.models import Criteria, Track
 from the_music_tree_genre_kit.serializer.model.criteria.output.simple import build_criteria_simple_serializer
-from the_music_tree_genre_kit.view.viewset.playlist.PlaylistTracksActionMixin import PlaylistTracksActionMixin
 
 
 class CriteriaViewSet(AppModelViewSet[Criteria]):
@@ -18,18 +16,3 @@ class CriteriaViewSet(AppModelViewSet[Criteria]):
 class TrackViewSet(AppModelViewSet[Track]):
     def __init__(self, **kwargs):
         super().__init__(model_class=Track, **kwargs)
-
-
-class TrackPlaylistRelSerializer(serializers.ModelSerializer):
-    track = serializers.UUIDField(source="track.uuid")
-
-    class Meta:
-        model = TrackPlaylistRel
-        fields = ["position", "track"]
-
-
-class CriteriaPlaylistViewSet(PlaylistTracksActionMixin, AppModelViewSet[CriteriaPlaylist]):
-    track_playlist_rel_serializer_class = TrackPlaylistRelSerializer
-
-    def __init__(self, **kwargs):
-        super().__init__(model_class=CriteriaPlaylist, **kwargs)

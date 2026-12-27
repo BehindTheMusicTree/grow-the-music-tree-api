@@ -5,8 +5,6 @@ from typing import Any
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection, transaction
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
-from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphAssignmentState,
     GenreGraphAttribution,
@@ -31,12 +29,11 @@ from grow.genre_selection_counts import projection as selection_counts
 from grow.model.artist.Artist import Artist
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.genre_catalogue.GenreCatalogueCount import GenreCatalogueCount
+from grow.model.genre_views.GenreViewWeight import GenreViewWeight
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.model.import_run.ImportRun import ImportRun
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
-from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
-from grow.model.playlist.GenreMembershipCount import GenreMembershipCount
 from grow.model.song.Song import Song
 from grow.model.song_search.SongSearch import SongSearch
 from grow.search.cache import invalidate_search_cache
@@ -47,10 +44,9 @@ from grow.track.bulk_import.contract import persisted_metadata, require_complete
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 
-SKIP_VIEWS_COUNT_SONG_UPDATE = "grow.skip_views_count_song_update"
 SONG_GENRE_UNCHANGED = "grow.song_genre_unchanged"
 
-TEMP_TABLES = "song_import, changed_song, views_delta, genre_playlist, genreless_playlist, track_change, desired_rel, touched_playlist, stale, desired_artist, current_artist, count_artist"
+TEMP_TABLES = "song_import, changed_song, track_change, stale, desired_artist, current_artist, count_artist"
 
 # One song per MBID (a re-uploaded part's latest copy wins), matched to the owner's track by MBID, else a legacy
 # MBID-less track adopted by video id (one song per video), else a new track id.
@@ -111,7 +107,7 @@ UUID7 = """encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid())
         placing substring(int8send(floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3) FROM 1 FOR 6),
         52, 1), 53, 1), 'hex')::uuid"""
 
-# Same predicate as TrackManager._is_playable: only playable songs belong to playlists.
+# Mirrors PLAYABLE in grow/model/song/playable.py.
 PLAYABLE = "{0}.youtube_video_id IS NOT NULL AND {0}.youtube_unplayable_reason IS NULL"
 
 # A full run deletes every unlocked owner track missing from it; a delta run only the ones it lists.
@@ -126,19 +122,18 @@ LISTED_IN_DELTA_RUN = """y.musicbrainz_recording_id IN (
 # Everything after this works on the songs that need a write; the rest of the run only counts toward `stale`. A song
 # whose credit isn't exactly its one MBID artist is kept and flagged `artist_changed`: the artist steps resolve it
 # (legacy names, extra credits). Unflagged songs skip them: an MBID is unique, so they would re-sync to the same artist.
-# The stored genre, playability and view count are carried along (`stored_*`, null-filled for songs without a row) so
+# The stored genre is carried along (`stored_genre_id`, null for songs without a row) so
 # the capture steps below don't look the same two tables up again.
-CHANGED_SONG = f"""CREATE TEMP TABLE changed_song AS
+CHANGED_SONG = """CREATE TEMP TABLE changed_song AS
     SELECT s.*, s.artist_mbid IS NULL OR c.artist_mbid IS DISTINCT FROM s.artist_mbid::text AS artist_changed,
-        t.uuid IS NOT NULL AND y.track_id IS NOT NULL AS is_stored, y.genre_id AS stored_genre_id,
-        {PLAYABLE.format("y")} AS stored_playable, y.youtube_view_count AS stored_view_count
+        t.uuid IS NOT NULL AND y.track_id IS NOT NULL AS is_stored, y.genre_id AS stored_genre_id
     FROM song_import s
     LEFT JOIN the_music_tree_genre_kit_track t ON t.uuid = s.track_id
     LEFT JOIN grow_song y ON y.track_id = s.track_id
     LEFT JOIN (
         SELECT ta.track_id, min(a.musicbrainz_artist_id::text) AS artist_mbid
         FROM the_music_tree_genre_kit_track_artists ta JOIN grow_artist a ON a.uuid = ta.artist_id
-        {{run_tracks}}
+        {run_tracks}
         GROUP BY ta.track_id HAVING count(*) = 1
     ) c ON c.track_id = s.track_id
     WHERE s.is_new OR s.is_adopted OR t.uuid IS NULL OR y.track_id IS NULL
@@ -161,36 +156,22 @@ STEPS = [
         """UPDATE grow_song y SET musicbrainz_recording_id = s.mbid
     FROM changed_song s WHERE y.track_id = s.track_id AND s.is_adopted""",
     ),
-    # Playlist membership changes when the genre (locked tracks keep theirs) or the playability changes. Captured
-    # before the updates below, from the stored values and the incoming ones the updates write.
+    # Genre changes (locked tracks keep theirs) go to the history. Captured before the publication rewrites them.
     (
         "capture_track_change",
-        f"""CREATE TEMP TABLE track_change AS
+        """CREATE TEMP TABLE track_change AS
     SELECT * FROM (
         SELECT s.track_id, s.stored_genre_id AS old_genre_id,
-            CASE WHEN s.is_locked THEN s.stored_genre_id ELSE s.genre_id END AS new_genre_id,
-            s.stored_playable AS was_playable, {PLAYABLE.format("s")} AS is_playable
+            CASE WHEN s.is_locked THEN s.stored_genre_id ELSE s.genre_id END AS new_genre_id
         FROM changed_song s
         WHERE NOT s.is_new AND s.is_stored
-    ) c WHERE old_genre_id IS DISTINCT FROM new_genre_id OR was_playable IS DISTINCT FROM is_playable""",
+    ) c WHERE old_genre_id IS DISTINCT FROM new_genre_id""",
     ),
     # Track.genre is no longer written: the song's attributions are the only genre authority (#521).
     (
         "update_tracks",
         """UPDATE the_music_tree_genre_kit_track t SET title = s.title, updated_on = now()
     FROM changed_song s WHERE t.uuid = s.track_id AND NOT s.is_new AND t.title IS DISTINCT FROM s.title""",
-    ),
-    # The grow_song statement trigger is skipped for the whole merge (see `_merge`): its unindexed transition tables
-    # made it cost minutes per 100k rows. The same per-playlist delta is taken here from the old values and applied
-    # right after the update, before any rel changes, exactly when the trigger would have run.
-    (
-        "views_delta",
-        """CREATE TEMP TABLE views_delta AS
-    SELECT r.playlist_id, sum(coalesce(s.youtube_view_count, 0) - coalesce(s.stored_view_count, 0)) AS v
-    FROM changed_song s
-    JOIN the_music_tree_genre_kit_track_playlist_rel r ON r.track_id = s.track_id
-    WHERE NOT s.is_new AND s.is_stored AND s.youtube_view_count IS DISTINCT FROM s.stored_view_count
-    GROUP BY r.playlist_id""",
     ),
     (
         "update_songs",
@@ -206,11 +187,6 @@ STEPS = [
         OR y.youtube_view_count IS DISTINCT FROM s.youtube_view_count
             OR y.first_release_year IS DISTINCT FROM s.first_release_year
             OR y.recording_count IS DISTINCT FROM s.recording_count)""",
-    ),
-    (
-        "apply_views_delta",
-        """UPDATE grow_criteria_playlist cp SET views_count = cp.views_count + d.v
-    FROM views_delta d WHERE cp.playlist_id = d.playlist_id AND d.v <> 0""",
     ),
     # Key order fills the pkey/track_id btrees sequentially instead of evicting a random index page per row.
     (
@@ -320,7 +296,7 @@ MATERIALIZE_SONG_GENRES = f"""UPDATE grow_song y SET genre_id = sg.uuid
         JOIN grow_criteria sg ON sg.graph_node_id = gn.id)
         ON ga.track_id = s.track_id AND ga.dataset_id = '{DATASET_KEY}'
     WHERE y.track_id = s.track_id AND y.genre_id IS DISTINCT FROM sg.uuid"""
-# Every track exists from here, and the playlist steps after it read the published genres.
+# Every track exists from here, so the assignments can be published.
 PUBLISH_AFTER = "insert_songs"
 
 AFTER_STALE_STEPS = [
@@ -333,17 +309,6 @@ AFTER_STALE_STEPS = [
     UNION SELECT ta.artist_id FROM the_music_tree_genre_kit_track_artists ta JOIN stale s ON s.track_id = ta.track_id""",
     ),
     ("analyze_count_artist", "ANALYZE count_artist"),
-    # Only manual playlists are renumbered after a removal: genre playlists hold no positions.
-    (
-        "touched_playlist",
-        """CREATE TEMP TABLE touched_playlist AS SELECT DISTINCT playlist_id FROM the_music_tree_genre_kit_track_playlist_rel
-    WHERE track_id IN (SELECT track_id FROM stale)
-        AND playlist_id NOT IN (SELECT playlist_id FROM grow_criteria_playlist WHERE type_id = %(genre_type)s)""",
-    ),
-    (
-        "delete_stale_playlist_rels",
-        "DELETE FROM the_music_tree_genre_kit_track_playlist_rel WHERE track_id IN (SELECT track_id FROM stale)",
-    ),
     (
         "delete_stale_essential_songs",
         "DELETE FROM grow_genre_essential_songs WHERE song_id IN (SELECT track_id FROM stale)",
@@ -370,72 +335,6 @@ AFTER_STALE_STEPS = [
     ),
     ("delete_stale_songs", "DELETE FROM grow_song WHERE track_id IN (SELECT track_id FROM stale)"),
     ("delete_stale_tracks", "DELETE FROM the_music_tree_genre_kit_track WHERE uuid IN (SELECT track_id FROM stale)"),
-    # Each genre's playlists: its own and every graph ancestor's; genreless songs get the genreless playlist.
-    (
-        "genre_playlist",
-        """CREATE TEMP TABLE genre_playlist AS
-    WITH g AS (
-        SELECT genre_id FROM (SELECT genre_id FROM changed_song UNION SELECT new_genre_id FROM track_change) x
-        WHERE genre_id IS NOT NULL
-    )
-    SELECT g.genre_id, cp.playlist_id FROM g
-    JOIN grow_criteria c ON c.uuid = g.genre_id
-    JOIN the_music_tree_genre_kit_genregraphaccess a ON a.descendant_id = c.graph_node_id
-        AND a.dataset_id = 'grow' AND a.scope = 'extended'
-    JOIN grow_criteria anc ON anc.graph_node_id = a.ancestor_id
-    JOIN grow_criteria_playlist cp ON cp.criteria_id = anc.uuid
-    UNION SELECT g.genre_id, cp.playlist_id FROM g JOIN grow_criteria_playlist cp ON cp.criteria_id = g.genre_id""",
-    ),
-    (
-        "genreless_playlist",
-        """CREATE TEMP TABLE genreless_playlist AS
-    SELECT cp.playlist_id FROM grow_criteria_playlist cp JOIN the_music_tree_genre_kit_playlist p ON p.uuid = cp.playlist_id
-    WHERE cp.criteria_id IS NULL AND cp.type_id = %(genre_type)s """,
-    ),
-    (
-        "desired_rel",
-        f"""CREATE TEMP TABLE desired_rel AS
-    SELECT s.track_id, gp.playlist_id, s.genre_id FROM changed_song s JOIN genre_playlist gp USING (genre_id)
-    WHERE s.is_new AND {PLAYABLE.format("s")}
-    UNION ALL
-    SELECT s.track_id, g.playlist_id, NULL::uuid FROM changed_song s CROSS JOIN genreless_playlist g
-    WHERE s.is_new AND s.genre_id IS NULL AND {PLAYABLE.format("s")}
-    UNION ALL
-    SELECT c.track_id, gp.playlist_id, c.new_genre_id FROM track_change c
-    JOIN genre_playlist gp ON gp.genre_id = c.new_genre_id
-    WHERE c.is_playable
-    UNION ALL
-    SELECT c.track_id, g.playlist_id, NULL::uuid FROM track_change c CROSS JOIN genreless_playlist g
-    WHERE c.is_playable AND c.new_genre_id IS NULL""",
-    ),
-    (
-        "delete_playlist_rels",
-        """DELETE FROM the_music_tree_genre_kit_track_playlist_rel r USING track_change c
-        WHERE r.track_id = c.track_id
-            AND r.playlist_id IN (SELECT playlist_id FROM grow_criteria_playlist WHERE type_id = %(genre_type)s)
-            AND NOT EXISTS (SELECT 1 FROM desired_rel d WHERE d.track_id = r.track_id AND d.playlist_id = r.playlist_id)""",
-    ),
-    # Genre memberships carry no position: inserting never rewrites an existing row (a renumbering would).
-    (
-        "insert_playlist_rels",
-        """INSERT INTO the_music_tree_genre_kit_track_playlist_rel
-            (created_on, playlist_id, track_id, user_id, position, genre_id)
-        SELECT now(), d.playlist_id, d.track_id, NULL, NULL::integer, d.genre_id
-        FROM desired_rel d
-        WHERE NOT EXISTS (
-            SELECT 1 FROM the_music_tree_genre_kit_track_playlist_rel r
-            WHERE r.track_id = d.track_id AND r.playlist_id = d.playlist_id
-        )
-        ORDER BY d.playlist_id, d.track_id""",
-    ),
-    (
-        "reposition_playlist_rels",
-        """UPDATE the_music_tree_genre_kit_track_playlist_rel r SET position = o.position FROM (
-        SELECT r.id, row_number() OVER (PARTITION BY r.playlist_id ORDER BY r.position) AS position
-        FROM the_music_tree_genre_kit_track_playlist_rel r
-        WHERE r.playlist_id IN (SELECT playlist_id FROM touched_playlist) AND r.position IS NOT NULL
-    ) o WHERE r.id = o.id AND r.position IS DISTINCT FROM o.position""",
-    ),
     # Time-ordered ids append to the pkey btree instead of evicting a random index page per row, as uuid4 did.
     (
         "insert_history",
@@ -445,7 +344,6 @@ AFTER_STALE_STEPS = [
     FROM track_change c
     LEFT JOIN grow_criteria o ON o.uuid = c.old_genre_id
     LEFT JOIN grow_criteria n ON n.uuid = c.new_genre_id
-    WHERE c.old_genre_id IS DISTINCT FROM c.new_genre_id
     ORDER BY c.track_id""",
     ),
     # Ranks artist search results; only artists whose tracks this run touched are recounted.
@@ -461,15 +359,13 @@ AFTER_STALE_STEPS = [
     ),
 ]
 
-# Every table the steps write, directly or through triggers (membership counts), in the order they are analyzed.
+# Every table the steps write, directly or through triggers (catalogue counts, view weights), in the order they are analyzed.
 WRITTEN_MODELS = (
     Track,
-    CriteriaPlaylist,
     Song,
     Track.artists.through,
-    TrackPlaylistRel,
-    GenreMembershipCount,
     GenreCatalogueCount,
+    GenreViewWeight,
     *selection_counts.WRITTEN_MODELS,
     *artist_selection.WRITTEN_MODELS,
     Artist,
@@ -491,8 +387,7 @@ def merge_song_import_run(
     """
     Merges a committed run's staged songs into the owner's `Song`s in one transaction: upsert by MBID
     (legacy MBID-less tracks adopted by video id), only changed rows written, locked (`is_manually_edited`) tracks
-    keep their genre and are never deleted, every other track missing from the run is deleted (a `delta` run instead deletes only the tracks it lists), and genre-playlist
-    rels follow genre and playability changes, holding playable songs only. Track artists not exactly the song's one
+    keep their genre and are never deleted, every other track missing from the run is deleted (a `delta` run instead deletes only the tracks it lists). Track artists not exactly the song's one
     MBID artist are re-synced: matched on MBID (a legacy MBID-less artist of the same name adopted), else on name; orphaned artists are left to the
     artists import, which owns their lifecycle. The genre is the one the
     staged assignment's active reference node maps to the genre; an assigned song whose node has no genre is stored
@@ -505,7 +400,6 @@ def merge_song_import_run(
     params = {
         "run": run_id,
         "genre_changed": HistoryAction.GENRE_CHANGED.value,
-        "genre_type": CriteriaTypePks.GENRE.value,
         "content_type": ContentType.objects.get_for_model(Song).pk,
     }
     live = False
@@ -545,9 +439,6 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         lock_catalogue_sources()
         with report_step("validate_parts"):
             require_complete_run(run)
-        if not CriteriaPlaylist.objects.filter(criteria__isnull=True, type_id=params["genre_type"]).exists():
-            # Without it the song import files no genreless song in any playlist, and says nothing.
-            raise ValueError("genre tree not imported: genreless playlist missing")
         dataset = stack.enter_context(
             assignment_write_transaction(expected_graph=run.graph_revision, expected_membership=run.membership_revision)
         )
@@ -556,7 +447,6 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         cursor = stack.enter_context(connection.cursor())
         with report_step("prepare_tables"):
             cursor.execute(f"DROP TABLE IF EXISTS {TEMP_TABLES}")
-        cursor.execute("SELECT set_config(%s, 'on', true)", [SKIP_VIEWS_COUNT_SONG_UPDATE])
         with report_step("lock_search_projection"):
             live = projection.lock_if_live(cursor)
             artist_song_live = artist_song_projection.lock_if_live(cursor)
@@ -584,7 +474,7 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         capture_ms = (perf_counter() - started) * 1000
         # No step before the publication writes grow_song.genre_id. Under this flag the genre statement triggers, which
         # Postgres cannot scope to the genre_id column, skip those updates instead of joining their transition tables
-        # against every playlist rel (#709); the grow_song guard rejects a genre change while it is on.
+        # (#709); the grow_song guard rejects a genre change while it is on.
         cursor.execute("SELECT set_config(%s, 'on', true)", [SONG_GENRE_UNCHANGED])
         changed_at = [label for label, _ in steps].index("analyze_changed_song") + 1
         timings += run_steps(cursor, steps[:changed_at], params)
@@ -628,8 +518,6 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         with report_step("final_count_and_tables"):
             cursor.execute("SELECT count(*), count(*) FILTER (WHERE assigned AND genre_id IS NULL) FROM song_import")
             imported, skipped = cursor.fetchone()
-            # Transaction-local, but a caller's outer transaction (tests) would otherwise keep it set past the merge.
-            cursor.execute("SELECT set_config(%s, 'off', true)", [SKIP_VIEWS_COUNT_SONG_UPDATE])
             cursor.execute(f"DROP TABLE {TEMP_TABLES}")
         if record:
             ImportRun.objects.create(

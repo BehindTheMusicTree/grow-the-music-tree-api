@@ -1,12 +1,18 @@
 import importlib
 from uuid import uuid4
 
+import pytest
 from django.db import connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 
+from tests.utils.pre_retirement_db import discard_genres
+
 BEFORE = [("grow", "0153_genre_derivations_list")]
 AFTER = [("grow", "0154_adopt_admin_genres_as_local_nodes")]
+
+
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
 
 
 def migrate(targets):
@@ -17,6 +23,7 @@ def migrate(targets):
 
 class TestCase(TransactionTestCase):
     def tearDown(self):
+        discard_genres()
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
         super().tearDown()

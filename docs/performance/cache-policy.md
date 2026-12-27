@@ -9,7 +9,7 @@ policy.
 The map index validator includes its snapshot checksum and content encoding.
 The lexicon validator includes a representation version, snapshot checksum and
 genre tree token. Matching validators return 304 before loading a stored payload
-or serializing JSON; a new snapshot or any genre/playlist write invalidates the
+or serializing JSON; a new snapshot or any genre or view-weight write invalidates the
 validator. Both 200 and 304 carry the same ETag and cache policy. The one-hour
 server-side payload TTL is bounded by the versioned cache key and does not
 permit serving an older tree version.

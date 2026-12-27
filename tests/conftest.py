@@ -9,6 +9,7 @@ from testcontainers.community.postgres import PostgresContainer
 from the_music_tree_genre_kit.genre_graph import storage
 
 from grow.genre_graph import snapshot
+from tests.utils.pre_retirement_db import build_template, clone_of
 from tests.utils.restore_kit_seeded_data import restore_kit_seeded_data, snapshot_kit_seeded_data
 from tests.utils.song_graph import reset_extra_parents, reset_song_genres
 
@@ -42,6 +43,19 @@ def django_db_modify_db_settings(postgres_container, django_db_modify_db_setting
 def migration_seed_snapshot(django_db_setup, django_db_blocker):
     with django_db_blocker.unblock():
         return snapshot_kit_seeded_data()
+
+
+@pytest.fixture(scope="session")
+def pre_retirement_template(django_db_setup, django_db_blocker):
+    with django_db_blocker.unblock():
+        return build_template()
+
+
+@pytest.fixture
+def pre_retirement_db(pre_retirement_template, django_db_blocker):
+    """Run the test in a fresh database stopped before the irreversible playlist retirement."""
+    with django_db_blocker.unblock(), clone_of(pre_retirement_template):
+        yield
 
 
 @pytest.fixture(autouse=True)

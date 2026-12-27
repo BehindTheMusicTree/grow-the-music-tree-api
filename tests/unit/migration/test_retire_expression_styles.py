@@ -7,6 +7,9 @@ BEFORE = [("grow", "0154_adopt_admin_genres_as_local_nodes")]
 AFTER = [("grow", "0155_retire_expression_styles")]
 
 
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
+
+
 def migrate(targets):
     executor = MigrationExecutor(connection)
     executor.migrate(targets)

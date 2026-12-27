@@ -14,7 +14,7 @@ class Play(PrivateUniqueResource):
     """Tracks plays of any model that inherits from TrackablePlayCount.
 
     Uses Django's generic foreign key mechanism to reference the played content,
-    which can be either a Track (e.g. Song) or a Playlist.
+    such as a Track (e.g. Song).
     """
 
     content_type = AppForeignKey(ContentType, on_delete=models.CASCADE)

@@ -16,17 +16,6 @@ class TestCase(AppTestCase):
         with self.assertRaises(InvalidRow):
             CurationEntry.objects.upsert("global_genre_scene", self._scene_row("mainstream"))
 
-    def test_genre_playlist_list_then_scene_on_marked_genre_only(self):
-        self.model_fixture_factory.create_genre("Edm", wikidata_id="Q851213", scene="commercial")
-        self.model_fixture_factory.create_genre("Techno", wikidata_id="Q9")
-
-        results = self.api_client.get(path=reverse("genre-playlist-list")).json()["results"]
-
-        scenes = {r["name"]: r["scene"] for r in results}
-
-        assert scenes["Edm"] == "commercial"
-        assert scenes["Techno"] is None
-
     def test_genre_list_filtered_by_scene(self):
         edm = self.model_fixture_factory.create_genre("Edm", wikidata_id="Q851213", scene="commercial")
         self.model_fixture_factory.create_genre("Techno", wikidata_id="Q9")

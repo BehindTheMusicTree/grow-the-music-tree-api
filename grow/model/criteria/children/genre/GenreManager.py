@@ -46,6 +46,7 @@ from grow.curation.rows import (
 )
 from grow.curation.rule_set import MERGE_LIST, global_parent_map, known_kinds
 from grow.genre_music.source_gate import lock_catalogue_sources
+from grow.genre_music.views import genre_views_count
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationEntryManager import OverviewLabelClash, deferred_overview_labels
@@ -81,11 +82,6 @@ class PendingGenreInUse(Exception):
 
 class GenreManager(AbstractGenreManager, CriteriaManager):
     model: Genre
-
-    def _get_direct_tracks(self, instance: Genre) -> QuerySet:
-        from grow.model.song.Song import Song
-
-        return Song.objects.filter(membership_genre=instance)
 
     def _is_required_root(self, instance: Genre) -> bool:
         return instance.parent_id is None and instance.name in REQUIRED_ROOT_GENRE_NAMES
@@ -792,8 +788,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 "tree_name",
                 "is_umbrella",
                 name=F(Fields.NAME_INTERNAL),
-                genre_playlist_uuid=F("criteria_playlist__uuid"),
-                views_count=Coalesce(F("criteria_playlist__views_count"), 0),
+                views_count=genre_views_count(),
             )
         )
         rows += [
@@ -899,7 +894,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
     def search(self, query: str, limit: int, tree_name: str | None = None) -> list[dict[str, Any]]:
         """Canonical genres of both trees (or of `tree_name`) whose folded name trigram-matches `query`, best first:
-        exact, then prefix, then fuzzy, ties broken by similarity then playlist views. One indexed query, no
+        exact, then prefix, then fuzzy, ties broken by similarity then genre views. One indexed query, no
         hydration. Genres under an unaccepted root are left out, like they are from the tree page."""
         # The projections import the genre model, which builds on this manager.
         from grow.genre_graph.parents import build_links, root_rows
@@ -921,10 +916,9 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                     "tree_name",
                     "is_umbrella",
                     name=F(Fields.NAME_INTERNAL),
-                    genre_playlist_uuid=F("criteria_playlist__uuid"),
                     root_uuid=F("root__uuid"),
                     root_name=F(f"root__{Fields.NAME_INTERNAL}"),
-                    views_count=Coalesce(F("criteria_playlist__views_count"), 0),
+                    views_count=genre_views_count(),
                     rank=match_rank("folded_name", folded_query),
                     score=TrigramWordSimilarity(folded_query, "folded_name"),
                     reached_roots=ArraySubquery(

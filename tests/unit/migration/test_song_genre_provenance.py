@@ -1,3 +1,4 @@
+import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
@@ -5,6 +6,9 @@ from django.test import TransactionTestCase
 BEFORE = [("grow", "0151_canonical_roots_list")]
 AFTER = [("grow", "0152_song_genre_provenance")]
 MBID = "11111111-1111-4111-8111-111111111111"
+
+
+pytestmark = pytest.mark.usefixtures("pre_retirement_db")
 
 
 def migrate(targets):

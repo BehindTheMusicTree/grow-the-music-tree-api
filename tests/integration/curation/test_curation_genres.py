@@ -28,9 +28,8 @@ from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.history.HistoryEntry import HistoryEntry
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.user.UserProfile import UserProfile
-from tests.integration.criteria.playlist.test_catalogue_projection_concurrency import in_connection
+from tests.integration.criteria.catalogue.test_catalogue_projection_concurrency import in_connection
 from tests.utils.curation_export import record_graph_export
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -40,8 +39,6 @@ pytestmark = pytest.mark.django_db(transaction=True)
 def reference_configuration(db):
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    if not GenrePlaylist.objects.filter(criteria=None).exists():
-        GenrePlaylist.objects.create(criteria=None, type_id=0)
 
 
 @pytest.fixture
@@ -123,7 +120,6 @@ def _actor():
 
 def test_create_writes_one_addition_and_one_edge_only(dataset, admin):
     entries, edges, genres, _ = _written()
-    playlists = GenrePlaylist.objects.count()
     token = GenreTreeVersion.objects.get(pk=1).token
 
     response = _create(admin)
@@ -136,7 +132,6 @@ def test_create_writes_one_addition_and_one_edge_only(dataset, admin):
         "parent": str(parent.uuid),
     }
     assert _written()[:3] == (entries + 1, edges + 1, genres)
-    assert GenrePlaylist.objects.count() == playlists
     assert GenreTreeVersion.objects.get(pk=1).token == token
     entry = CurationEntry.objects.get(list_name="genre_additions", key="LOCAL:dub-techno-revival")
     assert entry.values["label"] == "Dub techno revival"

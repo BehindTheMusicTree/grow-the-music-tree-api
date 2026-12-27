@@ -63,22 +63,21 @@ class GenreClassificationRoot(models.Model):
 
 
 class GenreClosure(models.Model):
-    """A graph access row between two canonical genres, keyed by the ancestor's playlist, projected at publication.
+    """A graph access row between two canonical genres, projected at publication.
 
-    Summaries read the closures of selected playlists per request; joining the raw access, node and genre tables
+    Summaries read the closures of selected genres per request; joining the raw access, node and genre tables
     there cost milliseconds of planning per request and misplanned large closures.
     """
 
-    # The unique constraint, led by the playlist, indexes it.
-    playlist = models.ForeignKey("grow.CriteriaPlaylist", on_delete=models.CASCADE, related_name="+", db_index=False)
-    ancestor = models.ForeignKey(settings.CRITERIA_MODEL, on_delete=models.CASCADE, related_name="+")
+    # The unique constraint, led by the ancestor, indexes it.
+    ancestor = models.ForeignKey(settings.CRITERIA_MODEL, on_delete=models.CASCADE, related_name="+", db_index=False)
     scope = models.CharField(max_length=16)
     descendant = models.ForeignKey(settings.CRITERIA_MODEL, on_delete=models.CASCADE, related_name="+", db_index=False)
 
     class Meta:
         db_table = "grow_genre_closure"
         constraints = [
-            models.UniqueConstraint(fields=["playlist", "scope", "descendant"], name="genre_closure_unique"),
+            models.UniqueConstraint(fields=["ancestor", "scope", "descendant"], name="genre_closure_unique"),
         ]
         indexes = [
             # A genre's root is read from its side: through the unique index, Postgres reads every closure of the
