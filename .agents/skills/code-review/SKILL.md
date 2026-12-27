@@ -15,8 +15,8 @@ This repo depends on two shared packages and must not reimplement what they alre
 Flag any PR that:
 - Reimplements a class that already exists in one of these packages instead of importing/subclassing it.
 - Adds new generic (non-genre) infra directly in `grow/` instead of proposing it for api-kit.
-- Adds new genre/tag/criteria/tree logic directly in `grow/` instead of proposing it for genre-kit — this repo's own model code should be thin concrete subclasses (`Criteria(AbstractCriteria)`, `Genre`/`Tag` proxies) plus hook overrides for its own playlist-maintenance needs, not fresh tree-structure logic.
-- Domain code that is genuinely local to grow only (artist/album/playlist/manual-playlist/play/song) is expected and fine here.
+- Adds new genre/tag/criteria/tree logic directly in `grow/` instead of proposing it for genre-kit — this repo's own model code should be thin concrete subclasses (`Criteria(AbstractCriteria)`, `Genre`/`Tag` proxies) plus hook overrides, not fresh tree-structure logic.
+- Domain code that is genuinely local to grow only (artist/album/play/song) is expected and fine here.
 
 ## Config / fail-fast pattern
 

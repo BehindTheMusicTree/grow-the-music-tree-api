@@ -26,7 +26,6 @@ Depends on the genre graph contract [`the-music-tree-genre-graph`](https://githu
 ## Features
 
 - Genre and tag criteria, with the reference genre graph as the source of their parents (bulk graph import)
-- Playlists automatically derived from genre/tag criteria, plus manually curated playlists
 - Artist, album, and song catalog (every MusicBrainz song, with or without a genre or YouTube video), with play tracking
 - Every MusicBrainz song, including songs with no video or no genre, loaded by a staged bulk import (gzip NDJSON parts, Postgres `COPY`, set-based merge); the library list shows only songs with both a video and a genre
 - Public reads of one canonical reference dataset (rows with no owner); writes via Google sign-in (admin) or the pipeline API key
@@ -117,16 +116,12 @@ Reads (`GET`) on `/v1/*` and `/health/` are public. Writes (`POST`/`PUT`/`PATCH`
 | `GET /health/`                | Health check (no auth)                               |
 | `GET /schema/`                | OpenAPI 3.1 schema of the API (no auth); the committed copy is [`openapi.yaml`](openapi.yaml), regenerated with the command in `AGENTS.md` and checked by the CI job `api-schema` |
 | `/v1/albums`                  | Albums                                               |
-| `/v1/artists`                 | Artists (list, detail with MusicBrainz details, `image` (`{url, pageUrl, author, license, licenseUrl}` or null; show with its attribution), members, links and release-group albums, `{uuid}/genre-counts/` (sparse per-genre-playlist song counts of the artist's footprint), + `import-runs/`) |
+| `/v1/artists`                 | Artists (list, detail with MusicBrainz details, `image` (`{url, pageUrl, author, license, licenseUrl}` or null; show with its attribution), members, links and release-group albums, `{uuid}/genre-counts/` (sparse per-genre song counts of the artist's footprint), + `import-runs/`) |
 | `/v1/genealogy`               | `GET` latest music-tradition genealogy document (public; `ETag` = checksum, `304` on `If-None-Match`, 404 before the first import); `POST import/` stores a new snapshot from the pipeline's `4_genealogy.json`, validated against [`genealogy.schema.json`](packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/genealogy.schema.json) (400 on a violation; pipeline key or admin; 201 created, 200 unchanged) |
 | `/v1/regions/map`              | `GET` latest region map index (public; `ETag` = checksum, `Cache-Control: no-cache`, gzip when accepted, `304` on `If-None-Match`, 404 before the first import): the per-region stats and genre hierarchy, plus `tileset`, the sha256 of the immutable vector tileset `regions/<sha256>.pmtiles` the pipeline published to object storage (the geometry is not stored or served here). `import-runs/` takes the pipeline's `5_region_map/parts` (full runs only, NDJSON lines `{path, sha256, document}`, the sha256 checked over the canonical JSON: `index.json` (version 1, plus `hidden_regions.json`, `{"regions": [{id, name, kind, parentId}]}`, the attachable places kept out of the map; version 2, `schemaVersion: 2`, the dated graph, lists its attachable places as nodes and has no hidden file), read by `regions/map/attachable/`; and `synthesized_overview_alerts.json`, `{"alerts": [{itemId, reason, targetItemId, regionId}]}`, the curation-only overview alerts that replace the `synthetic_overview_*` review items and are never stored or served); a version 1 run must carry these three files, a version 2 run `index.json` and the alerts file, and both may add `places.json` (`{"places": [{identifier, placeId}]}`, every identifier accepted as a `genre_origins` place, never served: it replaces the stored places even when the index is unchanged, and a run without it clears them), each validated against its Gold schema in [`packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/`](packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/) (no unknown keys); the merge also checks that the index lists only known genres (`tradition` relations excepted), replaces the snapshot atomically, and records an unchanged index and hidden regions file as skipped. The pipeline must publish the tileset before committing the run |
-| `/v1/regions/map/genres`       | `GET` (public) the genres the latest index refers to by `itemId`, for map navigation and search. Each row has `itemId`, `uuid`, `name`, `treeName`, `genrePlaylistUuid`, `isUmbrella` and `viewsCount`. Cached on the snapshot checksum plus the genre tree version token. Returns 404 before the first import |
+| `/v1/regions/map/genres`       | `GET` (public) the genres the latest index refers to by `itemId`, for map navigation and search. Each row has `itemId`, `uuid`, `name`, `treeName`, `isUmbrella` and `viewsCount`. Cached on the snapshot checksum plus the genre tree version token. Returns 404 before the first import |
 | `/v1/genres`                  | Genre criteria tree (CRUD + `search/?q=&limit=&tree_name=` (public ranked typeahead over global and regional genres, overviews included), `{uuid}/overview/`, `{uuid}/exclude/` (body `{"category": "theme"\|"technique"\|"out_of_scope"\|"duplicate"}`), `graph/` (reference graph read, write and `graph/import-runs/`), `name-conflicts/`, `name-conflicts/validate/`, `unaccepted-roots/`, `unaccepted-roots/accept/`) |
 | `/v1/tags`                    | Tag criteria tree (CRUD + `{uuid}/overview/`) |
-| `/v1/playlists`               | Playlists (CRUD + `{uuid}/tracks/`; on every playlist route, `tracks/?from=<track uuid>` (inclusive) or `?after=<track uuid>` (exclusive) starts the list at that track; genre playlists list by track id with `position: null`, the others in play order; 404 if the track is not in the playlist, 400 if not a UUID) |
-| `/v1/manual-playlists`        | Manual playlists (CRUD + `{uuid}/tracks/`)           |
-| `/v1/genre-playlists`         | Playlists derived from the genre tree (read-only, + `{uuid}/tracks/`) |
-| `/v1/tag-playlists`           | Playlists derived from the tag tree (read-only, + `{uuid}/tracks/`) |
 | `/v1/plays`                   | Play records                                         |
 | `/v1/library/songs`      | Songs (CRUD + `songs/import-runs/` (reviewed runs only: `graph_revision`, `membership_revision`, `expected_parts` and assignment parts, see `docs/semantic-cutover-execution.md`), `?genre=`, `?artist=`, cursor pages by default (follow `next`; `with_total=true` counts; explicit `page` keeps numbered pages), `?playable=`, `?from=<uuid>`, `?ordering=title\|-title\|albumYear\|-albumYear`; detail adds `firstReleaseYear` and `essentialGenres`). `search/?q=&limit=&genre=any\|with\|without&playable=` is the public ranked typeahead over titles and artist names, 503 until `manage.py rebuild_song_search` has run once ([`docs/api/songs.md`](docs/api/songs.md)). Non-admin callers share a 120/min budget across `songs` list and `songs/selection/` reads; a refusal answers 429 with `Retry-After` |
 | `/v1/curation/lists/`         | The pipeline curation lists: `{name, keyColumns, columns, columnSpecs, description, count}`; a column with a closed value set carries `choices` (admin only) |
@@ -221,11 +216,11 @@ A push to `develop` (staging) or `main` (prod) runs `.github/workflows/build-and
 
 ## Operations: resetting the catalogue
 
-`manage.py reset_catalogue --confirm <database name>` empties the catalogue (songs, artists, genres, playlists, graph, import state) in a single `TRUNCATE`, so the next pipeline run imports into an empty base. Curation (entries, edge rules, exports), users, pipeline run history and the curation history are kept. The tree import recreates the Genreless and Tagless playlists.
+`manage.py reset_catalogue --confirm <database name>` empties the catalogue (songs, artists, genres, graph, import state) in a single `TRUNCATE`, so the next pipeline run imports into an empty base. Curation (entries, edge rules, exports), users, pipeline run history and the curation history are kept.
 
 - `--confirm <db>` is required and must match the database name.
 - `--dry-run` lists the tables and estimated row counts, then exits.
-- `--include-user-data` is required when plays or manual playlists exist; without it the command refuses. Catalogue rows (songs, artists, genres, criteria playlists) have no owner and are always wiped.
+- `--include-user-data` is required when plays exist; without it the command refuses. Catalogue rows (songs, artists, genres) have no owner and are always wiped.
 - It refuses while an import or a pipeline run is active (wait for `wait_for_import_drain`).
 - Back up the kept tables first, then run the genre graph import before the songs and artists imports.
 
@@ -253,7 +248,7 @@ Three gates keep endpoints fast. The query budgets run in `pytest / check`, requ
 - **Routing** (`scripts/perf_route.py`, job `Perf route`): a PR whose changed files (both names of renames included) are all on an explicit non-runtime allowlist (docs, `*.md`, agent config, unrelated workflows) skips `Perf run`, and the `Perf` gate passes. Unknown paths, mixed diffs and empty or unavailable diffs run in full, as do calibration runs. The `Perf` gate fails if routing fails or an applicable benchmark fails or is skipped.
 - **Accepting a regression** (a deliberate trade-off, for example a feature that must do more work): add the `perf-regression-accepted` label to the PR, which reruns `Perf` with slowdowns and query increases reported but not failed. SLOs still apply.
 
-The absolute SLOs use 3× the slowest side's pooled median across five CI self-comparisons on 2026-11-07, rounded up to 10 ms (100 ms when the ceiling is at least 1 s). For example, artist genre counts measured about 9 ms (30 ms SLO), the largest genre's track page about 84 ms (260 ms), and the 100-row genre playlist list about 155 ms (470 ms). This covers runner-speed variation while the A/B gate still catches relative regressions. Calibration runs: [1](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/42382519148), [2](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/42382845469), [3](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/42383175534), [4](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/42383477978), [5](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/42383729328). The four ceilings that were provisional (both `artist-songs` orderings and the two viewer-FR `genre-playlist-tracks` scenarios) were recalibrated the same way on 2026-11-19 from five `workflow_dispatch` runs on develop, run one at a time: [1](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/44571073611), [2](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/44574149690), [3](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/44577834204), [4](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/44581449995), [5](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/44583927147). Recalibrating moves a ceiling in either direction: it follows the measurement.
+The absolute SLOs use 3× the slowest side's pooled median across five CI self-comparisons on 2026-11-07, rounded up to 10 ms (100 ms when the ceiling is at least 1 s). For example, artist genre counts measured about 9 ms (30 ms SLO), the largest genre's track page about 84 ms (260 ms), and the 100-row genre playlist list (removed with playlists in #805) about 155 ms (470 ms). This covers runner-speed variation while the A/B gate still catches relative regressions. Calibration runs: [1](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/42382519148), [2](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/42382845469), [3](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/42383175534), [4](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/42383477978), [5](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/42383729328). The four ceilings that were provisional (both `artist-songs` orderings and the two viewer-FR `genre-playlist-tracks` scenarios, the latter since removed) were recalibrated the same way on 2026-11-19 from five `workflow_dispatch` runs on develop, run one at a time: [1](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/44571073611), [2](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/44574149690), [3](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/44577834204), [4](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/44581449995), [5](https://github.com/BehindTheMusicTree/grow-the-music-tree-api/actions/runs/44583927147). Recalibrating moves a ceiling in either direction: it follows the measurement.
 
 A red `Perf` is a regression until a same-runner A/B or an `EXPLAIN (ANALYZE, BUFFERS)` shows otherwise. Never merge over it.
 
@@ -353,49 +348,18 @@ Bulk import status endpoints retain `pending|success|failed`, `result` and `erro
 
 ### Genre selection and counts
 
-The [genre-keyed reads](docs/api/songs.md#genre-selection-without-playlists) expose the published tree, paged
-catalogue and playable songs, and exact counts without playlist IDs. The legacy playlist reads below remain
-available during the frontend migration.
-
-Genre-playlist track reads accept `coverage=genre_only|genre_and_subgenres`.
-Inclusive playlist reads accept `subgenres=global|regional|all`: global genres default to `global`,
-regional genres default to and require `all`. Exact coverage rejects `subgenres`; Genreless rejects both parameters.
-Primary paths are deduplicated; secondary parents do not contribute. Global coverage never crosses a regional
-node on its way to another global genre. Regional coverage includes the selected genre and reachable regional
-genres; `all` combines those selections. A regional root's `all` includes all its primary descendants.
-Playlist track reads and summary counts still use the display-tree projection and stored playlist memberships.
-The [song catalogue filter](docs/api/songs.md#list-by-genre) uses the semantic reference graph and accepts contract 4 scopes.
-
-Genre playlist summaries expose `genreOnlyTracksCount` and `genreAndSubgenresTracksCount` (`global`, `regional`,
-`all` for global genres; only `all` for regional and Genreless). These count actual members of that playlist,
-not the sum of other playlists' members. `catalogue` contains the same shape for all catalogue songs, including
-songs without playable video. Legacy `tracksCount` follows the default membership selection; tree `songsCount`
-follows the default catalogue selection. Genre detail's legacy `tracksCount` remains a catalogue count.
-Artist-filtered trees have the same population separation and are not stored in the global tree cache.
-
-Playback applies the selection before anchors, ordering and pagination. Its queue additionally respects country
-availability; a global membership count does not guarantee playback in the viewer's country. Country does not
-change the global summary or its cache key.
-
-`uv run python manage.py verify_genre_membership_counts` independently checks the stored membership buckets.
-`--repair` explicitly rebuilds them atomically and invalidates the tree cache. PostgreSQL source writes and repair
-require the default READ COMMITTED isolation and share a transaction advisory lock; the existing tree-version row
-also serializes tracked writers. Long import transactions therefore block other source writers until commit.
-Reads remain unlocked. List/detail summaries use one statement for catalogue, graph and selected membership
-inputs, and an uncached tree adds one query; playback remains four queries. This tradeoff avoids
-one membership scan per genre or folding child playlists whose actual members may differ. The latest catalogue
-graph and catalogue inputs are reused within a worker when the statement observes the same tree version;
-actual playlist membership is always read again. Rolled-back writes cannot leave stale summary values.
+The [genre-keyed reads](docs/api/songs.md#genre-selection) expose the published tree, paged catalogue and
+playable songs, and exact counts. Coverage scopes, defaults and playback rules are described there.
 
 `uv run python manage.py verify_genre_catalogue_counts` compares canonical Song/Track joins with the
 sparse catalogue buckets. It includes unplayable and
 genreless songs, reports drift without changing data, and exits unsuccessfully on a mismatch. An absent
-catalogue bucket means zero. Missing required genre playlists or the tree-version singleton are configuration
-errors rather than zero counts.
+catalogue bucket means zero. A missing tree-version singleton is a configuration error
+rather than a zero count.
 
 Use `--repair` explicitly to rebuild the projection in one transaction, retaining the original mismatch
-report and independently checking the result before commit. Repair removes orphan catalogue buckets but
-does not create or remove playlists. `--database <alias>` selects the database. On PostgreSQL, verification
+report and independently checking the result before commit. Repair removes orphan catalogue buckets and
+leaves genres and songs untouched. `--database <alias>` selects the database. On PostgreSQL, verification
 and repair require READ COMMITTED isolation and acquire the same source-write gate as membership repair;
 ordinary detail requests do not acquire that gate.
 
@@ -407,7 +371,7 @@ takes exclusive source-table locks; its operational window must be measured on r
 
 ### Semantic reference graph (draft)
 
-Semantic song-assignment staging is available as a preview with reviewed revisions and durable part receipts; commit remains disabled pending the catalogue, playlist and search cutover. See the [song import contract](docs/api/songs.md#import). Legacy imports remain blocked once a reference graph is active.
+Semantic song-assignment staging is available as a preview with reviewed revisions and durable part receipts; commit remains disabled pending the catalogue and search cutover. See the [song import contract](docs/api/songs.md#import). Legacy imports remain blocked once a reference graph is active.
 
 `GET /v1/genres/graph/` returns the graph, semantic identity-to-genre UUID
 mapping, graph `revision` and `membershipRevision`. To get only the expected
@@ -423,12 +387,11 @@ the other nodes without a classification or succession parent. The `unexpected_r
 `unplacedDescendants`, the number of descendants that reach no declared root. The endpoint returns `revision`
 and `curationExportedOn`, sets `Cache-Control: no-store`, and answers 400 before the first publication.
 
-Genre list/detail and genre playlist list/detail criteria expose `classificationParents` (`{uuid, name, type}`) and
-`classificationRoot` (`{uuid, name}` or `null`); genre search also exposes `classificationRoot`. `genre-playlists/tree/`
-has neither: read the typed edges and `classificationRootId` of `genres/tree/`. The root is the
+Genre list/detail responses expose `classificationParents` (`{uuid, name, type}`) and
+`classificationRoot` (`{uuid, name}` or `null`); genre search also exposes `classificationRoot`. For the tree, read the typed edges and `classificationRootId` of `genres/tree/`. The root is the
 unique declared root reachable through `classification` and `succession` edges. A declared root is its own root;
 a genre without a graph node has no classification parents or root. The display hierarchy fields remain available
-but are deprecated. See [Genre selection](docs/api/songs.md#genre-selection-without-playlists) for the tree payload.
+but are deprecated. See [Genre selection](docs/api/songs.md#genre-selection) for the tree payload.
 
 Pipeline/admin `PUT` accepts
 `graph`, a complete `mapping` (existing genre UUID or `null`),
@@ -487,7 +450,7 @@ cursors must be restarted. Graph import is required before listing songs.
 Song-list name and umbrella filters use normalized graph attributions. Each list
 holds a consistent graph through counts, pagination and serialization, returning
 `X-Genre-Graph-Revision` and `X-Genre-Membership-Revision` response headers.
-Genre/playlist list, detail and tree responses also evaluate their data within
+Genre list, detail and tree responses also evaluate their data within
 one read-only REPEATABLE READ snapshot after authentication. Readers can overlap
 publication; response bodies and cache validators describe the same committed
 state. Lazy querysets must be evaluated before leaving the snapshot.

@@ -83,11 +83,11 @@ class TestStrictWireResponses(AppTestCase):
 class TestWireFixtures(AppTestCase):
     """The committed fixtures the client contract test parses are real, normalized responses (REGENERATE_FIXTURES=1)."""
 
-    def check(self, name, url):
+    def check(self, name, url, arrange=lambda body: body):
         response = self.api_client.get(url)
         assert response.status_code == 200
         assert_response_matches_schema(response, url.split("?")[0], strict=True)
-        data = normalize_wire(response.json())
+        data = normalize_wire(arrange(response.json()))
         if os.environ.get("REGENERATE_FIXTURES"):
             (ROOT / "tests/fixtures/openapi" / f"{name}.json").write_text(json.dumps(data, indent=2) + "\n")
         assert data == wire_fixture(name)
@@ -96,7 +96,12 @@ class TestWireFixtures(AppTestCase):
         root = self.model_fixture_factory.create_genre("Root")
         self.model_fixture_factory.create_genre("Child", parent=root)
         install_graph_from_parents()
-        self.check("genre-tree", "/v1/genres/tree/")
+        # The tree lists nodes by primary key: random uuids would reorder the fixture from run to run.
+        self.check(
+            "genre-tree",
+            "/v1/genres/tree/",
+            lambda body: {**body, "nodes": sorted(body["nodes"], key=lambda node: node["name"])},
+        )
 
     def test_song_without_album_or_video_fixture(self):
         genre = self.model_fixture_factory.create_genre("Root")

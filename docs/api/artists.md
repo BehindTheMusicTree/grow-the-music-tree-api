@@ -57,16 +57,19 @@ are each `null` when unknown. `regionId` is also `null` when the latest region m
 
 `GET {base}{uuid}/genre-counts/`
 
-Public. Sparse per-genre-playlist counts of the artist's canonical songs, for pruning the genre tree to the artist's footprint:
+Public. Sparse per-genre counts of the artist's canonical songs, for pruning the genre tree to the artist's footprint:
 
 ```json
-[{"genrePlaylist": "…", "songsCount": 12, "tracksCount": 9}]
+[{"genre": "…", "songsCount": 12, "catalogue": {
+  "genreOnlyTracksCount": 3,
+  "genreAndSubgenresTracksCount": {"global": 10, "regional": 2, "all": 12}
+}}]
 ```
 
-Only non-zero nodes are listed: every genre playlist whose primary subtree holds at least one of the artist's songs, ancestors
+Only non-zero nodes are listed: every genre whose primary subtree holds at least one of the artist's songs, ancestors
 included. `songsCount` is all of the artist's songs in the subtree (what `library/songs/?genre=<uuid>&artist=<uuid>`
-lists); `tracksCount` only the playable ones, like `tracksCount` in `genre-playlists/tree/`. The artist's genre-less songs
-count toward the Genreless playlist. An artist without songs gives `[]`; 404 for an unknown artist.
+lists); `catalogue` breaks the artist's catalogue songs down by coverage scope. `genre` is `null` for the artist's
+songs without a genre. An artist without songs gives `[]`; 404 for an unknown artist.
 
 An artist's songs: `GET /v1/library/songs/?artist=<uuid>&ordering=title|-title|albumYear|-albumYear`
 (nulls last). `albumYear` uses the song's `first_release_year` where the pipelines supply one, falling back to a
