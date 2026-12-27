@@ -16,7 +16,7 @@ FIXTURE = load_place_reference_fixture()
 
 def place(kind="cultural_region", **changes):
     value = copy.deepcopy(FIXTURE["places"]["Q1518229"])
-    value.update({"label": "Somewhere", "kind": kind, **changes})
+    value.update({"label": "Somewhere", "kind": kind, "labelEligible": True if kind == "city" else None, **changes})
     return value
 
 
@@ -92,6 +92,35 @@ def test_schema_and_rules_refuse_the_same_shape(field):
     [problem] = place_problems({"Q1": value})
 
     assert (problem.code, problem.details) == ("invalid_place", {"field": field})
+    assert first_error("place_reference", {**FIXTURE, "places": {"Q1": value}}) is not None
+
+
+@pytest.mark.parametrize(
+    ("source", "selection", "field"),
+    [
+        ("ne_units", {"units": [], "unions": []}, "recipe.units"),
+        ("osm", {"relations": []}, "recipe.relations"),
+        ("cod_ab", {"units": []}, "recipe.units"),
+        ("geoboundaries", {"shapes": []}, "recipe.shapes"),
+        ("own_plus_members", {"members": []}, "recipe.members"),
+    ],
+)
+def test_a_recipe_that_selects_nothing_is_refused(source, selection, field):
+    value = place(recipe={**RECIPE, "source": source, **selection})
+
+    [problem] = place_problems({"Q1": value})
+
+    assert (problem.code, problem.details) == ("invalid_place", {"field": field})
+    assert first_error("place_reference", {**FIXTURE, "places": {"Q1": value}}) is not None
+
+
+@pytest.mark.parametrize(("kind", "eligible"), [("city", None), ("country", True)])
+def test_only_a_city_has_a_label_eligibility(kind, eligible):
+    value = place(kind, labelEligible=eligible)
+
+    [problem] = place_problems({"Q1": value})
+
+    assert (problem.code, problem.details) == ("invalid_place", {"field": "labelEligible"})
     assert first_error("place_reference", {**FIXTURE, "places": {"Q1": value}}) is not None
 
 
@@ -216,7 +245,7 @@ def rejected(place_id, origin="p131", reason=None):
             (),
             [("outline_missing", "Q1")],
         ),
-        ({"Q1": place(recipe={**RECIPE, "shapes": []})}, (), [("exempt_with_geometry", "Q1")]),
+        ({"Q1": place(recipe={**RECIPE, "shapes": ["s1"]})}, (), [("exempt_with_geometry", "Q1")]),
         ({"Q1": place(rejectedParents=[rejected("Q2", "manual")]), "Q2": place()}, (), [("reason_missing", "Q1")]),
     ],
 )

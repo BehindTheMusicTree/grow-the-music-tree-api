@@ -141,11 +141,11 @@ def _object(fields: Mapping[str, Check]) -> Check:
     return check
 
 
-def _list(inner: Check, key: Callable[[Any], Any] = lambda item: item) -> Check:
-    """A list sorted by `key`, without two items of the same key."""
+def _list(inner: Check, key: Callable[[Any], Any] = lambda item: item, *, min_items: int = 0) -> Check:
+    """A list of at least `min_items` items, sorted by `key`, without two items of the same key."""
 
     def check(value: Any, field: str) -> None:
-        _require(isinstance(value, list), field)
+        _require(isinstance(value, list) and len(value) >= min_items, field)
         for item in value:
             inner(item, field)
         keys = [key(item) for item in value]
@@ -176,7 +176,7 @@ _RECIPE_COMMON: dict[str, Check] = {
 }
 _RECIPE_FIELDS: dict[str, dict[str, Check]] = {
     "ne_units": {"units": _list(_matches(_NE_UNIT)), "unions": _list(_place_id)},
-    "osm": {"relations": _list(_matches(_OSM_RELATION))},
+    "osm": {"relations": _list(_matches(_OSM_RELATION), min_items=1)},
     "ohm": {"relation": _issue, "snapshot": _text},
     "cliopatria": {
         "name": _text,
@@ -184,11 +184,11 @@ _RECIPE_FIELDS: dict[str, dict[str, Check]] = {
         "toYear": _year,
         "minLatitude": _nullable(_coordinate(90)),
     },
-    "cod_ab": {"units": _list(_text)},
-    "geoboundaries": {"shapes": _list(_text)},
+    "cod_ab": {"units": _list(_text, min_items=1)},
+    "geoboundaries": {"shapes": _list(_text, min_items=1)},
     "pipeline_file": {"file": _text, "key": _text},
     "same_territory": {"placeId": _place_id},
-    "own_plus_members": {"members": _list(_place_id)},
+    "own_plus_members": {"members": _list(_place_id, min_items=1)},
 }
 _RECIPES = {source: _object(_RECIPE_COMMON | fields) for source, fields in _RECIPE_FIELDS.items()}
 
@@ -255,6 +255,11 @@ def _shape_error(place_id: str, place: Any) -> str | None:
     # What a single field cannot say.
     if _BARE_QID.fullmatch(place["label"]) or place["label"] != place["label"].strip():
         return "label"
+    if (place["kind"] == "city") != (place["labelEligible"] is not None):
+        return "labelEligible"
+    recipe = place["recipe"]
+    if recipe is not None and recipe["source"] == "ne_units" and not (recipe["units"] or recipe["unions"]):
+        return "recipe.units"
     for field, dated in [("", place), *(("partOf.", part) for part in place["partOf"])]:
         start, end = dated["startYear"], dated["endYear"]
         if start is not None and end is not None and start >= end:

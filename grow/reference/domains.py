@@ -1,6 +1,6 @@
 """Registry of the object types the reference engine can publish.
 
-Empty in production: each domain (places, genres, tags) registers its types with its own step. Read `DOMAINS`,
+Each domain (places, genres, tags) registers its types with its own step. Read `DOMAINS`,
 `RULES_VERSIONS` and `LICENSES` through this module, so that tests can replace them.
 """
 
