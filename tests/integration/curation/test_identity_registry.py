@@ -1,5 +1,7 @@
+from django.conf import settings
 from django.urls import reverse
 from rest_framework import status
+from rest_framework.test import APIClient
 
 from grow.model.curation.CurationEntry import CurationEntry
 from tests.integration.curation.test_place_anchorings import COUNTRY, SUBDIVISION, TestCase
@@ -99,6 +101,28 @@ class TestIdentityRegistryWrites(IdentityTestCase):
 
         assert response.status_code == status.HTTP_201_CREATED, response.content
 
+    def test_adopted_addition_delete_rename_or_non_overview_then_refused(self):
+        # Manual overviews are refused by the API, so the stored row is seeded like an imported one.
+        addition = CurationEntry.objects.create(
+            list_name="genre_additions",
+            key="LOCAL:lusophone-test-music",
+            values={
+                "label": "Lusophone test music",
+                "is_overview": True,
+                "decision_id": "lusophone-test",
+                "decision_source": "testing",
+            },
+            reason="r",
+        )
+        response = self._post(PERIODS, _period(overview_item_id="LOCAL:lusophone-test-music"))
+        assert response.status_code == status.HTTP_201_CREATED, response.content
+        url = reverse("curation-entry", kwargs={"list_name": "genre_additions", "uuid": addition.uuid})
+
+        self._assert_refused(self.api_client.delete(path=url), "adopts the overview")
+        for change in ({"item_id": "LOCAL:other-test-music"}, {"is_overview": False}):
+            response = self.api_client.patch(path=url, data={"row": change}, format="json")
+            self._assert_refused(response, "adopts the overview")
+
     def test_associated_period_delete_then_refused(self):
         period = self._post(PERIODS, _period())
         place = self._post(PLACES, _place())
@@ -122,6 +146,29 @@ class TestIdentityRegistryWrites(IdentityTestCase):
         CurationEntry.objects.create(list_name=PLACES, key=f"{FRANCO}\t{COUNTRY}", values={}, reason="r")
 
         assert self.api_client.get(path=EXPORT).status_code == status.HTTP_409_CONFLICT
+
+
+class TestIdentityRegistryRemaps(IdentityTestCase):
+    def test_remap_making_two_periods_adopt_one_overview_then_review(self):
+        for period_id, overview in ((FRANCO, "Q999999901"), ("identity:luso@main", "Q999999900")):
+            values = {k: v for k, v in _period(overview_item_id=overview).items() if k not in ("period_id", "reason")}
+            CurationEntry.objects.create(list_name=PERIODS, key=period_id, values=values, reason="r")
+        pipeline = APIClient()
+        pipeline.credentials(HTTP_X_API_KEY=settings.PIPELINE_API_KEY)
+        remap = {
+            "list": PERIODS,
+            "key": "identity:luso@main",
+            "column": "overview_item_id",
+            "from": "Q999999900",
+            "to": "Q999999901",
+        }
+
+        response = pipeline.post(
+            path=reverse("curation-wikidata-resolutions"), data={"remaps": [remap], "review": []}, format="json"
+        )
+
+        assert response.json() == {"remappedCount": 0, "reviewCount": 1}, response.content
+        assert self.api_client.get(path=EXPORT).status_code == status.HTTP_200_OK
 
 
 class TestIdentityPlaceWithoutRegionMap(TestCase):
