@@ -24,7 +24,7 @@ Action = GenreEdgeRule.Action
 
 RULE_ITEM_COLUMNS = ("item_id", "target_item_id")
 
-OVERVIEW_PLACEMENT_CLOSED = (
+GENRE_UNDER_OVERVIEW_CLOSED = (
     "A genre is not classified under an overview by hand: anchor it on its place in place_anchorings instead (#622)"
 )
 
@@ -123,16 +123,22 @@ def upsert_edge_row(row: dict[str, Any]) -> UpsertResult:
         raise InvalidRow({field: "; ".join(messages) for field, messages in errors.items()}) from e
 
 
-def is_overview_placement(relation: str, item_id: str, target_item_id: str, action: str) -> bool:
-    """Whether a rule asserts a genre (or an item of unknown kind) under a known overview.
+def overview_placement_error(relation: str, item_id: str, target_item_id: str, action: str) -> str | None:
+    """Why a manual classification assert under a known overview is refused, if any.
 
     A target of unknown kind (not imported yet) passes, as in the other kind checks."""
-    from grow.curation.rule_set import known_kinds
+    from grow.curation.rule_set import LOCAL_PREFIX, known_kinds
 
     if relation != Relation.CLASSIFICATION or action != Action.ASSERT:
-        return False
+        return None
     kinds = known_kinds(CurationEntry.objects.all(), {item_id, target_item_id})
-    return kinds.get(target_item_id) == "overview" and kinds.get(item_id) != "overview"
+    if kinds.get(target_item_id) != "overview":
+        return None
+    if kinds.get(item_id) == "overview":
+        # `tradition_placement_overrides` only takes Wikidata ids.
+        pin = "" if item_id.startswith(LOCAL_PREFIX) else "pin it to its place in tradition_placement_overrides or "
+        return f"An overview is not classified under another overview by hand: {pin}correct the place hierarchy (#992)"
+    return GENRE_UNDER_OVERVIEW_CLOSED
 
 
 def keeps_overview_placement(stored: GenreEdgeRule, item_id: str, known_overviews: frozenset[str]) -> bool:

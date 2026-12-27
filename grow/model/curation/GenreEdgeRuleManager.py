@@ -40,10 +40,10 @@ class GenreEdgeRuleManager(StandardResourceManager):
 
     @staticmethod
     def _check_overview_placement(relation: str, item_id: str, target_item_id: str, action: str) -> None:
-        from grow.curation.edges import OVERVIEW_PLACEMENT_CLOSED, is_overview_placement
+        from grow.curation.edges import overview_placement_error
 
-        if is_overview_placement(relation, item_id, target_item_id, action):
-            raise InvalidRow({"target_item_id": OVERVIEW_PLACEMENT_CLOSED})
+        if message := overview_placement_error(relation, item_id, target_item_id, action):
+            raise InvalidRow({"target_item_id": message})
 
     def _lock(self) -> None:
         lock_writes(self.all())
