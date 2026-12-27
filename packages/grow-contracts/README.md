@@ -16,6 +16,7 @@ from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS, EDGE_CO
 | `region_map`, `hidden_regions`, `synthesized_overview_alerts` | Files of a region map import |
 | `region_map_graph` | Version 2 document of a region map import: the whole dated graph (`schemaVersion: 2`) |
 | `places` | Optional `places.json` of a region map import: every identifier accepted as a genre origin, with its current place ID; `places_errors` checks uniqueness and targets |
+| `place_reference` | Document of the places of the reference (`places` domain): dated parents, partitions, outline recipes and geometry exemptions; `place_reference_errors` checks its envelope and `place_problems` lists every rule a place breaks |
 | `curation_resolutions` | Curation resolutions the pipeline reports |
 | `curation_export` | `GET /v1/curation/export/` response |
 | `source_differences` | Differences between the sources and the reference for one object type (`POST /v1/curation/source-differences/`); `source_differences_errors` checks what the schema cannot |
