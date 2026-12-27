@@ -183,6 +183,7 @@
         "status"
       ],
       "description": "The object's value, whose other fields belong to its type.",
+      "additionalProperties": {},
       "properties": {
         "status": {
           "type": "string",
