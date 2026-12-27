@@ -16,6 +16,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from the_music_tree_api_kit.view.viewset.model.AppModelViewSet import AppModelViewSet
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
 
@@ -54,7 +55,6 @@ from grow.serializer.model.criteria.children.genre.input.merge_overview import G
 from grow.serializer.model.criteria.children.genre.input.name_conflict_validate import (
     GenreNameConflictValidateSerializer,
 )
-from grow.serializer.model.criteria.children.genre.input.post import GenrePostSerializer
 from grow.serializer.model.criteria.children.genre.input.put import GenrePutSerializer
 from grow.serializer.model.criteria.children.genre.input.unaccepted_root_accept import (
     GenreUnacceptedRootAcceptSerializer,
@@ -139,6 +139,8 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
 
     list = graph_snapshot(CriteriaViewSet.list)
     retrieve = graph_snapshot(CriteriaViewSet.retrieve)
+    # Answers 405: genres are created through curation.
+    create = AppModelViewSet.create
 
     # Replaces the kit's parent-only tree, which CriteriaViewSet still answers with 405 for tags.
     @extend_schema(responses=SelectionTreeSerializer, filters=False)
@@ -249,7 +251,6 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
             simple_serializer_class=GenreSimpleSerializer,
             detailed_serializer_class=GenreDetailedSerializer,
             filterset_class=GenreFilterSet,
-            create_serializer_class=GenrePostSerializer,
             update_serializer_class=GenrePutSerializer,
             **kwargs,
         )

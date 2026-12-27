@@ -73,7 +73,6 @@ class TestStrictWireResponses(AppTestCase):
         assert_response_matches_schema(response, url, method=method, strict=True)
 
     def test_writes(self):
-        self.write("post", "/v1/genres/", {"name": "Fresh", "parent": str(self.root.uuid)}, 201)
         self.write(
             "put", f"/v1/genres/{self.grandchild.uuid}/", {"name": "Renamed", "parent": str(self.child.uuid)}, 200
         )

@@ -1212,12 +1212,6 @@ export type GenreOverviewMergeRowCount = {
     count: number;
 };
 
-export type GenrePost = {
-    name: string;
-    parent?: string | null;
-    essentialSongs?: Array<string>;
-};
-
 /**
  * Base serializer class for input validation (POST, PUT, etc.).
  *
@@ -9229,19 +9223,6 @@ export type V1GenresListResponses = {
 };
 
 export type V1GenresListResponse = V1GenresListResponses[keyof V1GenresListResponses];
-
-export type V1GenresCreateData = {
-    body: GenrePost;
-    path?: never;
-    query?: never;
-    url: '/v1/genres/';
-};
-
-export type V1GenresCreateResponses = {
-    201: GrowResponseGenreDetailed;
-};
-
-export type V1GenresCreateResponse = V1GenresCreateResponses[keyof V1GenresCreateResponses];
 
 export type V1GenresDestroyData = {
     body?: never;

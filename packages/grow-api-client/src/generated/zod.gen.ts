@@ -75,7 +75,6 @@ export { zGenreNameConflictValidate } from './zod/zGenreNameConflictValidate.js'
 export { zGenreOverviewMergeBlockingRow } from './zod/zGenreOverviewMergeBlockingRow.js';
 export { zGenreOverviewMergeRowCount } from './zod/zGenreOverviewMergeRowCount.js';
 export { zGenreOverviewMergeCounts } from './zod/zGenreOverviewMergeCounts.js';
-export { zGenrePost } from './zod/zGenrePost.js';
 export { zGenrePut } from './zod/zGenrePut.js';
 export { zGenreRegion } from './zod/zGenreRegion.js';
 export { zGenreRelative } from './zod/zGenreRelative.js';
@@ -758,8 +757,6 @@ export { zV1GenealogyImportCreateBody } from './zod/zV1GenealogyImportCreateBody
 export { zV1GenealogyImportCreateResponse } from './zod/zV1GenealogyImportCreateResponse.js';
 export { zV1GenresListQuery } from './zod/zV1GenresListQuery.js';
 export { zV1GenresListResponse } from './zod/zV1GenresListResponse.js';
-export { zV1GenresCreateBody } from './zod/zV1GenresCreateBody.js';
-export { zV1GenresCreateResponse } from './zod/zV1GenresCreateResponse.js';
 export { zV1GenresDestroyPath } from './zod/zV1GenresDestroyPath.js';
 export { zV1GenresDestroyResponse } from './zod/zV1GenresDestroyResponse.js';
 export { zV1GenresRetrievePath } from './zod/zV1GenresRetrievePath.js';

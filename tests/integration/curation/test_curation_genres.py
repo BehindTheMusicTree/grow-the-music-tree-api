@@ -184,6 +184,38 @@ def test_refused_placement_drops_the_addition(dataset, admin):
     assert _written() == before
 
 
+def test_post_genres_is_not_allowed(dataset, admin):
+    before = _written()
+
+    response = admin.post(reverse("genre-list"), data={"name": "Ska", "parent": str(_reggae().uuid)}, format="json")
+
+    assert response.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
+    assert _written() == before
+
+
+@pytest.mark.parametrize(
+    ("taken", "name", "item_id"),
+    [
+        ([], "Region X", "LOCAL:genre-region-x"),
+        (["LOCAL:region"], "Region", "LOCAL:genre-region"),
+        (["LOCAL:lol-music", "LOCAL:lol-music-2"], "Lol Music", "LOCAL:lol-music-3"),
+    ],
+)
+def test_minted_ids_avoid_reserved_and_taken_slugs(dataset, admin, taken, name, item_id):
+    for key in taken:
+        CurationEntry.objects.create(
+            list_name="genre_additions",
+            key=key,
+            values={"is_overview": False, "label": key, "decision_id": "d", "decision_source": "s"},
+            reason="r",
+        )
+
+    response = _create(admin, name=name)
+
+    assert response.status_code == status.HTTP_201_CREATED, response.json()
+    assert response.json()["itemId"] == item_id
+
+
 def test_create_refuses_the_label_of_a_pending_creation(dataset, admin):
     assert _create(admin).status_code == status.HTTP_201_CREATED
 
