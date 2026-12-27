@@ -9,6 +9,10 @@ from jsonschema import Draft7Validator, Draft202012Validator
 from jsonschema.protocols import Validator
 
 from .place_graph import place_graph_parts as place_graph_parts
+from .place_reference import PLACE_REFERENCE_CREDITS as PLACE_REFERENCE_CREDITS
+from .place_reference import PlaceProblem as PlaceProblem
+from .place_reference import place_problems as place_problems
+from .place_reference import place_reference_errors as place_reference_errors
 from .places import places_errors as places_errors
 from .reference_edition import canonical_bytes as canonical_bytes
 from .reference_edition import digest as digest
@@ -32,6 +36,7 @@ SCHEMA_NAMES = (
     "source_differences",
     "changeset",
     "reference_edition",
+    "place_reference",
 )
 
 

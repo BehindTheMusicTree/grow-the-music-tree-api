@@ -1,0 +1,567 @@
+{
+  "schemaVersion": 1,
+  "runId": "fixture",
+  "generatedOn": "2026-12-27T10:00:00Z",
+  "credits": [
+    {
+      "credit": "Wikidata, CC0 1.0.",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sourceUrl": "https://www.wikidata.org/",
+      "citation": null
+    }
+  ],
+  "report": {
+    "parentSources": {
+      "composition": 1
+    },
+    "skipped": [
+      {
+        "placeId": "Q1",
+        "code": "uncovered_split",
+        "targets": [
+          "Q2"
+        ]
+      }
+    ]
+  },
+  "places": {
+    "Q104285": {
+      "label": "Occitania",
+      "kind": "cultural_region",
+      "startYear": null,
+      "endYear": null,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": {
+        "source": "own_plus_members",
+        "usage": "containment",
+        "complete": true,
+        "definition": "",
+        "issue": null,
+        "members": [
+          "Q12602"
+        ]
+      },
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q1142": {
+      "label": "Alsace",
+      "kind": "cultural_region",
+      "startYear": null,
+      "endYear": null,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [
+        {
+          "placeId": "Q142",
+          "startYear": null,
+          "endYear": null
+        }
+      ],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": {
+        "source": "same_territory",
+        "usage": "containment",
+        "complete": true,
+        "definition": "",
+        "issue": null,
+        "placeId": "Q22010895"
+      },
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q12544": {
+      "label": "Byzantine Empire",
+      "kind": "country",
+      "startYear": 330,
+      "endYear": 1453,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": {
+        "source": "cliopatria",
+        "usage": "display",
+        "complete": true,
+        "definition": "",
+        "issue": null,
+        "name": "Byzantine Empire",
+        "fromYear": 330,
+        "toYear": 1453,
+        "minLatitude": null
+      },
+      "ownOutline": {
+        "reason": "exhaustiveness_not_relevant",
+        "definition": "An ended state.",
+        "issue": null
+      },
+      "noGeometry": null
+    },
+    "Q12602": {
+      "label": "Val d'Aran",
+      "kind": "subdivision",
+      "startYear": null,
+      "endYear": null,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": {
+        "source": "osm",
+        "usage": "containment",
+        "complete": true,
+        "definition": "",
+        "issue": null,
+        "relations": [
+          "2810776:boundary=administrative:spain"
+        ]
+      },
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q142": {
+      "label": "France",
+      "kind": "country",
+      "startYear": 1792,
+      "endYear": null,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [
+          "FRA"
+        ],
+        "iso": [
+          "FR"
+        ]
+      },
+      "partOf": [
+        {
+          "placeId": "Q46",
+          "startYear": null,
+          "endYear": null
+        }
+      ],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": {
+        "members": [
+          "Q1142",
+          "Q18677875"
+        ],
+        "proof": "definition",
+        "definition": "A two-member partition of the fixture.",
+        "issue": null
+      },
+      "recipe": null,
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q1518229": {
+      "label": "Mewar",
+      "kind": "cultural_region",
+      "startYear": null,
+      "endYear": null,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": null,
+      "ownOutline": null,
+      "noGeometry": {
+        "reason": "No outline source yet.",
+        "issue": 1287
+      }
+    },
+    "Q18097": {
+      "label": "Korea",
+      "kind": "cultural_region",
+      "startYear": null,
+      "endYear": null,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": {
+        "source": "ohm",
+        "usage": "containment",
+        "complete": true,
+        "definition": "",
+        "issue": null,
+        "relation": 2860245,
+        "snapshot": "2026-01-01"
+      },
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q18677875": {
+      "label": "Normandy",
+      "kind": "subdivision",
+      "startYear": null,
+      "endYear": null,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [
+        {
+          "placeId": "Q142",
+          "startYear": null,
+          "endYear": null
+        }
+      ],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": {
+        "source": "geoboundaries",
+        "usage": "containment",
+        "complete": true,
+        "definition": "",
+        "issue": null,
+        "shapes": [
+          "FRA-ADM1-1"
+        ]
+      },
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q192180": {
+      "label": "Latvian SSR",
+      "kind": "country",
+      "startYear": 1940,
+      "endYear": 1990,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [
+        {
+          "placeId": "Q46",
+          "startYear": null,
+          "endYear": null
+        }
+      ],
+      "succeededBy": [
+        "Q211"
+      ],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": {
+        "source": "pipeline_file",
+        "usage": "containment",
+        "complete": true,
+        "definition": "",
+        "issue": null,
+        "file": "manual_boundary",
+        "key": "Q192180"
+      },
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q2000001": {
+      "label": "Strasbourg quarter",
+      "kind": "district",
+      "startYear": null,
+      "endYear": null,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [
+        {
+          "placeId": "Q6602",
+          "startYear": null,
+          "endYear": null
+        }
+      ],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": null,
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q211": {
+      "label": "Latvia",
+      "kind": "country",
+      "startYear": 1918,
+      "endYear": null,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [
+          "LVA"
+        ],
+        "iso": [
+          "LV"
+        ]
+      },
+      "partOf": [
+        {
+          "placeId": "Q46",
+          "startYear": null,
+          "endYear": null
+        }
+      ],
+      "succeededBy": [
+        "Q192180"
+      ],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": null,
+      "ownOutline": {
+        "reason": "partition_unproven",
+        "definition": "Latvia keeps its own polygon.",
+        "issue": 954
+      },
+      "noGeometry": null
+    },
+    "Q22010895": {
+      "label": "région Alsace",
+      "kind": "subdivision",
+      "startYear": 1960,
+      "endYear": 2016,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [
+        {
+          "placeId": "Q142",
+          "startYear": null,
+          "endYear": null
+        }
+      ],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": {
+        "source": "ne_units",
+        "usage": "containment",
+        "complete": true,
+        "definition": "",
+        "issue": null,
+        "units": [
+          "admin:iso_3166_2:FR-67",
+          "admin:iso_3166_2:FR-68"
+        ],
+        "unions": []
+      },
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q3757": {
+      "label": "Java",
+      "kind": "cultural_region",
+      "startYear": null,
+      "endYear": null,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [
+        {
+          "placeId": "Q46",
+          "origin": "manual",
+          "reason": "Java is not in Europe."
+        }
+      ],
+      "partition": null,
+      "recipe": {
+        "source": "cod_ab",
+        "usage": "display",
+        "complete": true,
+        "definition": "",
+        "issue": null,
+        "units": [
+          "ID-BT"
+        ]
+      },
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q46": {
+      "label": "Europe",
+      "kind": "macro_region",
+      "startYear": null,
+      "endYear": null,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": true,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": {
+        "source": "ne_units",
+        "usage": "display",
+        "complete": true,
+        "definition": "",
+        "issue": null,
+        "units": [
+          "unit:iso_a3:FRA"
+        ],
+        "unions": [
+          "Q142",
+          "Q211"
+        ]
+      },
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q6602": {
+      "label": "Strasbourg",
+      "kind": "city",
+      "startYear": -12,
+      "endYear": null,
+      "coordinates": {
+        "latitude": "48.5833",
+        "longitude": "7.75"
+      },
+      "labelEligible": true,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [
+        {
+          "placeId": "Q1142",
+          "startYear": null,
+          "endYear": null
+        },
+        {
+          "placeId": "Q142",
+          "startYear": 1919,
+          "endYear": 1940
+        },
+        {
+          "placeId": "Q142",
+          "startYear": 1944,
+          "endYear": null
+        }
+      ],
+      "succeededBy": [],
+      "periodOf": null,
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": null,
+      "ownOutline": null,
+      "noGeometry": null
+    },
+    "Q884@1910": {
+      "label": "Korea under Japanese rule",
+      "kind": "country",
+      "startYear": 1910,
+      "endYear": 1945,
+      "coordinates": null,
+      "labelEligible": null,
+      "root": false,
+      "identifiers": {
+        "naturalEarth": [],
+        "iso": []
+      },
+      "partOf": [],
+      "succeededBy": [],
+      "periodOf": "Q18097",
+      "rejectedParents": [],
+      "partition": null,
+      "recipe": {
+        "source": "cliopatria",
+        "usage": "display",
+        "complete": true,
+        "definition": "",
+        "issue": null,
+        "name": "Korea",
+        "fromYear": 1910,
+        "toYear": 1945,
+        "minLatitude": "33.0"
+      },
+      "ownOutline": null,
+      "noGeometry": null
+    }
+  }
+}
