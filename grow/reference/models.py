@@ -93,6 +93,7 @@ class RegionEdition(models.Model):
     content = models.ForeignKey(ReferenceContent, on_delete=models.PROTECT, related_name="+")
     rules_version = models.CharField(max_length=64)
     published_on = models.DateTimeField(auto_now_add=True)
+    licenses = models.JSONField()
 
     class Meta:
         db_table = "grow_region_edition"
@@ -105,6 +106,7 @@ class GenreEdition(models.Model):
     region_edition = models.ForeignKey(RegionEdition, on_delete=models.PROTECT, related_name="genre_editions")
     rules_version = models.CharField(max_length=64)
     published_on = models.DateTimeField(auto_now_add=True)
+    licenses = models.JSONField()
 
     class Meta:
         db_table = "grow_genre_edition"

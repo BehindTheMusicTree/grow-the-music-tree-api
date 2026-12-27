@@ -1,7 +1,7 @@
 """Registry of the object types the reference engine can publish.
 
-Empty in production: each domain (places, genres, tags) registers its types with its own step. Read `DOMAINS` and
-`RULES_VERSIONS` through this module, so that tests can replace them.
+Empty in production: each domain (places, genres, tags) registers its types with its own step. Read `DOMAINS`,
+`RULES_VERSIONS` and `LICENSES` through this module, so that tests can replace them.
 """
 
 from collections.abc import Callable, Mapping
@@ -49,3 +49,5 @@ class Domain:
 
 DOMAINS: tuple[Domain, ...] = ()
 RULES_VERSIONS: dict[EditionKind, str] = {}
+# The credits of the sources behind each kind, in the shape of `region_map`'s credits. Stored on every edition.
+LICENSES: dict[EditionKind, list[dict]] = {}

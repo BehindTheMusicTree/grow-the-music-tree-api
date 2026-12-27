@@ -23,6 +23,7 @@ def required_env(monkeypatch):
         monkeypatch.setenv(key, "test")
     monkeypatch.setenv("DATABASE_URL", "postgres://x:x@localhost:5432/x")
     monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("GROW_ENVIRONMENT", "local")
     return monkeypatch
 
 

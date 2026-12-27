@@ -615,3 +615,18 @@ def test_graph_roots_are_public_with_a_closed_role(schema):
     assert "400" in operation["responses"]
     assert schema["components"]["schemas"]["GenreRootRoleEnum"]["enum"] == ["global", "world"]
     assert "admin" in schema["components"]["schemas"]["RoleEnum"]["enum"]
+
+
+def test_reference_operations_are_typed(schema):
+    paths = {path: operations for path, operations in schema["paths"].items() if "/reference/" in path}
+
+    def response(path, method, code="200"):
+        return paths[path][method]["responses"][code]["content"]["application/json"]["schema"]["$ref"].split("/")[-1]
+
+    changeset = "/v1/reference/changesets/{uuid}/"
+    assert response(changeset, "get") == "ChangesetDetail"
+    assert response(f"{changeset}export/", "get") == "ReferenceChangeset"
+    assert response("/v1/reference/editions/{kind}/{number}/export/", "get") == "ReferenceEdition"
+    assert response(f"{changeset}publish/", "post", "409") == "ReferenceError"
+    assert paths[changeset]["put"]["requestBody"]["required"] is True
+    assert {"contentSha256", "revisions"} <= set(schema["components"]["schemas"]["ChangesetDetail"]["properties"])

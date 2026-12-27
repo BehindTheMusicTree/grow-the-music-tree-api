@@ -1,6 +1,6 @@
 import pytest
 
-from grow.reference import service
+from grow.reference import domains, service
 from grow.reference.errors import EditionConflict, ReferenceInvalid, ReferenceRefused
 from grow.reference.models import Changeset, GenreEdition, ReferenceState, RegionEdition, Revision
 from tests.integration.reference import fakes
@@ -282,3 +282,4 @@ def test_production_registry_is_empty(db, actor):
     with pytest.raises(ReferenceRefused) as error:
         draft(actor, {("fake_place", "Q1"): Q1})
     assert error.value.code == "unknown_object_type"
+    assert (domains.DOMAINS, domains.RULES_VERSIONS, domains.LICENSES) == ((), {}, {})

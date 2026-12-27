@@ -31,6 +31,7 @@ def test_preload_loads_the_views_without_a_connection_or_a_thread():
         "DATABASE_URL": "postgres://x:x@127.0.0.1:1/x",
         "REDIS_URL": "redis://127.0.0.1:1/0",
         "TRUSTED_PROXY_COUNT": "0",
+        "GROW_ENVIRONMENT": "local",
         **dict.fromkeys(
             (
                 "SECRET_KEY",

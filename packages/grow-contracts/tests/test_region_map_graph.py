@@ -249,6 +249,22 @@ def test_undrawn_and_end_only_regions_are_valid():
     assert _errors(graph) == []
 
 
+@pytest.mark.parametrize("region_id", ["M", "R"])
+def test_macro_and_cultural_regions_take_optional_years(region_id):
+    graph = _fixture()
+    assert _region_by_id(graph, region_id)["startYear"] is None
+    assert _errors(graph) == []
+    _region_by_id(graph, region_id).update(startYear=1500, endYear=2100)
+    assert _errors(graph) == []
+
+
+@pytest.mark.parametrize("bound", ["startYear", "endYear"])
+def test_non_integer_year_is_rejected(bound):
+    graph = _fixture()
+    _region_by_id(graph, "R")[bound] = "1700"
+    assert first_error("region_map_graph", graph) is not None
+
+
 def test_drawing_must_be_all_null_or_all_set():
     graph = _fixture()
     _region_by_id(graph, "S")["bbox"] = [0, 0, 1, 1]

@@ -14,6 +14,7 @@ for _name, _value in {
     "ADMIN_GOOGLE_SUB": "grow-perf-inert",
     "YOUTUBE_API_KEY": "grow-perf-inert",
     "TRUSTED_PROXY_COUNT": "0",
+    "GROW_ENVIRONMENT": "local",
     "REDIS_URL": "redis://127.0.0.1:6379/0",
 }.items():
     os.environ[_name] = _value
