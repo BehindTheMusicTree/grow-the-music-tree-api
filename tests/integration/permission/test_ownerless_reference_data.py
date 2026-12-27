@@ -9,6 +9,7 @@ from rest_framework import status
 from grow.model.album.Album import Album
 from grow.model.artist.Artist import Artist
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.criteria.children.tag.Tag import Tag
 from grow.model.criteria.Criteria import Criteria
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
@@ -29,12 +30,10 @@ class TestCase(AppTestCase):
         assert "Rock" in response.content.decode()
 
     def test_admin_write_then_ownerless_row(self):
-        parent = self.model_fixture_factory.create_genre("Music", wikidata_id="Q1")
-
-        response = self.api_client.post(path=reverse("genre-list"), data={"name": "Rock", "parent": str(parent.uuid)})
+        response = self.api_client.post(path=reverse("tag-list"), data={"name": "Rock"})
 
         assert response.status_code == status.HTTP_201_CREATED
-        assert Genre.objects.get(name="Rock").user is None
+        assert Tag.objects.get(_name="Rock").user is None
 
     def test_google_sign_in_then_user_keyed_by_sub(self):
         self.api_client.credentials(HTTP_AUTHORIZATION="Bearer some-token")
