@@ -28,7 +28,7 @@ scripts/rehearse-migration.sh ... --hold-lock "grow_song:ACCESS SHARE" --expect-
 
 A dump holding only part of the chain replaced by the baseline migrations (the production backup until production is rebuilt) is refused by `migrate`: rehearse it from a pre-baseline checkout.
 
-`--target "grow 0002_baseline_catalogue"` limits the migration, `--keep` leaves the containers up and prints the command that destroys them. Each run starts from a fresh `CREATE DATABASE ... TEMPLATE` clone of the restored dump, so runs are independent.
+`--target "grow <pending migration>"` limits the migration, `--keep` leaves the containers up and prints the command that destroys them. Each run starts from a fresh `CREATE DATABASE ... TEMPLATE` clone of the restored dump, so runs are independent.
 
 ## Reading the report
 
