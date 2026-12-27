@@ -439,8 +439,8 @@ class _EdgePatchSerializer(_StrictSerializer):
 
 
 _EDGE_REFUSED = OpenApiResponse(
-    description="The rule is refused, among others a new genre -> overview classification assert: anchor the genre in "
-    "`place_anchorings` instead."
+    description="The rule is refused. A classification assert under an overview cannot be created or edited: anchor "
+    "a genre in `place_anchorings`; pin a Wikidata overview in `tradition_placement_overrides` or correct the place hierarchy."
 )
 
 
