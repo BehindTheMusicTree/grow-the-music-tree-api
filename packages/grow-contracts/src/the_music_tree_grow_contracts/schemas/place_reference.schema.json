@@ -1,0 +1,1005 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/BehindTheMusicTree/grow-the-music-tree-api/main/packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/place_reference.schema.json",
+  "title": "Place reference",
+  "description": "The places of a pipeline run, which seed the region editions of the reference. Lists are sorted by place ID, then by dates; the rules across places are checked by `place_reference_errors`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "runId",
+    "generatedOn",
+    "credits",
+    "report",
+    "places"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "generatedOn": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$"
+    },
+    "credits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "credit",
+          "license",
+          "licenseUrl",
+          "sourceUrl",
+          "citation"
+        ],
+        "properties": {
+          "credit": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "license": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "licenseUrl": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "sourceUrl": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "citation": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parentSources",
+        "skipped"
+      ],
+      "properties": {
+        "parentSources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "placeId",
+              "code",
+              "targets"
+            ],
+            "properties": {
+              "placeId": {
+                "$ref": "#/$defs/placeId"
+              },
+              "code": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "uniqueItems": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "places": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/placeId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/place"
+      }
+    }
+  },
+  "$defs": {
+    "placeId": {
+      "type": "string",
+      "pattern": "^(?:Q[1-9][0-9]*(?:@-?[1-9][0-9]*)?|ne:[^\\s,]+)(?![\\s\\S])"
+    },
+    "decimal": {
+      "type": "string",
+      "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?![\\s\\S])"
+    },
+    "place": {
+      "type": "object",
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "city"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "labelEligible": {
+            "type": "boolean"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "labelEligible": {
+            "type": "null"
+          }
+        }
+      },
+      "required": [
+        "label",
+        "kind",
+        "startYear",
+        "endYear",
+        "coordinates",
+        "labelEligible",
+        "root",
+        "identifiers",
+        "partOf",
+        "succeededBy",
+        "periodOf",
+        "rejectedParents",
+        "partition",
+        "recipe",
+        "ownOutline",
+        "noGeometry"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "kind": {
+          "enum": [
+            "macro_region",
+            "country",
+            "subdivision",
+            "district",
+            "city",
+            "cultural_region"
+          ]
+        },
+        "startYear": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "not": {
+                "const": 0
+              }
+            }
+          ]
+        },
+        "endYear": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "not": {
+                "const": 0
+              }
+            }
+          ]
+        },
+        "coordinates": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "latitude",
+                "longitude"
+              ],
+              "properties": {
+                "latitude": {
+                  "$ref": "#/$defs/decimal"
+                },
+                "longitude": {
+                  "$ref": "#/$defs/decimal"
+                }
+              }
+            }
+          ]
+        },
+        "labelEligible": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "root": {
+          "type": "boolean"
+        },
+        "identifiers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "naturalEarth",
+            "iso"
+          ],
+          "properties": {
+            "naturalEarth": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "uniqueItems": true
+            },
+            "iso": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "uniqueItems": true
+            }
+          }
+        },
+        "partOf": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "placeId",
+              "startYear",
+              "endYear"
+            ],
+            "properties": {
+              "placeId": {
+                "$ref": "#/$defs/placeId"
+              },
+              "startYear": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "integer",
+                    "not": {
+                      "const": 0
+                    }
+                  }
+                ]
+              },
+              "endYear": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "integer",
+                    "not": {
+                      "const": 0
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "uniqueItems": true
+        },
+        "succeededBy": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/placeId"
+          },
+          "uniqueItems": true
+        },
+        "periodOf": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/placeId"
+            }
+          ]
+        },
+        "rejectedParents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "placeId",
+              "origin",
+              "reason"
+            ],
+            "properties": {
+              "placeId": {
+                "$ref": "#/$defs/placeId"
+              },
+              "origin": {
+                "enum": [
+                  "admin_parent",
+                  "composition",
+                  "manual",
+                  "natural_earth",
+                  "p131",
+                  "p30",
+                  "p361",
+                  "p706"
+                ]
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                ]
+              }
+            }
+          },
+          "uniqueItems": true
+        },
+        "partition": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "members",
+                "proof",
+                "definition",
+                "issue"
+              ],
+              "properties": {
+                "members": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/placeId"
+                  },
+                  "uniqueItems": true
+                },
+                "proof": {
+                  "enum": [
+                    "definition",
+                    "pending"
+                  ]
+                },
+                "definition": {
+                  "type": "string"
+                },
+                "issue": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "recipe": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "usage",
+                    "complete",
+                    "definition",
+                    "issue",
+                    "units",
+                    "unions"
+                  ],
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "units": {
+                          "minItems": 1
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "unions": {
+                          "minItems": 1
+                        }
+                      }
+                    }
+                  ],
+                  "properties": {
+                    "source": {
+                      "const": "ne_units"
+                    },
+                    "usage": {
+                      "enum": [
+                        "containment",
+                        "display"
+                      ]
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "issue": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      ]
+                    },
+                    "units": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(?:unit|admin):[^:]+:.+(?![\\s\\S])"
+                      },
+                      "uniqueItems": true
+                    },
+                    "unions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/placeId"
+                      },
+                      "uniqueItems": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "usage",
+                    "complete",
+                    "definition",
+                    "issue",
+                    "relations"
+                  ],
+                  "properties": {
+                    "source": {
+                      "const": "osm"
+                    },
+                    "usage": {
+                      "enum": [
+                        "containment",
+                        "display"
+                      ]
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "issue": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      ]
+                    },
+                    "relations": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]*:.+(?![\\s\\S])"
+                      },
+                      "uniqueItems": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "usage",
+                    "complete",
+                    "definition",
+                    "issue",
+                    "relation",
+                    "snapshot"
+                  ],
+                  "properties": {
+                    "source": {
+                      "const": "ohm"
+                    },
+                    "usage": {
+                      "enum": [
+                        "containment",
+                        "display"
+                      ]
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "issue": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      ]
+                    },
+                    "relation": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "snapshot": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "usage",
+                    "complete",
+                    "definition",
+                    "issue",
+                    "name",
+                    "fromYear",
+                    "toYear",
+                    "minLatitude"
+                  ],
+                  "properties": {
+                    "source": {
+                      "const": "cliopatria"
+                    },
+                    "usage": {
+                      "enum": [
+                        "containment",
+                        "display"
+                      ]
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "issue": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "fromYear": {
+                      "type": "integer",
+                      "not": {
+                        "const": 0
+                      }
+                    },
+                    "toYear": {
+                      "type": "integer",
+                      "not": {
+                        "const": 0
+                      }
+                    },
+                    "minLatitude": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "$ref": "#/$defs/decimal"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "usage",
+                    "complete",
+                    "definition",
+                    "issue",
+                    "units"
+                  ],
+                  "properties": {
+                    "source": {
+                      "const": "cod_ab"
+                    },
+                    "usage": {
+                      "enum": [
+                        "containment",
+                        "display"
+                      ]
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "issue": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      ]
+                    },
+                    "units": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "uniqueItems": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "usage",
+                    "complete",
+                    "definition",
+                    "issue",
+                    "shapes"
+                  ],
+                  "properties": {
+                    "source": {
+                      "const": "geoboundaries"
+                    },
+                    "usage": {
+                      "enum": [
+                        "containment",
+                        "display"
+                      ]
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "issue": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      ]
+                    },
+                    "shapes": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "uniqueItems": true
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "usage",
+                    "complete",
+                    "definition",
+                    "issue",
+                    "file",
+                    "key"
+                  ],
+                  "properties": {
+                    "source": {
+                      "const": "pipeline_file"
+                    },
+                    "usage": {
+                      "enum": [
+                        "containment",
+                        "display"
+                      ]
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "issue": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      ]
+                    },
+                    "file": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "key": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "usage",
+                    "complete",
+                    "definition",
+                    "issue",
+                    "placeId"
+                  ],
+                  "properties": {
+                    "source": {
+                      "const": "same_territory"
+                    },
+                    "usage": {
+                      "enum": [
+                        "containment",
+                        "display"
+                      ]
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "issue": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      ]
+                    },
+                    "placeId": {
+                      "$ref": "#/$defs/placeId"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "usage",
+                    "complete",
+                    "definition",
+                    "issue",
+                    "members"
+                  ],
+                  "properties": {
+                    "source": {
+                      "const": "own_plus_members"
+                    },
+                    "usage": {
+                      "enum": [
+                        "containment",
+                        "display"
+                      ]
+                    },
+                    "complete": {
+                      "type": "boolean"
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "issue": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      ]
+                    },
+                    "members": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "$ref": "#/$defs/placeId"
+                      },
+                      "uniqueItems": true
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "ownOutline": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reason",
+                "definition",
+                "issue"
+              ],
+              "properties": {
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "enum": [
+                        "children_not_found",
+                        "disputed_boundary",
+                        "exhaustiveness_not_relevant",
+                        "partition_unproven"
+                      ]
+                    }
+                  ]
+                },
+                "definition": {
+                  "type": "string"
+                },
+                "issue": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "noGeometry": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reason",
+                "issue"
+              ],
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "issue": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

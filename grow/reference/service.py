@@ -286,6 +286,7 @@ def _prepare(changeset: Changeset, state: ReferenceState) -> _Prepared:
 
     after = before
     problems: list[Problem] = []
+    touched = frozenset((revision.object_type, revision.object_id) for revision in revisions)
     if not conflicts:
         by_kind: dict[EditionKind, list[Revision]] = {kind: [] for kind in EditionKind}
         for revision in revisions:
@@ -297,11 +298,13 @@ def _prepare(changeset: Changeset, state: ReferenceState) -> _Prepared:
         for domain in domains.DOMAINS:
             if domain.kind in kinds:
                 problems.extend(domain.validate(after))
+        for domain in touched_domains:
+            problems.extend(domain.check_stored(before, after, touched))
 
     return _Prepared(
         conflicts=conflicts,
         problems=problems,
-        touched=frozenset((revision.object_type, revision.object_id) for revision in revisions),
+        touched=touched,
         domains=touched_domains,
         kinds=frozenset(kinds),
         before=before,
