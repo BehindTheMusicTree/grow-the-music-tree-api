@@ -9,7 +9,7 @@ from django.conf import settings
 from django.db import migrations, models
 from django.contrib.postgres.operations import TrigramExtension, UnaccentExtension
 
-from grow.migrations._baseline_sql import SEARCH_NORM_SQL
+from grow.migrations._baseline_sql import SEARCH_NORM_SQL, TRIGRAM_COST_SQL
 
 
 class Migration(migrations.Migration):
@@ -29,6 +29,7 @@ class Migration(migrations.Migration):
 
     operations = [
         TrigramExtension(),
+        migrations.RunSQL(TRIGRAM_COST_SQL, migrations.RunSQL.noop),
         UnaccentExtension(),
         migrations.RunSQL(SEARCH_NORM_SQL, migrations.RunSQL.noop),
         migrations.CreateModel(

@@ -14,6 +14,13 @@ SEARCH_NORM_SQL = """CREATE OR REPLACE FUNCTION public.grow_search_norm(text) RE
     AS $$ SELECT pg_catalog.lower(public.unaccent('public.unaccent'::pg_catalog.regdictionary, $1)) $$"""
 
 
+# pg_trgm declares these operators at the default cost of 1, so on a table as small as grow_criteria the planner prefers
+# scanning every row (about 35 ms for a multi-word query) over the trigram index (about 1 ms).
+# The ORM emits `%>`, whose function is the commutator.
+TRIGRAM_COST_SQL = """ALTER FUNCTION public.word_similarity_op(text, text) COST 1000;
+ALTER FUNCTION public.word_similarity_commutator_op(text, text) COST 1000"""
+
+
 def install(apps, schema_editor):
     if schema_editor.connection.vendor != "postgresql":
         return

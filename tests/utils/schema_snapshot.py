@@ -41,11 +41,11 @@ _QUERIES = {
         FROM pg_sequence q JOIN pg_class s ON s.oid = q.seqrelid
         WHERE s.relnamespace = 'public'::regnamespace
     """,
+    # Extension functions included: migrations alter the planner cost of some.
     "functions": """
         SELECT p.oid::regprocedure::text, to_jsonb(pg_get_functiondef(p.oid))
         FROM pg_proc p
         WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p')
-          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
     """,
     "triggers": """
         SELECT tgrelid::regclass::text || '.' || tgname, to_jsonb(pg_get_triggerdef(oid) || ' ' || tgenabled::text)

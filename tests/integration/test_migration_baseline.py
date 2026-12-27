@@ -113,6 +113,13 @@ def test_empty_database_gets_the_seeded_catalogue_and_a_complete_history_is_left
     assert _query(database_url, "SELECT id, username FROM auth_user") == [(3, "curation-bot")]
     assert _query(database_url, "SELECT nextval('auth_user_id_seq'), nextval('grow_user_profile_id_seq')") == [(4, 2)]
 
+    # Without this cost the planner scans every genre instead of using the trigram index.
+    assert _query(
+        database_url,
+        "SELECT proname, procost FROM pg_proc "
+        "WHERE proname IN ('word_similarity_op', 'word_similarity_commutator_op') ORDER BY proname",
+    ) == [("word_similarity_commutator_op", 1000), ("word_similarity_op", 1000)]
+
     replaced = {*_replaced(CORE), *_replaced(CATALOGUE)}
     history = replaced | {path.stem for path in (ROOT / "grow" / "migrations").glob("0*.py")}
     assert _grow_history(database_url) == history
