@@ -363,7 +363,7 @@ rather than a zero count.
 Use `--repair` explicitly to rebuild the projection in one transaction, retaining the original mismatch
 report and independently checking the result before commit. Repair removes orphan catalogue buckets and
 leaves genres and songs untouched. `--database <alias>` selects the database. On PostgreSQL, verification
-and repair require READ COMMITTED isolation and acquire the same source-write gate as membership repair;
+and repair require READ COMMITTED isolation and acquire the catalogue source-write gate shared with source writers;
 ordinary detail requests do not acquire that gate.
 
 Migration `0115` installs catalogue maintenance on both halves of the Song/Track join and backfills while

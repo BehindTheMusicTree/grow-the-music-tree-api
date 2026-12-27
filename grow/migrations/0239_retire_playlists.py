@@ -1,7 +1,7 @@
 """Retire the Grow playlist tables (#805). Irreversible: restore schema and data from a backup to roll back.
 
 The first operation only reads and aborts the whole migration, before any destructive statement, unless the view
-weights that replace the genre playlist counters (migration 0236) are equal, genre by genre, to an oracle built from
+weights that replace the genre playlist counters (migration 0238) are equal, genre by genre, to an oracle built from
 the graph access rows and the songs alone. Historical counters may differ from that oracle only through stale or
 missing links, which are reported.
 """

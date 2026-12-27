@@ -1,4 +1,4 @@
-"""A database stopped before the irreversible playlist retirement (grow 0238), for tests that rewind migrations."""
+"""A database stopped before the irreversible playlist retirement migration (grow 0239), for tests that rewind migrations."""
 
 import os
 from contextlib import contextmanager
