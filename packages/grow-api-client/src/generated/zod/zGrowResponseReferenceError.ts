@@ -8,6 +8,7 @@ import { zGrowResponseReferenceCodeEnum } from './zGrowResponseReferenceCodeEnum
 
 export const zGrowResponseReferenceError = z.object({
     code: zGrowResponseReferenceCodeEnum,
+    message: z.string().optional(),
     conflicts: z.array(zGrowResponseConflict).optional(),
     problems: z.array(zGrowResponseProblem).optional()
 });

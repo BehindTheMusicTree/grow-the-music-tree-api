@@ -8,6 +8,7 @@ import { zReferenceCodeEnum } from './zReferenceCodeEnum.js';
 
 export const zReferenceError = z.object({
     code: zReferenceCodeEnum,
+    message: z.string().optional(),
     conflicts: z.array(zConflict).optional(),
     problems: z.array(zProblem).optional()
 });

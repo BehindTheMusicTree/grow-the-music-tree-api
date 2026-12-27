@@ -10800,6 +10800,9 @@ components:
       properties:
         code:
           $ref: '#/components/schemas/ReferenceCodeEnum'
+        message:
+          type: string
+          description: What is wrong with a malformed body.
         conflicts:
           type: array
           items:

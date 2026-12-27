@@ -99,6 +99,7 @@ class PreviewSerializer(serializers.Serializer):
 
 class ReferenceErrorSerializer(serializers.Serializer):
     code = serializers.ChoiceField(choices=REFERENCE_CODES)
+    message = serializers.CharField(required=False, help_text="What is wrong with a malformed body.")
     conflicts = ConflictSerializer(many=True, required=False)
     problems = ProblemSerializer(many=True, required=False)
 

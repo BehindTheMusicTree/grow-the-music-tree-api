@@ -2352,6 +2352,10 @@ export type ReferenceEditionKindEnum = 'region' | 'genre';
 
 export type ReferenceError = {
     code: ReferenceCodeEnum;
+    /**
+     * What is wrong with a malformed body.
+     */
+    message?: string;
     conflicts?: Array<Conflict>;
     problems?: Array<Problem>;
 };
@@ -6717,6 +6721,10 @@ export type GrowResponseRevision = {
 
 export type GrowResponseReferenceError = {
     code: GrowResponseReferenceCodeEnum;
+    /**
+     * What is wrong with a malformed body.
+     */
+    message?: string;
     conflicts?: Array<GrowResponseConflict>;
     problems?: Array<GrowResponseProblem>;
 };

@@ -212,8 +212,18 @@ def test_edition_list_queries_are_constant(api, pipeline):
     ],
 )
 def test_malformed_bodies_are_refused(api, payload):
-    assert api.post(CHANGESETS, payload, format="json").status_code == 400
+    response = api.post(CHANGESETS, payload, format="json")
+
+    assert response.status_code == 400
+    assert response.json().keys() == {"code", "message"}
+    assert response.json()["code"] == "invalid_value"
     assert Changeset.objects.filter(status="draft").count() == 0
+
+
+def test_unreadable_json_is_refused(api):
+    response = api.post(CHANGESETS, "{", content_type="application/json")
+
+    assert (response.status_code, response.json()["code"]) == (400, "invalid_value")
 
 
 def test_service_refusals_are_coded(api):

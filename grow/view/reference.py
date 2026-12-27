@@ -15,7 +15,7 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from jsonschema import Draft202012Validator
 from rest_framework import serializers, status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import ParseError, ValidationError
 from rest_framework.parsers import JSONParser
 from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request
@@ -75,11 +75,14 @@ def _datetime(value) -> str:
 
 
 def _body(request: Request, schema: dict) -> dict:
-    data = request.data
+    try:
+        data = request.data
+    except ParseError as error:
+        raise ReferenceRefused(ReferenceCode.INVALID_VALUE, str(error.detail)) from error
     errors = sorted(Draft202012Validator(schema).iter_errors(data), key=lambda error: list(error.absolute_path))
     if errors:
         path = "/".join(str(part) for part in errors[0].absolute_path) or "<root>"
-        raise ValidationError({"non_field_errors": [f"{path}: {errors[0].message}"]})
+        raise ReferenceRefused(ReferenceCode.INVALID_VALUE, f"{path}: {errors[0].message}")
     return data
 
 
@@ -88,7 +91,7 @@ def _write_input(data: dict) -> dict[str, Any]:
     for change in data["changes"]:
         key = (change["objectType"], change["objectId"])
         if key in changes:
-            raise ValidationError({"non_field_errors": [f"changes lists {key[0]!r} {key[1]!r} twice"]})
+            raise ReferenceRefused(ReferenceCode.INVALID_VALUE, f"changes lists {key[0]!r} {key[1]!r} twice")
         changes[key] = change["value"]
     base = data["base"]
     return {
@@ -158,6 +161,8 @@ class ReferenceView(CurationView):
         if not isinstance(exc, ReferenceFailure):
             return super().handle_exception(exc)
         body: dict[str, Any] = {"code": exc.code}
+        if exc.message is not None:
+            body["message"] = exc.message
         if isinstance(exc, EditionConflict):
             body["conflicts"] = [
                 {

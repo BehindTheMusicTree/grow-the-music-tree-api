@@ -34,9 +34,10 @@ class Conflict:
 class ReferenceFailure(Exception):
     """A refused operation on the reference, identified by a stable `code`."""
 
-    def __init__(self, code: ReferenceCode):
+    def __init__(self, code: ReferenceCode, message: str | None = None):
         super().__init__(code)
         self.code = code
+        self.message = message
 
 
 class ReferenceRefused(ReferenceFailure):

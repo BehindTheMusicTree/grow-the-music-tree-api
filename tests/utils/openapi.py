@@ -54,7 +54,7 @@ CONDITIONAL_RESPONSE_FIELDS: dict[str, frozenset[str]] = {
     "PipelineRun": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
     "PipelineRunHistory": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
     "PipelineRunLatest": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
-    "ReferenceError": frozenset({"conflicts", "problems"}),
+    "ReferenceError": frozenset({"conflicts", "message", "problems"}),
     "RegionMapImportRunStatus": frozenset({"error", "progress", "result"}),
 }
 
