@@ -6,6 +6,7 @@ from the_music_tree_api_kit.utils.allowed_hosts import add_loopback_hosts
 
 from grow.app_version import resolve_app_version
 from grow.database_settings import CONNECTION_OPTIONS, postgres_database
+from grow.environment import grow_environment
 from grow.middleware_settings import MIDDLEWARE
 from grow.rest_framework_settings import (
     JSON_CAMEL_CASE,
@@ -30,6 +31,8 @@ YOUTUBE_API_KEY = os.environ["YOUTUBE_API_KEY"]
 
 # Copied, not mutated: tests.settings imports the same dict and must keep its own NUM_PROXIES.
 REST_FRAMEWORK = {**REST_FRAMEWORK, "NUM_PROXIES": trusted_proxy_count()}
+
+GROW_ENVIRONMENT = grow_environment()
 
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 

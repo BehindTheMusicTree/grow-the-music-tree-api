@@ -41,6 +41,8 @@ ROOT_URLCONF = "grow.urls"
 # Tests and perf connect directly; a test that needs a proxy overrides NUM_PROXIES itself.
 REST_FRAMEWORK = {**REST_FRAMEWORK, "NUM_PROXIES": 0}
 
+GROW_ENVIRONMENT = "local"
+
 APP_VERSION = resolve_app_version(BASE_DIR)
 
 GIT_COMMIT = os.environ.get("GIT_COMMIT") or None

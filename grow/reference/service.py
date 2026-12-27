@@ -14,7 +14,13 @@ from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.reference import content, domains
 from grow.reference.content import load_content
 from grow.reference.domains import Domain, EditionKind, Problem, Reference, Touched
-from grow.reference.errors import Conflict, EditionConflict, ReferenceInvalid, ReferenceRefused
+from grow.reference.errors import (
+    Conflict,
+    EditionConflict,
+    ReferenceCode,
+    ReferenceInvalid,
+    ReferenceRefused,
+)
 from grow.reference.models import (
     Changeset,
     GenreEdition,
@@ -26,16 +32,28 @@ from grow.reference.models import (
 )
 
 __all__ = [
+    "Base",
     "Conflict",
     "Preview",
     "PublishedEditions",
     "ReferenceOwnership",
+    "abandon",
     "create_changeset",
     "load_content",
     "preview",
     "publish",
     "revert",
+    "revisions_sha256",
+    "update_changeset",
 ]
+
+
+@dataclass(frozen=True)
+class Base:
+    """Numbers of the editions a draft was written from, `None` when a kind had no edition."""
+
+    region: int | None
+    genre: int | None
 
 
 @dataclass(frozen=True)
@@ -54,6 +72,7 @@ class Preview:
     songs_touched: int
     region_changes: bool
     genre_changes: bool
+    content_sha256: str
 
 
 @dataclass(frozen=True)
@@ -65,13 +84,22 @@ class _Prepared:
     kinds: frozenset[EditionKind]
     before: Reference
     after: Reference
+    content_sha256: str
+
+
+def revisions_sha256(revisions) -> str:
+    """Identify what a draft changes, whatever the order of its revisions. The reason is not covered."""
+    rows = sorted(
+        ([r.object_type, r.object_id, r.before, r.after] for r in revisions), key=lambda row: (row[0], row[1])
+    )
+    return content.digest(content.canonical_bytes(rows))
 
 
 def _domain_of(object_type: str) -> Domain:
     for domain in domains.DOMAINS:
         if object_type in domain.object_types:
             return domain
-    raise ReferenceRefused("unknown_object_type")
+    raise ReferenceRefused(ReferenceCode.UNKNOWN_OBJECT_TYPE)
 
 
 def _domains_of(object_types) -> list[Domain]:
@@ -96,45 +124,119 @@ def _same(first: dict | None, second: dict | None) -> bool:
     return content.canonical_bytes(first) == content.canonical_bytes(second)
 
 
+def _check_input(reason: str, changes: Mapping[tuple[str, str], dict]) -> None:
+    if not changes:
+        raise ReferenceRefused(ReferenceCode.EMPTY_CHANGESET)
+    if not reason:
+        raise ReferenceRefused(ReferenceCode.INVALID_VALUE)
+    content.check_text(reason)
+    max_id_length = Revision._meta.get_field("object_id").max_length
+    for (object_type, object_id), after in changes.items():
+        _domain_of(object_type)
+        if not 0 < len(object_id) <= max_id_length:
+            raise ReferenceRefused(ReferenceCode.INVALID_VALUE)
+        content.check_text(object_id)
+        content.check_value(after)
+
+
+def _current_base() -> Base:
+    state = ReferenceState.objects.get(pk=1)
+    return Base(region=state.current_region_id, genre=state.current_genre_id)
+
+
+def _build_revisions(changes: Mapping[tuple[str, str], dict], base: Base) -> list[Revision]:
+    """Revisions of `changes`, their `before` read in the `base` editions."""
+    kinds = {_domain_of(object_type).kind for object_type, _ in changes}
+    loaded: dict[EditionKind, dict | None] = {}
+    for kind, model, number in (
+        (EditionKind.REGION, RegionEdition, base.region),
+        (EditionKind.GENRE, GenreEdition, base.genre),
+    ):
+        edition = None
+        if number is not None:
+            edition = model.objects.filter(pk=number).first()
+            if edition is None:
+                raise ReferenceRefused(ReferenceCode.UNKNOWN_BASE_EDITION)
+        loaded[kind] = load_content(edition) if edition and kind in kinds else None
+    reference = Reference(region=loaded[EditionKind.REGION], genre=loaded[EditionKind.GENRE])
+    revisions = []
+    for (object_type, object_id), after in changes.items():
+        before = _value(reference, object_type, object_id)
+        if _same(before, after):
+            raise ReferenceRefused(ReferenceCode.EMPTY_CHANGESET)
+        revisions.append(Revision(object_type=object_type, object_id=object_id, before=before, after=after))
+    return revisions
+
+
 def create_changeset(
     *,
     author,
     reason: str,
     changes: Mapping[tuple[str, str], dict],
     origin: str = Changeset.Origin.MANUAL,
+    base: Base | None = None,
 ) -> Changeset:
-    """Record a draft: `changes` maps `(object_type, object_id)` to the new value. `revert` drafts reverts."""
-    if not changes:
-        raise ReferenceRefused("empty_changeset")
-    if origin == Changeset.Origin.REVERT or not reason:
-        raise ReferenceRefused("invalid_value")
-    content.check_text(reason)
-    max_id_length = Revision._meta.get_field("object_id").max_length
-    for (object_type, object_id), after in changes.items():
-        _domain_of(object_type)
-        if not 0 < len(object_id) <= max_id_length:
-            raise ReferenceRefused("invalid_value")
-        content.check_text(object_id)
-        content.check_value(after)
+    """Record a draft: `changes` maps `(object_type, object_id)` to the new value. `revert` drafts reverts.
+
+    Without a `base`, the draft is written from the current editions.
+    """
+    if origin == Changeset.Origin.REVERT:
+        raise ReferenceRefused(ReferenceCode.INVALID_VALUE)
+    _check_input(reason, changes)
     with transaction.atomic():
-        state = ReferenceState.objects.get(pk=1)
-        current = _current(state)
-        revisions = []
-        for (object_type, object_id), after in changes.items():
-            before = _value(current, object_type, object_id)
-            if _same(before, after):
-                raise ReferenceRefused("empty_changeset")
-            revisions.append(Revision(object_type=object_type, object_id=object_id, before=before, after=after))
-        return _save_draft(state, revisions, author=author, reason=reason, origin=origin)
+        base = base or _current_base()
+        revisions = _build_revisions(changes, base)
+        return _save_draft(base, revisions, author=author, reason=reason, origin=origin)
 
 
-def _save_draft(state: ReferenceState, revisions: list[Revision], **fields) -> Changeset:
-    changeset = Changeset.objects.create(
-        base_region_edition_id=state.current_region_id, base_genre_edition_id=state.current_genre_id, **fields
-    )
+def _save_draft(base: Base, revisions: list[Revision], **fields) -> Changeset:
+    changeset = Changeset.objects.create(base_region_edition_id=base.region, base_genre_edition_id=base.genre, **fields)
+    _save_revisions(changeset, revisions)
+    return changeset
+
+
+def _save_revisions(changeset: Changeset, revisions: list[Revision]) -> None:
     for revision in revisions:
         revision.changeset = changeset
     Revision.objects.bulk_create(revisions)
+
+
+def _lock_draft(changeset: Changeset) -> Changeset:
+    changeset = Changeset.objects.select_for_update().get(pk=changeset.pk)
+    if changeset.status != Changeset.Status.DRAFT:
+        raise ReferenceRefused(ReferenceCode.CHANGESET_NOT_DRAFT)
+    return changeset
+
+
+def update_changeset(
+    changeset: Changeset,
+    *,
+    reason: str,
+    changes: Mapping[tuple[str, str], dict],
+    base: Base,
+    expected_sha256: str,
+) -> Changeset:
+    """Replace a draft's reason, changes and base, if its content is still the `expected_sha256` one."""
+    _check_input(reason, changes)
+    with transaction.atomic():
+        changeset = _lock_draft(changeset)
+        if revisions_sha256(changeset.revisions.all()) != expected_sha256:
+            raise ReferenceRefused(ReferenceCode.CHANGESET_CHANGED)
+        revisions = _build_revisions(changes, base)
+        changeset.revisions.all().delete()
+        _save_revisions(changeset, revisions)
+        changeset.reason = reason
+        changeset.base_region_edition_id = base.region
+        changeset.base_genre_edition_id = base.genre
+        changeset.save(update_fields=["reason", "base_region_edition", "base_genre_edition"])
+    return changeset
+
+
+def abandon(changeset: Changeset) -> Changeset:
+    with transaction.atomic():
+        changeset = _lock_draft(changeset)
+        changeset.status = Changeset.Status.ABANDONED
+        changeset.save(update_fields=["status"])
     return changeset
 
 
@@ -156,13 +258,13 @@ def _prepare(changeset: Changeset, state: ReferenceState) -> _Prepared:
     is_import = changeset.origin == Changeset.Origin.IMPORT
     required = ReferenceOwnership.Owner.PIPELINE if is_import else ReferenceOwnership.Owner.GROW
     if any(_owner(domain.name) != required for domain in touched_domains):
-        raise ReferenceRefused("domain_not_owned")
+        raise ReferenceRefused(ReferenceCode.DOMAIN_NOT_OWNED)
 
     kinds = {domain.kind for domain in touched_domains}
     current_ids = {EditionKind.REGION: state.current_region_id, EditionKind.GENRE: state.current_genre_id}
     # Only an import creates the first edition of a kind.
     if not is_import and any(current_ids[kind] is None for kind in kinds):
-        raise ReferenceRefused("reference_not_seeded")
+        raise ReferenceRefused(ReferenceCode.REFERENCE_NOT_SEEDED)
     # Genres follow the regions only once grow owns them: a stale bootstrap edition must not block region changes.
     if (
         EditionKind.REGION in kinds
@@ -171,7 +273,7 @@ def _prepare(changeset: Changeset, state: ReferenceState) -> _Prepared:
     ):
         kinds.add(EditionKind.GENRE)
     if EditionKind.GENRE in kinds and EditionKind.REGION not in kinds and state.current_region_id is None:
-        raise ReferenceRefused("region_edition_missing")
+        raise ReferenceRefused(ReferenceCode.REGION_EDITION_MISSING)
 
     before = _current(state)
     conflicts = []
@@ -204,6 +306,7 @@ def _prepare(changeset: Changeset, state: ReferenceState) -> _Prepared:
         kinds=frozenset(kinds),
         before=before,
         after=after,
+        content_sha256=revisions_sha256(revisions),
     )
 
 
@@ -211,7 +314,7 @@ def preview(changeset: Changeset) -> Preview:
     with transaction.atomic():
         changeset = Changeset.objects.get(pk=changeset.pk)
         if changeset.status != Changeset.Status.DRAFT:
-            raise ReferenceRefused("changeset_not_draft")
+            raise ReferenceRefused(ReferenceCode.CHANGESET_NOT_DRAFT)
         prepared = _prepare(changeset, ReferenceState.objects.get(pk=1))
         songs_touched = 0
         if not prepared.conflicts:
@@ -225,6 +328,7 @@ def preview(changeset: Changeset) -> Preview:
         songs_touched=songs_touched,
         region_changes=EditionKind.REGION in prepared.kinds,
         genre_changes=EditionKind.GENRE in prepared.kinds,
+        content_sha256=prepared.content_sha256,
     )
 
 
@@ -237,22 +341,25 @@ def _store(value: Mapping) -> ReferenceContent:
     return ReferenceContent.objects.create(sha256=sha256, body=gzip.compress(raw, mtime=0), size=len(raw))
 
 
-def publish(changeset: Changeset, *, actor) -> PublishedEditions:
-    """Publish a draft in one transaction, or raise without writing anything."""
+def publish(changeset: Changeset, *, actor, expected_sha256: str | None = None) -> PublishedEditions:
+    """Publish a draft in one transaction, or raise without writing anything.
+
+    `expected_sha256` refuses a draft whose content is no longer the previewed one.
+    """
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SHOW transaction_isolation")
             # Rows re-read after waiting for a lock must show the publication that held it.
             if cursor.fetchone()[0] != "read committed":
                 raise ValueError("Reference publication requires READ COMMITTED isolation")
-        changeset = Changeset.objects.select_for_update().get(pk=changeset.pk)
-        if changeset.status != Changeset.Status.DRAFT:
-            raise ReferenceRefused("changeset_not_draft")
+        changeset = _lock_draft(changeset)
         object_types = changeset.revisions.values_list("object_type", flat=True).distinct()
         if any(domain.needs_catalogue_gate for domain in _domains_of(object_types)):
             lock_catalogue_sources()
         state = ReferenceState.objects.select_for_update().get(pk=1)
         prepared = _prepare(changeset, state)
+        if expected_sha256 is not None and prepared.content_sha256 != expected_sha256:
+            raise ReferenceRefused(ReferenceCode.CHANGESET_CHANGED)
         if prepared.conflicts:
             raise EditionConflict(prepared.conflicts)
         if prepared.problems:
@@ -265,6 +372,7 @@ def publish(changeset: Changeset, *, actor) -> PublishedEditions:
                 changeset=changeset,
                 content=_store(prepared.after.region),
                 rules_version=domains.RULES_VERSIONS[EditionKind.REGION],
+                licenses=domains.LICENSES[EditionKind.REGION],
             )
             state.current_region = region
         if EditionKind.GENRE in prepared.kinds:
@@ -274,6 +382,7 @@ def publish(changeset: Changeset, *, actor) -> PublishedEditions:
                 content=_store(prepared.after.genre),
                 region_edition_id=state.current_region_id,
                 rules_version=domains.RULES_VERSIONS[EditionKind.GENRE],
+                licenses=domains.LICENSES[EditionKind.GENRE],
             )
             state.current_genre = genre
         for domain in prepared.domains:
@@ -290,9 +399,9 @@ def revert(changeset: Changeset, *, actor) -> Changeset:
     with transaction.atomic():
         changeset = Changeset.objects.get(pk=changeset.pk)
         if changeset.status != Changeset.Status.PUBLISHED:
-            raise ReferenceRefused("changeset_not_published")
+            raise ReferenceRefused(ReferenceCode.CHANGESET_NOT_PUBLISHED)
         if changeset.origin == Changeset.Origin.IMPORT:
-            raise ReferenceRefused("import_not_revertible")
+            raise ReferenceRefused(ReferenceCode.IMPORT_NOT_REVERTIBLE)
         revisions = []
         for revision in changeset.revisions.order_by("object_type", "object_id"):
             after = revision.before
@@ -309,9 +418,15 @@ def revert(changeset: Changeset, *, actor) -> Changeset:
                 )
             )
         if not revisions:
-            raise ReferenceRefused("empty_changeset")
+            raise ReferenceRefused(ReferenceCode.EMPTY_CHANGESET)
+        region = getattr(changeset, "region_edition", None)
+        genre = getattr(changeset, "genre_edition", None)
+        base = Base(
+            region=region.number if region else changeset.base_region_edition_id,
+            genre=genre.number if genre else changeset.base_genre_edition_id,
+        )
         return _save_draft(
-            ReferenceState.objects.get(pk=1),
+            base,
             revisions,
             author=actor,
             reason=f"Revert: {changeset.reason}",

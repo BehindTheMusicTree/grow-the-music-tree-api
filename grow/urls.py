@@ -45,6 +45,18 @@ from grow.view.pipeline_run import (
     PipelineRunView,
 )
 from grow.view.playback import PlaybackContextView
+from grow.view.reference import (
+    ChangesetAbandonView,
+    ChangesetDetailView,
+    ChangesetExportView,
+    ChangesetPreviewView,
+    ChangesetPublishView,
+    ChangesetRevertView,
+    ChangesetsView,
+    EditionDetailView,
+    EditionExportView,
+    EditionsView,
+)
 from grow.view.region_map import (
     RegionMapAttachableView,
     RegionMapGenresView,
@@ -112,6 +124,48 @@ urlpatterns += [
     ),
     path(f"{settings.API_ROOT_BASE}playback/context/", PlaybackContextView.as_view(), name="playback-context"),
     path(f"{settings.API_ROOT_BASE}auth/me/", AuthMeView.as_view(), name="auth-me"),
+    path(f"{settings.API_ROOT_BASE}reference/changesets/", ChangesetsView.as_view(), name="reference-changesets"),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/",
+        ChangesetDetailView.as_view(),
+        name="reference-changeset",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/preview/",
+        ChangesetPreviewView.as_view(),
+        name="reference-changeset-preview",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/publish/",
+        ChangesetPublishView.as_view(),
+        name="reference-changeset-publish",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/abandon/",
+        ChangesetAbandonView.as_view(),
+        name="reference-changeset-abandon",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/revert/",
+        ChangesetRevertView.as_view(),
+        name="reference-changeset-revert",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/export/",
+        ChangesetExportView.as_view(),
+        name="reference-changeset-export",
+    ),
+    path(f"{settings.API_ROOT_BASE}reference/editions/<str:kind>/", EditionsView.as_view(), name="reference-editions"),
+    path(
+        f"{settings.API_ROOT_BASE}reference/editions/<str:kind>/<int:number>/",
+        EditionDetailView.as_view(),
+        name="reference-edition",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/editions/<str:kind>/<int:number>/export/",
+        EditionExportView.as_view(),
+        name="reference-edition-export",
+    ),
     path(f"{settings.API_ROOT_BASE}curation/lists/", CurationListsView.as_view(), name="curation-lists"),
     path(f"{settings.API_ROOT_BASE}curation/history/", CurationHistoryView.as_view(), name="curation-history"),
     path(f"{settings.API_ROOT_BASE}curation/status/", CurationStatusView.as_view(), name="curation-status"),

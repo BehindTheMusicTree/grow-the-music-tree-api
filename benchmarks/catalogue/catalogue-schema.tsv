@@ -240,6 +240,7 @@ grow_genre_edition|published_on|timestamp with time zone|NO
 grow_genre_edition|changeset_id|uuid|NO
 grow_genre_edition|content_id|character varying|NO
 grow_genre_edition|region_edition_id|integer|NO
+grow_genre_edition|licenses|jsonb|NO
 grow_genre_essential_songs|id|bigint|NO
 grow_genre_essential_songs|genre_id|uuid|NO
 grow_genre_essential_songs|song_id|uuid|NO
@@ -384,6 +385,7 @@ grow_region_edition|rules_version|character varying|NO
 grow_region_edition|published_on|timestamp with time zone|NO
 grow_region_edition|changeset_id|uuid|NO
 grow_region_edition|content_id|character varying|NO
+grow_region_edition|licenses|jsonb|NO
 grow_region_map_file|sha256|character varying|NO
 grow_region_map_file|body|bytea|NO
 grow_region_map_file|size|integer|NO

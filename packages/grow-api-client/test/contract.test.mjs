@@ -9,6 +9,7 @@ import {
   zHistoryAction,
   zRegionMapGenresResponse,
   zRegionMapIndexResponse,
+  zV1ReferenceEditionsExportRetrieveResponse,
   zV1PipelineImportsUnresolvedGenreTagsCreateResponse,
   zV1CurationExportRetrieveResponse,
   zV1GenealogyRetrieveResponse,
@@ -127,6 +128,23 @@ test("the alias report returns either an empty body or an import run", () => {
   const run = { kind: "unresolved_genre_tags", importedOn: "2026-11-28T00:00:00Z", count: 1, skippedCount: null };
   assert.deepEqual(schema.parse(run), run);
   for (const value of [42, null, {}]) assert.equal(schema.safeParse(value).success, false);
+});
+
+test("a reference edition export keeps the fields of its object values", () => {
+  const edition = {
+    schemaVersion: 1,
+    environment: "staging",
+    kind: "region",
+    number: 1,
+    sha256: "a".repeat(64),
+    rulesVersion: "r1",
+    publishedOn: "2026-12-26T10:00:00Z",
+    changeset: "0199d2a4-7b1e-7000-8000-000000000001",
+    regionEdition: null,
+    licenses: [],
+    content: { fake_place: { Q1: { status: "retired", replacedBy: "Q2", name: "Évry" } } },
+  };
+  assert.deepEqual(zV1ReferenceEditionsExportRetrieveResponse.parse(edition), edition);
 });
 
 test("no generated schema parses an integer as a bigint", () => {

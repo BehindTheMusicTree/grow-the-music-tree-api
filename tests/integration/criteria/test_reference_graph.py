@@ -1573,7 +1573,7 @@ def _assert_refused_atomically(case, match, decision=None):
 
 
 def _stored_overview_parent(item_id, overview_id, reason):
-    """A genre -> overview assert from before #622: `bulk_create` skips the manager, which now refuses it."""
+    """A stored assert under an overview: `bulk_create` skips the manager, which now refuses new ones."""
     GenreEdgeRule.objects.bulk_create(
         [
             GenreEdgeRule(
@@ -1599,9 +1599,7 @@ def test_overview_replacement_refused_when_an_incident_edge_appears_after_the_ex
             reason="test",
         )
         # A declared addition needs a placement: its parent edge keeps the export valid.
-        GenreEdgeRule.objects.create(
-            relation="classification", item_id=SOURCE, target_item_id=TARGET, action="assert", reason="test"
-        )
+        _stored_overview_parent(SOURCE, TARGET, "test")
 
     case = _replacement_case(payload, before)
     # An overview is only ever a classification end, so the edge that appears after the export is a classification.
@@ -1824,9 +1822,7 @@ def test_overview_transfer_moves_a_nested_overview_onto_its_target(target_is_sto
             values={"decision_id": f"o-{item_id}", "decision_source": "gold", "overview_type": "current"},
             reason="test",
         )
-    GenreEdgeRule.objects.create(
-        relation="classification", item_id=source, target_item_id=parent, action="assert", reason="test"
-    )
+    _stored_overview_parent(source, parent, "test")
     if target_is_stored_genre:
         CurationEntry.objects.create(
             list_name="global_roots",
@@ -1853,9 +1849,7 @@ def test_overview_transfer_refuses_an_edge_the_rule_set_rejects():
             reason="test",
         )
     for item_id, parent_id in ((other, source), (target, other)):
-        GenreEdgeRule.objects.create(
-            relation="classification", item_id=item_id, target_item_id=parent_id, action="assert", reason="test"
-        )
+        _stored_overview_parent(item_id, parent_id, "test")
 
     with pytest.raises(GraphValidationError, match=f"{source} -> {target} refused: "), transaction.atomic():
         apply_overview_transfers({source: target}, {target: "Music of Reggae"})

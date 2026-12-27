@@ -71,7 +71,7 @@ BACKWARDS = [
 
 
 class Migration(migrations.Migration):
-    dependencies = [("grow", "0236_source_differences")]
+    dependencies = [("grow", "0237_reference_edition_licenses")]
 
     operations = [
         migrations.CreateModel(

@@ -19,6 +19,12 @@ GENRE = "fake_genre"
 Q1 = {"status": "active", "end": 1919}
 Q2 = {"status": "active", "end": None}
 G1 = {"status": "active", "places": ["Q1"]}
+REGION_LICENSES = [
+    {"credit": "Fake places", "license": "CC0-1.0", "licenseUrl": None, "sourceUrl": None, "citation": None}
+]
+GENRE_LICENSES = [
+    {"credit": "Fake genres", "license": "CC0-1.0", "licenseUrl": None, "sourceUrl": None, "citation": None}
+]
 
 
 def validate_genres(reference):
@@ -60,6 +66,7 @@ def make_domains(*, project=None, needs_gate=False):
 def register(monkeypatch, **kwargs):
     monkeypatch.setattr(domains, "DOMAINS", make_domains(**kwargs))
     monkeypatch.setattr(domains, "RULES_VERSIONS", {EditionKind.REGION: "r1", EditionKind.GENRE: "g1"})
+    monkeypatch.setattr(domains, "LICENSES", {EditionKind.REGION: REGION_LICENSES, EditionKind.GENRE: GENRE_LICENSES})
 
 
 def _stored(value):
@@ -77,9 +84,16 @@ def seed(*, places="grow", genres="grow", region=None, genre=None):
     genre = genre if genre is not None else {GENRE: {"g1": G1}}
     first = Changeset.objects.create(reason="seed", origin="import", status="published")
     second = Changeset.objects.create(reason="seed", origin="import", status="published")
-    r12 = RegionEdition.objects.create(number=12, changeset=first, content=_stored(region), rules_version="r1")
+    r12 = RegionEdition.objects.create(
+        number=12, changeset=first, content=_stored(region), rules_version="r1", licenses=REGION_LICENSES
+    )
     g58 = GenreEdition.objects.create(
-        number=58, changeset=second, content=_stored(genre), region_edition=r12, rules_version="g1"
+        number=58,
+        changeset=second,
+        content=_stored(genre),
+        region_edition=r12,
+        rules_version="g1",
+        licenses=GENRE_LICENSES,
     )
     ReferenceState.objects.update_or_create(pk=1, defaults={"current_region": r12, "current_genre": g58})
     return r12, g58
