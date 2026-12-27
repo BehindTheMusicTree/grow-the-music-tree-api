@@ -85,3 +85,14 @@ def test_genre_tree_sums_views_once_for_all_genres(genres):
         plan = "\n".join(row[0] for row in cursor.fetchall())
     assert "InitPlan" in plan
     assert "SubPlan" not in plan
+
+
+def test_region_lexicon_rolls_up_views(genres):
+    _weigh(genres, left=10, shared=5)
+    item_ids = set(
+        Genre.objects.filter(pk__in=[genres["root"].pk, genres["right"].pk]).values_list("genre_graph_id", flat=True)
+    )
+
+    rows = Genre.objects.region_lexicon(item_ids, {})
+
+    assert {row["uuid"]: row["views_count"] for row in rows} == {genres["root"].pk: 15, genres["right"].pk: 5}
