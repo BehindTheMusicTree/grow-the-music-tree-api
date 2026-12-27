@@ -16,7 +16,7 @@ from grow.genre_graph.selection import (
     selected_node_ids,
 )
 from grow.genre_graph.service import DATASET_KEY
-from grow.genre_music.views import genre_views_count
+from grow.genre_music.views import bulk_genre_views_count
 from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable, projected_selection_counts
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
@@ -229,7 +229,7 @@ def grouped_rollup(exact_counts):
 def genre_tree(revision):
     genres = Genre.objects.filter(is_excluded=False).exclude(graph_node__is_active=False)
     rows = (
-        genres.annotate(views_count=genre_views_count())
+        genres.annotate(views_count=bulk_genre_views_count())
         .order_by("pk")
         .values(
             "uuid",
