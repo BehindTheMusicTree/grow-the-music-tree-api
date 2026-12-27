@@ -136,6 +136,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- The Grow migrations are squashed into a two-migration baseline with the same schema and seeded data, so a new installation migrates much faster (#1010). `migrate` refuses a database that applied only part of the earlier chain: finish it with the previous version first (README "Prod data locally"). The tests of the replaced data transitions are removed.
 - Guidance and shared-kit metadata now name grow as the only consumer of the kits.
 - The scene-split rule comes from `the-music-tree-genre-graph` 0.18.0 instead of a copy in genre-kit (genre-kit pins `~=0.18.0`). Graph imports and restores refuse a scene split missing one of its scenes, and a graph merge keeps the target's scene (or takes the source's when it has none), refusing two different scenes. Curation error messages are unchanged (#1004).
 - The seven `UPDATE OF user_id` triggers left on the kit track and playlist tables are kept and documented as kit-only private scoping, with tests that inventory them (BehindTheMusicTree/grow-the-music-tree-api#907). No behaviour change.

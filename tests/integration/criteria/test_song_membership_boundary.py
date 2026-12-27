@@ -231,49 +231,6 @@ def test_scoped_attribution_delete_still_refreshes_songs():
     assert Song.objects.get(pk=song.pk).membership_genre_id is None
 
 
-@pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
-def test_song_genre_trigger_migration_reverses_to_the_boundary_bodies():
-    migration = import_module("grow.migrations.0191_song_genre_trigger_empty_scope")
-    name = "grow_song_genre_genregraphnode_update"
-
-    def definition():
-        with connection.cursor() as cursor:
-            cursor.execute(f"SELECT pg_get_functiondef('{name}'::regproc)")
-            return cursor.fetchone()[0]
-
-    fixed = definition()
-    assert "IF NOT EXISTS" in fixed
-    editor = connection.schema_editor()
-    migration.backward(apps, editor)
-    legacy = definition()
-    assert "IF NOT EXISTS" not in legacy
-    boundary = import_module("grow.migrations.0140_song_membership_boundary")
-    with connection.cursor() as cursor:
-        cursor.execute(f"DROP FUNCTION {name}() CASCADE")
-        for statement in boundary.postgres_statements():
-            if f"CREATE FUNCTION {name}()" in statement:
-                cursor.execute(statement)
-    assert definition() == legacy
-    migration.forward(apps, editor)
-    assert definition() == fixed
-
-
-@pytest.mark.skipif(connection.vendor != "postgresql", reason="Statement triggers are PostgreSQL only")
-def test_drop_legacy_song_genre_refuses_legacy_genres_without_a_dataset():
-    migration = import_module("grow.migrations.0199_drop_legacy_song_genre")
-    factory = ModelFixtureFactory(None)
-    genre = factory.create_genre("Legacy")
-    song = factory.create_song("Song", None)
-    # Legacy-state setup: the materialised membership without a dataset. Only maintenance writes may set it (the
-    # guard in migration 0140 refuses it otherwise), so the merge's transaction-local maintenance switch is used.
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT set_config('grow.membership_maintenance', 'on', true)")
-    Song.objects.filter(pk=song.pk).update(membership_genre=genre)
-
-    with pytest.raises(RuntimeError, match="Import the reference graph"):
-        migration.forward(apps, connection.schema_editor())
-
-
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_raw_assignments_leave_a_single_attribution():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})

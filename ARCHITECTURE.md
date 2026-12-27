@@ -23,7 +23,7 @@ Two internal packages sit underneath `grow`. They are vendored in this repo's uv
 | `grow/serializer/model/<model>/{input,output}/` | Per-model serializers. |
 | `grow/filtering/` | django-filter `FilterSet` subclasses and custom filter field classes. |
 | `grow/authentication/` | `ApiKeyAuthentication.py` — the single-key auth backend. |
-| `grow/migrations/` | Standard Django migrations; `0006`–`0011` document the genre-kit extraction (moving `Track`/`Playlist`/`TrackPlaylistRel` ownership into the kit); `0003` creates a transient system user that `0024` removes after moving its rows to `user IS NULL`; `0013`/`0019` create and later delete the now-removed prototype user. |
+| `grow/migrations/` | Django migrations. The history up to the baseline is squashed into `0001_baseline_core` (artists, albums, criteria, which the genre-kit migrations need) and `0002_baseline_catalogue` (everything else, plus the frozen SQL and seed rows in `_baseline_*`). `grow/management/commands/migrate.py` refuses a database holding only part of the replaced history. |
 
 Known cleanup item, not fixed here: `grow/serializer/model/uploaded_track/`, `grow/filtering/set/uploaded_track/`, and `grow/view/viewset/model/uploaded_track/` still exist as empty directories (only stale `.pyc` cache remnants inside, no `.py` source) — leftover from the `UploadedTrack` model's removal. Safe to `git clean`/delete; not part of live structure.
 

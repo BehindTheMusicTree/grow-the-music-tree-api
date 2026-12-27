@@ -1,5 +1,4 @@
 import re
-from importlib import import_module
 from unittest.mock import patch
 
 from django.contrib.contenttypes.models import ContentType
@@ -17,9 +16,16 @@ from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_graph_from_parents, link_extra_parents
 
 TRACKED_TABLES = {
-    *import_module("grow.migrations.0177_graph_dataset_tree_version").TRACKED_TABLES,
-    import_module("grow.migrations.0178_genre_classification_parent").TABLE,
-    import_module("grow.migrations.0229_genre_classification_edge_types").TABLE,
+    "grow_criteria",
+    "grow_criteria_playlist",
+    "grow_genre",
+    "grow_genre_classification_parent",
+    "grow_genre_classification_root",
+    "the_music_tree_genre_kit_criteriatype",
+    "the_music_tree_genre_kit_genregraphdataset",
+    "the_music_tree_genre_kit_genregraphnode",
+    "the_music_tree_genre_kit_playlist",
+    "the_music_tree_genre_kit_track_playlist_rel",
 }
 TREE_PATH = reverse("genre-playlist-list") + "tree/"
 LIST_ONLY_CRITERIA_FIELDS = ("summary", "classificationParents", "classificationRoot")
