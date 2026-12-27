@@ -108,7 +108,6 @@ test("the region map lexicon keys genres by itemId only", () => {
     uuid: "52f36b7f-321c-430d-add9-8ee961d0f817",
     name: "Music of the region",
     treeName: "regional",
-    genrePlaylistUuid: null,
     isUmbrella: false,
     viewsCount: 0,
   }];

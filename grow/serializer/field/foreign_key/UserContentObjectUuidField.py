@@ -12,19 +12,7 @@ from grow.model.song.Song import Song
 
 @extend_schema_field(OpenApiTypes.UUID)
 class PrivateContentUuidField(PrivateUuidField):
-    """
-    Special case of PrivateUuidField that allows references to either Playlists or Tracks.
-    Used when a field can accept either type of content.
-
-    This field is used when:
-    1. The UUID could point to either a Playlist or Track
-    2. Both model types are treated as valid options
-    3. The referenced object must belong to the current user
-
-    Example:
-        class PlaySerializer(serializers.ModelSerializer):
-            content = PrivateContentUuidField()  # Can reference either model type
-    """
+    """A PrivateUuidField resolving the UUID of the played content, which is a Song."""
 
     default_error_messages = {
         "invalid": "Invalid UUID format.",

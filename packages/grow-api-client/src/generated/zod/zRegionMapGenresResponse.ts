@@ -10,7 +10,6 @@ export const zRegionMapGenresResponse = z.array(z.object({
     uuid: z.uuid(),
     name: z.string(),
     treeName: z.string(),
-    genrePlaylistUuid: z.uuid().nullable(),
     isUmbrella: z.boolean(),
     viewsCount: z.int()
 }));

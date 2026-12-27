@@ -43,6 +43,15 @@ from grow.model.song.SongGenreUndo import SongGenreUndo
 from grow.model.song_search.SongSearch import SongSearch
 from grow.model.song_search.SongSearchState import SongSearchState
 from grow.model.user.UserProfile import UserProfile
+from grow.reference.models import (
+    Changeset,
+    GenreEdition,
+    ReferenceContent,
+    ReferenceOwnership,
+    ReferenceState,
+    RegionEdition,
+    Revision,
+)
 from grow.region_map.bulk_import.RegionMapFileStaging import RegionMapFileStaging
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
@@ -62,6 +71,7 @@ __all__ = [
     "ArtistSongState",
     "BulkImportDeletion",
     "BulkImportRun",
+    "Changeset",
     "Criteria",
     "CurationEntry",
     "CurationExport",
@@ -71,6 +81,7 @@ __all__ = [
     "Genre",
     "GenreCatalogueCount",
     "GenreEdgeRule",
+    "GenreEdition",
     "GenreEssentialSong",
     "GenreGraphImport",
     "GenreGraphImportPayload",
@@ -87,10 +98,15 @@ __all__ = [
     "ImportRun",
     "PipelineRunRequest",
     "Play",
+    "ReferenceContent",
+    "ReferenceOwnership",
+    "ReferenceState",
+    "RegionEdition",
     "RegionMapFile",
     "RegionMapFileStaging",
     "RegionMapPlace",
     "RegionMapSnapshot",
+    "Revision",
     "Song",
     "SongAssignmentStaging",
     "SongGenreUndo",

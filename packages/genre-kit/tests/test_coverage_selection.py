@@ -1,13 +1,8 @@
 import pytest
 from django.contrib.auth import get_user_model
-from django.db.models import IntegerField, Value
 from rest_framework.exceptions import ValidationError
-from the_music_tree_genre_kit.serializer.model.criteria.playlist.output.summary import (
-    CriteriaCoverageCountsSerializer,
-    build_criteria_playlist_summary_serializer,
-)
 
-from tests.fixture_app.models import Criteria, CriteriaPlaylist, Track
+from tests.fixture_app.models import Criteria, Track
 from the_music_tree_genre_kit.criteria.selection.counts import CriteriaCoverageCounts
 from the_music_tree_genre_kit.criteria.selection.coverage import (
     CriteriaCoverage,
@@ -79,31 +74,3 @@ def test_selection_uses_parent_closure_and_preserves_population():
 def test_invalid_count_projection(exact, inclusive):
     with pytest.raises(ValueError, match="Coverage counts must be"):
         CriteriaCoverageCounts(exact, inclusive)
-
-
-def test_count_projection_serializer():
-    counts = CriteriaCoverageCounts(0, 3)
-    assert CriteriaCoverageCountsSerializer(counts).data == {
-        "genre_only_tracks_count": 0,
-        "genre_and_subgenres_tracks_count": 3,
-    }
-
-
-@pytest.mark.django_db
-def test_summary_uses_prepared_counts_and_eager_loads(django_assert_num_queries):
-    user = get_user_model().objects.create(username="owner")
-    kind = CriteriaType.objects.create(label="genre")
-    criteria = make_criteria(user, kind, "root")
-    CriteriaPlaylist.objects.create(user=user, type=kind, criteria=criteria)
-    serializer = build_criteria_playlist_summary_serializer(CriteriaPlaylist)
-    queryset = CriteriaPlaylist.objects.annotate(
-        genre_only_tracks_count=Value(0, output_field=IntegerField()),
-        genre_and_subgenres_tracks_count=Value(2, output_field=IntegerField()),
-    )
-    with django_assert_num_queries(1):
-        data = serializer(serializer.setup_queryset(queryset), many=True).data
-    assert data[0]["name"] == "root"
-    assert data[0]["genre_only_tracks_count"] == 0
-    assert data[0]["genre_and_subgenres_tracks_count"] == 2
-    with pytest.raises(AttributeError):
-        serializer(CriteriaPlaylist.objects.first()).data

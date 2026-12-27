@@ -14,11 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- Reference engine `grow/reference/`: a changeset publishes the complete, immutable region and genre editions in one transaction, with per-object conflict detection, revert, and a per-domain owner (`pipeline` or `grow`); tables of migration `0235`, protected by triggers. No object type is registered yet, so nothing is publishable and no public behavior changes (#1026).
 - Curation entry responses expose `pendingGenreCreation`, true for a declared genre no import has created yet, so a client offers its cancellation only then (#1001).
 - Genre and genre playlist responses expose typed `classificationParents` and the unique `classificationRoot`; search also exposes this root. The genre tree (`genres/tree/`) adds `edges[].type` and `nodes[].classificationRootId`; `genre-playlists/tree/` is unchanged. Existing display hierarchy fields remain available but are deprecated. Migrations `0229`–`0230` backfill the projections from the published graph (#895).
 
 ### Breaking
 
+- The `entity_kind` of the `entity_additions` and `entity_period_splits` curation lists is `subdivision` instead of `admin_unit`, which is now refused; migration `0233` renames the existing entries and reverses (#1009). The pipelines must pin the matching contracts version before their next curation ingest.
+- A genre can no longer be classified under an overview by hand: `POST`/`PATCH /v1/curation/edges/` answer 400 on `targetItemId` for a `classification` `assert` from a genre to an overview, and `import_curation_csvs` refuses one too. Anchor the genre on its place in `place_anchorings` instead. Stored rows stay exported and deletable, and can be switched to `prohibit` or retargeted to a genre; editing only their `reason` is refused. A Wikidata redirect that would move a genre's parent onto an overview becomes a `redirect_conflict` review item (#622).
 - `hasNameConflict` leaves `GenreSimple` in `openapi.yaml` and the API client (BehindTheMusicTree/grow-the-music-tree-api#885): nothing sets the flag since the tree import was removed. Responses still send it until clients have dropped it; the field and the name conflict review are removed next. Skips the deprecation release: 19.0.0 is already a major.
 - `POST /v1/genres/{uuid}/alias-of/` and `GET /v1/genres/{uuid}/alias-of/preview/` are removed (BehindTheMusicTree/grow-the-music-tree-api#945): every graph genre now carries a `wikidataId`, so no genre qualifies. Merge a genre with a `genre_merges` curation entry, which applies at the next import. The `genre_alias` list and its data are unchanged. Skips the deprecation release: 19.0.0 is already a major.
 - The graph import sets a genre's `wikidataId` to its graph identity, so it can be a `LOCAL:` key, not only a Wikidata QID (BehindTheMusicTree/grow-the-music-tree-api#945): link to Wikidata only when it starts with `Q`. Admin placements, renames and side changes of `LOCAL:` graph genres are now recorded as curation rules, so reparenting a regional one answers 400; their summary, essential songs and exclusion still only lock the row. Songs can now be assigned to a `LOCAL:` genre, except an overview. Migration `0225` widens the column to 255 characters and fills bound genres.
@@ -64,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Improved
 
+- `GET library/songs/selection/` reads each song's genre from `membership_genre` instead of prefetching its attributions, so a page reads fewer database pages on a first read. Responses are unchanged, covered by a test (#1034).
 - The unit tests of the staging measurement tool (`benchmarks/staging_plans/tests`) now run in the `pytest / check` CI job, so a change to the API thresholds or helpers it uses that breaks it is caught there. They never contact staging.
 - The first read of playable songs on a genre with few of them (`GET library/songs/selection/` with `playable=true` or `playable_first=true`, default order) no longer reads most of the genre from disk: up to 5,000 playable songs, the page reads its ids from the playable index. Responses and cursors are unchanged (#1014).
 - The `pytest / check` CI job is about 40% shorter: tests are sent to workers one at a time, the throwaway test databases skip disk syncs, and `test_seed.py` imports the whole curation seed less often (#997).
@@ -79,6 +83,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Song search no longer times out on rare or misspelled words and on `playable=true` searches: the word tier reads the best ranked matches through a partial index before choosing how to read the rest, and playability is probed only for the songs about to be returned. Migration `0234` builds two partial indexes on `grow_song_search` concurrently (#655).
 - Song searches (`GET /v1/library/songs/search/`) for common titles and title starts no longer time out with 503 `query_timeout` (#655): each match tier runs only while the earlier ones have not filled `limit`, with unchanged results. Migration `0232` replaces the title index with one ordered by rank and sets autovacuum thresholds on the search table; `rebuild_song_search` keeps them.
 - The genreless song selection (`GET /v1/library/songs/selection/?genre=genreless`) no longer answers 503 on a large catalogue: it reads each song's genre column instead of excluding every attributed song with `NOT IN`, and its total comes from the count projection (#995).
 - Docker images no longer include the developer worktrees and agent scratch files (`.worktrees/`, `.agent-tmp/`), which made local builds run out of disk (#988).

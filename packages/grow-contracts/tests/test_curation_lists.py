@@ -55,7 +55,7 @@ def test_entity_period_splits_is_keyed_by_qid_and_start_year() -> None:
     assert spec.key == ("wikidata_id", "start_year")
     assert spec.columns == ("wikidata_id", "start_year", "end_year", "entity_kind", "reason")
     assert COLUMN_CHOICES["entity_period_splits"] == {
-        "entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")
+        "entity_kind": ("cultural_region", "macro_region", "city", "subdivision", "country")
     }
 
 

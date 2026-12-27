@@ -25,7 +25,7 @@ DROPPED_OWNER_TABLES = (
     "grow_import_attempt",
 )
 KIT_TABLES = ("the_music_tree_genre_kit_track",)
-# Dropped by grow 0234 and genre-kit 0035.
+# Dropped by grow 0237 and genre-kit 0035.
 RETIRED_KIT_TABLES = ("the_music_tree_genre_kit_playlist", "the_music_tree_genre_kit_track_playlist_rel")
 CONSTRAINTS = {f"{table}_no_catalogue_owner": True for table in KIT_TABLES}
 PRE_RETIREMENT_CONSTRAINTS = {f"{table}_no_catalogue_owner": True for table in KIT_TABLES + RETIRED_KIT_TABLES}

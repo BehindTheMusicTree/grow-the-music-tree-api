@@ -45,7 +45,7 @@ def _remap_edges(remaps: list[dict[str, Any]], review: list[dict[str, Any]]) -> 
         changes = {edge_field(r["column"]): r["to"] for r in applied}
         try:
             with transaction.atomic():
-                GenreEdgeRule.objects.update_instance(rule, actor=None, **changes)
+                GenreEdgeRule.objects.update_instance(rule, actor=None, keep_overview_placement=True, **changes)
         except ValidationError, InvalidRow:
             review += [
                 {

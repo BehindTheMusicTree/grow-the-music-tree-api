@@ -1,4 +1,4 @@
-"""A database stopped before the irreversible playlist retirement (grow 0234), for tests that rewind migrations."""
+"""A database stopped before the irreversible playlist retirement (grow 0237), for tests that rewind migrations."""
 
 import os
 from contextlib import contextmanager
@@ -7,7 +7,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-LAST_REVERSIBLE = [("grow", "0233_genre_view_weights")]
+LAST_REVERSIBLE = [("grow", "0236_genre_view_weights")]
 
 
 def _targets():

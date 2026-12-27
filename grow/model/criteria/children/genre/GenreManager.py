@@ -894,7 +894,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
     def search(self, query: str, limit: int, tree_name: str | None = None) -> list[dict[str, Any]]:
         """Canonical genres of both trees (or of `tree_name`) whose folded name trigram-matches `query`, best first:
-        exact, then prefix, then fuzzy, ties broken by similarity then playlist views. One indexed query, no
+        exact, then prefix, then fuzzy, ties broken by similarity then genre views. One indexed query, no
         hydration. Genres under an unaccepted root are left out, like they are from the tree page."""
         # The projections import the genre model, which builds on this manager.
         from grow.genre_graph.parents import build_links, root_rows

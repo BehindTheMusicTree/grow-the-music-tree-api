@@ -9,6 +9,12 @@ def lock_catalogue_sources(*, using: str = "default") -> None:
 
     Canonical lock order for every writer, so no two can deadlock: this source gate, then the genre dataset row
     (`FOR UPDATE`), then the curation write lock (`lock_writes`), then track rows. Network calls happen before the gate.
+
+    A reference publication (`grow.reference.service.publish`) extends it: its changeset row (`FOR UPDATE`, taken only
+    by `grow/reference/`), then this gate if a touched domain needs it, then the `ReferenceState` row, then the locks
+    its projections take, in the order above. Never take this gate while holding `ReferenceState`: a region publication
+    goes without it, so that it does not wait for a titles merge. Any change of `ReferenceOwnership` must lock
+    `ReferenceState`.
     """
     with connections[using].cursor() as cursor:
         cursor.execute("SHOW transaction_isolation")

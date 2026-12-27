@@ -19,7 +19,7 @@ from the_music_tree_grow_contracts.curation_lists import (
 from grow.curation.edges import edge_rules
 from grow.curation.essential_songs import LIST_NAME as ESSENTIAL_SONGS_LIST
 from grow.curation.export_snapshot import curation_export_body
-from grow.curation.rows import KEY_SEPARATOR
+from grow.curation.rows import KEY_SEPARATOR, InvalidRow
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationExport import CurationExport
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
@@ -166,12 +166,21 @@ def _move_edges(source: str, target: str, actor: Any) -> None:
                 )
             GenreEdgeRule.objects.delete_instance(rule, actor=actor)
             continue
+        refused = f"Overview replacement {source} -> {target} refused"
         try:
-            GenreEdgeRule.objects.update_instance(rule, actor=actor, item_id=item_id, target_item_id=target_item_id)
+            GenreEdgeRule.objects.update_instance(
+                rule,
+                actor=actor,
+                keep_overview_placement=True,
+                # The import's graph, not yet stored, is what makes the target an overview.
+                known_overviews=frozenset({target}),
+                item_id=item_id,
+                target_item_id=target_item_id,
+            )
         except ValidationError as error:
-            raise GraphValidationError(
-                f"Overview replacement {source} -> {target} refused: {'; '.join(error.messages)}"
-            ) from error
+            raise GraphValidationError(f"{refused}: {'; '.join(error.messages)}") from error
+        except InvalidRow as error:
+            raise GraphValidationError(f"{refused}: {'; '.join(error.errors.values())}") from error
 
 
 def _refuse_broken_rule_set(touched: set[str], sources: set[str]) -> None:

@@ -4,7 +4,6 @@ import * as z from 'zod';
 
 import { zGrowResponseCriteriaAscendant } from './zGrowResponseCriteriaAscendant.js';
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
-import { zGrowResponseCriteriaPlaylistMinimum } from './zGrowResponseCriteriaPlaylistMinimum.js';
 import { zGrowResponseCriteriaRoot } from './zGrowResponseCriteriaRoot.js';
 import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
@@ -35,7 +34,6 @@ export const zGrowResponseCriteriaDetailed = z.object({
     ascendants: z.array(zGrowResponseCriteriaAscendant).readonly(),
     root: zGrowResponseCriteriaRoot,
     children: z.array(zGrowResponseCriteriaMinimum),
-    criteriaPlaylist: zGrowResponseCriteriaPlaylistMinimum,
     tracksCount: z.int(),
     side: z.union([
         zGrowResponseCriteriaSide,
