@@ -15,6 +15,8 @@ export const zRegionMapGraph = z.object({
     minYear: z.int(),
     maxYear: z.int(),
     tileset: z.string().regex(/^[0-9a-f]{64}$/),
+    historicalTileset: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    historicalAttribution: z.string().min(1).optional(),
     genreHomes: z.record(z.string(), z.array(z.string().min(1)).min(1)),
     regions: z.array(zRegionMapGraphRegion).min(1)
 });

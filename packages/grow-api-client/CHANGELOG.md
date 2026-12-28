@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add the optional `historicalTileset` and `historicalAttribution` to `RegionMapGraph` and the optional `outlinePeriods` (`[start, end)` year pairs) to `RegionMapGraphRegion`.
 - Add the `/v1/reference/` routes (changesets and editions of the reference) with the `ChangesetDetail`, `ChangesetSummary`, `Edition`, `ReferenceError`, `ReferenceChangeset` and `ReferenceEdition` types. The object values of an export keep the fields of their type.
 - Breaking: remove the `playlists`, `manual-playlists`, `genre-playlists` and `tag-playlists` operations and schemas, `criteriaPlaylist`, `genrePlaylistUuid` and the song `playlists` field. `ArtistGenreCount` replaces `genrePlaylist` with `genre` (`null` without a genre) and drops `tracksCount`, `genreOnlyTracksCount` and `genreAndSubgenresTracksCount`.
 - Breaking for readers of the version 2 region map graph: `RegionMapGraphRegion.kind` adds `district`, and `RegionMapGraphParent.relation` drops `point` (a city takes `political` or `cultural`). A `bbox` of zero width and height is a point drawing, any other box a surface.

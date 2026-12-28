@@ -44,6 +44,12 @@ tradition attaches only to a region of the graph. Shared fixture for the pipelin
 repository (not shipped in the wheel): `tests/fixtures/region_map/transfer_1713.graph.json` (a subdivision belongs to
 country A until 1713, as the region `C@1600`, and to country V from then, as `C@1713`).
 
+A version 2 graph may carry the historical outlines: `historicalTileset` (sha256) and `historicalAttribution` (the credit
+to show with them), given together, and on a region `outlinePeriods`, the years the tileset draws it, as `[start, end)`
+pairs. It needs `historicalTileset`; each pair is non-empty, they are chronological without overlap (they may touch), and
+they stay within the region's `startYear`/`endYear` (null is unbounded). It is independent of `drawingId`, and of
+`periodIds` and `members`.
+
 `curation_export.schema.json` is generated from `curation_lists.py`. After changing a list, regenerate it from the
 repository root:
 
