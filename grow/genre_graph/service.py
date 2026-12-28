@@ -701,8 +701,9 @@ def import_reference_graph(
         target_labels = {target: graph.node(target)["name"] for target in transfers.values()}
         transferred = apply_overview_transfers(transfers, target_labels)
         curated = curated_overview_replacements(retirements, export)
-        transferred.update(move_essential_songs(curated))
-        cleared_sources = {source: active[source] for source in transfers.keys() | curated.keys() if source in active}
+        moved = move_essential_songs(curated)
+        transferred.update(moved.values())
+        cleared_sources = {source: active[source] for source in transfers.keys() | moved.keys() if source in active}
     materialization = SongMaterialization(dataset_key=DATASET_KEY, initial=current is None)
     materialization.capture(retired)
     with membership_maintenance():

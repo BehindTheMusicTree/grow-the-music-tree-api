@@ -168,8 +168,11 @@ def _move_essential_songs(source: str, target: str, actor: Any) -> bool:
     return True
 
 
-def move_essential_songs(transfers: Mapping[str, str], *, actor: Any = None) -> set[str]:
-    return {target for source, target in sorted(transfers.items()) if _move_essential_songs(source, target, actor)}
+def move_essential_songs(transfers: Mapping[str, str], *, actor: Any = None) -> dict[str, str]:
+    """Return the transfers that had entries to move: the songs of any other source must stay on its row."""
+    return {
+        source: target for source, target in sorted(transfers.items()) if _move_essential_songs(source, target, actor)
+    }
 
 
 def _move_edges(source: str, target: str, actor: Any) -> None:

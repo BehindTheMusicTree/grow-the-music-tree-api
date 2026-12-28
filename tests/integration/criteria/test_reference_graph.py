@@ -1898,8 +1898,13 @@ def test_overview_replacement_keeps_the_essential_songs_an_admin_set(payload):
     assert _materialized_essential_songs(SOURCE) == []
 
 
-@pytest.mark.parametrize("action, changed", [("replace", False), ("remove", False), ("replace", True)])
-def test_curated_overview_retirement_only_moves_essential_songs_for_unchanged_replacement(payload, action, changed):
+@pytest.mark.parametrize(
+    "action, changed, unlinked",
+    [("replace", False, False), ("remove", False, False), ("replace", True, False), ("replace", False, True)],
+)
+def test_curated_overview_retirement_only_moves_essential_songs_for_unchanged_replacement(
+    payload, action, changed, unlinked
+):
     a, b, c = (f"00000000-0000-4000-8000-00000000000{suffix}" for suffix in "abc")
     list_name = "synthetic_overview_resolutions"
 
@@ -1912,6 +1917,8 @@ def test_curated_overview_retirement_only_moves_essential_songs_for_unchanged_re
             Genre.objects.update_instance(
                 Genre.objects.get(genre_graph_id=identity), actor=actor, essential_songs=[songs[mbid] for mbid in mbids]
             )
+        if unlinked:
+            CurationEntry.objects.filter(list_name="essential_songs", key__startswith=f"{SOURCE}\t").delete()
         CurationEntry.objects.bulk_create(
             [
                 CurationEntry(
@@ -1938,7 +1945,7 @@ def test_curated_overview_retirement_only_moves_essential_songs_for_unchanged_re
         },
     )
 
-    moved = action == "replace" and not changed
+    moved = action == "replace" and not changed and not unlinked
     expected_target = [(b, 1), (a, 2), (c, 3)] if moved else [(b, 1)]
     assert _materialized_essential_songs(TARGET) == expected_target
     if moved:
@@ -1946,8 +1953,10 @@ def test_curated_overview_retirement_only_moves_essential_songs_for_unchanged_re
     entries = CurationEntry.objects.filter(list_name="essential_songs")
     assert {entry.key: int(entry.values["position"]) for entry in entries} == {
         **{f"{TARGET}\t{mbid}": position for mbid, position in expected_target},
-        **({} if moved else {f"{SOURCE}\t{a}": 1, f"{SOURCE}\t{c}": 2}),
+        **({} if moved or unlinked else {f"{SOURCE}\t{a}": 1, f"{SOURCE}\t{c}": 2}),
     }
+    if unlinked:
+        assert _materialized_essential_songs(SOURCE) == [(a, 1), (c, 2)]
 
 
 def test_admin_essential_songs_on_an_imported_wikidata_genre_write_their_rules(payload):
