@@ -11,6 +11,7 @@ from tests.integration.region_map.test_region_map import _member, _region
 
 PERIODS = "identity_periods"
 PLACES = "identity_places"
+LANGUAGES = "identity_languages"
 FRANCO = "identity:franco@main"
 EXPORT = reverse("curation-export")
 ENDED = "Q33946"
@@ -34,6 +35,10 @@ def _period(period_id: str = FRANCO, **values: str) -> dict:
 
 def _place(place_id: str = COUNTRY, period_id: str = FRANCO) -> dict:
     return {"period_id": period_id, "place_id": place_id, "reason": "testing"}
+
+
+def _language(language_code: str = "fra", period_id: str = FRANCO) -> dict:
+    return {"period_id": period_id, "language_code": language_code, "reason": "testing"}
 
 
 class IdentityTestCase(TestCase):
@@ -155,6 +160,56 @@ class TestIdentityRegistryWrites(IdentityTestCase):
         CurationEntry.objects.create(list_name=PLACES, key=f"{FRANCO}\t{COUNTRY}", values={}, reason="r")
 
         assert self.api_client.get(path=EXPORT).status_code == status.HTTP_409_CONFLICT
+
+
+class TestIdentityLanguageWrites(IdentityTestCase):
+    def test_create_then_exported(self):
+        assert self.api_client.get(path=EXPORT).json()[LANGUAGES] == []
+        assert self._post(PERIODS, _period()).status_code == status.HTTP_201_CREATED
+        assert self._post(LANGUAGES, _language()).status_code == status.HTTP_201_CREATED
+        assert self._post(LANGUAGES, _language("ara")).status_code == status.HTTP_201_CREATED
+        export = self.api_client.get(path=EXPORT).json()
+        assert export[LANGUAGES] == [_language("ara"), _language()]
+        assert export[PLACES] == []
+
+    def test_invalid_language_rows_then_refused(self):
+        self._assert_refused(self._post(LANGUAGES, _language()), "unknown periods")
+        self._post(PERIODS, _period())
+        for code, error in (
+            ("Wol", "Must be a lowercase ISO 639-3 code (wol)"),
+            ("wo", "Must be a lowercase ISO 639-3 code (wol)"),
+            ("fre", "Unknown ISO 639-3 code fre"),
+            ("mis", "Unknown ISO 639-3 code mis"),
+        ):
+            with self.subTest(code=code):
+                response = self._post(LANGUAGES, _language(code))
+                self._assert_refused(response, error)
+                self._assert_refused(response, "'language_code'")
+        response = self._post(LANGUAGES, {**_language(), "reason": " "})
+        self._assert_refused(response, "Required")
+        self._assert_refused(response, "'reason'")
+        assert self._post(LANGUAGES, _language()).status_code == status.HTTP_201_CREATED
+        assert self._post(LANGUAGES, _language()).status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_referenced_period_cannot_be_renamed_or_deleted(self):
+        period = self._post(PERIODS, _period())
+        language = self._post(LANGUAGES, _language())
+        url = self._url(PERIODS, period)
+        renamed = self.api_client.patch(path=url, data={"row": {"period_id": "identity:franco@other"}}, format="json")
+        self._assert_refused(renamed, "unknown periods")
+        self._assert_refused(self.api_client.delete(path=url), "unknown periods")
+        assert self.api_client.delete(path=self._url(LANGUAGES, language)).status_code == status.HTTP_204_NO_CONTENT
+        assert self.api_client.delete(path=url).status_code == status.HTTP_204_NO_CONTENT
+
+    def test_stored_invalid_language_then_export_409(self):
+        assert self._post(PERIODS, _period()).status_code == status.HTTP_201_CREATED
+        for period_id, code in (("identity:unknown@main", "fra"), (FRANCO, "fre")):
+            with self.subTest(period_id=period_id, code=code):
+                stored = CurationEntry.objects.create(
+                    list_name=LANGUAGES, key=f"{period_id}\t{code}", values={}, reason="testing"
+                )
+                assert self.api_client.get(path=EXPORT).status_code == status.HTTP_409_CONFLICT
+                stored.delete()
 
 
 class TestIdentityRegistryRemaps(IdentityTestCase):

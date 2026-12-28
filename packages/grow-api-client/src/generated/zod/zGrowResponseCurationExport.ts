@@ -284,6 +284,11 @@ export const zGrowResponseCurationExport = z.object({
         place_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         reason: z.string().min(1)
     })),
+    identity_languages: z.array(z.object({
+        period_id: z.string().min(1),
+        language_code: z.string().regex(/^(?:[a-z]{3}(?![\s\S]))$/),
+        reason: z.string().min(1)
+    })),
     tradition_link_overrides: z.array(z.object({
         from_wikidata_id: z.string().regex(/^(?:Q[0-9]+)$/),
         to_wikidata_id: z.string().regex(/^(?:Q[0-9]+)$/),
