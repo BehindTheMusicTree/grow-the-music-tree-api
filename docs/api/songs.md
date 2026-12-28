@@ -87,20 +87,21 @@ For existing clients, `global` aliases `restricted`, `all` aliases `extended`, a
 `expressions` plus direct songs. The default is `global` for global genres and `all` for regional genres.
 Regional genres only accept `all` among the legacy values. Contract 4 scopes work for either tree.
 
-#### Genre selection without playlists
+#### Genre selection
 
-Use `GET /v1/genres/tree/` for the published tree. Its `nodes` and `edges` use genre UUIDs;
-`displayParentId` identifies the display parent, while `edges` includes additional direct parents. Display edges do
-not define song coverage. `revision` identifies the published graph, not a cursor or a playlist.
+Use `GET /v1/genres/tree/` for the published tree. Its `nodes` and `edges` use genre UUIDs.
+Each `edges` entry has a `type`: `classification`, `succession`, or `null` for a display-only edge. For graph
+navigation, ignore edges with `type: null`; display edges do not define song coverage. Each node has a
+`classificationRootId`: the UUID of its unique declared root (including itself if declared), or `null` if there
+is no unique root or that root is not in the response. `displayParentId` and `rootId` still describe the legacy
+display hierarchy and are deprecated. `revision` identifies the published graph, not a cursor.
 Each node also carries the genre's stored `side` (`core`, `pop` or `null`), `isUmbrella`, `wikidataId` (an item ID or
-a `LOCAL:` identity, `null` when absent) and `viewsCount`: the genre's global weight, the summed YouTube views of the
-playable songs its genre playlist holds, ancestors' playlists including their descendants' songs, unfiltered by
-artist, country or scope. A genre without a playlist weighs `0`. Until #805 this weight is read from the genre
-playlist counter; its replacement keeps the same value per genre UUID.
+a `LOCAL:` identity, `null` when absent) and `viewsCount`: the genre's global weight, the summed YouTube views of its
+playable songs, descendants included, unfiltered by artist, country or scope.
 
 Use `GET /v1/library/songs/selection/?genre=<uuid>` to browse all catalogue songs in that selection, or add
 `playable=true` for playback. `playable=false` selects songs that are not playable for the viewer. Results are songs,
-not playlist members, and contain neither a playlist UUID nor a position. The genre on a song is its active reference
+and carry no position. The genre on a song is its active reference
 attribution, not the genre used to start the selection. `genre=genreless` selects songs without any active reference
 attribution and rejects explicit `coverage` or `subgenres`. The coverage scopes and defaults above apply to genre UUIDs.
 A song reachable through two parents appears and counts once. An optional `artist=<uuid>` intersects the selection
@@ -117,7 +118,7 @@ for the trusted viewer country. With no trusted country, an attempt is allowed u
 The selection action only supports forward cursor pagination and accepts `true` or `false` for boolean parameters.
 Follow `next` with the same filters and country;
 restart if the selection or graph revision changes. The ordering, `from`, `playable_first`, and `with_total` rules
-below apply. The old catalogue and playlist routes continue to coexist during the migration.
+below apply.
 
 #### Operating the shadow selection counts
 
@@ -127,7 +128,7 @@ projection is built and ready, or while its definition fingerprint differs from 
 or scans the catalogue. Grouped counts with `artist` read that artist's buckets (`grow_artist_selection_count`, migration `0206`) when those are
 ready and current, and otherwise aggregate that artist's songs live; they never return 503. Rollback reverts the reader code
 to the song-table aggregation and leaves the buckets and triggers intact. The counters store direct `grow` node IDs (including unbound nodes), not ancestors or
-playlist memberships. A missing attribution has its own NULL bucket. Known viewers use a default plus a signed
+memberships. A missing attribution has its own NULL bucket. Known viewers use a default plus a signed
 country adjustment; unknown viewers have a separate count. Never interpret an unbuilt projection as zero songs.
 
 The Grow operator runs `manage.py rebuild_genre_selection_counts` with exactly one mode:
@@ -214,7 +215,7 @@ See the songs import runs in the [README](../../README.md#api) and `grow/track/b
 
 The legacy song import protocol resolves a single genre by name or QID. Creating a legacy run returns 400 once the semantic reference graph exists. A worker also checks this condition under the catalogue publication gate before merging a previously staged run. If a graph was activated during the upload, the attempt fails before changing catalogue data. Rejected run creation preserves existing uploads. A legacy run staged before graph activation is rejected at commit without enqueueing a worker or changing catalogue data; a later valid run abandons and cleans up its staging.
 
-Semantic staging is a preview: uploads are accepted, but **commit remains disabled** until catalogue, playlist and search publication share the semantic assignment authority. Do not activate a production graph or change the pipeline uploader on this basis.
+Semantic staging is a preview: uploads are accepted, but **commit remains disabled** until catalogue and search publication share the semantic assignment authority. Do not activate a production graph or change the pipeline uploader on this basis.
 
 Create a semantic run at `POST songs/import-runs/` with `mode`, `graphRevision`, `membershipRevision` and `expectedParts`. Both revisions must be the explicitly reviewed UUIDs from the reference graph API; a stale review returns 409 before abandoning existing uploads. `expectedParts` declares the number of zero-based parts in each stream, for example `{"songs": 2, "assignments": 2}`. A delta also declares `deletions` as 0 or 1; an empty delta explicitly declares all three counts as 0. Full runs require at least one song part.
 

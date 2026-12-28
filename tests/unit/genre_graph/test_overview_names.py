@@ -16,7 +16,7 @@ def test_ambiguous_group_and_curated_escape():
     nodes = [overview(local, name, kind="cultural_region"), {"id": other, "name": name, "isOverview": True}]
     assert resolve_overview_names(nodes, {}) == (
         {local: name, other: name},
-        [NameFinding(name, (local, other), {other: ("nature", "enclosing", "period")})],
+        [NameFinding(name, (local, other), {other: ("nature", "countries", "enclosing", "period")})],
     )
     assert resolve_overview_names(nodes, {other: "Ancient Mesopotamia"}) == (
         {local: name, other: "Ancient Mesopotamia"},
@@ -47,6 +47,48 @@ def test_minimal_symmetric_reversible_and_order_independent():
     nodes.append({"id": "c", "name": "music of Georgia (country)", "isOverview": False})
     assert resolve_overview_names(nodes, {}) == (
         {"a": "music of Georgia (Caucasus)", "b": "Music  of \N{FULLWIDTH LATIN CAPITAL LETTER G}eorgia (US)"},
+        [],
+    )
+
+
+BASQUE = "music of Basque Country"
+SPAIN = {"id": "Q29", "name": "Spain"}
+FRANCE = {"id": "Q142", "name": "France"}
+
+
+def basque(identity, countries=None, **place):
+    if countries is not None:
+        place["countries"] = list(countries)
+    return overview(identity, BASQUE, kind="cultural_region", **place)
+
+
+def test_countries_tell_homonyms_apart_whatever_the_order():
+    south = {"name": "Southern Basque Country"}
+    for countries in permutations([SPAIN, FRANCE]):
+        nodes = [basque("Q3995", [SPAIN], enclosing=south), basque("Q47588", countries)]
+        for order in permutations(nodes):
+            assert resolve_overview_names(order, {}) == (
+                {"Q3995": f"{BASQUE} (Spain)", "Q47588": f"{BASQUE} (France, Spain)"},
+                [],
+            )
+
+
+@pytest.mark.parametrize(
+    "countries",
+    [
+        [SPAIN],
+        None,
+        [SPAIN, FRANCE, {"id": "Q228", "name": "Andorra"}, {"id": "Q45", "name": "Portugal"}],
+    ],
+    ids=["same", "missing", "too_many"],
+)
+def test_enclosing_place_is_used_when_countries_do_not_distinguish(countries):
+    nodes = [
+        basque("Q3995", [SPAIN], enclosing={"name": "South"}),
+        basque("Q47588", countries, enclosing={"name": "North"}),
+    ]
+    assert resolve_overview_names(nodes, {}) == (
+        {"Q3995": f"{BASQUE} (South)", "Q47588": f"{BASQUE} (North)"},
         [],
     )
 

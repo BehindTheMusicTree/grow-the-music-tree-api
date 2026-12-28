@@ -2,11 +2,14 @@
 
 import * as z from 'zod';
 
+import { zClassificationParent } from './zClassificationParent.js';
 import { zCriteriaAscendant } from './zCriteriaAscendant.js';
+import { zCriteriaMinimum } from './zCriteriaMinimum.js';
 import { zCriteriaRoot } from './zCriteriaRoot.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
 import { zGenreAncestorEdge } from './zGenreAncestorEdge.js';
-import { zGenreCataloguePlaylist } from './zGenreCataloguePlaylist.js';
+import { zGenreLocation } from './zGenreLocation.js';
+import { zGenreRegion } from './zGenreRegion.js';
 import { zGenreRelative } from './zGenreRelative.js';
 import { zGenreTreeCatalogue } from './zGenreTreeCatalogue.js';
 import { zNullEnum } from './zNullEnum.js';
@@ -26,7 +29,6 @@ export const zGenreDetailed = z.object({
     ascendants: z.array(zCriteriaAscendant).readonly(),
     root: zCriteriaRoot,
     children: z.array(zGenreRelative).readonly(),
-    criteriaPlaylist: zGenreCataloguePlaylist.readonly(),
     tracksCount: z.int().readonly(),
     side: z.union([
         zCriteriaSide,
@@ -35,7 +37,11 @@ export const zGenreDetailed = z.object({
     essentialSongs: z.array(zTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
+    classificationParents: z.array(zClassificationParent).readonly(),
+    classificationRoot: zCriteriaMinimum.nullable(),
     isOverview: z.boolean().readonly(),
     ancestorEdges: z.array(zGenreAncestorEdge).readonly(),
+    locations: z.array(zGenreLocation).readonly(),
+    regions: z.array(zGenreRegion).readonly(),
     catalogue: zGenreTreeCatalogue.readonly()
 });

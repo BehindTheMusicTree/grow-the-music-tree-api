@@ -17,8 +17,7 @@ class GenreScopedCountsSerializer(serializers.Serializer):
     genre_and_subgenres_tracks_count = GenreCountsByScopeSerializer()
 
 
-class ArtistGenreCountSerializer(GenreScopedCountsSerializer):
-    genre_playlist = serializers.UUIDField()
+class ArtistGenreCountSerializer(serializers.Serializer):
+    genre = serializers.UUIDField(allow_null=True, help_text="Null for the artist's songs without a genre.")
     songs_count = serializers.IntegerField(help_text="The artist's catalogue songs in the genre and its subgenres.")
-    tracks_count = serializers.IntegerField(help_text="The artist's tracks in the genre playlist.")
     catalogue = GenreScopedCountsSerializer()

@@ -23,7 +23,6 @@ def serialize_lexicon(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
             "uuid": str(row["uuid"]),
             "name": row["name"],
             "treeName": row["tree_name"],
-            "genrePlaylistUuid": str(row["genre_playlist_uuid"]) if row["genre_playlist_uuid"] else None,
             "isUmbrella": row["is_umbrella"],
             "viewsCount": row["views_count"],
         }

@@ -1,35 +1,64 @@
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections import Counter
+from collections.abc import Callable, Iterable
+from functools import partial
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.postgres.expressions import ArraySubquery
 from django.contrib.postgres.search import TrigramWordSimilarity
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
-from django.db.models import CharField, Count, Exists, F, OuterRef, Q, QuerySet
-from django.db.models.functions import Coalesce
+from django.db.models import CharField, Count, Exists, F, OuterRef, Q, QuerySet, TextField
+from django.db.models.functions import Cast, Coalesce, JSONObject
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 from the_music_tree_api_kit.exception.validation.FieldValidationErrorCode import FieldValidationErrorCode
 from the_music_tree_genre_kit.criteria.children.genre.AbstractGenreManager import AbstractGenreManager
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
 from the_music_tree_genre_kit.criteria.Fields import Fields
-from the_music_tree_grow_contracts.curation_lists import ADDITION_LISTS, EXCLUDED_GENRE_LISTS, GLOBAL_ROOTS_LIST
+from the_music_tree_grow_contracts.curation_lists import (
+    ADDITION_LISTS,
+    EXCLUDED_GENRE_LISTS,
+    GENRE_ALIAS_LIST,
+    GLOBAL_ROOTS_LIST,
+    ITEM_ID_COLUMNS,
+)
 
 from grow.curation.admin_rules import admin_provenance, invalid, upsert_admin_rule
-from grow.curation.edges import classification_asserts, find_edge_parent_rule, find_edge_rules, global_parents
-from grow.curation.rows import KEY_SEPARATOR, POP_SIDE_LIST, InvalidRow, lock_writes
-from grow.curation.rule_set import known_kinds
+from grow.curation.edges import (
+    classification_asserts,
+    edge_rules,
+    find_edge_parent_rule,
+    find_edge_rules,
+    global_parents,
+)
+from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
+from grow.curation.rows import (
+    EDGES_FILE,
+    KEY_SEPARATOR,
+    POP_SIDE_LIST,
+    InvalidRow,
+    find_item_rules,
+    lock_writes,
+)
+from grow.curation.rule_set import MERGE_LIST, global_parent_map, known_kinds
 from grow.genre_music.source_gate import lock_catalogue_sources
+from grow.genre_music.views import bulk_genre_views_count, genre_views_count
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationEntryManager import OverviewLabelClash, deferred_overview_labels
+from grow.model.curation.CurationExport import CurationExport
+from grow.model.curation.CurationReviewItem import CurationReviewItem
+from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.search.trigram import fold_query, match_rank
 
+from ...Criteria import Criteria
 from ...CriteriaManager import CriteriaManager
 
 if TYPE_CHECKING:
@@ -37,15 +66,22 @@ if TYPE_CHECKING:
 
 # Extension point: add future required root labels here (see ARCHITECTURE.md).
 REQUIRED_ROOT_GENRE_NAMES: frozenset[str] = frozenset({"Mainstream Pop"})
+# The lists whose rows an overview merge moves to the target; any other row naming the source blocks it.
+OVERVIEW_MERGE_MOVED_LISTS = frozenset({"song_genre", GENRE_ALIAS_LIST, "essential_songs"})
+# The length of `Criteria.genre_graph_id`, which holds a `LOCAL:` id once the node is imported.
+ITEM_ID_MAX_LENGTH = 255
+
+
+class PendingGenreNotFound(Exception):
+    """No pending genre creation has this item id."""
+
+
+class PendingGenreInUse(Exception):
+    """The pending genre creation can't be cancelled; the message says why."""
 
 
 class GenreManager(AbstractGenreManager, CriteriaManager):
     model: Genre
-
-    def _get_direct_tracks(self, instance: Genre) -> QuerySet:
-        from grow.model.song.Song import Song
-
-        return Song.objects.filter(membership_genre=instance)
 
     def _is_required_root(self, instance: Genre) -> bool:
         return instance.parent_id is None and instance.name in REQUIRED_ROOT_GENRE_NAMES
@@ -74,54 +110,113 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
         )
         slug = slug.strip("-") or "genre"
+        # `LOCAL:region-*` is reserved for generated overviews; plain "region" would reach it through its suffix.
+        if slug == "region" or slug.startswith("region-"):
+            slug = f"genre-{slug}"
         taken = set(
             CurationEntry.objects.filter(list_name__in=(*ADDITION_LISTS, GLOBAL_ROOTS_LIST)).values_list(
                 "key", flat=True
             )
         )
-        candidate, n = f"LOCAL:{slug}", 1
+
+        def with_suffix(suffix: str) -> str:
+            # A trailing `-` left by the cut is refused by the item id pattern.
+            return f"LOCAL:{slug[: ITEM_ID_MAX_LENGTH - len('LOCAL:') - len(suffix)].rstrip('-')}{suffix}"
+
+        candidate, n = with_suffix(""), 1
         while candidate in taken or self.filter(wikidata_id=candidate).exists():
             n += 1
-            candidate = f"LOCAL:{slug}-{n}"
+            candidate = with_suffix(f"-{n}")
         return candidate
 
-    def _ensure_pipeline_item(self, genre: Genre, actor: Any) -> str:
-        """The genre's pipeline item id. An app-created genre is adopted as a curated `LOCAL:` grouping node (and,
-        recursively, so are its app-created ancestors), so the edge rules can name it and the next run rebuilds it."""
-        if self._is_pipeline_item(genre):
-            return genre.wikidata_id
-        if genre.tree_name != CriteriaTreeName.GLOBAL or genre.is_excluded:
-            raise self._invalid("parent", "A regional or excluded genre can't become a new parent")
-        # `parent` is the base `Criteria` row: the adoption reads the `Genre` fields.
-        parent_item_id = (
-            self._ensure_pipeline_item(self.get(pk=genre.parent_id), actor) if genre.parent_id is not None else None
-        )
-        item_id = self._mint_local_id(genre.name)
+    def declare_genre(self, name: str, parent_uuid: UUID, actor: Any) -> str:
+        """Declares a genre under a global genre as curation only, for the next graph import to create; returns its
+        item id. Must run in a transaction, so a refused placement drops the addition too."""
+        lock_catalogue_sources(using=self.db)
+        # Before the checks: the graph import takes the same lock.
+        lock_writes(CurationEntry.objects.all())
+        self._check_new_genre_name(name)
+        parent = self.filter(uuid=parent_uuid).select_related("graph_node").first()
+        if (
+            parent is None
+            or parent.tree_name != CriteriaTreeName.GLOBAL
+            or parent.is_excluded
+            or parent.graph_node is None
+            or not parent.graph_node.is_active
+        ):
+            raise self._invalid("parent", "The parent must be a global genre of the reference graph, not excluded")
+        item_id = self._mint_local_id(name)
         upsert_admin_rule(
             "genre_additions",
-            {
-                "item_id": item_id,
-                "is_overview": False,
-                "label": genre.name,
-                "reason": f"grow admin: app-created genre adopted as a node by {actor.profile.pseudo}",
-            },
+            {"item_id": item_id, "is_overview": False, "label": name},
             actor,
             provenance=admin_provenance(actor, "genre-addition"),
         )
-        genre.wikidata_id = item_id
-        genre.save(update_fields=["wikidata_id"])
-        self._lock(genre)
-        self._place_global(genre, parent_item_id, actor)
-        HistoryEntry.objects.record(
-            genre, action=HistoryAction.UPDATED, actor=actor, new_value=f"adopted into curation as {item_id}"
-        )
+        self._place_global_by_id(item_id, parent.genre_graph_id, actor)
         return item_id
 
+    def _check_new_genre_name(self, name: str) -> None:
+        pending = CurationEntry.objects.filter(list_name="genre_additions", values__label__iexact=name)
+        pending_ids = set(pending.values_list("key", flat=True))
+        imported_ids = set(self.filter(wikidata_id__in=pending_ids).values_list("wikidata_id", flat=True))
+        # Case-insensitive: the unique constraint covers only rows without a graph node, so an imported genre is
+        # protected by this check alone.
+        if Criteria.objects.filter(name__iexact=name).exists() or pending_ids - imported_ids:
+            raise self._invalid("name", "An object this name already exists")
+
+    def imported_item_ids(self, item_ids: Iterable[str]) -> set[str]:
+        """Those of the pipeline item ids an existing genre already carries."""
+        ids = set(item_ids)
+        if not ids:
+            return set()
+        rows = self.filter(Q(wikidata_id__in=ids) | Q(genre_graph_id__in=ids)).values_list(
+            "wikidata_id", "genre_graph_id"
+        )
+        return ids & {value for row in rows for value in row}
+
+    def cancel_declared_genre(self, item_id: str, actor: Any) -> None:
+        """Drops a genre declaration no import has created or can still create. Must run in a transaction."""
+        lock_catalogue_sources(using=self.db)
+        lock_writes(CurationEntry.objects.all())
+        entry = CurationEntry.objects.filter(list_name="genre_additions", key=item_id).first()
+        if entry is None or entry.values.get("is_overview"):
+            raise PendingGenreNotFound
+        if self.imported_item_ids([item_id]):
+            raise PendingGenreInUse(
+                "This genre is already imported: exclude it, or merge it with a genre_merges curation entry"
+            )
+        placement = find_edge_parent_rule(item_id)
+        other_edges = find_edge_rules(item_id).exclude(pk=placement.pk if placement else None)
+        other_entries = find_item_rules(CurationEntry.objects.all(), item_id).exclude(pk=entry.pk)
+        if other_edges.exists() or other_entries.exists():
+            raise PendingGenreInUse("Other curation rules name this genre: remove them first")
+        # An import of an export holding the declaration would create a genre nothing declares anymore.
+        exports = CurationExport.objects.filter(snapshot__genre_additions__contains=[{"item_id": item_id}])
+        applied_export_on = CurationSyncState.load().applied_export_on
+        if applied_export_on is not None:
+            exports = exports.filter(exported_on__gt=applied_export_on)
+        if exports.exists():
+            raise PendingGenreInUse("A pipeline run already read this genre: wait for its import")
+        self._delete_item_rules(item_id, actor)
+
     @staticmethod
-    def _lock_curation_writes(actor: Any) -> None:
-        """Admin edits upsert curation rules after locking genre rows; taking the curation write lock first keeps
-        that order the same in every transaction, so two concurrent edits can't deadlock on it."""
+    def _delete_item_rules(
+        item_id: str, actor: Any, after_edge: Callable[[GenreEdgeRule], None] = lambda _: None
+    ) -> None:
+        """Deletes a `LOCAL:` item's edges, then its addition and accepted root."""
+        for rule in list(find_edge_rules(item_id)):
+            GenreEdgeRule.objects.delete_instance(rule, actor=actor)
+            after_edge(rule)
+        for entry in list(
+            CurationEntry.objects.filter(key=item_id, list_name__in=[*ADDITION_LISTS, GLOBAL_ROOTS_LIST])
+        ):
+            CurationEntry.objects.delete_instance(entry, actor=actor)
+
+    def _lock_curation_writes(self, actor: Any) -> None:
+        """Admin edits upsert curation rules after writing genre rows, and those writes take the source gate by
+        trigger: take the gate, then the curation write lock, before them (see `lock_catalogue_sources`)."""
         if actor is not None:
+            lock_catalogue_sources(using=self.db)
             lock_writes(CurationEntry.objects.all())
 
     @staticmethod
@@ -165,9 +260,9 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     ) -> None:
         roots = CurationEntry.objects.filter(list_name=GLOBAL_ROOTS_LIST, key=item_id)
         asserts = list(classification_asserts().filter(item_id=item_id))
-        kinds = known_kinds(CurationEntry.objects.all(), {rule.target_item_id for rule in asserts})
         try:
             if parent_item_id is None:
+                kinds = known_kinds(CurationEntry.objects.all(), {rule.target_item_id for rule in asserts})
                 # Memberships of overviews stay; a root has no classification under a genre.
                 for rule in asserts:
                     if kinds.get(rule.target_item_id) != "overview":
@@ -180,7 +275,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 return
             for root in roots:
                 CurationEntry.objects.delete_instance(root, actor=actor)
-            replaced = {global_parents().get(item_id)} - {parent_item_id, None}
+            replaced = {global_parent_map(CurationEntry.objects.all(), asserts).get(item_id)} - {parent_item_id, None}
             for rule in asserts:
                 if rule.target_item_id in replaced:
                     GenreEdgeRule.objects.delete_instance(rule, actor=actor)
@@ -207,7 +302,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         except ValidationError as e:
             raise invalid("parent", f"Can't record this placement of {item_id}: {'; '.join(e.messages)}") from e
 
-    def _reparent_target(self, instance: Genre, actor: Any) -> str | None:
+    def _reparent_target(self, instance: Genre) -> str | None:
         """The parent item id of an admin reparent (None for a root), or a 400 when no edge can express it."""
         parent_excluded = self.filter(pk=instance.parent_id).values_list("is_excluded", flat=True).first() or False
         if instance.tree_name != CriteriaTreeName.GLOBAL:
@@ -218,7 +313,13 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         elif instance.parent_id is None:
             return None
         else:
-            return self._ensure_pipeline_item(self.get(pk=instance.parent_id), actor)
+            parent = self.get(pk=instance.parent_id)
+            if parent.tree_name != CriteriaTreeName.GLOBAL:
+                message = "A regional or excluded genre can't become a new parent"
+            elif not self._is_pipeline_item(parent):
+                message = "A genre unknown to curation can't become a new parent; it has no item id a rule can name"
+            else:
+                return parent.wikidata_id
         raise self._invalid("parent", message)
 
     def _on_created(self, instance: Genre, *, actor: Any = None) -> None:
@@ -226,20 +327,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         if actor is not None:
             self._lock(instance)
         HistoryEntry.objects.record(instance, action=HistoryAction.CREATED, actor=actor)
-        if actor is not None and not self._is_pipeline_item(instance):
-            self._adopt_created(instance, actor)
-
-    def _adopt_created(self, instance: Genre, actor: Any) -> None:
-        """An admin-created genre has no pipeline item, so the reference graph sync would reject it as unmapped:
-        it becomes a curated `LOCAL:` node (with its app-created ancestors) the next run rebuilds under the same id."""
-        if instance.tree_name != CriteriaTreeName.GLOBAL or instance.is_excluded:
-            raise self._invalid(
-                "tree_name", "Only a global genre can be created here; regional genres come from curation"
-            )
-        if instance.parent_id is None:
-            raise self._invalid("parent", "A genre created without a wikidata id needs a parent")
-        self._lock_curation_writes(actor)
-        self._ensure_pipeline_item(instance, actor)
 
     def _on_parent_changed(
         self, instance: Genre, *, old_parent: Genre | None, old_root: Genre, root_changed: bool, actor: Any = None
@@ -249,7 +336,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         )
         if actor is not None:
             if self._is_pipeline_item(instance):
-                self._place_global(instance, self._reparent_target(instance, actor), actor)
+                self._place_global(instance, self._reparent_target(instance), actor)
             instance.is_unaccepted_root = False
             instance.save(update_fields=["is_unaccepted_root"])
             self._lock(instance)
@@ -302,22 +389,19 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
         # A regional child's classification under a deleted node is only dropped: it is not a global placement.
         regional_items = set(self.filter(tree_name=CriteriaTreeName.REGIONAL).values_list("wikidata_id", flat=True))
+
+        def splice(rule: GenreEdgeRule, item_id: str) -> None:
+            places_child = (
+                rule.target_item_id == item_id
+                and rule.relation == GenreEdgeRule.Relation.CLASSIFICATION
+                and rule.action == GenreEdgeRule.Action.ASSERT
+                and rule.item_id not in gone | regional_items
+            )
+            if places_child:
+                self._place_global_by_id(rule.item_id, survivor(item_id), actor)
+
         for item_id in sorted(gone):
-            new_parent = survivor(item_id)
-            for rule in list(find_edge_rules(item_id)):
-                places_child = (
-                    rule.target_item_id == item_id
-                    and rule.relation == GenreEdgeRule.Relation.CLASSIFICATION
-                    and rule.action == GenreEdgeRule.Action.ASSERT
-                    and rule.item_id not in gone | regional_items
-                )
-                GenreEdgeRule.objects.delete_instance(rule, actor=actor)
-                if places_child:
-                    self._place_global_by_id(rule.item_id, new_parent, actor)
-            for entry in list(
-                CurationEntry.objects.filter(key=item_id, list_name__in=[*ADDITION_LISTS, GLOBAL_ROOTS_LIST])
-            ):
-                CurationEntry.objects.delete_instance(entry, actor=actor)
+            self._delete_item_rules(item_id, actor, partial(splice, item_id=item_id))
 
     def _on_side_changed(self, instance: Genre, *, old_side: str, actor: Any = None) -> None:
         if actor is not None:
@@ -357,16 +441,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 field_validation_error_code=FieldValidationErrorCode.DEPENDENCY_MISSING,
             )
 
-    @transaction.atomic
-    def create(self, actor: Any = None, **kwargs) -> Genre:
-        # essential_songs is a many-to-many field: it can't be passed to Model(**kwargs)
-        # before the instance has a primary key, so it's set separately after creation.
-        essential_songs = kwargs.pop("essential_songs", None)
-        instance = super().create(actor=actor, **kwargs)
-        if essential_songs is not None:
-            self.set_essential_songs(instance, essential_songs)
-        return instance
-
     def set_essential_songs(self, genre: Genre, songs: list[Any]) -> None:
         """The one writer of a genre's ordered essential songs: positions are 1..n in `songs` order."""
         through = self.model.essential_songs.through
@@ -397,7 +471,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             raise self._invalid(
                 "genre",
                 f"Can't delete a genre bound to the reference graph: {', '.join(bound)}. "
-                "Exclude it instead, or alias it into the genre it duplicates",
+                "Exclude it instead, or merge it with a genre_merges curation entry",
             )
 
     @transaction.atomic
@@ -451,7 +525,8 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         was_required_root = self._is_required_root(instance)
         instance.is_excluded = True
         instance.save(update_fields=["is_excluded"])
-        if actor is not None and self._is_pipeline_item(instance):
+        # Only a Wikidata item gets an exclusion rule, so only its edges can conflict with one.
+        if actor is not None and self._is_wikidata_item(instance):
             rule = find_edge_parent_rule(instance.wikidata_id)
             if rule is not None:
                 raise self._invalid(
@@ -635,70 +710,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             return 0
         return source.graph_node.attributions.count()
 
-    def alias_counts(self, source: Genre, target: Genre) -> dict[str, int]:
-        """What aliasing `source` onto `target` moves; a 400 when the pair isn't an allowed alias."""
-        if source.wikidata_id is not None:
-            raise self._invalid("genre", "Only a genre without a wikidata id can be an alias")
-        if target.wikidata_id is None:
-            raise self._invalid("target", "The alias target must have a wikidata id")
-        from grow.genre_graph.lineage import genre_ascendants
-
-        if any(uuid == source.pk for uuid, _, _ in genre_ascendants(target.pk, using=self.db)):
-            raise self._invalid("target", "The alias target can't be a descendant of the alias; it would loop the tree")
-        return {
-            "songs": self._attributed_songs_count(source),
-            "essential_songs": source.essential_songs.count(),
-            "children": self.filter(parent=source).count(),
-        }
-
-    @transaction.atomic
-    def alias_instance(self, source: Genre, target: Genre, actor: Any) -> Genre:
-        """Merges a MusicBrainz-only genre into the wikidata genre it names: the rule lets the next import match
-        them, and the source's songs, essential songs and children move to the target before it is deleted."""
-        lock_catalogue_sources(using=self.db)
-        self._lock_curation_writes(actor)
-        self.alias_counts(source, target)
-        upsert_admin_rule(
-            "genre_alias",
-            {
-                "musicbrainz_genre_name": source.name.lower(),
-                "wikidata_genre_name": target.name,
-                "target_item_id": target.wikidata_id,
-            },
-            actor,
-        )
-        from grow.genre_graph.service import merge_reference_genres, reference_dataset
-
-        reference_dataset()
-        provenance = admin_provenance(actor, "alias")
-        if source.genre_graph_id is not None:
-            # The identity belongs to the graph: one revision moves relations and attributions, and the source's
-            # row stays bound to its now inactive node.
-            merge_reference_genres(source=source, target=target, provenance=provenance, operation="merge")
-            upsert_admin_rule(
-                "genre_merges",
-                {
-                    "source_item_id": source.genre_graph_id,
-                    "target_item_id": target.genre_graph_id,
-                    "operation": "merge",
-                },
-                actor,
-                provenance=provenance,
-            )
-        else:
-            # Without a graph node the source has no song to move.
-            for child in list(self.filter(parent=source)):
-                self.update_instance(child, actor=actor, parent=target)
-        target.refresh_from_db()
-        pks = self._essential_track_pks(target)
-        pks += [pk for pk in self._essential_track_pks(source) if pk not in pks]
-        songs = self.model.essential_songs.field.related_model.objects.in_bulk(pks)
-        self.update_instance(target, actor=actor, essential_songs=[songs[pk] for pk in pks])
-        if source.genre_graph_id is None:
-            self.delete_instance(source, actor=actor)
-        self._lock(target)
-        return target
-
     def region_map_genres(self, item_ids: set[str]) -> QuerySet[Genre]:
         """Resolve published graph identities, with a fallback for genres that have never been graph-bound."""
         canonical = self.all()
@@ -714,10 +725,12 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             .filter(active | legacy, item_id__in=item_ids)
         )
 
-    def region_lexicon(self, item_ids: set[str]) -> list[dict[str, Any]]:
-        """The map's resolved genres for client-side search, excluding genres under an unaccepted root."""
-        return list(
-            self.region_map_genres(item_ids)
+    def region_lexicon(self, item_ids: set[str], merged_overviews: dict[str, str]) -> list[dict[str, Any]]:
+        """The map's resolved genres for client-side search, excluding genres under an unaccepted root. A generated
+        overview merged since the map was published also serves its target under its own id."""
+        merged = {source: target for source, target in merged_overviews.items() if source in item_ids}
+        rows = list(
+            self.region_map_genres(item_ids | set(merged.values()))
             .exclude(root__genre__is_unaccepted_root=True)
             .values(
                 "uuid",
@@ -725,16 +738,117 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 "tree_name",
                 "is_umbrella",
                 name=F(Fields.NAME_INTERNAL),
-                genre_playlist_uuid=F("criteria_playlist__uuid"),
-                views_count=Coalesce(F("criteria_playlist__views_count"), 0),
+                views_count=bulk_genre_views_count(),
             )
-            .order_by("item_id", "uuid")
         )
+        rows += [
+            {**row, "item_id": source} for source, target in merged.items() for row in rows if row["item_id"] == target
+        ]
+        return sorted(rows, key=lambda row: (row["item_id"], str(row["uuid"])))
+
+    def overview_merge_counts(self, source: Genre, target: Genre) -> dict[str, Any]:
+        """What merging the generated overview `source` into `target` moves and what blocks it; a 400 when grow has
+        no open proposal for that pair."""
+        source_id = source.genre_graph_id
+        if (
+            source_id is None
+            or not source_id.startswith(GENERATED_OVERVIEW_PREFIX)
+            or source.graph_node is None
+            or not source.graph_node.is_active
+        ):
+            raise self._invalid("genre", "Only an active generated LOCAL:region-<slug> overview can be merged")
+        alert = CurationReviewItem.objects.filter(
+            reason=CurationReviewItem.Reason.SYNTHETIC_OVERVIEW_SUPERSEDED, item_id=source_id
+        ).first()
+        if alert is None:
+            raise self._invalid("genre", f"{source_id} has no open proposal to merge it into a Wikidata overview")
+        candidates = alert.evidence.get("candidateItemIds")
+        if candidates is None:
+            raise self._invalid(
+                "genre", f"The alert on {source_id} carries no candidates; run a full pipeline run and try again"
+            )
+        if target.graph_node is None or not target.graph_node.is_active:
+            raise self._invalid("target", "The target must be an active genre of the reference graph")
+        if target.genre_graph_id not in candidates:
+            raise self._invalid("target", f"The target must be one of {', '.join(candidates)}")
+        moved: Counter[str] = Counter()
+        blocking = []
+        naming = CurationEntry.objects.annotate(values_text=Cast("values", TextField())).filter(
+            Q(key__contains=source_id) | Q(values_text__contains=source_id)
+        )
+        for entry in naming.order_by("list_name", "key"):
+            row = entry.row
+            columns = {column for column in ITEM_ID_COLUMNS if row.get(column) == source_id}
+            if not columns:
+                continue
+            if entry.list_name in OVERVIEW_MERGE_MOVED_LISTS:
+                moved[entry.list_name] += 1
+            # A merge into the source is a chain, which both grow and Gold resolve.
+            elif entry.list_name != MERGE_LIST or columns != {"target_item_id"}:
+                blocking.append({"list_name": entry.list_name, "uuid": entry.uuid})
+        edges = edge_rules().filter(Q(item_id=source_id) | Q(target_item_id=source_id)).count()
+        if edges:
+            moved[EDGES_FILE] = edges
+        return {
+            "songs": self._attributed_songs_count(source),
+            "essential_songs": source.essential_songs.count(),
+            "children": self.filter(parent=source).count(),
+            "moved_rows": [{"list_name": name, "count": count} for name, count in sorted(moved.items())],
+            "blocking_rows": blocking,
+        }
+
+    @transaction.atomic
+    def merge_overview_instance(self, source: Genre, target: Genre, actor: Any) -> Genre:
+        """Merges a generated `LOCAL:region-*` overview into one of the Wikidata overviews Gold proposed: the curation
+        rows naming it, then the graph, move to the target at once, and the merge rule makes the next run keep it."""
+        lock_catalogue_sources(using=self.db)
+        self._lock_curation_writes(actor)
+        # Re-read under the lock: an import may have retired either node while this request waited.
+        source = self.select_related("graph_node").get(pk=source.pk)
+        target = self.select_related("graph_node").get(pk=target.pk)
+        blocking = self.overview_merge_counts(source, target)["blocking_rows"]
+        if blocking:
+            rows = ", ".join(f"{row['list_name']} {row['uuid']}" for row in blocking)
+            raise self._invalid("genre", f"Remove the curation rows naming {source.genre_graph_id} first: {rows}")
+        from grow.curation.essential_songs import apply_essential_songs
+        from grow.genre_graph.overview_transfers import apply_overview_transfers
+        from grow.genre_graph.service import merge_reference_genres, reference_graph_node_name
+
+        source_id, target_id = source.genre_graph_id, target.genre_graph_id
+        source_songs = self._essential_track_pks(source)
+        transferred = apply_overview_transfers(
+            {source_id: target_id}, {target_id: reference_graph_node_name(target_id)}, actor=actor
+        )
+        provenance = admin_provenance(actor, "overview-merge")
+        merge_reference_genres(source=source, target=target, provenance=provenance, operation="merge")
+        upsert_admin_rule(
+            "genre_merges",
+            {"source_item_id": source_id, "target_item_id": target_id, "operation": "merge"},
+            actor,
+            provenance=provenance,
+        )
+        self.set_essential_songs(source, [])
+        apply_essential_songs(sorted(transferred))
+        target.refresh_from_db()
+        # An admin's essential songs on a generated overview have no curation rule, so they move by song.
+        pks = self._essential_track_pks(target)
+        added = [pk for pk in source_songs if pk not in pks]
+        if added:
+            songs = self.model.essential_songs.field.related_model.objects.in_bulk(pks + added)
+            self.update_instance(target, actor=actor, essential_songs=[songs[pk] for pk in pks + added])
+        CurationReviewItem.objects.filter(
+            reason=CurationReviewItem.Reason.SYNTHETIC_OVERVIEW_SUPERSEDED, item_id=source_id
+        ).delete()
+        self._lock(target)
+        return target
 
     def search(self, query: str, limit: int, tree_name: str | None = None) -> list[dict[str, Any]]:
         """Canonical genres of both trees (or of `tree_name`) whose folded name trigram-matches `query`, best first:
-        exact, then prefix, then fuzzy, ties broken by similarity then playlist views. One indexed query, no
+        exact, then prefix, then fuzzy, ties broken by similarity then genre views. One indexed query, no
         hydration. Genres under an unaccepted root are left out, like they are from the tree page."""
+        # The projections import the genre model, which builds on this manager.
+        from grow.genre_graph.parents import build_links, root_rows
+
         with transaction.atomic(savepoint=False), connection.cursor() as cursor:
             folded_query = fold_query(cursor, query)
             queryset = (
@@ -744,7 +858,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             )
             if tree_name is not None:
                 queryset = queryset.filter(tree_name=tree_name)
-            return list(
+            rows = list(
                 queryset.values(
                     "uuid",
                     "wikidata_id",
@@ -752,11 +866,19 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                     "tree_name",
                     "is_umbrella",
                     name=F(Fields.NAME_INTERNAL),
-                    genre_playlist_uuid=F("criteria_playlist__uuid"),
                     root_uuid=F("root__uuid"),
                     root_name=F(f"root__{Fields.NAME_INTERNAL}"),
-                    views_count=Coalesce(F("criteria_playlist__views_count"), 0),
+                    views_count=genre_views_count(),
                     rank=match_rank("folded_name", folded_query),
                     score=TrigramWordSimilarity(folded_query, "folded_name"),
+                    reached_roots=ArraySubquery(
+                        root_rows()
+                        .filter(descendant_id=OuterRef("uuid"))
+                        .values(json=JSONObject(uuid="ancestor_id", name="root_name"))
+                    ),
                 ).order_by("-rank", "-score", "-views_count", "uuid")[:limit]
             )
+        roots = build_links(
+            [], [(row["uuid"], root["name"], UUID(root["uuid"])) for row in rows for root in row.pop("reached_roots")]
+        ).roots
+        return [{**row, "classification_root": roots.get(row["uuid"])} for row in rows]

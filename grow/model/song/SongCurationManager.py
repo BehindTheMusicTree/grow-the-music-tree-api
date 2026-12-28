@@ -62,6 +62,13 @@ class SongCurationManager:
                 raise invalid("genre", "This genre was deleted before the assignment could be written")
         if genre is not None and genre.wikidata_id is None:
             raise invalid("genre", "Only a wikidata-backed genre can be assigned; no curation list names the others")
+        if (
+            genre is not None
+            and genre.wikidata_id.startswith("LOCAL:")
+            and genre.genre_graph_id
+            and genre.graph_node.is_overview
+        ):
+            raise invalid("genre", "A LOCAL: overview can't be assigned; assign one of its genres")
         from grow.genre_graph.service import set_song_genre, song_attribution_state, song_genre
 
         keys = [self._stable_key(song) for song in songs]

@@ -9,5 +9,6 @@ import * as z from 'zod';
 export const zGenreDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullable(),
+    root: z.unknown(),
     updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

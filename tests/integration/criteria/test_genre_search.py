@@ -13,6 +13,7 @@ from grow.genre_graph.tmt_ids import mint_tmt_id
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
+from grow.model.genre_views.GenreViewWeight import GenreViewWeight
 from grow.search.trigram import fold_query
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
@@ -61,9 +62,9 @@ class TestGenreSearch(TransactionTestCase):
             "wikidata_id": "Q3071",
             "tmt_id": mint_tmt_id("Q3071"),
             "tree_name": CriteriaTreeName.GLOBAL,
-            "genre_playlist_uuid": str(punk.criteria_playlist.uuid),
             "is_umbrella": False,
             "root": {"uuid": str(rock.uuid), "name": "Rock"},
+            "classification_root": None,
             "views_count": 0,
         }
 
@@ -91,7 +92,7 @@ class TestGenreSearch(TransactionTestCase):
     def test_ties_broken_by_views(self):
         quiet = self.genre("Techno A")
         loud = self.genre("Techno B")
-        type(loud.criteria_playlist).objects.filter(pk=loud.criteria_playlist.pk).update(views_count=10)
+        GenreViewWeight.objects.create(genre_id=loud.pk, views_count=10)
 
         response = self.search("techno")
 

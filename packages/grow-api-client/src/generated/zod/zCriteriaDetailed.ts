@@ -4,7 +4,6 @@ import * as z from 'zod';
 
 import { zCriteriaAscendant } from './zCriteriaAscendant.js';
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
-import { zCriteriaPlaylistMinimum } from './zCriteriaPlaylistMinimum.js';
 import { zCriteriaRoot } from './zCriteriaRoot.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
 import { zNullEnum } from './zNullEnum.js';
@@ -35,7 +34,6 @@ export const zCriteriaDetailed = z.object({
     ascendants: z.array(zCriteriaAscendant).readonly(),
     root: zCriteriaRoot,
     children: z.array(zCriteriaMinimum),
-    criteriaPlaylist: zCriteriaPlaylistMinimum,
     tracksCount: z.int(),
     side: z.union([
         zCriteriaSide,

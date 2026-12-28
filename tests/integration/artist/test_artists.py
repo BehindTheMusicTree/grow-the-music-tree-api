@@ -144,6 +144,33 @@ class TestCase(AppTestCase):
 
         assert (response.data["tracks_count"], response.data["playable_tracks_count"]) == (3, 1)
 
+    def test_detail_then_counts_match_the_song_list_with_genreless_songs(self):
+        factory = self.model_fixture_factory
+        factory.create_song(title="Genreless", genre=None, artists=[self.band])
+        factory.create_song(title="Genreless No Video", genre=None, artists=[self.band], youtube_video_id=None)
+        install_graph_from_parents()
+
+        self._assert_counts_match_song_list(self.band, (3, 2))
+
+    def test_detail_then_counts_an_artist_with_only_genreless_songs(self):
+        factory = self.model_fixture_factory
+        artist = factory.create_artist("Terror/Cactus")
+        factory.create_song(title="Upland Sandpiper", genre=None, artists=[artist])
+        install_graph_from_parents()
+
+        self._assert_counts_match_song_list(artist, (1, 1))
+
+    def _assert_counts_match_song_list(self, artist, expected):
+        detail = self.api_client.get(path=reverse("artist-detail", kwargs={"pk": artist.uuid})).data
+        totals = tuple(
+            self.api_client.get(path=reverse("song-list"), data={"artist": str(artist.uuid), "page": 1, **params}).data[
+                "overallTotal"
+            ]
+            for params in ({}, {"playable": "true"})
+        )
+
+        assert (detail["tracks_count"], detail["playable_tracks_count"]) == totals == expected
+
     def test_unknown_artist_then_404(self):
         response = self.api_client.get(
             path=reverse("artist-detail", kwargs={"pk": "0c4b2a83-6a5c-4c1d-9f43-3b9d8f0b2e11"})

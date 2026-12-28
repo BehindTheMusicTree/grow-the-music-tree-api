@@ -10,6 +10,8 @@ from grow.view.curation import (
     CurationEntriesView,
     CurationEntryView,
     CurationExportView,
+    CurationGenresView,
+    CurationGenreView,
     CurationHistoryView,
     CurationItemsView,
     CurationListsView,
@@ -43,35 +45,38 @@ from grow.view.pipeline_run import (
     PipelineRunView,
 )
 from grow.view.playback import PlaybackContextView
+from grow.view.reference import (
+    ChangesetAbandonView,
+    ChangesetDetailView,
+    ChangesetExportView,
+    ChangesetPreviewView,
+    ChangesetPublishView,
+    ChangesetRevertView,
+    ChangesetsView,
+    EditionDetailView,
+    EditionExportView,
+    EditionsView,
+)
 from grow.view.region_map import (
     RegionMapAttachableView,
     RegionMapGenresView,
     RegionMapIndexView,
     RegionMapViewSet,
 )
+from grow.view.source_difference import SourceDifferencesView
 from grow.view.viewset.model.album.AlbumViewSet import AlbumViewSet
 from grow.view.viewset.model.artist.ArtistViewSet import ArtistViewSet
 from grow.view.viewset.model.criteria.children.genre.GenreViewSet import GenreViewSet
 from grow.view.viewset.model.criteria.children.tag.TagViewSet import TagViewSet
 from grow.view.viewset.model.play.PlayViewSet import PlayViewSet
-from grow.view.viewset.model.playlist.children.criteria.genre.GenrePlaylistViewSet import GenrePlaylistViewSet
-from grow.view.viewset.model.playlist.children.criteria.tag.TagPlaylistViewSet import TagPlaylistViewSet
-from grow.view.viewset.model.playlist.children.manual.ManualPlaylistViewSet import ManualPlaylistViewSet
-from grow.view.viewset.model.playlist.PlaylistViewSet import PlaylistViewSet
 from grow.view.viewset.model.song.SongViewSet import SongViewSet
 
 router = routers.DefaultRouter()
 
-# Do not move PlaylistViewSet after GenrePlaylistViewSet or ManualPlaylistViewSet or it will cause confusion
-# resolving reverse urls.
 router.register(r"artists", ArtistViewSet, basename="artist")
 router.register(r"albums", AlbumViewSet, basename="album")
 router.register(r"genres", GenreViewSet, basename="genre")
 router.register(r"tags", TagViewSet, basename="tag")
-router.register(r"playlists", PlaylistViewSet, basename="playlist")
-router.register(r"manual-playlists", ManualPlaylistViewSet, basename="manual-playlist")
-router.register(r"genre-playlists", GenrePlaylistViewSet, basename="genre-playlist")
-router.register(r"tag-playlists", TagPlaylistViewSet, basename="tag-playlist")
 router.register(r"plays", PlayViewSet, basename="play")
 router.register(r"library/songs", SongViewSet, basename="song")
 router.register(r"regions/map", RegionMapViewSet, basename="region-map")
@@ -119,6 +124,48 @@ urlpatterns += [
     ),
     path(f"{settings.API_ROOT_BASE}playback/context/", PlaybackContextView.as_view(), name="playback-context"),
     path(f"{settings.API_ROOT_BASE}auth/me/", AuthMeView.as_view(), name="auth-me"),
+    path(f"{settings.API_ROOT_BASE}reference/changesets/", ChangesetsView.as_view(), name="reference-changesets"),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/",
+        ChangesetDetailView.as_view(),
+        name="reference-changeset",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/preview/",
+        ChangesetPreviewView.as_view(),
+        name="reference-changeset-preview",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/publish/",
+        ChangesetPublishView.as_view(),
+        name="reference-changeset-publish",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/abandon/",
+        ChangesetAbandonView.as_view(),
+        name="reference-changeset-abandon",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/revert/",
+        ChangesetRevertView.as_view(),
+        name="reference-changeset-revert",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/changesets/<uuid:uuid>/export/",
+        ChangesetExportView.as_view(),
+        name="reference-changeset-export",
+    ),
+    path(f"{settings.API_ROOT_BASE}reference/editions/<str:kind>/", EditionsView.as_view(), name="reference-editions"),
+    path(
+        f"{settings.API_ROOT_BASE}reference/editions/<str:kind>/<int:number>/",
+        EditionDetailView.as_view(),
+        name="reference-edition",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}reference/editions/<str:kind>/<int:number>/export/",
+        EditionExportView.as_view(),
+        name="reference-edition-export",
+    ),
     path(f"{settings.API_ROOT_BASE}curation/lists/", CurationListsView.as_view(), name="curation-lists"),
     path(f"{settings.API_ROOT_BASE}curation/history/", CurationHistoryView.as_view(), name="curation-history"),
     path(f"{settings.API_ROOT_BASE}curation/status/", CurationStatusView.as_view(), name="curation-status"),
@@ -129,6 +176,11 @@ urlpatterns += [
         f"{settings.API_ROOT_BASE}curation/place-anchorings/resolution/",
         PlaceAnchorResolutionView.as_view(),
         name="curation-place-anchor-resolution",
+    ),
+    path(
+        f"{settings.API_ROOT_BASE}curation/source-differences/",
+        SourceDifferencesView.as_view(),
+        name="curation-source-differences",
     ),
     path(
         f"{settings.API_ROOT_BASE}curation/wikidata-resolutions/",
@@ -146,6 +198,12 @@ urlpatterns += [
         name="genre-alias-targets",
     ),
     path(f"{settings.API_ROOT_BASE}curation/items/", CurationItemsView.as_view(), name="curation-items"),
+    path(f"{settings.API_ROOT_BASE}curation/genres/", CurationGenresView.as_view(), name="curation-genres"),
+    path(
+        f"{settings.API_ROOT_BASE}curation/genres/<str:item_id>/",
+        CurationGenreView.as_view(),
+        name="curation-genre",
+    ),
     path(f"{settings.API_ROOT_BASE}curation/edges/", CurationEdgesView.as_view(), name="curation-edges"),
     path(f"{settings.API_ROOT_BASE}curation/edges/<uuid:uuid>/", CurationEdgeView.as_view(), name="curation-edge"),
     path(

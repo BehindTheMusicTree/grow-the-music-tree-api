@@ -7,5 +7,6 @@ import { zCurationColumnSpecKindEnum } from './zCurationColumnSpecKindEnum.js';
 export const zCurationColumnSpec = z.object({
     name: z.string(),
     kind: zCurationColumnSpecKindEnum,
-    optional: z.boolean()
+    optional: z.boolean(),
+    choices: z.array(z.string()).optional()
 });

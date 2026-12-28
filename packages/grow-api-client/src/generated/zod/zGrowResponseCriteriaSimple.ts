@@ -2,14 +2,14 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseClassificationParent } from './zGrowResponseClassificationParent.js';
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponseTreeNameEnum } from './zGrowResponseTreeNameEnum.js';
 
 /**
- * `primary_parents` are the genre's parents in the published graph, read once per batch of serialized siblings
- * and shared through the request context (genre playlist summaries fill the same key).
+ * Adds the deprecated `primary_parents`, the classification parents without their type.
  */
 export const zGrowResponseCriteriaSimple = z.object({
     uuid: z.uuid().readonly(),
@@ -24,5 +24,7 @@ export const zGrowResponseCriteriaSimple = z.object({
     summary: z.string().nullable(),
     treeName: zGrowResponseTreeNameEnum,
     primaryParents: z.array(zGrowResponseCriteriaMinimum).readonly(),
+    classificationParents: z.array(zGrowResponseClassificationParent).readonly(),
+    classificationRoot: zGrowResponseCriteriaMinimum.nullable(),
     tmtId: z.string().readonly().nullable()
 });

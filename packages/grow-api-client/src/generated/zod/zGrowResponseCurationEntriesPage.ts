@@ -2,14 +2,14 @@
 
 import * as z from 'zod';
 
-import { zGrowResponseCurationRule } from './zGrowResponseCurationRule.js';
+import { zGrowResponseCurationEntry } from './zGrowResponseCurationEntry.js';
 
 export const zGrowResponseCurationEntriesPage = z.object({
     labels: z.record(z.string(), z.string()),
     overallTotal: z.int(),
     next: z.url().nullable(),
     previous: z.url().nullable(),
-    results: z.array(zGrowResponseCurationRule),
+    results: z.array(zGrowResponseCurationEntry),
     page: z.int(),
     pageSize: z.int(),
     totalPages: z.int()

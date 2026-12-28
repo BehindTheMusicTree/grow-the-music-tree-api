@@ -172,7 +172,7 @@ export const zCurationExport = z.object({
             'cultural_region',
             'macro_region',
             'city',
-            'admin_unit',
+            'subdivision',
             'country',
             ''
         ]),
@@ -227,7 +227,7 @@ export const zCurationExport = z.object({
             'cultural_region',
             'macro_region',
             'city',
-            'admin_unit',
+            'subdivision',
             'country',
             ''
         ]),
@@ -281,6 +281,11 @@ export const zCurationExport = z.object({
     tradition_extra_places: z.array(z.object({
         wikidata_id: z.string().regex(/^(?:Q[0-9]+)$/),
         entity_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        reason: z.string().min(1)
+    })),
+    genre_origins: z.array(z.object({
+        item_id: z.string().regex(/^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$/),
+        place_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
         reason: z.string().min(1)
     })),
     tradition_link_overrides: z.array(z.object({

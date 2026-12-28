@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Add the `/v1/reference/` routes (changesets and editions of the reference) with the `ChangesetDetail`, `ChangesetSummary`, `Edition`, `ReferenceError`, `ReferenceChangeset` and `ReferenceEdition` types. The object values of an export keep the fields of their type.
+- Breaking: remove the `playlists`, `manual-playlists`, `genre-playlists` and `tag-playlists` operations and schemas, `criteriaPlaylist`, `genrePlaylistUuid` and the song `playlists` field. `ArtistGenreCount` replaces `genrePlaylist` with `genre` (`null` without a genre) and drops `tracksCount`, `genreOnlyTracksCount` and `genreAndSubgenresTracksCount`.
+- Breaking for readers of the version 2 region map graph: `RegionMapGraphRegion.kind` adds `district`, and `RegionMapGraphParent.relation` drops `point` (a city takes `political` or `cultural`). A `bbox` of zero width and height is a point drawing, any other box a surface.
+- Add the required `pendingGenreCreation` to curation entries (`CurationEntry`, `CurationListRule`, `CurationWrittenEntry`), with the `CurationEntry` type, now used by the entries page and the single entry instead of `CurationRule`. Responses from earlier servers lack it.
+- Add the required `placeCheck` (`known`, `pending_addition`, `unverified` or null) to the curation write response `CurationWrittenEntry`, the `AcceptedPlaces` type of the region map import's optional `places.json`, and Grow now reports the `unknown_origin_place` reason (a plain string) in `GET curation/review/`. Responses from earlier servers lack `placeCheck`.
 - Add the `@behindthemusictree/grow-api/root-contract.json` export: a versioned snapshot of the official roots of the reference tree (`tmtId`, `name`, `global` or `world` role) with its source revision.
 - Add `GET /v1/genres/graph/roots/` with the `ReferenceGraphRoots`, `GenreRoot`, `MissingGenreRoot`, `UnexpectedGenreRoot` and `GenreRootRoleEnum` types: the official roots of the reference tree and their differences with the current graph.
 - Breaking for readers of the version 2 region map graph: `RegionMapGraphRegion.kind` is required, and `RegionMapGraphParent` drops `startYear` and `endYear` (a parent link holds while both regions exist).

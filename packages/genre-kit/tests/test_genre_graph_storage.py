@@ -1,5 +1,7 @@
 import importlib
 import json
+import threading
+import time
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import UTC, datetime
@@ -7,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
+import psycopg
 import pytest
 from django.apps import apps as django_apps
 from django.db import IntegrityError, connection, transaction
@@ -1549,6 +1552,46 @@ def test_selected_attributions_empty_for_inactive_node_and_bare_expressions(data
         selected_attributions(node=node, scope="bogus")
 
 
+def vacuum_until_all_visible(table):
+    """VACUUM succeeds without marking pages all-visible while another backend holds an older snapshot (#932)."""
+    deadline = time.monotonic() + 30
+    quoted = connection.ops.quote_name(table)
+    with connection.cursor() as cursor:
+        while True:
+            # Autocommit (transaction=True): VACUUM cannot run inside a transaction block.
+            cursor.execute(f"VACUUM (ANALYZE) {quoted}")
+            cursor.execute("SELECT relpages, relallvisible FROM pg_class WHERE oid = %s::regclass", [quoted])
+            pages, all_visible = cursor.fetchone()
+            if pages == all_visible:
+                return
+            if time.monotonic() > deadline:
+                pytest.fail(f"{table}: only {all_visible} of {pages} pages all-visible after 30 s")
+            time.sleep(0.1)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_vacuum_waits_for_an_older_snapshot(dataset):
+    (song,) = tracks("Dub")
+    assign(dataset, song, "dub")
+    table = GenreGraphAttribution._meta.db_table
+    quoted = connection.ops.quote_name(table)
+    with psycopg.connect(**connection.get_connection_params()) as holder:
+        holder.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+        holder.execute("SELECT 1")
+        with connection.cursor() as cursor:
+            # New row versions, which the held snapshot cannot see.
+            cursor.execute(f"UPDATE {quoted} SET track_id = track_id")
+        release = threading.Timer(1, holder.rollback)
+        release.start()
+        try:
+            vacuum_until_all_visible(table)
+        finally:
+            release.join()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT relallvisible = relpages FROM pg_class WHERE oid = %s::regclass", [quoted])
+        assert cursor.fetchone() == (True,)
+
+
 @pytest.mark.django_db(transaction=True)
 def test_selected_attributions_read_an_index_only_scan(dataset):
     """Cold, each attribution heap page is a random read: a mid-size genre took 17 s on staging."""
@@ -1563,9 +1606,7 @@ def test_selected_attributions_read_an_index_only_scan(dataset):
     node = node_of(dataset.key, "world")
     table = GenreGraphAttribution._meta.db_table
     query, params = selected_attributions(node=node).values("track_id").query.sql_with_params()
-    with connection.cursor() as cursor:
-        # Autocommit: VACUUM sets the visibility map an index-only scan relies on.
-        cursor.execute(f"VACUUM (ANALYZE) {connection.ops.quote_name(table)}")
+    vacuum_until_all_visible(table)
     with transaction.atomic(), connection.cursor() as cursor:
         # A handful of rows is where a sequential or bitmap scan legitimately wins.
         cursor.execute("SET LOCAL enable_seqscan = off")

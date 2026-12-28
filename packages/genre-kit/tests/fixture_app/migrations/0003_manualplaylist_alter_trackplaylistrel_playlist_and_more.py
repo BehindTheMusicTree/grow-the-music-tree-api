@@ -21,7 +21,8 @@ class Migration(migrations.Migration):
     state_operations below re-declares CriteriaPlaylist with the correct bases while
     database_operations only performs the actual (harmless, no data in this test-only
     fixture app) column-target change -- same technique as
-    grow/migrations/0006_move_track_to_genre_kit.py's repoint_track_parent_link.
+    repoint_track_parent_link in the pre-baseline
+    18c88abf:grow/migrations/0006_move_track_to_genre_kit.py.
     """
 
     dependencies = [

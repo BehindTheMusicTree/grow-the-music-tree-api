@@ -20,6 +20,7 @@ from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.region_map.RegionMapFile import RegionMapFile
+from grow.model.region_map.RegionMapPlace import RegionMapPlace
 from grow.model.region_map.RegionMapSnapshot import RegionMapSnapshot
 from grow.region_map.bulk_import.merge import _unsafe_integers
 from grow.region_map.bulk_import.part_loader import canonical_bytes
@@ -109,15 +110,22 @@ def _sources(data_offer: dict | None = None) -> dict:
     }
 
 
-def _parts(index: dict | None = None, hidden: list[dict] | None = None, alerts: list[dict] | None = None):
-    """One part with the three files every run carries."""
-    return [
-        [
-            _line("index.json", index or _index()),
-            _line("hidden_regions.json", {"regions": hidden or []}),
-            _line("synthesized_overview_alerts.json", {"alerts": alerts or []}),
-        ]
+def _parts(
+    index: dict | None = None,
+    hidden: list[dict] | None = None,
+    alerts: list[dict] | None = None,
+    places: dict[str, str] | None = None,
+):
+    """One part with the three files every run carries, plus `places.json` (identifier to place id) when given."""
+    lines = [
+        _line("index.json", index or _index()),
+        _line("hidden_regions.json", {"regions": hidden or []}),
+        _line("synthesized_overview_alerts.json", {"alerts": alerts or []}),
     ]
+    if places is not None:
+        rows = [{"identifier": identifier, "placeId": place_id} for identifier, place_id in places.items()]
+        lines.append(_line("places.json", {"places": rows}))
+    return [lines]
 
 
 def _gzip_ndjson(lines: list[dict]) -> bytes:
@@ -347,7 +355,6 @@ class TestRegionMapGenres(AppTestCase):
                 "uuid": str(chanson.uuid),
                 "name": "Chanson",
                 "treeName": CriteriaTreeName.GLOBAL,
-                "genrePlaylistUuid": str(chanson.criteria_playlist.uuid),
                 "isUmbrella": False,
                 "viewsCount": 0,
             }
@@ -452,6 +459,7 @@ class TestRegionMapImportRun(AppTestCase):
 
     def test_v2_round_trip_serves_complete_graph(self):
         graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        next(region for region in graph["regions"] if region["id"] == "R").update(startYear=1500, endYear=2100)
         lines = [
             _line("index.json", graph),
             _line("synthesized_overview_alerts.json", {"alerts": []}),
@@ -459,7 +467,7 @@ class TestRegionMapImportRun(AppTestCase):
 
         result = self._sync([lines])
 
-        assert result == {"imported": 8, "skipped": 0}
+        assert result == {"imported": 9, "skipped": 0}
         response = APIClient().get(INDEX)
         assert json.loads(response.content) == graph
         assert response.content == canonical_bytes(graph)
@@ -470,12 +478,67 @@ class TestRegionMapImportRun(AppTestCase):
             "C@1713",
             "M",
             "P",
+            "Q",
             "R",
             "S",
             "V",
         ]
-        assert self._sync([lines]) == {"imported": 0, "skipped": 8}
+        assert self._sync([lines]) == {"imported": 0, "skipped": 9}
         assert RegionMapSnapshot.objects.get() == snapshot
+
+    def test_v2_round_trip_keeps_mixed_lineages_and_revalidates_by_etag(self):
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        # A second lineage, apart from the 1713 transfer: two kinds, a gap, one drawing and a future end.
+        first = {"id": "D@1600", "name": "D@1600", "startYear": 1600, "endYear": 1650}
+        last = {"id": "D@1700", "name": "D@1700", "startYear": 1700, "endYear": 2100}
+        region = {
+            **next(region for region in graph["regions"] if region["id"] == "V"),
+            "parents": [{"id": "M", "relation": "cultural"}],
+            "drawingId": "drawing-D",
+        }
+        graph["regions"] += [
+            {**region, **first, "kind": "subdivision"},
+            {
+                **region,
+                **last,
+                "kind": "country",
+                "members": [first, last],
+                "periodIds": ["D@1600"],
+                "genres": [{"itemId": GENRE, "relation": "global"}],
+                "genreCount": 1,
+            },
+        ]
+        alerts = _line("synthesized_overview_alerts.json", {"alerts": []})
+
+        self._sync([[_line("index.json", graph), alerts]])
+
+        public = APIClient()
+        response = public.get(INDEX)
+        assert assert_response_matches_schema(response, INDEX) == graph
+        cached = public.get(INDEX, HTTP_IF_NONE_MATCH=response["ETag"])
+        assert cached.status_code == status.HTTP_304_NOT_MODIFIED
+
+        graph["regions"][-1]["name"] = "D renamed"
+        graph["regions"][-1]["members"][-1]["name"] = "D renamed"
+        self._sync([[_line("index.json", graph), alerts]])
+
+        updated = public.get(INDEX, HTTP_IF_NONE_MATCH=response["ETag"])
+        assert updated.status_code == status.HTTP_200_OK
+        assert updated["ETag"] != response["ETag"]
+        assert json.loads(updated.content) == graph
+
+    def test_v2_places_are_stored_apart_from_the_graph(self):
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        lines = [
+            _line("index.json", graph),
+            _line("synthesized_overview_alerts.json", {"alerts": []}),
+            _line("places.json", {"places": [{"identifier": "Q10", "placeId": "Q10"}]}),
+        ]
+
+        self._sync([lines])
+
+        assert list(RegionMapPlace.objects.values_list("identifier", "place_id")) == [("Q10", "Q10")]
+        assert RegionMapFile.objects.count() == 1
 
     def test_v2_integers_outside_the_javascript_safe_range_are_refused(self):
         graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
@@ -516,7 +579,7 @@ class TestRegionMapImportRun(AppTestCase):
         graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
         lines = [_line("index.json", graph), _line("synthesized_overview_alerts.json", {"alerts": []})]
 
-        assert self._sync([lines]) == {"imported": 8, "skipped": 0}
+        assert self._sync([lines]) == {"imported": 9, "skipped": 0}
         assert json.loads(APIClient().get(INDEX).content) == graph
 
     def test_sources_without_their_database_license_are_refused(self):
@@ -667,8 +730,17 @@ class TestRegionMapImportRun(AppTestCase):
             GENRE,
             None,
         )
+        assert item.evidence == {"regionId": "Q142"}
         self._sync(_parts())
         assert not CurationReviewItem.objects.exists()
+
+    def test_alert_candidates_are_stored_in_evidence(self):
+        self._sync(_parts(alerts=[{**ALERT, "candidateItemIds": [GENRE, TRADITION]}]))
+
+        assert CurationReviewItem.objects.get().evidence == {
+            "regionId": "Q142",
+            "candidateItemIds": [GENRE, TRADITION],
+        }
 
     def test_alerts_are_replaced_when_the_index_is_unchanged(self):
         self._sync(_parts(alerts=[ALERT]))
@@ -828,6 +900,6 @@ class TestRegionMapImportRun(AppTestCase):
         targets = response.json()
         assert_response_matches_schema(response, reverse("region-map-attachable"))
 
-        assert [target["id"] for target in targets] == ["A", "C@1600", "C@1713", "M", "P", "R", "S", "V"]
+        assert [target["id"] for target in targets] == ["A", "C@1600", "C@1713", "M", "P", "Q", "R", "S", "V"]
         assert all(set(target) == {"id", "name", "startYear", "endYear"} for target in targets)
         assert targets[2] == {"id": "C@1713", "name": "C@1713", "startYear": 1713, "endYear": 1900}

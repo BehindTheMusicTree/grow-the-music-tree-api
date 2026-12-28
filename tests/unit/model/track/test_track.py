@@ -31,13 +31,3 @@ class TestCase(AppTestCase):
         result = track.simple_str()
 
         assert "Pink Floyd" in result
-
-    def test_playlists_with_positions_includes_genre_playlist(self):
-        genre = self.model_fixture_factory.create_genre("Rock")
-        track = self.model_fixture_factory.create_song(title="Track Title", genre=genre, youtube_video_id="abc123defgh")
-        install_graph_from_parents()
-
-        positions = track.playlists_with_positions
-
-        assert len(positions) == 1
-        assert positions[0][0] == genre.criteria_playlist.uuid

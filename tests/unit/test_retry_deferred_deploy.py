@@ -349,6 +349,76 @@ def test_gh_error_on_develop_does_not_stop_main_and_fails_the_job(tmp_path, monk
     assert "main: retry of" in out
 
 
+RUNS_PATH = f"GET {WORKFLOW_PATH}/runs?branch=develop&per_page=1&exclude_pull_requests=true"
+
+
+def source_run(monkeypatch, gh: FakeGh, *states: dict, source_run_id: str = str(RUN_ID)) -> None:
+    """A deferred develop run whose list entry goes through `states`, the run having dispatched this retry."""
+    deferred(gh, "develop")
+    gh.set(RUNS_PATH, {"seq": [{"workflow_runs": [state]} for state in states]})
+    no_run_on_main(gh)
+    monkeypatch.setenv("SOURCE_RUN_ID", source_run_id)
+    monkeypatch.setattr(retry, "SOURCE_POLL", 0.01)
+
+
+RUNNING = {"status": "in_progress", "conclusion": None}
+
+
+def test_waits_for_the_run_that_dispatched_the_retry(tmp_path, monkeypatch, capsys):
+    gh = FakeGh(tmp_path, monkeypatch)
+    source_run(monkeypatch, gh, run(**RUNNING), run(**RUNNING), run())
+
+    assert retry.main() == 0
+
+    assert gh.posts() == [
+        {
+            "call": f"POST {WORKFLOW_PATH}/dispatches",
+            "body": json.dumps({"ref": "develop", "inputs": {"retry_sha": HEAD, "deferred_since": SINCE}}),
+        }
+    ]
+
+
+def test_fails_when_the_source_run_never_completes(tmp_path, monkeypatch, capsys):
+    gh = FakeGh(tmp_path, monkeypatch)
+    source_run(monkeypatch, gh, run(**RUNNING))
+    monkeypatch.setattr(retry, "SOURCE_WAIT", 0.05)
+
+    assert retry.main() == 1
+
+    assert gh.posts() == []
+    assert f"::error::develop: source run {RUN_ID} is still in_progress" in capsys.readouterr().out
+
+
+def test_does_not_wait_for_another_run(tmp_path, monkeypatch, capsys):
+    gh = FakeGh(tmp_path, monkeypatch)
+    source_run(monkeypatch, gh, run(**RUNNING), source_run_id=str(RUN_ID + 1))
+
+    assert retry.main() == 0
+
+    assert gh.posts() == []
+    assert "develop: skip (last run is in_progress)" in capsys.readouterr().out
+
+
+def test_fails_when_the_source_run_chain_expired_before_the_retry(tmp_path, monkeypatch, capsys):
+    gh = FakeGh(tmp_path, monkeypatch)
+    source_run(monkeypatch, gh, run())
+    gh.marker(marker(since="2000-01-01T00:00:00Z"))
+
+    assert retry.main() == 1
+
+    assert gh.posts() == []
+    assert "::error::develop: deferred since 2000-01-01T00:00:00Z, over 24 hours ago" in capsys.readouterr().out
+
+
+def test_fails_fast_on_a_non_numeric_source_run_id(tmp_path, monkeypatch, capsys):
+    FakeGh(tmp_path, monkeypatch)
+    monkeypatch.setenv("SOURCE_RUN_ID", "abc")
+
+    assert retry.main() == 1
+
+    assert "SOURCE_RUN_ID 'abc' is not a run id" in capsys.readouterr().err
+
+
 def test_fails_fast_without_github_repository(tmp_path, monkeypatch, capsys):
     FakeGh(tmp_path, monkeypatch)
     monkeypatch.delenv("GITHUB_REPOSITORY")

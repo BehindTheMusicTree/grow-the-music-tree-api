@@ -6,6 +6,8 @@ from the_music_tree_grow_contracts.curation_lists import (
     COLUMN_CHOICES,
     CURATION_LISTS,
     ENTITY_ID_PATTERN,
+    EXCLUSIVE_LISTS,
+    PRUNING_LISTS,
     validate_iso_3166_decision,
     validate_location_aliases,
 )
@@ -53,7 +55,7 @@ def test_entity_period_splits_is_keyed_by_qid_and_start_year() -> None:
     assert spec.key == ("wikidata_id", "start_year")
     assert spec.columns == ("wikidata_id", "start_year", "end_year", "entity_kind", "reason")
     assert COLUMN_CHOICES["entity_period_splits"] == {
-        "entity_kind": ("cultural_region", "macro_region", "city", "admin_unit", "country")
+        "entity_kind": ("cultural_region", "macro_region", "city", "subdivision", "country")
     }
 
 
@@ -126,3 +128,8 @@ def test_iso_3166_decision_rejects(decision: str, wikidata_id: str, message: str
 def test_iso_3166_decision_accepts_shared_item_and_unmapped() -> None:
     validate_iso_3166_decision("map", "Q12345")
     validate_iso_3166_decision("unmapped", "")
+
+
+def test_pruning_lists_extend_the_exclusive_lists() -> None:
+    assert PRUNING_LISTS > EXCLUSIVE_LISTS
+    assert CURATION_LISTS.keys() >= PRUNING_LISTS

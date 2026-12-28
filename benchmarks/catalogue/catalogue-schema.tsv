@@ -167,10 +167,6 @@ grow_criteria|folded_name|text|YES
 grow_criteria|graph_node_id|bigint|YES
 grow_criteria|semantic_identity|character varying|YES
 grow_criteria|tmt_id|character varying|YES
-grow_criteria_playlist|playlist_id|uuid|NO
-grow_criteria_playlist|criteria_id|uuid|YES
-grow_criteria_playlist|type_id|bigint|NO
-grow_criteria_playlist|views_count|bigint|NO
 grow_curation_entry|uuid|uuid|NO
 grow_curation_entry|created_on|timestamp with time zone|NO
 grow_curation_entry|updated_on|timestamp with time zone|YES
@@ -223,11 +219,12 @@ grow_genre_catalogue_count|tracks_count|bigint|NO
 grow_genre_classification_parent|id|bigint|NO
 grow_genre_classification_parent|child_id|uuid|NO
 grow_genre_classification_parent|parent_id|uuid|NO
+grow_genre_classification_parent|type|character varying|NO
+grow_genre_classification_root|genre_id|uuid|NO
 grow_genre_closure|id|bigint|NO
 grow_genre_closure|scope|character varying|NO
 grow_genre_closure|ancestor_id|uuid|NO
 grow_genre_closure|descendant_id|uuid|NO
-grow_genre_closure|playlist_id|uuid|NO
 grow_genre_edge_rule|uuid|uuid|NO
 grow_genre_edge_rule|created_on|timestamp with time zone|NO
 grow_genre_edge_rule|updated_on|timestamp with time zone|YES
@@ -237,6 +234,13 @@ grow_genre_edge_rule|target_item_id|character varying|NO
 grow_genre_edge_rule|action|character varying|NO
 grow_genre_edge_rule|reason|text|NO
 grow_genre_edge_rule|decision_id|character varying|NO
+grow_genre_edition|number|integer|NO
+grow_genre_edition|rules_version|character varying|NO
+grow_genre_edition|published_on|timestamp with time zone|NO
+grow_genre_edition|changeset_id|uuid|NO
+grow_genre_edition|content_id|character varying|NO
+grow_genre_edition|region_edition_id|integer|NO
+grow_genre_edition|licenses|jsonb|NO
 grow_genre_essential_songs|id|bigint|NO
 grow_genre_essential_songs|genre_id|uuid|NO
 grow_genre_essential_songs|song_id|uuid|NO
@@ -249,10 +253,15 @@ grow_genre_graph_import|retirements|jsonb|NO
 grow_genre_graph_import_payload|id|bigint|NO
 grow_genre_graph_import_payload|run_id|bigint|NO
 grow_genre_graph_import_payload|payload|jsonb|NO
-grow_genre_membership_count|id|bigint|NO
-grow_genre_membership_count|genre_id|uuid|YES
-grow_genre_membership_count|tracks_count|bigint|NO
-grow_genre_membership_count|playlist_id|uuid|NO
+grow_genre_location|id|bigint|NO
+grow_genre_location|kind|character varying|NO
+grow_genre_location|place_id|character varying|NO
+grow_genre_location|sources|jsonb|NO
+grow_genre_location|genre_id|uuid|NO
+grow_genre_region|id|bigint|NO
+grow_genre_region|is_inherited|boolean|NO
+grow_genre_region|genre_id|uuid|NO
+grow_genre_region|region_id|uuid|NO
 grow_genre_selection_adjustment|id|bigint|NO
 grow_genre_selection_adjustment|node_id|bigint|YES
 grow_genre_selection_adjustment|country|character varying|NO
@@ -271,6 +280,8 @@ grow_genre_tmt_id_redirect|genre_id|uuid|NO
 grow_genre_tree_version|id|bigint|NO
 grow_genre_tree_version|token|uuid|NO
 grow_genre_tree_version|closure_token|uuid|NO
+grow_genre_view_weight|genre_id|uuid|NO
+grow_genre_view_weight|views_count|bigint|NO
 grow_history_entry|uuid|uuid|NO
 grow_history_entry|created_on|timestamp with time zone|NO
 grow_history_entry|updated_on|timestamp with time zone|YES
@@ -320,8 +331,6 @@ grow_import_run|imported_on|timestamp with time zone|NO
 grow_import_run|count|integer|NO
 grow_import_run|skipped_count|integer|YES
 grow_import_run|step_timings|jsonb|YES
-grow_manual_playlist|playlist_id|uuid|NO
-grow_manual_playlist|name|character varying|NO
 grow_pipeline_run_request|id|bigint|NO
 grow_pipeline_run_request|uuid|uuid|NO
 grow_pipeline_run_request|status|text|NO
@@ -347,6 +356,36 @@ grow_play|created_on|timestamp with time zone|NO
 grow_play|updated_on|timestamp with time zone|YES
 grow_play|object_pk|uuid|NO
 grow_play|content_type_id|integer|NO
+grow_reference_changeset|uuid|uuid|NO
+grow_reference_changeset|reason|text|NO
+grow_reference_changeset|status|character varying|NO
+grow_reference_changeset|origin|character varying|NO
+grow_reference_changeset|created_on|timestamp with time zone|NO
+grow_reference_changeset|author_id|integer|YES
+grow_reference_changeset|published_by_id|integer|YES
+grow_reference_changeset|reverts_id|uuid|YES
+grow_reference_changeset|base_genre_edition_id|integer|YES
+grow_reference_changeset|base_region_edition_id|integer|YES
+grow_reference_content|sha256|character varying|NO
+grow_reference_content|body|bytea|NO
+grow_reference_content|size|bigint|NO
+grow_reference_ownership|domain|character varying|NO
+grow_reference_ownership|owner|character varying|NO
+grow_reference_revision|id|bigint|NO
+grow_reference_revision|object_type|character varying|NO
+grow_reference_revision|object_id|character varying|NO
+grow_reference_revision|before|jsonb|YES
+grow_reference_revision|after|jsonb|NO
+grow_reference_revision|changeset_id|uuid|NO
+grow_reference_state|id|smallint|NO
+grow_reference_state|current_genre_id|integer|YES
+grow_reference_state|current_region_id|integer|YES
+grow_region_edition|number|integer|NO
+grow_region_edition|rules_version|character varying|NO
+grow_region_edition|published_on|timestamp with time zone|NO
+grow_region_edition|changeset_id|uuid|NO
+grow_region_edition|content_id|character varying|NO
+grow_region_edition|licenses|jsonb|NO
 grow_region_map_file|sha256|character varying|NO
 grow_region_map_file|body|bytea|NO
 grow_region_map_file|size|integer|NO
@@ -356,6 +395,8 @@ grow_region_map_file_staging|part|integer|NO
 grow_region_map_file_staging|path|text|NO
 grow_region_map_file_staging|sha256|character varying|NO
 grow_region_map_file_staging|body|bytea|NO
+grow_region_map_place|identifier|text|NO
+grow_region_map_place|place_id|text|NO
 grow_region_map_snapshot|id|bigint|NO
 grow_region_map_snapshot|created_on|timestamp with time zone|NO
 grow_region_map_snapshot|checksum|character varying|NO
@@ -404,6 +445,20 @@ grow_song_search_state|id|bigint|NO
 grow_song_search_state|ready|boolean|NO
 grow_song_search_state|rebuilt_on|timestamp with time zone|YES
 grow_song_search_state|fingerprint|character varying|YES
+grow_source_difference|id|bigint|NO
+grow_source_difference|object_id|character varying|NO
+grow_source_difference|object_label|text|YES
+grow_source_difference|object_kind|text|YES
+grow_source_difference|field|character varying|NO
+grow_source_difference|source|character varying|NO
+grow_source_difference|source_value|text|YES
+grow_source_difference|suggested_value|text|YES
+grow_source_difference|reference_value|text|YES
+grow_source_difference|value_label|text|YES
+grow_source_difference|report_id|character varying|NO
+grow_source_difference_report|object_type|character varying|NO
+grow_source_difference_report|reported_on|timestamp with time zone|NO
+grow_source_difference_report|count|integer|NO
 grow_user_profile|id|bigint|NO
 grow_user_profile|pseudo|character varying|NO
 grow_user_profile|user_id|integer|NO
@@ -466,11 +521,6 @@ the_music_tree_genre_kit_genregraphrevision|payload|jsonb|NO
 the_music_tree_genre_kit_genregraphrevision|created_at|timestamp with time zone|NO
 the_music_tree_genre_kit_genregraphrevision|dataset_id|character varying|NO
 the_music_tree_genre_kit_genregraphrevision|retirements|jsonb|NO
-the_music_tree_genre_kit_playlist|uuid|uuid|NO
-the_music_tree_genre_kit_playlist|created_on|timestamp with time zone|NO
-the_music_tree_genre_kit_playlist|updated_on|timestamp with time zone|YES
-the_music_tree_genre_kit_playlist|play_count|integer|NO
-the_music_tree_genre_kit_playlist|user_id|integer|YES
 the_music_tree_genre_kit_track|uuid|uuid|NO
 the_music_tree_genre_kit_track|created_on|timestamp with time zone|NO
 the_music_tree_genre_kit_track|updated_on|timestamp with time zone|YES
@@ -484,11 +534,3 @@ the_music_tree_genre_kit_track|user_id|integer|YES
 the_music_tree_genre_kit_track_artists|id|bigint|NO
 the_music_tree_genre_kit_track_artists|track_id|uuid|NO
 the_music_tree_genre_kit_track_artists|artist_id|uuid|NO
-the_music_tree_genre_kit_track_playlist_rel|id|bigint|NO
-the_music_tree_genre_kit_track_playlist_rel|created_on|timestamp with time zone|NO
-the_music_tree_genre_kit_track_playlist_rel|updated_on|timestamp with time zone|YES
-the_music_tree_genre_kit_track_playlist_rel|position|integer|YES
-the_music_tree_genre_kit_track_playlist_rel|playlist_id|uuid|NO
-the_music_tree_genre_kit_track_playlist_rel|track_id|uuid|NO
-the_music_tree_genre_kit_track_playlist_rel|user_id|integer|YES
-the_music_tree_genre_kit_track_playlist_rel|genre_id|uuid|YES

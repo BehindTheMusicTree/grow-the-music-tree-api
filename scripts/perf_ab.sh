@@ -49,7 +49,7 @@ seed() {
   local side=$1 dir=$2
   echo "::group::perf $side seed"
   (cd "$dir" && PERF_DATABASE_URL="$PERF_PG_URL/perf_$side" PERF_SLO_ASSERT=0 \
-    uv run --frozen pytest perf --no-cov -q -s --ds=perf.settings --reuse-db -p no:cacheprovider -k "tag-playlist-list")
+    uv run --frozen pytest perf --no-cov -q -s --ds=perf.settings --reuse-db -p no:cacheprovider -k "genre-list")
   echo "::endgroup::"
 }
 

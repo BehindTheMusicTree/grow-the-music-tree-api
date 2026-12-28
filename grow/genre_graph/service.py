@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from uuid import UUID, uuid4
 
@@ -8,7 +9,6 @@ from django.db import connection, transaction
 from django.db.models import Count
 from django.utils.dateparse import parse_datetime
 from the_music_tree_genre_graph import GenreGraph, GraphValidationError
-from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 from the_music_tree_genre_kit.genre_graph.assignments import assignment_snapshot, register_evidence
 from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphAssignmentState,
@@ -34,9 +34,10 @@ from grow.curation.essential_songs import apply_essential_songs
 from grow.curation.identity import Resolution, chain_operations, resolve_pairs
 from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
 from grow.curation.rows import KEY_SEPARATOR, lock_writes
-from grow.genre_graph.cardinality import find_cardinality_violations
+from grow.genre_graph.cardinality import check_classification_cardinality
 from grow.genre_graph.closure_projection import project_genre_closures
 from grow.genre_graph.curation_export import load_curation_export, parse_curation_exported_on
+from grow.genre_graph.locations import project_genre_locations
 from grow.genre_graph.models import GenreGraphImport
 from grow.genre_graph.overview_names import label_holders, resolve_overview_names
 from grow.genre_graph.overview_transfers import (
@@ -47,7 +48,7 @@ from grow.genre_graph.overview_transfers import (
     overview_replacements,
 )
 from grow.genre_graph.parents import project_classification_parents
-from grow.genre_graph.roots import partition_roots
+from grow.genre_graph.roots import partition_roots, unplaced_descendants
 from grow.genre_graph.song_materialization import SongMaterialization, membership_maintenance
 from grow.genre_graph.tmt_ids import assign_tmt_ids
 from grow.genre_music.source_gate import lock_catalogue_sources
@@ -58,7 +59,6 @@ from grow.model.curation.CurationExport import CurationExport
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.song.Song import Song
 
 DATASET_KEY = "grow"
@@ -86,6 +86,11 @@ def _normalized_graph(payload: dict) -> GenreGraph:
     graph = GenreGraph(payload)
     normalized = graph.to_payload()
     # These arrays are sets of decisions; producer iteration order is not a new revision.
+    for node in normalized["nodes"]:
+        if "locations" in node:
+            for location in node["locations"]:
+                location["sources"].sort()
+            node["locations"].sort(key=lambda row: (row["kind"], row["placeId"]))
     for field in ("nodes", "relations", "globalRoots"):
         normalized[field].sort(key=lambda row: json.dumps(row, sort_keys=True))
     return GenreGraph(normalized)
@@ -125,10 +130,16 @@ def reference_graph_import_is_stale(*, payload: dict, expected_revision: UUID | 
 
 
 def reference_dataset() -> GenreGraphDataset:
-    try:
-        dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
-    except GenreGraphDataset.DoesNotExist as error:
-        raise GraphValidationError(_NO_REFERENCE_DATASET) from error
+    dataset = _reference_dataset_or_none()
+    if dataset is None:
+        raise GraphValidationError(_NO_REFERENCE_DATASET)
+    return dataset
+
+
+def _reference_dataset_or_none() -> GenreGraphDataset | None:
+    dataset = GenreGraphDataset.objects.filter(pk=DATASET_KEY).first()
+    if dataset is None:
+        return None
     # The v8 projections remain readable until Gold replaces them. Never parse a v8 archive as v9.
     if dataset.contract_version not in (8, GRAPH_CONTRACT_VERSION):
         raise GraphValidationError(
@@ -137,15 +148,14 @@ def reference_dataset() -> GenreGraphDataset:
     return dataset
 
 
-def reference_overview_flags() -> dict[str, bool]:
-    """Active node id -> isOverview in the stored reference graph, empty before its first import. Read from the
-    `is_overview` column: since contract 6 an overview's node state is "regional", like a regional genre's."""
-    if not GenreGraphDataset.objects.filter(pk=DATASET_KEY).exists():
+def reference_overview_flags(identities: Iterable[str]) -> dict[str, bool]:
+    """`identities` that are active nodes of the stored reference graph -> isOverview, empty before its first import.
+    Read from the `is_overview` column: since contract 6 an overview's node state is "regional", like a regional
+    genre's. Only the asked nodes: curation writes call this several times, and the graph holds thousands."""
+    if _reference_dataset_or_none() is None:
         return {}
-    reference_dataset()
-    return dict(
-        GenreGraphNode.objects.filter(dataset_id=DATASET_KEY, is_active=True).values_list("identity", "is_overview")
-    )
+    nodes = GenreGraphNode.objects.filter(dataset_id=DATASET_KEY, is_active=True, identity__in=set(identities))
+    return dict(nodes.values_list("identity", "is_overview"))
 
 
 def _legacy_genres(identities) -> dict[str, UUID]:
@@ -225,7 +235,7 @@ def _validate_overview_replacement(identity: str, decision: dict, graph: GenreGr
     target = decision["target"]
     provenance = decision["provenance"]
     # The source is the active stored overview: a generated node with an unknown namespace is not replaceable.
-    if not identity.startswith(GENERATED_OVERVIEW_PREFIX) or not reference_overview_flags().get(identity):
+    if not identity.startswith(GENERATED_OVERVIEW_PREFIX) or not reference_overview_flags({identity}).get(identity):
         raise GraphValidationError(f"Overview replacement must retire a generated regional overview: {identity}")
     if target is None or not re.fullmatch(QID_PATTERN, target):
         raise GraphValidationError(f"Overview replacement must target a Wikidata genre (QID): {identity}")
@@ -336,19 +346,9 @@ def _project_display_tree(graph, bindings: dict) -> dict:
     return projected
 
 
-def _report_cardinality_violations(graph: GenreGraph) -> None:
-    """Replace the `classification_cardinality` alerts by those of this graph, which is published all the same."""
-    reason = CurationReviewItem.Reason.CLASSIFICATION_CARDINALITY
-    CurationReviewItem.objects.filter(reason=reason).delete()
-    CurationReviewItem.objects.bulk_create(
-        CurationReviewItem(
-            column="item_id",
-            item_id=node_id,
-            reason=reason,
-            evidence={"name": graph.node(node_id)["name"], "message": message},
-        )
-        for node_id, message in find_cardinality_violations(graph)
-    )
+def _drop_cardinality_alerts() -> None:
+    """Cardinality is refused before publication: what a previous revision reported is obsolete."""
+    CurationReviewItem.objects.filter(reason=CurationReviewItem.Reason.CLASSIFICATION_CARDINALITY).delete()
 
 
 def _report_root_mismatches(payload: dict) -> None:
@@ -357,12 +357,13 @@ def _report_root_mismatches(payload: dict) -> None:
     CurationReviewItem.objects.filter(reason__in=reasons).delete()
     partition = partition_roots(payload)
     names = {node["id"]: node["name"] for node in payload["nodes"]}
+    unplaced = unplaced_descendants(payload, partition)
     items = [
         CurationReviewItem(
             column="item_id",
             item_id=node_id,
             reason=CurationReviewItem.Reason.UNEXPECTED_ROOT,
-            evidence={"name": names[node_id]},
+            evidence={"name": names[node_id], "unplacedDescendants": unplaced[node_id]},
         )
         for node_id in sorted(partition.unexpected)
     ]
@@ -496,12 +497,10 @@ def _publish_revision(
                 genre = genres[pk]
                 genre.graph_node = nodes[identity]
                 genre.genre_graph_id = identity
+                genre.wikidata_id = identity
                 bound.append(genre)
-        Genre.objects.bulk_update(bound, ["graph_node", "genre_graph_id"], batch_size=250)
+        Genre.objects.bulk_update(bound, ["graph_node", "genre_graph_id", "wikidata_id"], batch_size=250)
         metadata = []
-        playlist_criteria = set(
-            CriteriaPlaylist.objects.filter(criteria_id__in=bindings.values()).values_list("criteria_id", flat=True)
-        )
         for identity, pk in bindings.items():
             data = graph.node(identity)
             genre = genres.get(pk)
@@ -512,6 +511,7 @@ def _publish_revision(
                     criteria_ptr_id=pk,
                     graph_node=nodes[identity],
                     genre_graph_id=identity,
+                    wikidata_id=identity,
                     _name=names.get(identity, data["name"]),
                     tree_name=tree_name,
                     is_umbrella=data.get("isUmbrella", False),
@@ -526,8 +526,6 @@ def _publish_revision(
                 genre.is_umbrella = data.get("isUmbrella", False)
                 metadata.append(genre)
             genres[pk] = genre
-            if pk not in playlist_criteria:
-                CriteriaPlaylist.objects.create(criteria=genre, type_id=int(CriteriaTypePks.GENRE))
         Genre.objects.bulk_update(metadata, ["_name", "tree_name", "is_umbrella"], batch_size=250)
         assign_tmt_ids(bindings=bindings, unbound=unbound, genres=genres, retirements=retirements)
         for pk, (parent_id, root_id) in _project_display_tree(graph, bindings).items():
@@ -537,8 +535,9 @@ def _publish_revision(
             projection.append(genre)
         Genre.objects.bulk_update(projection, ["parent", "root"], batch_size=250)
         project_classification_parents(payload)
+        project_genre_locations(graph)
         project_genre_closures(DATASET_KEY)
-    _report_cardinality_violations(graph)
+    _drop_cardinality_alerts()
     _report_root_mismatches(payload)
     state.applied_export_on = exported_on
     state.save(update_fields=["applied_export_on"])
@@ -587,6 +586,7 @@ def import_reference_graph(
     A restore replays an archived revision whose export may be purged or predate snapshots, so it keeps that
     revision's recorded date and skips the export lookup and roots check (both held when it was first imported)."""
     graph = _normalized_graph(payload)
+    check_classification_cardinality(graph, graph.to_payload())
     with report_step("lock_graph_sources"):
         lock_catalogue_sources()
     with report_step("lock_graph_dataset"):
@@ -689,6 +689,10 @@ def import_reference_graph(
     return dataset
 
 
+def reference_graph_node_name(identity: str) -> str:
+    return _normalized_graph(current_payload(reference_dataset())).node(identity)["name"]
+
+
 @transaction.atomic
 def merge_reference_genres(
     *, source: Genre, target: Genre, provenance: dict, operation: str = "merge"
@@ -726,6 +730,7 @@ def merge_reference_genres(
             materialization.discard()
             return dataset
         graph = _normalized_graph(current_payload(dataset))
+        check_classification_cardinality(graph, graph.to_payload())
         genres = dict(Genre.objects.all().in_bulk())
         bindings = {
             identity: pk

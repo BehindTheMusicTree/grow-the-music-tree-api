@@ -10,7 +10,7 @@ from the_music_tree_api_kit.filtering.set.private_unique_resource.PrivateUniqueR
 from the_music_tree_genre_kit.criteria.selection.coverage import parse_coverage
 
 from grow.filtering.filter.ArtistNameFilter import ArtistNameFilter
-from grow.genre_graph.selection import select_songs
+from grow.genre_graph.selection import select_songs, select_songs_by_membership_genre
 from grow.genre_graph.song_selection import parse_genre, select_genre_songs
 from grow.model.album.Fields import Fields as AlbumFields
 from grow.model.artist.Fields import Fields as ArtistFields
@@ -184,17 +184,17 @@ class SongFilterSet(PrivateUniqueResourceFilterSet):
         queryset = queryset.annotate(**{SORT_KEY: key})
         if anchor_uuid is None:
             return queryset
-        return self._at_or_after(queryset, anchor_uuid, bool(ordering and ordering[0] == "-"))
+        return self._at_or_after(queryset, anchor_uuid, bool(ordering and ordering[0] == "-"), keyed=not by_pk)
 
     @staticmethod
-    def _at_or_after(queryset: QuerySet[Song], anchor_uuid, descending: bool) -> QuerySet[Song]:
+    def _at_or_after(queryset: QuerySet[Song], anchor_uuid, descending: bool, *, keyed: bool) -> QuerySet[Song]:
         """`from`: the rows at or after the anchor in the active ordering (sort key nulls last, then pk), anchor
         included; 404 if the anchor isn't among the filtered rows."""
         # One query: an exists() check then a fetch could 500 if the anchor vanished in between.
         values = list(queryset.filter(pk=anchor_uuid).values_list(SORT_KEY, flat=True)[:1])
         if not values:
             raise NotFound(f"Song {anchor_uuid} is not in this list.")
-        return seek(queryset, values[0], anchor_uuid, descending=descending, inclusive=True, keyed=True)
+        return seek(queryset, values[0], anchor_uuid, descending=descending, inclusive=True, keyed=keyed)
 
 
 # `from` is a Python keyword, so it can't be declared as a class attribute.
@@ -204,12 +204,31 @@ SongFilterSet.base_filters[Fields.FROM] = UUIDFilter(method="filter_from")
 class SelectionSongFilterSet(SongFilterSet):
     genre = CharFilter(method="filter_genre", required=True)
 
+    def __init__(self, *args, counting: bool = False, playable_part: bool = False, **kwargs):
+        """``playable_part``: the queryset serves the playable part of a `playable_first` page."""
+        super().__init__(*args, **kwargs)
+        self._counting = counting
+        self._playable_part = playable_part
+
     def filter_genre(self, queryset: QuerySet[Song], name: str, value: str) -> QuerySet[Song]:
+        genre = parse_genre(value)
+        playable_count = self._counting and self.form.cleaned_data.get("playable") is True
+        if playable_count and genre is not None and not self.data.get("artist"):
+            return select_songs_by_membership_genre(
+                queryset,
+                genre_id=genre,
+                coverage=parse_coverage(self.data.get("coverage")),
+                subgenres=self.data.get("subgenres"),
+            )
         return select_genre_songs(
             queryset,
-            genre=parse_genre(value),
+            genre=genre,
             coverage=self.data.get("coverage"),
             subgenres=self.data.get("subgenres"),
+            # `/selection/` always pages by cursor: without an ordering (nor an artist, which implies one), by pk.
+            pk_page=not self._counting and not cursor_ordering(self.data),
+            playable_only=self._playable_part or self.form.cleaned_data.get("playable") is True,
+            country=viewer_country(self.request),
         )
 
 

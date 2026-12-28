@@ -11,7 +11,6 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, G
 from grow.genre_music.catalogue_verification import song_membership_drift
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import install_song_graph
@@ -108,7 +107,6 @@ def test_direct_write_of_a_derived_genre_is_rejected_once_a_dataset_exists():
 def test_attribution_insert_and_node_deactivation_leave_no_stale_membership():
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    CriteriaPlaylist.objects.get_or_create(criteria=None, type_id=0)
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Semantic")
     song = factory.create_song("Song", None)

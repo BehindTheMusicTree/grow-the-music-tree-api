@@ -5,11 +5,7 @@ from grow.model.song.Song import Song
 from tests.utils.AppTestCase import AppTestCase
 
 # Migration 0218 dropped the catalogue owner columns and their checks; only the kit tables keep theirs.
-KIT_TABLES = (
-    "the_music_tree_genre_kit_track",
-    "the_music_tree_genre_kit_playlist",
-    "the_music_tree_genre_kit_track_playlist_rel",
-)
+KIT_TABLES = ("the_music_tree_genre_kit_track",)
 
 
 class TestCase(AppTestCase):

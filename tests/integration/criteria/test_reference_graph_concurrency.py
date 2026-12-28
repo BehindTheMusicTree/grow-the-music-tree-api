@@ -24,13 +24,11 @@ from grow.bulk_import.ImportAttempt import ImportReceipt
 from grow.genre_graph.models import GenreGraphImport
 from grow.genre_graph.service import DATASET_KEY, import_reference_graph, reference_dataset, set_song_genre
 from grow.genre_music.catalogue_verification import derived_song_genres, verify_catalogue_counts
-from grow.genre_music.membership import verify_membership_counts
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.import_run.ImportRun import ImportRun
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from grow.track.bulk_import.merge import _merge
 from tests.integration.criteria.test_reference_graph import (
@@ -48,8 +46,6 @@ def reference_configuration(db):
     # Transaction tests flush migration seeds between cases.
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    if not GenrePlaylist.objects.filter(criteria=None).exists():
-        GenrePlaylist.objects.create(criteria=None, type_id=0)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -177,48 +173,7 @@ def test_song_import_waits_for_graph_activation_then_rejects_unreviewed_publicat
     assert reference_dataset().revision == published.revision
     assert dict(Song.objects.values_list("pk", "membership_genre_id")) == derived_song_genres() == {song.pk: genre.pk}
     assert verify_catalogue_counts()["catalogue"].valid
-    expected_counts, stored_counts = verify_membership_counts()
-    assert expected_counts == stored_counts
     assert not ImportReceipt.objects.filter(pk=run.pk).exists()
-
-
-@pytest.mark.django_db(transaction=True)
-def test_playlist_tree_response_and_etag_share_one_snapshot(monkeypatch):
-    payload = json.loads((Path(__file__).parents[2] / "fixtures/genre_graph/regional-v6.json").read_text())
-    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    dataset = import_graph(payload)
-    genre = Genre.objects.get(graph_node__dataset=dataset, graph_node__identity="LOCAL:dub")
-    original_name = genre.name
-    changed_name = "Concurrent snapshot name"
-    module = import_module("grow.view.viewset.model.playlist.children.criteria.genre.GenrePlaylistViewSet")
-    original_rows = module._tree_rows
-    cache.clear()
-
-    def update():
-        try:
-            Genre.objects.filter(pk=genre.pk).update(_name=changed_name)
-        finally:
-            connections.close_all()
-
-    def rows_after_update(*args, **kwargs):
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            pool.submit(update).result(timeout=15)
-        return original_rows(*args, **kwargs)
-
-    monkeypatch.setattr(module, "_tree_rows", rows_after_update)
-    client = APIClient()
-    path = reverse("genre-playlist-list") + "tree/"
-    response = client.get(path, {"tree_name": "global"})
-    assert response.status_code == 200
-    names = {row["name"] for row in response.json()}
-    assert original_name in names
-    assert changed_name not in names
-    old_etag = response["ETag"]
-    monkeypatch.setattr(module, "_tree_rows", original_rows)
-    response = client.get(path, {"tree_name": "global"}, HTTP_IF_NONE_MATCH=old_etag)
-    assert response.status_code == 200
-    assert response["ETag"] != old_etag
-    assert changed_name in {row["name"] for row in response.json()}
 
 
 @pytest.mark.django_db(transaction=True)

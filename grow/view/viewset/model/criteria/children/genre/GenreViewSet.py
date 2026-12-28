@@ -16,9 +16,9 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from the_music_tree_api_kit.view.viewset.model.AppModelViewSet import AppModelViewSet
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict
-from the_music_tree_genre_kit.playlist.Playlist import Playlist
 
 from grow.artist_selection_counts.reader import projected_artist_exact_counts
 from grow.bulk_import.analyze import analyze
@@ -42,21 +42,19 @@ from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationSyncState import CurationSyncState
+from grow.model.genre_catalogue.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.import_run.ImportRun import ImportRun
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
-from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
 from grow.model.song.SongCurationManager import SongCurationManager
 from grow.openapi.documents import component_ref, object_schema
 from grow.pipeline_run.link import HEADER_PARAMETER, linked_pipeline_run
 from grow.search.cache import SearchCache, cached_search
-from grow.serializer.model.criteria.children.genre.input.alias_of import GenreAliasOfSerializer
 from grow.serializer.model.criteria.children.genre.input.exclude import GenreExcludeSerializer
+from grow.serializer.model.criteria.children.genre.input.merge_overview import GenreMergeOverviewSerializer
 from grow.serializer.model.criteria.children.genre.input.name_conflict_validate import (
     GenreNameConflictValidateSerializer,
 )
-from grow.serializer.model.criteria.children.genre.input.post import GenrePostSerializer
 from grow.serializer.model.criteria.children.genre.input.put import GenrePutSerializer
 from grow.serializer.model.criteria.children.genre.input.unaccepted_root_accept import (
     GenreUnacceptedRootAcceptSerializer,
@@ -66,12 +64,13 @@ from grow.serializer.model.criteria.children.genre.output.name_conflict_group im
 from grow.serializer.model.criteria.children.genre.output.simple import GenreSimpleSerializer
 from grow.serializer.model.criteria.children.genre.search import GenreSearchQuerySerializer, GenreSearchResultSerializer
 from grow.serializer.model.criteria.output.overview import CriteriaOverviewSerializer
-from grow.serializer.model.song.output.without_playlists import SongWithoutPlaylistsSerializer
+from grow.serializer.model.song.output.detailed import SongDetailedSerializer
 from grow.serializer.schema.common import PAGE_PARAMETERS, DetailSerializer, TaskIdSerializer, paginated_serializer
 from grow.serializer.schema.genre import (
     GenreAliasConflictSerializer,
     GenreAliasCountsSerializer,
     GenreLinkSuggestionSerializer,
+    GenreOverviewMergeCountsSerializer,
 )
 from grow.serializer.schema.genre_selection import (
     GroupedSelectionCountSerializer,
@@ -91,7 +90,7 @@ from grow.youtube_regions import viewer_country
 
 # Bump when the search payload shape changes: the tree version token only moves on genre writes, so results cached
 # in the old shape would otherwise be served until the next write or TTL.
-GENRE_SEARCH_PAYLOAD_VERSION = 3
+GENRE_SEARCH_PAYLOAD_VERSION = 4
 
 
 @extend_schema_view(
@@ -119,15 +118,17 @@ GENRE_SEARCH_PAYLOAD_VERSION = 3
         request=GenreUnacceptedRootAcceptSerializer, responses={status.HTTP_204_NO_CONTENT: None}
     ),
     link_suggestions=extend_schema(responses=GenreLinkSuggestionSerializer(many=True), filters=False),
-    alias_of=extend_schema(
-        request=GenreAliasOfSerializer,
+    merge_overview=extend_schema(
+        request=GenreMergeOverviewSerializer,
         responses={
             status.HTTP_200_OK: GenreDetailedSerializer,
             status.HTTP_400_BAD_REQUEST: GenreAliasConflictSerializer,
             status.HTTP_409_CONFLICT: DetailSerializer,
         },
     ),
-    alias_of_preview=extend_schema(parameters=[GenreAliasOfSerializer], responses=GenreAliasCountsSerializer),
+    merge_overview_preview=extend_schema(
+        parameters=[GenreMergeOverviewSerializer], responses=GenreOverviewMergeCountsSerializer
+    ),
     by_tmt_id=extend_schema(
         parameters=[OpenApiParameter("tmt_id", str, OpenApiParameter.PATH)], responses=GenreDetailedSerializer
     ),
@@ -138,6 +139,8 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
 
     list = graph_snapshot(CriteriaViewSet.list)
     retrieve = graph_snapshot(CriteriaViewSet.retrieve)
+    # Answers 405: genres are created through curation.
+    create = AppModelViewSet.create
 
     # Replaces the kit's parent-only tree, which CriteriaViewSet still answers with 405 for tags.
     @extend_schema(responses=SelectionTreeSerializer, filters=False)
@@ -248,7 +251,6 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
             simple_serializer_class=GenreSimpleSerializer,
             detailed_serializer_class=GenreDetailedSerializer,
             filterset_class=GenreFilterSet,
-            create_serializer_class=GenrePostSerializer,
             update_serializer_class=GenrePutSerializer,
             **kwargs,
         )
@@ -266,7 +268,7 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
         query = GenreSearchQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         q, limit, tree_name = (query.validated_data[k] for k in ("q", "limit", "tree_name"))
-        # The tree version token is regenerated by DB triggers on every genre or playlist write, so a key built
+        # The tree version token is regenerated by DB triggers on every genre write, so a key built
         # on it can't serve results from before an import, curation, or admin edit.
         payload = cached_search(
             SearchCache.GENRES,
@@ -342,17 +344,17 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
     )
     def link_suggestions(self, request: Request, *args, **kwargs) -> Response:
         songs = SongCurationManager.link_suggestions(self.get_object())
-        data = SongWithoutPlaylistsSerializer(songs, many=True, context=self.get_serializer_context()).data
+        data = SongDetailedSerializer(songs, many=True, context=self.get_serializer_context()).data
         return Response(
             [{**item, "shared_artists": song.shared_artists} for item, song in zip(data, songs, strict=True)]
         )
 
-    @action(detail=True, methods=["post"], url_path="alias-of", permission_classes=[IsAdmin])
-    def alias_of(self, request: Request, *args, **kwargs) -> Response:
-        serializer = GenreAliasOfSerializer(data=request.data)
+    @action(detail=True, methods=["post"], url_path="merge-overview", permission_classes=[IsAdmin])
+    def merge_overview(self, request: Request, *args, **kwargs) -> Response:
+        serializer = GenreMergeOverviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            target = Genre.objects.alias_instance(
+            target = Genre.objects.merge_overview_instance(
                 self.get_object(),
                 self._genre_by_uuid(serializer.validated_data["target"]),
                 **self._get_manager_write_kwargs(request),
@@ -366,9 +368,11 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
             )
         return self._detailed(target)
 
-    @action(detail=True, methods=["get"], url_path="alias-of/preview", permission_classes=[IsAdmin])
-    def alias_of_preview(self, request: Request, *args, **kwargs) -> Response:
-        serializer = GenreAliasOfSerializer(data=request.query_params)
+    @action(detail=True, methods=["get"], url_path="merge-overview/preview", permission_classes=[IsAdmin])
+    def merge_overview_preview(self, request: Request, *args, **kwargs) -> Response:
+        serializer = GenreMergeOverviewSerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
-        counts = Genre.objects.alias_counts(self.get_object(), self._genre_by_uuid(serializer.validated_data["target"]))
+        counts = Genre.objects.overview_merge_counts(
+            self.get_object(), self._genre_by_uuid(serializer.validated_data["target"])
+        )
         return Response(counts)

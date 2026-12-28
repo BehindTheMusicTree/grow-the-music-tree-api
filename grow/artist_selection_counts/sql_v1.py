@@ -139,6 +139,8 @@ def trigger(alias, event):
 
 EVENTS = ("INSERT", "UPDATE", "DELETE")
 # Only the columns each trigger reads; an UPDATE of any other column (views, titles, genres) never runs them.
+# `user_id` here and in the track gate is kit-only private scoping: the projection skips owned tracks. Grow's CHECK keeps
+# it NULL, so watching it costs nothing and is kept (#907).
 WATCHED = {
     "s": "track_id, youtube_video_id, youtube_unplayable_reason, youtube_region_restriction",
     "t": "uuid, user_id",

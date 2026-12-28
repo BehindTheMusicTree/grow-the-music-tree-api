@@ -18,5 +18,9 @@ export const zGenreGraphPlace = z.intersection(z.unknown(), z.object({
     enclosing: z.object({
         id: z.string().regex(/^Q[1-9][0-9]*$/),
         name: z.string().min(1)
-    }).optional()
+    }).optional(),
+    countries: z.array(z.object({
+        id: z.string().regex(/^Q[1-9][0-9]*$/),
+        name: z.string().min(1)
+    })).min(1).optional()
 }));

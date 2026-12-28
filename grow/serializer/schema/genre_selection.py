@@ -1,14 +1,10 @@
-from typing import override
-
-from django.db.models import Prefetch
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
-from the_music_tree_genre_kit.genre_graph.storage import effective_attributions
 
-from grow.genre_graph.service import DATASET_KEY
+from grow.genre_graph.models import ClassificationEdgeType
 from grow.serializer.model.criteria.output.minimum import CriteriaMinimumSerializer
-from grow.serializer.model.song.output.without_playlists import SongWithoutPlaylistsSerializer
+from grow.serializer.model.song.output.detailed import SongDetailedSerializer
 from grow.serializer.schema.common import paginated_serializer
 
 
@@ -34,29 +30,9 @@ class SelectionSongsQuery(SelectionScopeQuery):
     with_total = serializers.BooleanField(required=False)
 
 
-class SelectionSongSerializer(SongWithoutPlaylistsSerializer):
-    genre = serializers.SerializerMethodField()
-
-    @classmethod
-    @override
-    def setup_queryset(cls, queryset, prefix=""):
-        return queryset.select_related(f"{prefix}album").prefetch_related(
-            f"{prefix}artists",
-            Prefetch(
-                f"{prefix}graph_attributions",
-                queryset=effective_attributions(key=DATASET_KEY).select_related("node__grow_criteria"),
-                to_attr="selection_attributions",
-            ),
-        )
-
-    @extend_schema_field(CriteriaMinimumSerializer(allow_null=True))
-    def get_genre(self, song):
-        if not song.selection_attributions:
-            return None
-        criteria = getattr(song.selection_attributions[0].node, "grow_criteria", None)
-        if criteria is None:
-            return None
-        return CriteriaMinimumSerializer(criteria, context=self.context).data
+class SelectionSongSerializer(SongDetailedSerializer):
+    # Kept apart from its parent for the name of its OpenAPI component, which also marks `genre` read-only.
+    genre = CriteriaMinimumSerializer(source="membership_genre", allow_null=True, read_only=True)
 
 
 SelectionSongPageSerializer = paginated_serializer(
@@ -78,12 +54,14 @@ class GroupedSelectionCountSerializer(serializers.Serializer):
     results = SelectionCountSerializer(many=True)
 
 
+@extend_schema_serializer(deprecate_fields=["display_parent_id", "root_id"])
 class SelectionTreeNodeSerializer(serializers.Serializer):
     uuid = serializers.UUIDField()
     name = serializers.CharField()
     tree_name = serializers.CharField()
     display_parent_id = serializers.UUIDField(allow_null=True)
     root_id = serializers.UUIDField(allow_null=True)
+    classification_root_id = serializers.UUIDField(allow_null=True)
     scene = serializers.CharField(allow_null=True)
     is_unaccepted_root = serializers.BooleanField()
     tmt_id = serializers.CharField(allow_null=True)
@@ -96,6 +74,7 @@ class SelectionTreeNodeSerializer(serializers.Serializer):
 class SelectionTreeEdgeSerializer(serializers.Serializer):
     parent_id = serializers.UUIDField()
     child_id = serializers.UUIDField()
+    type = serializers.ChoiceField(choices=ClassificationEdgeType.choices, allow_null=True)
 
 
 class SelectionTreeSerializer(serializers.Serializer):

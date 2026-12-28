@@ -6,6 +6,7 @@ from the_music_tree_api_kit.utils.allowed_hosts import add_loopback_hosts
 
 from grow.app_version import resolve_app_version
 from grow.database_settings import CONNECTION_OPTIONS, postgres_database
+from grow.environment import grow_environment
 from grow.middleware_settings import MIDDLEWARE
 from grow.rest_framework_settings import (
     JSON_CAMEL_CASE,
@@ -30,6 +31,8 @@ YOUTUBE_API_KEY = os.environ["YOUTUBE_API_KEY"]
 
 # Copied, not mutated: tests.settings imports the same dict and must keep its own NUM_PROXIES.
 REST_FRAMEWORK = {**REST_FRAMEWORK, "NUM_PROXIES": trusted_proxy_count()}
+
+GROW_ENVIRONMENT = grow_environment()
 
 DEBUG = os.environ.get("DEBUG", "false").lower() == "true"
 
@@ -78,7 +81,12 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {
         name: {"handlers": ["console"], "level": "INFO"}
-        for name in ("grow.bulk_import", "grow.workload", "grow.management.commands.run_grow_worker")
+        for name in (
+            "grow.bulk_import",
+            "grow.workload",
+            "grow.management.commands.run_grow_worker",
+            "the_music_tree_api_kit",
+        )
     },
 }
 
@@ -142,7 +150,6 @@ PIPELINE_RUN_HEARTBEAT_TIMEOUT_MINUTES = 30
 
 ARTIST_NAME_LEN_MAX = 2048
 ALBUM_NAME_LEN_MAX = 2048
-MANUAL_PLAYLIST_NAME_LEN_MAX = 256
 TRACK_TITLE_LEN_MAX = 2048
 TRACK_TRACK_NUMBER_MAX = 1000
 TRACK_RATING_VALUE_MAX = 10

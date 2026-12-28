@@ -1,6 +1,7 @@
 import sys
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from rest_framework.exceptions import PermissionDenied
 
 from the_music_tree_api_kit.view.error.ApiErrorCode import ApiErrorCodeNumeric
@@ -46,6 +47,9 @@ def custom_exception_handler(exc, context):
         Response object with error details in production and tests,
         None in debug mode (non-test) to let Django's default handler show the traceback page
     """
+
+    if isinstance(exc, DjangoPermissionDenied):
+        exc = PermissionDenied()
 
     is_test_mode = "pytest" in sys.argv[0]
 

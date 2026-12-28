@@ -2,6 +2,7 @@ import pytest
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from tests.utils.AppTestCase import AppTestCase
@@ -146,6 +147,16 @@ class TestCase(AppTestCase):
         assert excluded.is_excluded is True
         entry = HistoryEntry.objects.get(content_uuid=genre.uuid, action=HistoryAction.EXCLUDED)
         assert entry.actor == self.admin
+
+    def test_exclude_instance_referenced_by_a_curation_rule_raises_and_rolls_back(self):
+        genre = self.model_fixture_factory.create_genre("Electronic", wikidata_id="Q999991001")
+        CurationEntry.objects.upsert("summary_overrides", {"item_id": "Q999991001", "summary": "s", "reason": "r"})
+
+        with pytest.raises(AppValidationException):
+            Genre.objects.exclude_instance(genre, "theme", actor=self.admin)
+
+        genre.refresh_from_db()
+        assert genre.is_excluded is False
 
     def test_exclude_instance_on_sole_required_root_raises_and_rolls_back(self):
         root = self.model_fixture_factory.create_genre("Mainstream Pop")

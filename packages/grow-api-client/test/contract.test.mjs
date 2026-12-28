@@ -9,11 +9,12 @@ import {
   zHistoryAction,
   zRegionMapGenresResponse,
   zRegionMapIndexResponse,
+  zV1ReferenceEditionsExportRetrieveResponse,
   zV1PipelineImportsUnresolvedGenreTagsCreateResponse,
   zV1CurationExportRetrieveResponse,
   zV1GenealogyRetrieveResponse,
   zV1GenresHistoryListResponse,
-  zV1GenrePlaylistsTreeListResponse,
+  zV1GenresTreeRetrieveResponse,
   zV1LibrarySongsRetrieveResponse,
 } from "@behindthemusictree/grow-api";
 
@@ -23,7 +24,7 @@ function fixture(name) {
 
 for (const [name, schema] of [
   ["genre-history", zV1GenresHistoryListResponse],
-  ["genre-playlist-tree", zV1GenrePlaylistsTreeListResponse],
+  ["genre-tree", zV1GenresTreeRetrieveResponse],
   ["song-without-album-or-video", zV1LibrarySongsRetrieveResponse],
   ["genealogy", zV1GenealogyRetrieveResponse],
   ["region-map", zRegionMapIndexResponse],
@@ -108,7 +109,6 @@ test("the region map lexicon keys genres by itemId only", () => {
     uuid: "52f36b7f-321c-430d-add9-8ee961d0f817",
     name: "Music of the region",
     treeName: "regional",
-    genrePlaylistUuid: null,
     isUmbrella: false,
     viewsCount: 0,
   }];
@@ -128,6 +128,23 @@ test("the alias report returns either an empty body or an import run", () => {
   const run = { kind: "unresolved_genre_tags", importedOn: "2026-11-28T00:00:00Z", count: 1, skippedCount: null };
   assert.deepEqual(schema.parse(run), run);
   for (const value of [42, null, {}]) assert.equal(schema.safeParse(value).success, false);
+});
+
+test("a reference edition export keeps the fields of its object values", () => {
+  const edition = {
+    schemaVersion: 1,
+    environment: "staging",
+    kind: "region",
+    number: 1,
+    sha256: "a".repeat(64),
+    rulesVersion: "r1",
+    publishedOn: "2026-12-26T10:00:00Z",
+    changeset: "0199d2a4-7b1e-7000-8000-000000000001",
+    regionEdition: null,
+    licenses: [],
+    content: { fake_place: { Q1: { status: "retired", replacedBy: "Q2", name: "Évry" } } },
+  };
+  assert.deepEqual(zV1ReferenceEditionsExportRetrieveResponse.parse(edition), edition);
 });
 
 test("no generated schema parses an integer as a bigint", () => {

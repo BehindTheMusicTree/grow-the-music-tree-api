@@ -277,8 +277,8 @@ paths:
   /v1/artists/{uuid}/genre-counts/:
     get:
       operationId: v1_artists_genre_counts_list
-      description: Sparse per-genre-playlist counts of the artist's songs, for pruning
-        the genre tree to their footprint.
+      description: Sparse per-genre counts of the artist's songs, for pruning the
+        genre tree to their footprint.
       parameters:
       - in: path
         name: uuid
@@ -612,7 +612,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CurationRule'
+                $ref: '#/components/schemas/CurationEntry'
           description: ''
     patch:
       operationId: v1_curation_entries_partial_update
@@ -751,6 +751,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/CurationRule'
           description: ''
+        '400':
+          description: 'The rule is refused. A classification assert under an overview
+            cannot be created or edited: anchor a genre in `place_anchorings`; pin
+            a Wikidata overview in `tradition_placement_overrides` or correct the
+            place hierarchy.'
         '503':
           description: Curation temporarily busy; retry shortly.
   /v1/curation/edges/{uuid}/:
@@ -807,6 +812,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/CurationRule'
           description: ''
+        '400':
+          description: 'The rule is refused. A classification assert under an overview
+            cannot be created or edited: anchor a genre in `place_anchorings`; pin
+            a Wikidata overview in `tradition_placement_overrides` or correct the
+            place hierarchy.'
         '503':
           description: Curation temporarily busy; retry shortly.
     delete:
@@ -904,6 +914,71 @@ paths:
         '503':
           description: The genre alias catalogue is not published yet (api-kit error
             envelope).
+  /v1/curation/genres/:
+    post:
+      operationId: v1_curation_genres_create
+      description: Declares a genre as curation only; the next graph import creates
+        it under the returned item id.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/_GenreCreation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/_GenreCreation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/_GenreCreation'
+        required: true
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/_DeclaredGenre'
+          description: ''
+        '503':
+          description: Curation temporarily busy; retry shortly.
+  /v1/curation/genres/{item_id}/:
+    delete:
+      operationId: v1_curation_genres_cancel
+      description: Cancels a genre declaration no import has created yet.
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '204':
+          description: No response body
+        '404':
+          description: No pending genre creation has this id.
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+                required:
+                - detail
+                additionalProperties: false
+          description: ''
+        '503':
+          description: Curation temporarily busy; retry shortly.
   /v1/curation/history/:
     get:
       operationId: v1_curation_history_retrieve
@@ -1058,6 +1133,82 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CurationRules'
+          description: ''
+  /v1/curation/source-differences/:
+    get:
+      operationId: v1_curation_source_differences_retrieve
+      description: The differences between the sources and the reference, as the pipeline's
+        last report listed them.
+      parameters:
+      - in: query
+        name: field
+        schema:
+          type: string
+          enum:
+          - end_year
+          - existence
+          - id
+          - kind
+          - label
+          - parents
+          - periods
+          - start_year
+      - in: query
+        name: object_type
+        schema:
+          type: string
+          enum:
+          - place
+        required: true
+      - in: query
+        name: page
+        schema:
+          type: integer
+        description: 1-based page number.
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+        description: Rows per page, capped by the server.
+      - in: query
+        name: source
+        schema:
+          type: string
+        description: Exact source name.
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceDifferencesPage'
+          description: ''
+    post:
+      operationId: v1_curation_source_differences_create
+      description: The `source_differences` document, validated against its schema.
+        Replaces every difference of its object type; an invalid document changes
+        nothing.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SourceDifferences'
+        required: true
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceDifferencesResult'
           description: ''
   /v1/curation/status/:
     get:
@@ -1225,256 +1376,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/GenealogyImportResult'
           description: ''
-  /v1/genre-playlists/:
-    get:
-      operationId: v1_genre_playlists_list
-      description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
-        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
-        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
-
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
-        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
-        playlist and 400 if the value is not a UUID; they cannot be combined.
-      parameters:
-      - in: query
-        name: created_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: name
-        schema:
-          type: string
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - in: query
-        name: parent
-        schema:
-          type: string
-      - in: query
-        name: tree_name
-        schema:
-          type: string
-          enum:
-          - global
-          - regional
-        description: |-
-          * `global` - Global
-          * `regional` - Regional
-      - in: query
-        name: updated_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lte
-        schema:
-          type: string
-          format: date-time
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedGenrePlaylistSimpleList'
-          description: ''
-  /v1/genre-playlists/{uuid}/:
-    get:
-      operationId: v1_genre_playlists_retrieve
-      description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
-        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
-        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
-
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
-        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
-        playlist and 400 if the value is not a UUID; they cannot be combined.
-      parameters:
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this genre playlist.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenrePlaylistDetailed'
-          description: ''
-  /v1/genre-playlists/{uuid}/tracks/:
-    get:
-      operationId: v1_genre_playlists_tracks_list
-      description: The playlist's track relations. Genre playlists list them by track
-        id with `position` null; other playlists in play order (position ascending,
-        unpositioned last). `?from=<track uuid>` starts the list at that track's relation
-        (inclusive), `?after=<track uuid>` just past it (exclusive, for walks); they
-        cannot be combined. 404 if the track is not in the playlist, 400 if the value
-        is not a UUID.
-      parameters:
-      - in: query
-        name: after
-        schema:
-          type: string
-          format: uuid
-        description: Start the list just past this track (exclusive).
-      - in: query
-        name: artist
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: coverage
-        schema:
-          type: string
-      - in: query
-        name: from
-        schema:
-          type: string
-          format: uuid
-        description: Start the list at this track (inclusive).
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - in: query
-        name: subgenres
-        schema:
-          type: boolean
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this genre playlist.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedTrackPlaylistRelInPageList'
-          description: ''
-  /v1/genre-playlists/tree/:
-    get:
-      operationId: v1_genre_playlists_tree_list
-      description: Whole genre tree, unpaginated, cached under the DB-trigger-maintained
-        GenreTreeVersion token.
-      parameters:
-      - in: query
-        name: artist
-        schema:
-          type: string
-          format: uuid
-      - in: query
-        name: tree_name
-        schema:
-          type: string
-          enum:
-          - global
-          - regional
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/GenrePlaylistTreeRow'
-          description: ''
-        '304':
-          description: No response body
-        '400':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
-        '404':
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: {}
-          description: ''
   /v1/genres/:
     get:
       operationId: v1_genres_list
@@ -1589,32 +1490,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedGenreSimpleList'
           description: ''
-    post:
-      operationId: v1_genres_create
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GenrePost'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/GenrePost'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/GenrePost'
-        required: true
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreDetailed'
-          description: ''
   /v1/genres/{uuid}/:
     get:
       operationId: v1_genres_retrieve
@@ -1679,8 +1554,7 @@ paths:
         When deleting a criteria:
         - If it has children and a parent, children are reassigned to the parent
         - If it has children but no parent, children become root criteria
-        - If it's a root criteria, tracks are moved to the criterialess playlist
-        - The criteria playlist is deleted along with the criteria
+        - If it's a root criteria, tracks become criteria-less
       parameters:
       - in: path
         name: uuid
@@ -1700,82 +1574,6 @@ paths:
         '400':
           description: The genre is bound to the reference graph, is a required root
             or absorbed another genre (api-kit error envelope).
-  /v1/genres/{uuid}/alias-of/:
-    post:
-      operationId: v1_genres_alias_of_create
-      parameters:
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this genre.
-        required: true
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GenreAliasOf'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/GenreAliasOf'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/GenreAliasOf'
-        required: true
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreDetailed'
-          description: ''
-        '400':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreAliasConflict'
-          description: ''
-        '409':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Detail'
-          description: ''
-  /v1/genres/{uuid}/alias-of/preview/:
-    get:
-      operationId: v1_genres_alias_of_preview_retrieve
-      parameters:
-      - in: query
-        name: target
-        schema:
-          type: string
-          format: uuid
-        required: true
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this genre.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreAliasCounts'
-          description: ''
   /v1/genres/{uuid}/exclude/:
     post:
       operationId: v1_genres_exclude_create
@@ -1860,6 +1658,82 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/GenreLinkSuggestion'
+          description: ''
+  /v1/genres/{uuid}/merge-overview/:
+    post:
+      operationId: v1_genres_merge_overview_create
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this genre.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenreMergeOverview'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GenreMergeOverview'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GenreMergeOverview'
+        required: true
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreDetailed'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreAliasConflict'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+  /v1/genres/{uuid}/merge-overview/preview/:
+    get:
+      operationId: v1_genres_merge_overview_preview_retrieve
+      parameters:
+      - in: query
+        name: target
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this genre.
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreOverviewMergeCounts'
           description: ''
   /v1/genres/{uuid}/overview/:
     get:
@@ -3164,296 +3038,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/CatalogueImportRunStatus'
           description: ''
-  /v1/manual-playlists/:
-    get:
-      operationId: v1_manual_playlists_list
-      description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
-        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
-        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
-
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
-        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
-        playlist and 400 if the value is not a UUID; they cannot be combined.
-      parameters:
-      - in: query
-        name: created_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: name
-        schema:
-          type: string
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - in: query
-        name: updated_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lte
-        schema:
-          type: string
-          format: date-time
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedManualPlaylistSimpleList'
-          description: ''
-    post:
-      operationId: v1_manual_playlists_create
-      description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
-        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
-        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
-
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
-        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
-        playlist and 400 if the value is not a UUID; they cannot be combined.
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ManualPlaylistPost'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/ManualPlaylistPost'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/ManualPlaylistPost'
-        required: true
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ManualPlaylistDetailed'
-          description: ''
-  /v1/manual-playlists/{uuid}/:
-    get:
-      operationId: v1_manual_playlists_retrieve
-      description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
-        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
-        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
-
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
-        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
-        playlist and 400 if the value is not a UUID; they cannot be combined.
-      parameters:
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this Manual Playlist.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ManualPlaylistDetailed'
-          description: ''
-    put:
-      operationId: v1_manual_playlists_update
-      description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
-        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
-        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
-
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
-        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
-        playlist and 400 if the value is not a UUID; they cannot be combined.
-      parameters:
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this Manual Playlist.
-        required: true
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ManualPlaylistPut'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/ManualPlaylistPut'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/ManualPlaylistPut'
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ManualPlaylistDetailed'
-          description: ''
-    patch:
-      operationId: v1_manual_playlists_partial_update
-      description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
-        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
-        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
-
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
-        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
-        playlist and 400 if the value is not a UUID; they cannot be combined.
-      parameters:
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this Manual Playlist.
-        required: true
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedManualPlaylistPut'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PatchedManualPlaylistPut'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PatchedManualPlaylistPut'
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ManualPlaylistDetailed'
-          description: ''
-  /v1/manual-playlists/{uuid}/tracks/:
-    get:
-      operationId: v1_manual_playlists_tracks_list
-      description: The playlist's track relations. Genre playlists list them by track
-        id with `position` null; other playlists in play order (position ascending,
-        unpositioned last). `?from=<track uuid>` starts the list at that track's relation
-        (inclusive), `?after=<track uuid>` just past it (exclusive, for walks); they
-        cannot be combined. 404 if the track is not in the playlist, 400 if the value
-        is not a UUID.
-      parameters:
-      - in: query
-        name: after
-        schema:
-          type: string
-          format: uuid
-        description: Start the list just past this track (exclusive).
-      - in: query
-        name: from
-        schema:
-          type: string
-          format: uuid
-        description: Start the list at this track (inclusive).
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this Manual Playlist.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedTrackPlaylistRelInPageList'
-          description: ''
   /v1/pipeline/imports/:
     get:
       operationId: v1_pipeline_imports_retrieve
@@ -3780,184 +3364,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/PlaybackContext'
           description: ''
-  /v1/playlists/:
-    get:
-      operationId: v1_playlists_list
-      description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
-        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
-        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
-
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
-        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
-        playlist and 400 if the value is not a UUID; they cannot be combined.
-      parameters:
-      - in: query
-        name: created_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: name
-        schema:
-          type: string
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - in: query
-        name: type
-        schema:
-          type: string
-      - in: query
-        name: updated_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lte
-        schema:
-          type: string
-          format: date-time
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedPlaylistSimpleList'
-          description: ''
-  /v1/playlists/{uuid}/:
-    get:
-      operationId: v1_playlists_retrieve
-      description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
-        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
-        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
-
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
-        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
-        playlist and 400 if the value is not a UUID; they cannot be combined.
-      parameters:
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this playlist.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PlaylistDetailed'
-          description: ''
-  /v1/playlists/{uuid}/tracks/:
-    get:
-      operationId: v1_playlists_tracks_list
-      description: The playlist's track relations. Genre playlists list them by track
-        id with `position` null; other playlists in play order (position ascending,
-        unpositioned last). `?from=<track uuid>` starts the list at that track's relation
-        (inclusive), `?after=<track uuid>` just past it (exclusive, for walks); they
-        cannot be combined. 404 if the track is not in the playlist, 400 if the value
-        is not a UUID.
-      parameters:
-      - in: query
-        name: after
-        schema:
-          type: string
-          format: uuid
-        description: Start the list just past this track (exclusive).
-      - in: query
-        name: from
-        schema:
-          type: string
-          format: uuid
-        description: Start the list at this track (inclusive).
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this playlist.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedTrackPlaylistRelInPageList'
-          description: ''
   /v1/plays/:
     get:
       operationId: v1_plays_list
@@ -4085,6 +3491,488 @@ paths:
               schema:
                 $ref: '#/components/schemas/PlayDetailed'
           description: ''
+  /v1/reference/changesets/:
+    get:
+      operationId: v1_reference_changesets_list
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+        description: 1-based page number.
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+        description: Rows per page, capped by the server.
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - abandoned
+          - draft
+          - published
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangesetPage'
+          description: ''
+    post:
+      operationId: v1_reference_changesets_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                base:
+                  type: object
+                  properties:
+                    regionEdition:
+                      type:
+                      - integer
+                      - 'null'
+                      minimum: 1
+                      maximum: 2147483647
+                    genreEdition:
+                      type:
+                      - integer
+                      - 'null'
+                      minimum: 1
+                      maximum: 2147483647
+                  required:
+                  - regionEdition
+                  - genreEdition
+                  additionalProperties: false
+                changes:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      objectType:
+                        type: string
+                      objectId:
+                        type: string
+                      value:
+                        type: object
+                    required:
+                    - objectType
+                    - objectId
+                    - value
+                    additionalProperties: false
+              required:
+              - reason
+              - base
+              - changes
+              additionalProperties: false
+        required: true
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangesetDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+  /v1/reference/changesets/{uuid}/:
+    get:
+      operationId: v1_reference_changesets_retrieve
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangesetDetail'
+          description: ''
+    put:
+      operationId: v1_reference_changesets_update
+      description: Replaces the reason, changes and base of a draft still holding
+        `contentSha256`.
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                base:
+                  type: object
+                  properties:
+                    regionEdition:
+                      type:
+                      - integer
+                      - 'null'
+                      minimum: 1
+                      maximum: 2147483647
+                    genreEdition:
+                      type:
+                      - integer
+                      - 'null'
+                      minimum: 1
+                      maximum: 2147483647
+                  required:
+                  - regionEdition
+                  - genreEdition
+                  additionalProperties: false
+                changes:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      objectType:
+                        type: string
+                      objectId:
+                        type: string
+                      value:
+                        type: object
+                    required:
+                    - objectType
+                    - objectId
+                    - value
+                    additionalProperties: false
+                contentSha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+              required:
+              - reason
+              - base
+              - changes
+              - contentSha256
+              additionalProperties: false
+        required: true
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangesetDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+  /v1/reference/changesets/{uuid}/abandon/:
+    post:
+      operationId: v1_reference_changesets_abandon_create
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangesetDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+  /v1/reference/changesets/{uuid}/export/:
+    get:
+      operationId: v1_reference_changesets_export_retrieve
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceChangeset'
+          description: ''
+  /v1/reference/changesets/{uuid}/preview/:
+    get:
+      operationId: v1_reference_changesets_preview_retrieve
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preview'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+  /v1/reference/changesets/{uuid}/publish/:
+    post:
+      operationId: v1_reference_changesets_publish_create
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                contentSha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+              required:
+              - contentSha256
+              additionalProperties: false
+        required: true
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditionNumbers'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+  /v1/reference/changesets/{uuid}/revert/:
+    post:
+      operationId: v1_reference_changesets_revert_create
+      parameters:
+      - in: path
+        name: uuid
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangesetDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceError'
+          description: ''
+  /v1/reference/editions/{kind}/:
+    get:
+      operationId: v1_reference_editions_list
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+          enum:
+          - genres
+          - regions
+        required: true
+      - in: query
+        name: page
+        schema:
+          type: integer
+        description: 1-based page number.
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+        description: Rows per page, capped by the server.
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditionPage'
+          description: ''
+  /v1/reference/editions/{kind}/{number}/:
+    get:
+      operationId: v1_reference_editions_retrieve
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+          enum:
+          - genres
+          - regions
+        required: true
+      - in: path
+        name: number
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Edition'
+          description: ''
+  /v1/reference/editions/{kind}/{number}/export/:
+    get:
+      operationId: v1_reference_editions_export_retrieve
+      parameters:
+      - in: path
+        name: kind
+        schema:
+          type: string
+          enum:
+          - genres
+          - regions
+        required: true
+      - in: path
+        name: number
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - googleIdToken: []
+      - apiKey: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReferenceEdition'
+          description: ''
   /v1/regions/map/import-runs/:
     post:
       operationId: v1_regions_map_import_runs_create
@@ -4199,194 +4087,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegionMapImportRunStatus'
-          description: ''
-  /v1/tag-playlists/:
-    get:
-      operationId: v1_tag_playlists_list
-      description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
-        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
-        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
-
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
-        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
-        playlist and 400 if the value is not a UUID; they cannot be combined.
-      parameters:
-      - in: query
-        name: created_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: created_on_lte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: name
-        schema:
-          type: string
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - in: query
-        name: parent
-        schema:
-          type: string
-      - in: query
-        name: tree_name
-        schema:
-          type: string
-          enum:
-          - global
-          - regional
-        description: |-
-          * `global` - Global
-          * `regional` - Regional
-      - in: query
-        name: updated_on
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_gte
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lt
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: updated_on_lte
-        schema:
-          type: string
-          format: date-time
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedCriteriaPlaylistSimpleList'
-          description: ''
-  /v1/tag-playlists/{uuid}/:
-    get:
-      operationId: v1_tag_playlists_retrieve
-      description: |-
-        Adds a paginated `{uuid}/tracks` action listing the playlist's track relations in the
-        order given by `get_track_playlist_rel_ordering` (play order by default). Mix into an
-        `AppModelViewSet` subclass for a playlist viewset and set `track_playlist_rel_serializer_class`.
-
-        `?from=<track uuid>` starts the list at that track's relation (inclusive); `?after=<track uuid>`
-        starts just past it (exclusive, for keyset-style walks). Both are 404 if the track is not in the
-        playlist and 400 if the value is not a UUID; they cannot be combined.
-      parameters:
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this tag playlist.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CriteriaPlaylistDetailed'
-          description: ''
-  /v1/tag-playlists/{uuid}/tracks/:
-    get:
-      operationId: v1_tag_playlists_tracks_list
-      description: The playlist's track relations. Genre playlists list them by track
-        id with `position` null; other playlists in play order (position ascending,
-        unpositioned last). `?from=<track uuid>` starts the list at that track's relation
-        (inclusive), `?after=<track uuid>` just past it (exclusive, for walks); they
-        cannot be combined. 404 if the track is not in the playlist, 400 if the value
-        is not a UUID.
-      parameters:
-      - in: query
-        name: after
-        schema:
-          type: string
-          format: uuid
-        description: Start the list just past this track (exclusive).
-      - in: query
-        name: from
-        schema:
-          type: string
-          format: uuid
-        description: Start the list at this track (inclusive).
-      - name: page
-        required: false
-        in: query
-        description: A page number within the paginated result set.
-        schema:
-          type: integer
-      - name: page_size
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - in: path
-        name: uuid
-        schema:
-          type: string
-          format: uuid
-        description: A UUID string identifying this tag playlist.
-        required: true
-      tags:
-      - v1
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedTrackPlaylistRelInPageList'
           description: ''
   /v1/tags/:
     get:
@@ -4597,8 +4297,7 @@ paths:
         When deleting a criteria:
         - If it has children and a parent, children are reassigned to the parent
         - If it has children but no parent, children become root criteria
-        - If it's a root criteria, tracks are moved to the criterialess playlist
-        - The criteria playlist is deleted along with the criteria
+        - If it's a root criteria, tracks become criteria-less
       parameters:
       - in: path
         name: uuid
@@ -4721,11 +4420,6 @@ paths:
                       type: string
                     treeName:
                       type: string
-                    genrePlaylistUuid:
-                      type:
-                      - string
-                      - 'null'
-                      format: uuid
                     isUmbrella:
                       type: boolean
                     viewsCount:
@@ -4735,7 +4429,6 @@ paths:
                   - uuid
                   - name
                   - treeName
-                  - genrePlaylistUuid
                   - isUmbrella
                   - viewsCount
                   additionalProperties: false
@@ -5171,28 +4864,21 @@ components:
     ArtistGenreCount:
       type: object
       properties:
-        genreOnlyTracksCount:
-          type: integer
-        genreAndSubgenresTracksCount:
-          $ref: '#/components/schemas/GenreCountsByScope'
-        genrePlaylist:
-          type: string
+        genre:
+          type:
+          - string
+          - 'null'
           format: uuid
+          description: Null for the artist's songs without a genre.
         songsCount:
           type: integer
           description: The artist's catalogue songs in the genre and its subgenres.
-        tracksCount:
-          type: integer
-          description: The artist's tracks in the genre playlist.
         catalogue:
           $ref: '#/components/schemas/GenreScopedCounts'
       required:
       - catalogue
-      - genreAndSubgenresTracksCount
-      - genreOnlyTracksCount
-      - genrePlaylist
+      - genre
       - songsCount
-      - tracksCount
     ArtistImportRunCreateRequest:
       type: object
       properties:
@@ -5659,6 +5345,213 @@ components:
         * `technique` - technique
         * `out_of_scope` - out_of_scope
         * `duplicate` - duplicate
+    ChangesetDetail:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ChangesetStatusEnum'
+        origin:
+          $ref: '#/components/schemas/ChangesetOriginEnum'
+        reason:
+          type: string
+        author:
+          type:
+          - string
+          - 'null'
+          description: Pseudo; null for an import.
+        publishedBy:
+          type:
+          - string
+          - 'null'
+        createdOn:
+          type: string
+          format: date-time
+        reverts:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        base:
+          $ref: '#/components/schemas/EditionNumbers'
+        regionEdition:
+          type:
+          - integer
+          - 'null'
+          description: Region edition this changeset published.
+        genreEdition:
+          type:
+          - integer
+          - 'null'
+        contentSha256:
+          type: string
+        revisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Revision'
+      required:
+      - author
+      - base
+      - contentSha256
+      - createdOn
+      - genreEdition
+      - origin
+      - publishedBy
+      - reason
+      - regionEdition
+      - reverts
+      - revisions
+      - status
+      - uuid
+    ChangesetOriginEnum:
+      enum:
+      - manual
+      - proposal
+      - import
+      - revert
+      type: string
+      description: |-
+        * `manual` - Manual
+        * `proposal` - Proposal
+        * `import` - Import
+        * `revert` - Revert
+    ChangesetPage:
+      type: object
+      properties:
+        overallTotal:
+          type: integer
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChangesetSummary'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+      required:
+      - next
+      - overallTotal
+      - page
+      - pageSize
+      - previous
+      - results
+      - totalPages
+    ChangesetStatusEnum:
+      enum:
+      - draft
+      - published
+      - abandoned
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `published` - Published
+        * `abandoned` - Abandoned
+    ChangesetSummary:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ChangesetStatusEnum'
+        origin:
+          $ref: '#/components/schemas/ChangesetOriginEnum'
+        reason:
+          type: string
+        author:
+          type:
+          - string
+          - 'null'
+          description: Pseudo; null for an import.
+        publishedBy:
+          type:
+          - string
+          - 'null'
+        createdOn:
+          type: string
+          format: date-time
+        reverts:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        base:
+          $ref: '#/components/schemas/EditionNumbers'
+        regionEdition:
+          type:
+          - integer
+          - 'null'
+          description: Region edition this changeset published.
+        genreEdition:
+          type:
+          - integer
+          - 'null'
+        revisionCount:
+          type: integer
+      required:
+      - author
+      - base
+      - createdOn
+      - genreEdition
+      - origin
+      - publishedBy
+      - reason
+      - regionEdition
+      - reverts
+      - revisionCount
+      - status
+      - uuid
+    ClassificationEdgeTypeEnum:
+      enum:
+      - classification
+      - succession
+      type: string
+      description: |-
+        * `classification` - Classification
+        * `succession` - Succession
+    ClassificationParent:
+      type: object
+      description: |-
+        Base serializer class for input validation (POST, PUT, etc.).
+
+        This serializer extends Django REST Framework's Serializer to provide input validation features:
+        - Consistent error handling using AppValidationException
+        - Multipart form data normalization and validation
+        - Duplicate field detection
+        - Unknown field detection
+        - List field handling with [] suffix for multipart requests
+
+        Note: This serializer is specialized for INPUT validation. Output serializers
+        (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
+        from serializers.ModelSerializer.
+      properties:
+        uuid:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        type:
+          $ref: '#/components/schemas/ClassificationEdgeTypeEnum'
+      required:
+      - name
+      - type
+      - uuid
     ColumnEnum:
       enum:
       - context_item_id
@@ -5712,6 +5605,32 @@ components:
       - licenseUrl
       - pageUrl
       - url
+    Conflict:
+      type: object
+      properties:
+        objectType:
+          type: string
+        objectId:
+          type: string
+        base:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        current:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        proposed:
+          type: object
+          additionalProperties: true
+      required:
+      - base
+      - current
+      - objectId
+      - objectType
+      - proposed
     Count:
       type: object
       properties:
@@ -5720,6 +5639,31 @@ components:
           description: Rows loaded from the uploaded body.
       required:
       - count
+    Credit:
+      type: object
+      properties:
+        credit:
+          type: string
+        license:
+          type: string
+        licenseUrl:
+          type:
+          - string
+          - 'null'
+        sourceUrl:
+          type:
+          - string
+          - 'null'
+        citation:
+          type:
+          - string
+          - 'null'
+      required:
+      - citation
+      - credit
+      - license
+      - licenseUrl
+      - sourceUrl
     CriteriaAscendant:
       type: object
       properties:
@@ -5783,8 +5727,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
-        criteriaPlaylist:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
         tracksCount:
           type: integer
         side:
@@ -5810,7 +5752,6 @@ components:
       - ascendants
       - children
       - createdOn
-      - criteriaPlaylist
       - essentialSongs
       - name
       - parent
@@ -5905,158 +5846,6 @@ components:
       - summary
       - summarySourceUrl
       - uuid
-    CriteriaPlaylistDetailed:
-      type: object
-      description: |-
-        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
-        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
-
-        `prefix` is the relation path from the queryset's model to this serializer's instance, which
-        lets a parent serializer compose a nested one's needs next to the field that nests it:
-
-            @classmethod
-            def setup_queryset(cls, queryset, prefix=""):
-                queryset = queryset.select_related(f"{prefix}criteria")
-                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
-
-        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
-        overridden `get_object` put on the instance are not seen by an opted-in serializer.
-      properties:
-        uuid:
-          type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-        tracksCount:
-          type: integer
-        criteria:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaMinimum'
-          - type: 'null'
-        parent:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
-          - type: 'null'
-        root:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
-        createdOn:
-          type: string
-          format: date-time
-          readOnly: true
-        updatedOn:
-          type:
-          - string
-          - 'null'
-          format: date-time
-      required:
-      - createdOn
-      - criteria
-      - name
-      - parent
-      - root
-      - tracksCount
-      - updatedOn
-      - uuid
-    CriteriaPlaylistMinimum:
-      type: object
-      description: |-
-        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
-        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
-
-        `prefix` is the relation path from the queryset's model to this serializer's instance, which
-        lets a parent serializer compose a nested one's needs next to the field that nests it:
-
-            @classmethod
-            def setup_queryset(cls, queryset, prefix=""):
-                queryset = queryset.select_related(f"{prefix}criteria")
-                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
-
-        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
-        overridden `get_object` put on the instance are not seen by an opted-in serializer.
-      properties:
-        uuid:
-          type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-      required:
-      - name
-      - uuid
-    CriteriaPlaylistSimple:
-      type: object
-      description: |-
-        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
-        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
-
-        `prefix` is the relation path from the queryset's model to this serializer's instance, which
-        lets a parent serializer compose a nested one's needs next to the field that nests it:
-
-            @classmethod
-            def setup_queryset(cls, queryset, prefix=""):
-                queryset = queryset.select_related(f"{prefix}criteria")
-                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
-
-        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
-        overridden `get_object` put on the instance are not seen by an opted-in serializer.
-      properties:
-        uuid:
-          type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-        criteria:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaSimple'
-          - type: 'null'
-        parent:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
-          - type: 'null'
-        root:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
-        tracksCount:
-          type: integer
-        viewsCount:
-          type: integer
-        isUnacceptedRoot:
-          type: boolean
-          readOnly: true
-        isUmbrella:
-          type: boolean
-          readOnly: true
-        scene:
-          readOnly: true
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaScene'
-          - $ref: '#/components/schemas/NullEnum'
-        createdOn:
-          type: string
-          format: date-time
-          readOnly: true
-        updatedOn:
-          type:
-          - string
-          - 'null'
-          format: date-time
-      required:
-      - createdOn
-      - criteria
-      - isUmbrella
-      - isUnacceptedRoot
-      - name
-      - parent
-      - root
-      - scene
-      - tracksCount
-      - updatedOn
-      - uuid
-      - viewsCount
     CriteriaPost:
       type: object
       properties:
@@ -6150,9 +5939,8 @@ components:
         * `pop` - Pop
     CriteriaSimple:
       type: object
-      description: |-
-        `primary_parents` are the genre's parents in the published graph, read once per batch of serialized siblings
-        and shared through the request context (genre playlist summaries fill the same key).
+      description: Adds the deprecated `primary_parents`, the classification parents
+        without their type.
       properties:
         uuid:
           type: string
@@ -6190,12 +5978,25 @@ components:
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
+          deprecated: true
+        classificationParents:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassificationParent'
+          readOnly: true
+        classificationRoot:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
+          readOnly: true
         tmtId:
           type:
           - string
           - 'null'
           readOnly: true
       required:
+      - classificationParents
+      - classificationRoot
       - createdOn
       - name
       - parent
@@ -6215,6 +6016,12 @@ components:
           $ref: '#/components/schemas/CurationColumnSpecKindEnum'
         optional:
           type: boolean
+        choices:
+          type: array
+          items:
+            type: string
+          description: Accepted values, present only on a column with a closed value
+            set.
       required:
       - kind
       - name
@@ -6299,7 +6106,7 @@ components:
         results:
           type: array
           items:
-            $ref: '#/components/schemas/CurationRule'
+            $ref: '#/components/schemas/CurationEntry'
         page:
           type: integer
         pageSize:
@@ -6315,6 +6122,36 @@ components:
       - previous
       - results
       - totalPages
+    CurationEntry:
+      type: object
+      description: 'A curation entry or an edge rule: `row` keeps the list''s snake_case
+        columns (the camelCase renderer skips it).'
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        row:
+          type: object
+          additionalProperties: {}
+        createdOn:
+          type: string
+          format: date-time
+        updatedOn:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Null until the first edit.
+        pendingGenreCreation:
+          type: boolean
+          description: True for a `genre_additions` genre no import has created yet.
+            Cancelling it can still be refused.
+      required:
+      - createdOn
+      - pendingGenreCreation
+      - row
+      - updatedOn
+      - uuid
     CurationHistoryEntry:
       type: object
       properties:
@@ -6489,6 +6326,7 @@ components:
       - cultural_place_overrides
       - tradition_placement_overrides
       - tradition_extra_places
+      - genre_origins
       - tradition_link_overrides
       - genre_edges
       type: string
@@ -6541,6 +6379,7 @@ components:
         * `cultural_place_overrides` - cultural_place_overrides
         * `tradition_placement_overrides` - tradition_placement_overrides
         * `tradition_extra_places` - tradition_extra_places
+        * `genre_origins` - genre_origins
         * `tradition_link_overrides` - tradition_link_overrides
         * `genre_edges` - genre_edges
     CurationListRule:
@@ -6563,11 +6402,16 @@ components:
           - 'null'
           format: date-time
           description: Null until the first edit.
+        pendingGenreCreation:
+          type: boolean
+          description: True for a `genre_additions` genre no import has created yet.
+            Cancelling it can still be refused.
         listName:
           type: string
       required:
       - createdOn
       - listName
+      - pendingGenreCreation
       - row
       - updatedOn
       - uuid
@@ -6686,8 +6530,9 @@ components:
       - pendingCount
     CurationWrittenEntry:
       type: object
-      description: 'A curation write''s response: the placement preview is null for
-        every list but `place_anchorings`.'
+      description: |-
+        A curation write's response: the placement preview is null for every list but `place_anchorings`, and the place
+        check for every list but `genre_origins`.
       properties:
         uuid:
           type: string
@@ -6704,13 +6549,29 @@ components:
           - 'null'
           format: date-time
           description: Null until the first edit.
+        pendingGenreCreation:
+          type: boolean
+          description: True for a `genre_additions` genre no import has created yet.
+            Cancelling it can still be refused.
         placeAnchorResolution:
           oneOf:
           - $ref: '#/components/schemas/PlaceAnchorResolution'
           - type: 'null'
+        placeCheck:
+          description: |-
+            How the origin place was verified: `known`, `pending_addition` (in `entity_additions`, waiting for the next pipeline run) or `unverified` (no accepted places imported).
+
+            * `known` - known
+            * `pending_addition` - pending_addition
+            * `unverified` - unverified
+          oneOf:
+          - $ref: '#/components/schemas/PlaceCheckEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - createdOn
+      - pendingGenreCreation
       - placeAnchorResolution
+      - placeCheck
       - row
       - updatedOn
       - uuid
@@ -6721,6 +6582,104 @@ components:
           type: string
       required:
       - detail
+    Edition:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/ReferenceEditionKindEnum'
+        number:
+          type: integer
+        sha256:
+          type: string
+        rulesVersion:
+          type: string
+        publishedOn:
+          type: string
+          format: date-time
+        changeset:
+          type: string
+          format: uuid
+        regionEdition:
+          oneOf:
+          - $ref: '#/components/schemas/EditionRef'
+          - type: 'null'
+        licenses:
+          type: array
+          items:
+            $ref: '#/components/schemas/Credit'
+        size:
+          type: integer
+          description: Bytes of the canonical content.
+        isCurrent:
+          type: boolean
+      required:
+      - changeset
+      - isCurrent
+      - kind
+      - licenses
+      - number
+      - publishedOn
+      - regionEdition
+      - rulesVersion
+      - sha256
+      - size
+    EditionNumbers:
+      type: object
+      properties:
+        regionEdition:
+          type:
+          - integer
+          - 'null'
+        genreEdition:
+          type:
+          - integer
+          - 'null'
+      required:
+      - genreEdition
+      - regionEdition
+    EditionPage:
+      type: object
+      properties:
+        overallTotal:
+          type: integer
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Edition'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+      required:
+      - next
+      - overallTotal
+      - page
+      - pageSize
+      - previous
+      - results
+      - totalPages
+    EditionRef:
+      type: object
+      properties:
+        number:
+          type: integer
+        sha256:
+          type: string
+      required:
+      - number
+      - sha256
     ForegroundStep:
       type: object
       properties:
@@ -6818,27 +6777,6 @@ components:
       required:
       - detail
       - paths
-    GenreAliasCounts:
-      type: object
-      properties:
-        songs:
-          type: integer
-        essentialSongs:
-          type: integer
-        children:
-          type: integer
-      required:
-      - children
-      - essentialSongs
-      - songs
-    GenreAliasOf:
-      type: object
-      properties:
-        target:
-          type: string
-          format: uuid
-      required:
-      - target
     GenreAliasTargetItem:
       type: object
       properties:
@@ -6885,38 +6823,6 @@ components:
       required:
       - childUuid
       - parentUuid
-    GenreCataloguePlaylist:
-      type: object
-      description: |-
-        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
-        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
-
-        `prefix` is the relation path from the queryset's model to this serializer's instance, which
-        lets a parent serializer compose a nested one's needs next to the field that nests it:
-
-            @classmethod
-            def setup_queryset(cls, queryset, prefix=""):
-                queryset = queryset.select_related(f"{prefix}criteria")
-                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
-
-        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
-        overridden `get_object` put on the instance are not seen by an opted-in serializer.
-      properties:
-        uuid:
-          type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-        genreOnlyTracksCount:
-          type: integer
-        genreAndSubgenresTracksCount:
-          $ref: '#/components/schemas/GenreCountsByScope'
-      required:
-      - genreAndSubgenresTracksCount
-      - genreOnlyTracksCount
-      - name
-      - uuid
     GenreCountsByScope:
       type: object
       description: 'Track counts per scope: global and regional on the global tree,
@@ -6961,21 +6867,20 @@ components:
           - $ref: '#/components/schemas/GenreRelative'
           - type: 'null'
           readOnly: true
+          deprecated: true
         ascendants:
           type: array
           items:
             $ref: '#/components/schemas/CriteriaAscendant'
           readOnly: true
         root:
-          $ref: '#/components/schemas/CriteriaRoot'
+          allOf:
+          - $ref: '#/components/schemas/CriteriaRoot'
+          deprecated: true
         children:
           type: array
           items:
             $ref: '#/components/schemas/GenreRelative'
-          readOnly: true
-        criteriaPlaylist:
-          allOf:
-          - $ref: '#/components/schemas/GenreCataloguePlaylist'
           readOnly: true
         tracksCount:
           type: integer
@@ -6999,6 +6904,16 @@ components:
           - string
           - 'null'
           format: date-time
+        classificationParents:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassificationParent'
+          readOnly: true
+        classificationRoot:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
+          readOnly: true
         isOverview:
           type: boolean
           readOnly: true
@@ -7009,6 +6924,21 @@ components:
           readOnly: true
           description: Unique direct links in the ancestry, from parent to child.
             Empty for a root; order is not significant.
+        locations:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreLocation'
+          readOnly: true
+          description: The genre's own geographic facts in the last published graph,
+            sorted by (kind, placeId). Never those of a parent.
+        regions:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreRegion'
+          readOnly: true
+          description: Regions the genre belongs to in the last published graph, its
+            own or else inherited from its parents, sorted by (name, uuid). Empty
+            for a global genre or a region overview.
         catalogue:
           allOf:
           - $ref: '#/components/schemas/GenreTreeCatalogue'
@@ -7018,12 +6948,15 @@ components:
       - ascendants
       - catalogue
       - children
+      - classificationParents
+      - classificationRoot
       - createdOn
-      - criteriaPlaylist
       - essentialSongs
       - isOverview
+      - locations
       - name
       - parent
+      - regions
       - root
       - side
       - summary
@@ -7186,6 +7119,38 @@ components:
       - youtubeUnplayableReason
       - youtubeVideo
       - youtubeVideoId
+    GenreLocation:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/GenreLocationKindEnum'
+        placeId:
+          type: string
+          description: Place identifier; it may be absent from the region map.
+        sources:
+          type: array
+          items:
+            type: string
+      required:
+      - kind
+      - placeId
+      - sources
+    GenreLocationKindEnum:
+      enum:
+      - origin
+      - anchor
+      type: string
+      description: |-
+        * `origin` - origin
+        * `anchor` - anchor
+    GenreMergeOverview:
+      type: object
+      properties:
+        target:
+          type: string
+          format: uuid
+      required:
+      - target
     GenreNameConflictGroup:
       type: object
       properties:
@@ -7219,283 +7184,51 @@ components:
             $ref: '#/components/schemas/GenreNameConflictName'
       required:
       - genres
-    GenrePlaylistDetailed:
+    GenreOverviewMergeBlockingRow:
       type: object
-      description: Backs the declared summary fields of genre playlist serializers;
-        every served genre playlist has a summary.
       properties:
+        listName:
+          type: string
         uuid:
           type: string
           format: uuid
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-        tracksCount:
-          type: integer
-          readOnly: true
-        criteria:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaMinimum'
-          - type: 'null'
-        parent:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
-          - type: 'null'
-        root:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
-        createdOn:
-          type: string
-          format: date-time
-          readOnly: true
-        updatedOn:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        genreOnlyTracksCount:
-          type: integer
-          readOnly: true
-        genreAndSubgenresTracksCount:
-          allOf:
-          - $ref: '#/components/schemas/GenreCountsByScope'
-          readOnly: true
-        catalogue:
-          allOf:
-          - $ref: '#/components/schemas/GenreTreeCatalogue'
-          readOnly: true
       required:
-      - catalogue
-      - createdOn
-      - criteria
-      - genreAndSubgenresTracksCount
-      - genreOnlyTracksCount
-      - name
-      - parent
-      - root
-      - tracksCount
-      - updatedOn
+      - listName
       - uuid
-    GenrePlaylistSimple:
-      type: object
-      description: Backs the declared summary fields of genre playlist serializers;
-        every served genre playlist has a summary.
-      properties:
-        uuid:
-          type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-        criteria:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaSimple'
-          - type: 'null'
-        parent:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
-          - type: 'null'
-        root:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
-        tracksCount:
-          type: integer
-          readOnly: true
-        viewsCount:
-          type: integer
-        isUnacceptedRoot:
-          type: boolean
-          readOnly: true
-        isUmbrella:
-          type: boolean
-          readOnly: true
-        scene:
-          readOnly: true
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaScene'
-          - $ref: '#/components/schemas/NullEnum'
-        createdOn:
-          type: string
-          format: date-time
-          readOnly: true
-        updatedOn:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        genreOnlyTracksCount:
-          type: integer
-          readOnly: true
-        genreAndSubgenresTracksCount:
-          allOf:
-          - $ref: '#/components/schemas/GenreCountsByScope'
-          readOnly: true
-        catalogue:
-          allOf:
-          - $ref: '#/components/schemas/GenreTreeCatalogue'
-          readOnly: true
-      required:
-      - catalogue
-      - createdOn
-      - criteria
-      - genreAndSubgenresTracksCount
-      - genreOnlyTracksCount
-      - isUmbrella
-      - isUnacceptedRoot
-      - name
-      - parent
-      - root
-      - scene
-      - tracksCount
-      - updatedOn
-      - uuid
-      - viewsCount
-    GenrePlaylistTreeCriteria:
-      type: object
-      description: The tree rows are built from `.values()` and leave out the genre
-        summary, a long text.
-      properties:
-        uuid:
-          type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-        parent:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaMinimum'
-          - type: 'null'
-        createdOn:
-          type: string
-          format: date-time
-          readOnly: true
-        side:
-          readOnly: true
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaSide'
-          - $ref: '#/components/schemas/NullEnum'
-        wikidataId:
-          type:
-          - string
-          - 'null'
-          readOnly: true
-        treeName:
-          $ref: '#/components/schemas/TreeNameEnum'
-        primaryParents:
-          type: array
-          items:
-            $ref: '#/components/schemas/CriteriaMinimum'
-          readOnly: true
-        tmtId:
-          type:
-          - string
-          - 'null'
-          readOnly: true
-      required:
-      - createdOn
-      - name
-      - parent
-      - primaryParents
-      - side
-      - tmtId
-      - treeName
-      - uuid
-      - wikidataId
-    GenrePlaylistTreeRow:
-      type: object
-      description: '`genre-playlists/tree/` rows are built from `.values()`: counts
-        the list serializer lacks, no `views_count` with `artist`.'
-      properties:
-        uuid:
-          type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-        criteria:
-          oneOf:
-          - $ref: '#/components/schemas/GenrePlaylistTreeCriteria'
-          - type: 'null'
-        parent:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaPlaylistMinimum'
-          - type: 'null'
-        root:
-          $ref: '#/components/schemas/CriteriaPlaylistMinimum'
-        tracksCount:
-          type: integer
-          readOnly: true
-        viewsCount:
-          type: integer
-        isUnacceptedRoot:
-          type: boolean
-          readOnly: true
-        isUmbrella:
-          type: boolean
-          readOnly: true
-        scene:
-          readOnly: true
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaScene'
-          - $ref: '#/components/schemas/NullEnum'
-        createdOn:
-          type: string
-          format: date-time
-          readOnly: true
-        updatedOn:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        genreOnlyTracksCount:
-          type: integer
-          readOnly: true
-        genreAndSubgenresTracksCount:
-          allOf:
-          - $ref: '#/components/schemas/GenreCountsByScope'
-          readOnly: true
-        catalogue:
-          allOf:
-          - $ref: '#/components/schemas/GenreTreeCatalogue'
-          readOnly: true
-        songsCount:
-          type: integer
-      required:
-      - catalogue
-      - createdOn
-      - criteria
-      - genreAndSubgenresTracksCount
-      - genreOnlyTracksCount
-      - isUmbrella
-      - isUnacceptedRoot
-      - name
-      - parent
-      - root
-      - scene
-      - songsCount
-      - tracksCount
-      - updatedOn
-      - uuid
-    GenrePost:
+    GenreOverviewMergeCounts:
       type: object
       properties:
-        name:
-          type: string
-          maxLength: 256
-        parent:
-          type:
-          - string
-          - 'null'
-          format: uuid
+        songs:
+          type: integer
         essentialSongs:
+          type: integer
+        children:
+          type: integer
+        movedRows:
           type: array
           items:
-            type: string
-            format: uuid
+            $ref: '#/components/schemas/GenreOverviewMergeRowCount'
+        blockingRows:
+          type: array
+          items:
+            $ref: '#/components/schemas/GenreOverviewMergeBlockingRow'
+          description: Curation rows that must be removed before the merge.
       required:
-      - name
+      - blockingRows
+      - children
+      - essentialSongs
+      - movedRows
+      - songs
+    GenreOverviewMergeRowCount:
+      type: object
+      properties:
+        listName:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - listName
     GenrePut:
       type: object
       description: |-
@@ -7531,6 +7264,21 @@ components:
           - 'null'
         side:
           $ref: '#/components/schemas/CriteriaSide'
+    GenreRegion:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+        isInherited:
+          type: boolean
+          description: False when the genre has its own membership of the region.
+      required:
+      - isInherited
+      - name
+      - uuid
     GenreRelative:
       type: object
       description: A genre's parent or child, flagged when it is a regional overview.
@@ -7580,6 +7328,17 @@ components:
       required:
       - genreAndSubgenresTracksCount
       - genreOnlyTracksCount
+    GenreSearchClassificationRoot:
+      type: object
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - name
+      - uuid
     GenreSearchResult:
       type: object
       description: Built from `GenreManager.search` rows. `root` tells apart same-named
@@ -7600,19 +7359,20 @@ components:
           - 'null'
         treeName:
           type: string
-        genrePlaylistUuid:
-          type:
-          - string
-          - 'null'
-          format: uuid
         isUmbrella:
           type: boolean
         root:
-          $ref: '#/components/schemas/GenreSearchRoot'
+          allOf:
+          - $ref: '#/components/schemas/GenreSearchRoot'
+          deprecated: true
+        classificationRoot:
+          oneOf:
+          - $ref: '#/components/schemas/GenreSearchClassificationRoot'
+          - type: 'null'
         viewsCount:
           type: integer
       required:
-      - genrePlaylistUuid
+      - classificationRoot
       - isUmbrella
       - name
       - root
@@ -7634,9 +7394,8 @@ components:
       - uuid
     GenreSimple:
       type: object
-      description: |-
-        `primary_parents` are the genre's parents in the published graph, read once per batch of serialized siblings
-        and shared through the request context (genre playlist summaries fill the same key).
+      description: Adds the deprecated `primary_parents`, the classification parents
+        without their type.
       properties:
         uuid:
           type: string
@@ -7649,6 +7408,7 @@ components:
           oneOf:
           - $ref: '#/components/schemas/CriteriaMinimum'
           - type: 'null'
+          deprecated: true
         createdOn:
           type: string
           format: date-time
@@ -7662,7 +7422,7 @@ components:
           type:
           - string
           - 'null'
-          maxLength: 32
+          maxLength: 255
         summary:
           type:
           - string
@@ -7674,13 +7434,22 @@ components:
           items:
             $ref: '#/components/schemas/CriteriaMinimum'
           readOnly: true
+          deprecated: true
+        classificationParents:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClassificationParent'
+          readOnly: true
+        classificationRoot:
+          oneOf:
+          - $ref: '#/components/schemas/CriteriaMinimum'
+          - type: 'null'
+          readOnly: true
         tmtId:
           type:
           - string
           - 'null'
           readOnly: true
-        hasNameConflict:
-          type: boolean
         isUnacceptedRoot:
           type: boolean
         isUmbrella:
@@ -7691,8 +7460,9 @@ components:
           - $ref: '#/components/schemas/BlankEnum'
           - $ref: '#/components/schemas/NullEnum'
       required:
+      - classificationParents
+      - classificationRoot
       - createdOn
-      - hasNameConflict
       - isUmbrella
       - isUnacceptedRoot
       - name
@@ -8280,89 +8050,6 @@ components:
       - label
       - ms
       - rowcount
-    ManualPlaylistDetailed:
-      type: object
-      properties:
-        uuid:
-          type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-        tracks:
-          type: array
-          items:
-            $ref: '#/components/schemas/TrackWithoutAlbumPlaylistGenre'
-        tracksCount:
-          type: integer
-        playCount:
-          type: integer
-          maximum: 2147483647
-          minimum: 0
-        createdOn:
-          type: string
-          format: date-time
-          readOnly: true
-        updatedOn:
-          type:
-          - string
-          - 'null'
-          format: date-time
-      required:
-      - createdOn
-      - name
-      - playCount
-      - tracks
-      - tracksCount
-      - updatedOn
-      - uuid
-    ManualPlaylistPost:
-      type: object
-      properties:
-        name:
-          type: string
-          maxLength: 256
-      required:
-      - name
-    ManualPlaylistPut:
-      type: object
-      description: |-
-        Base serializer class for input validation (POST, PUT, etc.).
-
-        This serializer extends Django REST Framework's Serializer to provide input validation features:
-        - Consistent error handling using AppValidationException
-        - Multipart form data normalization and validation
-        - Duplicate field detection
-        - Unknown field detection
-        - List field handling with [] suffix for multipart requests
-
-        Note: This serializer is specialized for INPUT validation. Output serializers
-        (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
-        from serializers.ModelSerializer.
-      properties:
-        name:
-          type: string
-          maxLength: 256
-    ManualPlaylistSimple:
-      type: object
-      properties:
-        uuid:
-          type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-        tracksCount:
-          type: integer
-        createdOn:
-          type: string
-          format: date-time
-          readOnly: true
-      required:
-      - createdOn
-      - name
-      - tracksCount
-      - uuid
     MissingGenreRoot:
       type: object
       properties:
@@ -8441,39 +8128,6 @@ components:
           type: integer
         totalPages:
           type: integer
-    PaginatedCriteriaPlaylistSimpleList:
-      type: object
-      required:
-      - overallTotal
-      - next
-      - previous
-      - results
-      - page
-      - pageSize
-      - totalPages
-      properties:
-        overallTotal:
-          type: integer
-        next:
-          type:
-          - string
-          - 'null'
-          format: uri
-        previous:
-          type:
-          - string
-          - 'null'
-          format: uri
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/CriteriaPlaylistSimple'
-        page:
-          type: integer
-        pageSize:
-          type: integer
-        totalPages:
-          type: integer
     PaginatedCriteriaSimpleList:
       type: object
       required:
@@ -8501,39 +8155,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CriteriaSimple'
-        page:
-          type: integer
-        pageSize:
-          type: integer
-        totalPages:
-          type: integer
-    PaginatedGenrePlaylistSimpleList:
-      type: object
-      required:
-      - overallTotal
-      - next
-      - previous
-      - results
-      - page
-      - pageSize
-      - totalPages
-      properties:
-        overallTotal:
-          type: integer
-        next:
-          type:
-          - string
-          - 'null'
-          format: uri
-        previous:
-          type:
-          - string
-          - 'null'
-          format: uri
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/GenrePlaylistSimple'
         page:
           type: integer
         pageSize:
@@ -8573,39 +8194,6 @@ components:
           type: integer
         totalPages:
           type: integer
-    PaginatedManualPlaylistSimpleList:
-      type: object
-      required:
-      - overallTotal
-      - next
-      - previous
-      - results
-      - page
-      - pageSize
-      - totalPages
-      properties:
-        overallTotal:
-          type: integer
-        next:
-          type:
-          - string
-          - 'null'
-          format: uri
-        previous:
-          type:
-          - string
-          - 'null'
-          format: uri
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/ManualPlaylistSimple'
-        page:
-          type: integer
-        pageSize:
-          type: integer
-        totalPages:
-          type: integer
     PaginatedPlayDetailedList:
       type: object
       required:
@@ -8633,39 +8221,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PlayDetailed'
-        page:
-          type: integer
-        pageSize:
-          type: integer
-        totalPages:
-          type: integer
-    PaginatedPlaylistSimpleList:
-      type: object
-      required:
-      - overallTotal
-      - next
-      - previous
-      - results
-      - page
-      - pageSize
-      - totalPages
-      properties:
-        overallTotal:
-          type: integer
-        next:
-          type:
-          - string
-          - 'null'
-          format: uri
-        previous:
-          type:
-          - string
-          - 'null'
-          format: uri
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/PlaylistSimple'
         page:
           type: integer
         pageSize:
@@ -8714,39 +8269,6 @@ components:
           - integer
           - 'null'
           description: Null with `with_total=false` and in cursor mode.
-    PaginatedTrackPlaylistRelInPageList:
-      type: object
-      required:
-      - overallTotal
-      - next
-      - previous
-      - results
-      - page
-      - pageSize
-      - totalPages
-      properties:
-        overallTotal:
-          type: integer
-        next:
-          type:
-          - string
-          - 'null'
-          format: uri
-        previous:
-          type:
-          - string
-          - 'null'
-          format: uri
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/TrackPlaylistRelInPage'
-        page:
-          type: integer
-        pageSize:
-          type: integer
-        totalPages:
-          type: integer
     PatchedCriteriaPut:
       type: object
       description: |-
@@ -8794,25 +8316,6 @@ components:
         songsRunId:
           type: integer
           minimum: 1
-    PatchedManualPlaylistPut:
-      type: object
-      description: |-
-        Base serializer class for input validation (POST, PUT, etc.).
-
-        This serializer extends Django REST Framework's Serializer to provide input validation features:
-        - Consistent error handling using AppValidationException
-        - Multipart form data normalization and validation
-        - Duplicate field detection
-        - Unknown field detection
-        - List field handling with [] suffix for multipart requests
-
-        Note: This serializer is specialized for INPUT validation. Output serializers
-        (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
-        from serializers.ModelSerializer.
-      properties:
-        name:
-          type: string
-          maxLength: 256
     PatchedPipelineRunProgress:
       type: object
       properties:
@@ -9297,6 +8800,16 @@ components:
       - generated
       - overviewId
       - placeId
+    PlaceCheckEnum:
+      enum:
+      - known
+      - pending_addition
+      - unverified
+      type: string
+      description: |-
+        * `known` - known
+        * `pending_addition` - pending_addition
+        * `unverified` - unverified
     PlayDetailed:
       type: object
       description: |-
@@ -9352,120 +8865,112 @@ components:
           description: The viewer's ISO 3166-1 alpha-2 country, when it can be told.
       required:
       - country
-    PlaylistDetailed:
+    Preview:
       type: object
-      description: |-
-        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
-        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
-
-        `prefix` is the relation path from the queryset's model to this serializer's instance, which
-        lets a parent serializer compose a nested one's needs next to the field that nests it:
-
-            @classmethod
-            def setup_queryset(cls, queryset, prefix=""):
-                queryset = queryset.select_related(f"{prefix}criteria")
-                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
-
-        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
-        overridden `get_object` put on the instance are not seen by an opted-in serializer.
       properties:
-        uuid:
+        contentSha256:
           type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-        type:
-          type: string
-        tracksCount:
+        conflicts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Conflict'
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/Problem'
+        touched:
+          type: array
+          items:
+            $ref: '#/components/schemas/Touched'
+        songsTouched:
           type: integer
-        playCount:
-          type: integer
-          maximum: 2147483647
-          minimum: 0
-        createdOn:
-          type: string
-          format: date-time
-          readOnly: true
-        updatedOn:
-          type:
-          - string
-          - 'null'
-          format: date-time
+        regionChanges:
+          type: boolean
+        genreChanges:
+          type: boolean
       required:
-      - createdOn
-      - name
-      - playCount
-      - tracksCount
-      - type
-      - updatedOn
-      - uuid
-    PlaylistMinimum:
+      - conflicts
+      - contentSha256
+      - genreChanges
+      - problems
+      - regionChanges
+      - songsTouched
+      - touched
+    Problem:
       type: object
-      description: |-
-        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
-        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
-
-        `prefix` is the relation path from the queryset's model to this serializer's instance, which
-        lets a parent serializer compose a nested one's needs next to the field that nests it:
-
-            @classmethod
-            def setup_queryset(cls, queryset, prefix=""):
-                queryset = queryset.select_related(f"{prefix}criteria")
-                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
-
-        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
-        overridden `get_object` put on the instance are not seen by an opted-in serializer.
       properties:
-        uuid:
+        code:
           type: string
-          format: uuid
-          readOnly: true
-        name:
+        objectType:
           type: string
-          readOnly: true
+        objectId:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
       required:
-      - name
-      - uuid
-    PlaylistSimple:
+      - code
+      - details
+      - objectId
+      - objectType
+    ReferenceCodeEnum:
+      enum:
+      - unknown_object_type
+      - invalid_value
+      - empty_changeset
+      - unknown_base_edition
+      - reference_invalid
+      - changeset_not_draft
+      - changeset_not_published
+      - changeset_changed
+      - import_not_revertible
+      - import_not_editable
+      - domain_not_owned
+      - reference_not_seeded
+      - region_edition_missing
+      - edition_conflict
+      type: string
+      description: |-
+        * `unknown_object_type` - unknown_object_type
+        * `invalid_value` - invalid_value
+        * `empty_changeset` - empty_changeset
+        * `unknown_base_edition` - unknown_base_edition
+        * `reference_invalid` - reference_invalid
+        * `changeset_not_draft` - changeset_not_draft
+        * `changeset_not_published` - changeset_not_published
+        * `changeset_changed` - changeset_changed
+        * `import_not_revertible` - import_not_revertible
+        * `import_not_editable` - import_not_editable
+        * `domain_not_owned` - domain_not_owned
+        * `reference_not_seeded` - reference_not_seeded
+        * `region_edition_missing` - region_edition_missing
+        * `edition_conflict` - edition_conflict
+    ReferenceEditionKindEnum:
+      enum:
+      - region
+      - genre
+      type: string
+      description: |-
+        * `region` - region
+        * `genre` - genre
+    ReferenceError:
       type: object
-      description: |-
-        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
-        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
-
-        `prefix` is the relation path from the queryset's model to this serializer's instance, which
-        lets a parent serializer compose a nested one's needs next to the field that nests it:
-
-            @classmethod
-            def setup_queryset(cls, queryset, prefix=""):
-                queryset = queryset.select_related(f"{prefix}criteria")
-                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
-
-        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
-        overridden `get_object` put on the instance are not seen by an opted-in serializer.
       properties:
-        uuid:
+        code:
+          $ref: '#/components/schemas/ReferenceCodeEnum'
+        message:
           type: string
-          format: uuid
-          readOnly: true
-        name:
-          type: string
-          readOnly: true
-        type:
-          type: string
-        tracksCount:
-          type: integer
-        createdOn:
-          type: string
-          format: date-time
-          readOnly: true
+          description: What is wrong with a malformed body.
+        conflicts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Conflict'
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/Problem'
       required:
-      - createdOn
-      - name
-      - tracksCount
-      - type
-      - uuid
+      - code
     ReferenceGraph:
       type: object
       properties:
@@ -9560,6 +9065,26 @@ components:
         * `classification` - Classification
         * `derivation` - Derivation
         * `influence` - Influence
+    Revision:
+      type: object
+      properties:
+        objectType:
+          type: string
+        objectId:
+          type: string
+        before:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        after:
+          type: object
+          additionalProperties: true
+      required:
+      - after
+      - before
+      - objectId
+      - objectType
     RoleEnum:
       enum:
       - admin
@@ -9760,9 +9285,14 @@ components:
         childId:
           type: string
           format: uuid
+        type:
+          oneOf:
+          - $ref: '#/components/schemas/ClassificationEdgeTypeEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - childId
       - parentId
+      - type
     SelectionTreeNode:
       type: object
       properties:
@@ -9778,7 +9308,14 @@ components:
           - string
           - 'null'
           format: uuid
+          deprecated: true
         rootId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          deprecated: true
+        classificationRootId:
           type:
           - string
           - 'null'
@@ -9807,6 +9344,7 @@ components:
           type: integer
           minimum: 0
       required:
+      - classificationRootId
       - displayParentId
       - isUmbrella
       - isUnacceptedRoot
@@ -9973,10 +9511,6 @@ components:
           - string
           - 'null'
           maxLength: 3
-        playlists:
-          type: array
-          items:
-            $ref: '#/components/schemas/PlaylistMinimum'
         playCount:
           type: integer
           maximum: 2147483647
@@ -10017,7 +9551,6 @@ components:
       - language
       - musicbrainzRecordingId
       - playCount
-      - playlists
       - rating
       - relativeUrl
       - title
@@ -10071,10 +9604,6 @@ components:
           - string
           - 'null'
           maxLength: 3
-        playlists:
-          type: array
-          items:
-            $ref: '#/components/schemas/PlaylistMinimum'
         playCount:
           type: integer
           maximum: 2147483647
@@ -10127,7 +9656,6 @@ components:
       - language
       - musicbrainzRecordingId
       - playCount
-      - playlists
       - rating
       - relativeUrl
       - title
@@ -10237,111 +9765,6 @@ components:
       - title
       - uuid
       - youtubeVideo
-    SongWithoutPlaylists:
-      type: object
-      description: |-
-        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
-        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
-
-        `prefix` is the relation path from the queryset's model to this serializer's instance, which
-        lets a parent serializer compose a nested one's needs next to the field that nests it:
-
-            @classmethod
-            def setup_queryset(cls, queryset, prefix=""):
-                queryset = queryset.select_related(f"{prefix}criteria")
-                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
-
-        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
-        overridden `get_object` put on the instance are not seen by an opted-in serializer.
-      properties:
-        uuid:
-          type: string
-          format: uuid
-          readOnly: true
-        relativeUrl:
-          type: string
-          readOnly: true
-        title:
-          type: string
-          maxLength: 2048
-        artists:
-          type: array
-          items:
-            $ref: '#/components/schemas/ArtistMinimum'
-        album:
-          oneOf:
-          - $ref: '#/components/schemas/AlbumMinimum'
-          - type: 'null'
-        trackNumber:
-          type:
-          - integer
-          - 'null'
-          maximum: 1000
-          minimum: 1
-        genre:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaMinimum'
-          - type: 'null'
-        rating:
-          type:
-          - integer
-          - 'null'
-          maximum: 10
-          minimum: 0
-        language:
-          type:
-          - string
-          - 'null'
-          maxLength: 3
-        playCount:
-          type: integer
-          maximum: 2147483647
-          minimum: 0
-        youtubeVideo:
-          oneOf:
-          - $ref: '#/components/schemas/SongYoutubeVideo'
-          - type: 'null'
-        youtubeVideoId:
-          type:
-          - string
-          - 'null'
-          maxLength: 11
-        musicbrainzRecordingId:
-          type:
-          - string
-          - 'null'
-          format: uuid
-        youtubeUnplayableReason:
-          oneOf:
-          - $ref: '#/components/schemas/YoutubeUnplayableReason'
-          - $ref: '#/components/schemas/BlankEnum'
-          - $ref: '#/components/schemas/NullEnum'
-        createdOn:
-          type: string
-          format: date-time
-          readOnly: true
-        updatedOn:
-          type:
-          - string
-          - 'null'
-          format: date-time
-      required:
-      - album
-      - artists
-      - createdOn
-      - genre
-      - language
-      - musicbrainzRecordingId
-      - playCount
-      - rating
-      - relativeUrl
-      - title
-      - trackNumber
-      - updatedOn
-      - uuid
-      - youtubeUnplayableReason
-      - youtubeVideo
-      - youtubeVideoId
     SongYoutubeAvailability:
       type: object
       properties:
@@ -10407,6 +9830,110 @@ components:
       - id
       - unplayableReason
       - viewCount
+    SourceDifference:
+      type: object
+      properties:
+        objectId:
+          type: string
+        objectLabel:
+          type:
+          - string
+          - 'null'
+        objectKind:
+          type:
+          - string
+          - 'null'
+        field:
+          type: string
+        source:
+          type: string
+        sourceValue:
+          type:
+          - string
+          - 'null'
+        suggestedValue:
+          type:
+          - string
+          - 'null'
+        referenceValue:
+          type:
+          - string
+          - 'null'
+        valueLabel:
+          type:
+          - string
+          - 'null'
+      required:
+      - field
+      - objectId
+      - objectKind
+      - objectLabel
+      - referenceValue
+      - source
+      - sourceValue
+      - suggestedValue
+      - valueLabel
+    SourceDifferenceReport:
+      type: object
+      properties:
+        reportedOn:
+          type: string
+          format: date-time
+        count:
+          type: integer
+          description: Differences of the report, whatever the filters.
+      required:
+      - count
+      - reportedOn
+    SourceDifferencesPage:
+      type: object
+      properties:
+        report:
+          oneOf:
+          - $ref: '#/components/schemas/SourceDifferenceReport'
+          - type: 'null'
+          description: Null when no report was ever received.
+        overallTotal:
+          type: integer
+        next:
+          type:
+          - string
+          - 'null'
+          format: uri
+        previous:
+          type:
+          - string
+          - 'null'
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceDifference'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+      required:
+      - next
+      - overallTotal
+      - page
+      - pageSize
+      - previous
+      - report
+      - results
+      - totalPages
+    SourceDifferencesResult:
+      type: object
+      properties:
+        objectType:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - objectType
     StateEnum:
       enum:
       - running
@@ -10443,34 +9970,16 @@ components:
           type: string
       required:
       - taskId
-    TrackPlaylistRelInPage:
+    Touched:
       type: object
-      description: |-
-        Lets a serializer declare the joins, prefetches and annotations its own fields read, so
-        `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
-
-        `prefix` is the relation path from the queryset's model to this serializer's instance, which
-        lets a parent serializer compose a nested one's needs next to the field that nests it:
-
-            @classmethod
-            def setup_queryset(cls, queryset, prefix=""):
-                queryset = queryset.select_related(f"{prefix}criteria")
-                return CriteriaSerializer.setup_queryset(queryset, prefix=f"{prefix}criteria__")
-
-        Detailed responses re-read the instance through `setup_queryset`, so attributes or annotations an
-        overridden `get_object` put on the instance are not seen by an opted-in serializer.
       properties:
-        track:
-          $ref: '#/components/schemas/SongWithoutPlaylists'
-        position:
-          type:
-          - integer
-          - 'null'
-          maximum: 2147483647
-          minimum: 0
+        objectType:
+          type: string
+        objectId:
+          type: string
       required:
-      - position
-      - track
+      - objectId
+      - objectType
     TrackSimpleWithoutAlbumWithPositionInAlbum:
       type: object
       properties:
@@ -10741,6 +10250,20 @@ components:
         * `private` - Private
         * `not_processed` - Not Processed
         * `region_whitelisted` - Region Whitelisted
+    _DeclaredGenre:
+      type: object
+      properties:
+        itemId:
+          type: string
+        name:
+          type: string
+        parent:
+          type: string
+          format: uuid
+      required:
+      - itemId
+      - name
+      - parent
     _Edge:
       type: object
       properties:
@@ -10785,6 +10308,18 @@ components:
         detail:
           type: string
           maxLength: 500
+    _GenreCreation:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 256
+        parent:
+          type: string
+          format: uuid
+      required:
+      - name
+      - parent
     _ItemRef:
       type: object
       properties:
@@ -11147,6 +10682,144 @@ components:
       - 'null'
       minimum: -32768
       maximum: 32767
+    ReferenceChangeset:
+      title: Changeset
+      description: A changeset of the reference with its revisions.
+      type: object
+      additionalProperties: false
+      required:
+      - schemaVersion
+      - environment
+      - uuid
+      - status
+      - origin
+      - reason
+      - author
+      - publishedBy
+      - createdOn
+      - reverts
+      - base
+      - contentSha256
+      - regionEdition
+      - genreEdition
+      - revisions
+      properties:
+        schemaVersion:
+          const: 1
+        environment:
+          type: string
+          enum:
+          - local
+          - staging
+          - production
+        uuid:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - draft
+          - published
+          - abandoned
+        origin:
+          type: string
+          enum:
+          - manual
+          - proposal
+          - import
+          - revert
+        reason:
+          type: string
+          minLength: 1
+        author:
+          type:
+          - string
+          - 'null'
+        publishedBy:
+          type:
+          - string
+          - 'null'
+        createdOn:
+          type: string
+          format: date-time
+        reverts:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        base:
+          type: object
+          additionalProperties: false
+          required:
+          - regionEdition
+          - genreEdition
+          properties:
+            regionEdition:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+            genreEdition:
+              type:
+              - integer
+              - 'null'
+              minimum: 1
+        contentSha256:
+          type: string
+          pattern: ^(?:[0-9a-f]{64}(?![\s\S]))$
+          description: Digest of the revisions, to send back when updating or publishing.
+        regionEdition:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+        genreEdition:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+        revisions:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ReferenceChangeset_revision'
+    ReferenceChangeset_revision:
+      type: object
+      additionalProperties: false
+      required:
+      - objectType
+      - objectId
+      - before
+      - after
+      properties:
+        objectType:
+          type: string
+        objectId:
+          type: string
+        before:
+          anyOf:
+          - $ref: '#/components/schemas/ReferenceChangeset_value'
+          - type: 'null'
+          description: Null for a creation.
+        after:
+          $ref: '#/components/schemas/ReferenceChangeset_value'
+    ReferenceChangeset_value:
+      type: object
+      required:
+      - status
+      description: The object's value, whose other fields belong to its type.
+      additionalProperties: {}
+      properties:
+        status:
+          type: string
+          enum:
+          - active
+          - retired
+        replacedBy:
+          type:
+          - string
+          - 'null'
+          description: Present exactly on a retired object.
     CurationExport:
       title: Curation export
       type: object
@@ -11784,7 +11457,7 @@ components:
                 - cultural_region
                 - macro_region
                 - city
-                - admin_unit
+                - subdivision
                 - country
                 - ''
               reason:
@@ -12003,7 +11676,7 @@ components:
                 - cultural_region
                 - macro_region
                 - city
-                - admin_unit
+                - subdivision
                 - country
                 - ''
               reason:
@@ -12192,6 +11865,25 @@ components:
             - entity_id
             - reason
             additionalProperties: false
+        genre_origins:
+          type: array
+          items:
+            type: object
+            properties:
+              item_id:
+                type: string
+                pattern: ^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$
+              place_id:
+                type: string
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - item_id
+            - place_id
+            - reason
+            additionalProperties: false
         tradition_link_overrides:
           type: array
           items:
@@ -12310,6 +12002,7 @@ components:
       - cultural_place_overrides
       - tradition_placement_overrides
       - tradition_extra_places
+      - genre_origins
       - tradition_link_overrides
       - edges
       - exported_on
@@ -12533,6 +12226,172 @@ components:
               parentId:
                 type: string
                 minLength: 1
+    AcceptedPlaces:
+      title: Accepted origin places
+      type: object
+      additionalProperties: false
+      required:
+      - places
+      properties:
+        places:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - identifier
+            - placeId
+            properties:
+              identifier:
+                type: string
+                pattern: \S
+              placeId:
+                type: string
+                pattern: \S
+    ReferenceEdition:
+      title: Reference edition
+      description: One immutable region or genre edition with its complete content.
+      type: object
+      additionalProperties: false
+      required:
+      - schemaVersion
+      - environment
+      - kind
+      - number
+      - sha256
+      - rulesVersion
+      - publishedOn
+      - changeset
+      - regionEdition
+      - licenses
+      - content
+      properties:
+        schemaVersion:
+          const: 1
+        environment:
+          type: string
+          enum:
+          - local
+          - staging
+          - production
+        kind:
+          type: string
+          enum:
+          - region
+          - genre
+        number:
+          type: integer
+          minimum: 1
+        sha256:
+          type: string
+          pattern: ^(?:[0-9a-f]{64}(?![\s\S]))$
+          description: Digest of the canonical bytes of `content` alone.
+        rulesVersion:
+          type: string
+          minLength: 1
+        publishedOn:
+          type: string
+          format: date-time
+        changeset:
+          type: string
+          format: uuid
+        regionEdition:
+          anyOf:
+          - $ref: '#/components/schemas/ReferenceEdition_editionRef'
+          - type: 'null'
+          description: The region edition a genre edition was checked against; null
+            for a region edition.
+        licenses:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReferenceEdition_credit'
+        content:
+          type: object
+          description: Object values by object type, then by object id.
+          additionalProperties:
+            type: object
+            additionalProperties:
+              $ref: '#/components/schemas/ReferenceEdition_value'
+      if:
+        properties:
+          kind:
+            const: region
+        required:
+        - kind
+      then:
+        properties:
+          regionEdition:
+            type: 'null'
+        required:
+        - regionEdition
+      else:
+        properties:
+          regionEdition:
+            type: object
+        required:
+        - regionEdition
+    ReferenceEdition_editionRef:
+      type: object
+      additionalProperties: false
+      required:
+      - number
+      - sha256
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        sha256:
+          type: string
+          pattern: ^(?:[0-9a-f]{64}(?![\s\S]))$
+    ReferenceEdition_credit:
+      type: object
+      additionalProperties: false
+      required:
+      - credit
+      - license
+      - licenseUrl
+      - sourceUrl
+      - citation
+      properties:
+        credit:
+          type: string
+          minLength: 1
+        license:
+          type: string
+          minLength: 1
+        licenseUrl:
+          type:
+          - string
+          - 'null'
+          pattern: ^https://
+        sourceUrl:
+          type:
+          - string
+          - 'null'
+          pattern: ^https://
+        citation:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+    ReferenceEdition_value:
+      type: object
+      required:
+      - status
+      description: The object's value, whose other fields belong to its type.
+      additionalProperties: {}
+      properties:
+        status:
+          type: string
+          enum:
+          - active
+          - retired
+        replacedBy:
+          type:
+          - string
+          - 'null'
+          description: Present exactly on a retired object.
     RegionMap:
       type: object
       additionalProperties: false
@@ -13277,7 +13136,6 @@ components:
           enum:
           - political
           - cultural
-          - point
     RegionMapGraph_region:
       type: object
       additionalProperties: false
@@ -13311,8 +13169,10 @@ components:
           - subdivision
           - cultural_region
           - city
-          description: Fixed for the entity's lifespan; a change of kind needs distinct
-            dated entities linked by succession.
+          - district
+          description: 'Fixed for the entity''s lifespan; a change of kind needs distinct
+            dated entities linked by succession. It does not say how the place is
+            drawn: see `bbox`.'
         isoCode:
           type: string
           pattern: ^[A-Z]{2}$
@@ -13343,6 +13203,8 @@ components:
           items:
             $ref: '#/components/schemas/RegionMapGraph_lineageMember'
         bbox:
+          description: Null when undrawn. A box of zero width and height is a point
+            drawing, any other box a surface.
           anyOf:
           - $ref: '#/components/schemas/RegionMapGraph_box'
           - type: 'null'
@@ -13406,6 +13268,92 @@ components:
           type:
           - integer
           - 'null'
+    SourceDifferences:
+      title: Source differences
+      description: 'Every open difference between the sources and the reference for
+        one object type: each report replaces the previous one. Values are strings,
+        years included; a null year is an open bound.'
+      type: object
+      additionalProperties: false
+      required:
+      - objectType
+      - differences
+      properties:
+        objectType:
+          type: string
+          enum:
+          - place
+        differences:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - objectId
+            - objectLabel
+            - objectKind
+            - field
+            - source
+            - sourceValue
+            - suggestedValue
+            - referenceValue
+            - valueLabel
+            properties:
+              objectId:
+                type: string
+                pattern: ^(?:\S+(?![\s\S]))$
+                maxLength: 255
+                description: Identifier of the object, e.g. `Q183`, `Q183@1871` or
+                  a Glottocode.
+              objectLabel:
+                type:
+                - string
+                - 'null'
+                description: 'Displayed name: the reference''s, else the source''s.'
+              objectKind:
+                type:
+                - string
+                - 'null'
+                description: 'Displayed kind: the reference''s, else the source''s.'
+              field:
+                type: string
+                enum:
+                - label
+                - kind
+                - start_year
+                - end_year
+                - parents
+                - periods
+                - existence
+                - id
+                description: '`parents` and `periods` hold several values: one row
+                  per member, added (`suggestedValue`) or removed (`suggestedValue`
+                  null, the member in `referenceValue`).'
+              source:
+                type: string
+                pattern: ^(?:[a-z][a-z0-9_]*(?![\s\S]))$
+                maxLength: 64
+              sourceValue:
+                type:
+                - string
+                - 'null'
+                description: The source's raw value.
+              suggestedValue:
+                type:
+                - string
+                - 'null'
+                description: The proposed value, in the reference's vocabulary.
+              referenceValue:
+                type:
+                - string
+                - 'null'
+                description: The reference's current value.
+              valueLabel:
+                type:
+                - string
+                - 'null'
+                description: Readable name of the suggested value; for `existence`,
+                  of the genre behind it.
     SynthesizedOverviewAlerts:
       title: Synthesized overview alerts
       type: object
@@ -13440,6 +13388,13 @@ components:
                 type:
                 - string
                 - 'null'
+              candidateItemIds:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+                minItems: 1
+                uniqueItems: true
     GenreGraph:
       title: Semantic genre graph, contract 9
       type: object
@@ -13518,6 +13473,23 @@ components:
             name:
               type: string
               minLength: 1
+        countries:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - name
+            properties:
+              id:
+                type: string
+                pattern: ^Q[1-9][0-9]*$
+              name:
+                type: string
+                minLength: 1
       allOf:
       - if:
           properties:
@@ -13544,6 +13516,28 @@ components:
         rationale:
           type: string
           minLength: 1
+    GenreGraph_location:
+      type: object
+      additionalProperties: false
+      required:
+      - kind
+      - placeId
+      - sources
+      properties:
+        kind:
+          enum:
+          - origin
+          - anchor
+        placeId:
+          type: string
+          pattern: ^(Q[1-9][0-9]*(@-?[1-9][0-9]*)?|[a-z0-9]{4}[0-9]{4})(?![\s\S])
+        sources:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
     GenreGraph_node:
       type: object
       required:
@@ -13565,6 +13559,11 @@ components:
           $ref: '#/components/schemas/GenreGraph_identity'
         place:
           $ref: '#/components/schemas/GenreGraph_place'
+        locations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/GenreGraph_location'
         side:
           type: string
           enum:
@@ -13623,6 +13622,9 @@ components:
         then:
           required:
           - isUmbrella
+          not:
+            required:
+            - locations
       - if:
           properties:
             isOverview:
@@ -14105,6 +14107,19 @@ components:
             pattern: ^[0-9a-f]{64}$
           document:
             $ref: '#/components/schemas/RegionMapGraph'
+        required:
+        - path
+        - sha256
+        - document
+      - type: object
+        properties:
+          path:
+            const: places.json
+          sha256:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+          document:
+            $ref: '#/components/schemas/AcceptedPlaces'
         required:
         - path
         - sha256

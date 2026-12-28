@@ -3,7 +3,6 @@ from uuid import UUID
 
 from django.db.models import Model
 from the_music_tree_genre_graph import GraphValidationError
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphAccess,
     GenreGraphAssignmentState,
@@ -15,7 +14,6 @@ from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphNode,
     GenreGraphRevision,
 )
-from the_music_tree_genre_kit.playlist.Playlist import Playlist
 
 from grow.artist_selection_counts.models import ArtistSelectionCount, ArtistSelectionPolicy, ArtistSelectionState
 from grow.bulk_import.analyze import analyze
@@ -24,8 +22,11 @@ from grow.bulk_import.progress import report_step
 from grow.genre_graph.bulk_import.GenreGraphImportPayload import GenreGraphImportPayload
 from grow.genre_graph.models import (
     GenreClassificationParent,
+    GenreClassificationRoot,
     GenreClosure,
     GenreGraphImport,
+    GenreLocation,
+    GenreRegion,
 )
 from grow.genre_graph.service import GraphPublicationStats, import_reference_graph
 from grow.genre_selection_counts.models import GenreSelectionAdjustment, GenreSelectionCount
@@ -33,27 +34,27 @@ from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.curation.CurationSyncState import CurationSyncState
+from grow.model.genre_catalogue.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
+from grow.model.genre_views.GenreViewWeight import GenreViewWeight
 from grow.model.import_run.ImportRun import ImportRun
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
-from grow.model.playlist.GenreCatalogueCount import GenreCatalogueCount
-from grow.model.playlist.GenreMembershipCount import GenreMembershipCount
 from grow.model.song.Song import Song
 
 GRAPH_REVISION_MODELS = (
     Criteria,
     Genre,
-    Playlist,
-    CriteriaPlaylist,
     CurationSyncState,
     CurationReviewItem,
     GenreTreeVersion,
     GenreGraphImport,
+    GenreLocation,
+    GenreRegion,
     GenreGraphDataset,
     GenreGraphRevision,
     GenreGraphNode,
     GenreGraphAccess,
     GenreClassificationParent,
+    GenreClassificationRoot,
     GenreClosure,
 )
 ASSIGNMENT_MODELS = (
@@ -68,7 +69,7 @@ ASSIGNMENT_MODELS = (
     ArtistSelectionPolicy,
     ArtistSelectionState,
 )
-SONG_PROJECTION_MODELS = (Song, GenreCatalogueCount, GenreMembershipCount, TrackPlaylistRel)
+SONG_PROJECTION_MODELS = (Song, GenreCatalogueCount, GenreViewWeight)
 
 
 def merge_reference_graph_import_run(

@@ -38,6 +38,7 @@ Reads are public. The import endpoints take the `X-API-Key` header (`PIPELINE_AP
   "memberOf": [],
   "albums": [{"uuid": "…", "name": "OK Computer", "year": "1997", "primaryType": "Album", "secondaryTypes": []}],
   "tracksCount": 42,
+  "playableTracksCount": 13,
   "createdOn": "…",
   "updatedOn": "…"
 }
@@ -50,22 +51,25 @@ Reads are public. The import endpoints take the `X-API-Key` header (`PIPELINE_AP
 (the artist's area, used when there is no begin area). `kind` is the MusicBrainz area type, lowercased (`country`,
 `subdivision`, `city`…), `null` when the area has no type. `wikidataId`, `longitude`/`latitude` and `regionId` (the region map's id, for `/map?region=`)
 are each `null` when unknown. `regionId` is also `null` when the latest region map does not draw that region, so `/map?region=` always resolves.
-`tracksCount` counts the songs with a genre, the ones the library lists.
+`tracksCount` includes all of the artist's songs, including songs without a genre. `playableTracksCount` counts songs with a YouTube video and no stored unplayable reason. It is independent of the viewer's country, so it can exceed the viewer-filtered `library/songs/?artist=<uuid>&playable=true` total when regional restrictions apply.
 
 #### Genre counts
 
 `GET {base}{uuid}/genre-counts/`
 
-Public. Sparse per-genre-playlist counts of the artist's canonical songs, for pruning the genre tree to the artist's footprint:
+Public. Sparse per-genre counts of the artist's canonical songs, for pruning the genre tree to the artist's footprint:
 
 ```json
-[{"genrePlaylist": "…", "songsCount": 12, "tracksCount": 9}]
+[{"genre": "…", "songsCount": 12, "catalogue": {
+  "genreOnlyTracksCount": 3,
+  "genreAndSubgenresTracksCount": {"global": 10, "regional": 2, "all": 12}
+}}]
 ```
 
-Only non-zero nodes are listed: every genre playlist whose primary subtree holds at least one of the artist's songs, ancestors
+Only non-zero nodes are listed: every genre whose primary subtree holds at least one of the artist's songs, ancestors
 included. `songsCount` is all of the artist's songs in the subtree (what `library/songs/?genre=<uuid>&artist=<uuid>`
-lists); `tracksCount` only the playable ones, like `tracksCount` in `genre-playlists/tree/`. The artist's genre-less songs
-count toward the Genreless playlist. An artist without songs gives `[]`; 404 for an unknown artist.
+lists); `catalogue` breaks the artist's catalogue songs down by coverage scope. `genre` is `null` for the artist's
+songs without a genre. An artist without songs gives `[]`; 404 for an unknown artist.
 
 An artist's songs: `GET /v1/library/songs/?artist=<uuid>&ordering=title|-title|albumYear|-albumYear`
 (nulls last). `albumYear` uses the song's `first_release_year` where the pipelines supply one, falling back to a

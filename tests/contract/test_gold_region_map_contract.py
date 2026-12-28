@@ -47,7 +47,8 @@ SAMPLES = {
         sources=_sources({"url": "https://www.openstreetmap.org/", "version": "2026-12-01"}),
     ),
     "hidden_regions": {"regions": [HIDDEN]},
-    "synthesized_overview_alerts": {"alerts": [ALERT]},
+    "synthesized_overview_alerts": {"alerts": [{**ALERT, "candidateItemIds": [GENRE]}]},
+    "places": {"places": [{"identifier": "Q10", "placeId": "Q10"}]},
 }
 
 

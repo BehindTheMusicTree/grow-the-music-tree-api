@@ -37,7 +37,6 @@ class GenreSelections:
     tree_names: Mapping[UUID, str]
     selections: Mapping[UUID, Mapping[SubgenreScope, frozenset[UUID]]]
     ancestors: Mapping[UUID, frozenset[UUID]]
-    playlists: Mapping[UUID, UUID]
     names: Mapping[UUID, str]
     token: object
 
@@ -45,7 +44,7 @@ class GenreSelections:
 _cached: tuple[object, GenreSelections] | None = None
 
 Closure = Mapping[SubgenreScope, frozenset[UUID]]
-# Closures of the playlists genre summaries selected so far, under one closure token; replaced, never mutated.
+# Closures of the genres genre summaries selected so far, under one closure token; replaced, never mutated.
 _selected: tuple[object, Mapping[UUID, Closure]] | None = None
 
 
@@ -58,51 +57,49 @@ def clear_closure_cache() -> None:
 
 @dataclass(frozen=True)
 class SelectedClosures:
-    """Closures of selected playlists, compared by closure token only.
+    """Closures of selected genres, compared by closure token only.
 
-    Under one closure token the closures of a playlist are fixed: the token changes with any write they read,
+    Under one closure token the closures of a genre are fixed: the token changes with any write they read,
     and a writer's uncommitted token is a random uuid no other transaction sees.
     """
 
     token: object
-    by_playlist: Mapping[UUID, Closure] = field(compare=False, hash=False)
+    by_genre: Mapping[UUID, Closure] = field(compare=False, hash=False)
 
 
 def selected_closure_cache() -> tuple[object, Mapping[UUID, Closure]] | None:
-    """The cached playlist closures with the closure token they were read under."""
+    """The cached genre closures with the closure token they were read under."""
     return _selected
 
 
 def select_closures(
     token: object,
-    playlist_ids: frozenset,
-    catalogue_rows: Iterable[tuple[UUID, UUID | None, int, str]],
+    genre_ids: frozenset,
+    catalogue_rows: Iterable[tuple[UUID, int, str]],
     rows: Iterable[tuple[UUID, str, UUID]],
 ) -> SelectedClosures:
-    """Cache the closures read for selected playlists under `token`, and return the cache.
+    """Cache the closures read for selected genres under `token`, and return the cache.
 
-    `rows` are the `(playlist, scope, descendant)` closure rows of the selected playlists not cached under `token`;
-    `catalogue_rows` are `(playlist, genre, count, tree)` for every genre playlist, read in the same statement.
+    `rows` are the `(ancestor, scope, descendant)` closure rows of the selected genres not cached under `token`;
+    `catalogue_rows` are `(genre, count, tree)` for every genre, read in the same statement.
     """
     global _selected
     current = _selected
     cached: Mapping[UUID, Closure] = current[1] if current is not None and current[0] == token else {}
-    missing = {playlist for playlist in playlist_ids if playlist not in cached}
+    missing = {genre for genre in genre_ids if genre not in cached}
     if missing:
-        genres = {playlist: (genre, tree) for playlist, genre, _, tree in catalogue_rows if playlist in missing}
-        by_playlist: dict = defaultdict(list)
-        for playlist, scope, descendant in rows:
-            if playlist in genres:
-                by_playlist[playlist].append((genres[playlist][0], scope, descendant))
-        added: dict = {}
-        for playlist in missing:
-            genre, tree = genres.get(playlist, (None, ""))
-            # Playlists without a genre have no closure; cache that too, so they never count as missing.
-            added[playlist] = (
-                MappingProxyType({})
-                if genre is None
-                else closures_from_access({genre: tree}, by_playlist.get(playlist, ()))[genre]
-            )
+        trees = {genre: tree for genre, _, tree in catalogue_rows if genre in missing}
+        by_genre: dict = defaultdict(list)
+        for ancestor, scope, descendant in rows:
+            if ancestor in trees:
+                by_genre[ancestor].append((ancestor, scope, descendant))
+        # Unknown genres have no closure; cache that too, so they never count as missing.
+        added = {
+            genre: closures_from_access({genre: trees[genre]}, by_genre.get(genre, ()))[genre]
+            if genre in trees
+            else MappingProxyType({})
+            for genre in missing
+        }
         cached = MappingProxyType({**cached, **added})
         _selected = token, cached
     return SelectedClosures(token, cached)
@@ -154,9 +151,7 @@ def genre_selections(token: object | None = None) -> GenreSelections:
     cached = _cached
     if cached is not None and cached[0] == token:
         return cached[1]
-    genres = list(
-        Genre.objects.all().values_list("pk", "tree_name", "graph_node_id", "criteria_playlist__uuid", "_name")
-    )
+    genres = list(Genre.objects.all().values_list("pk", "tree_name", "graph_node_id", "_name"))
     trees = {pk: tree for pk, tree, *_ in genres}
     by_node = {node: pk for pk, _, node, *_ in genres if node is not None}
     ancestors: dict = defaultdict(set)
@@ -176,8 +171,7 @@ def genre_selections(token: object | None = None) -> GenreSelections:
         MappingProxyType(trees),
         MappingProxyType(selections),
         MappingProxyType({pk: frozenset(ancestors[pk] | {pk}) for pk in trees}),
-        MappingProxyType({pk: playlist for pk, _, _, playlist, *_ in genres if playlist is not None}),
-        MappingProxyType({pk: name for pk, _, _, _, name in genres}),
+        MappingProxyType({pk: name for pk, _, _, name in genres}),
         token,
     )
     _cached = token, result
@@ -211,19 +205,3 @@ def selected_genres_query(genre_id, scope: SubgenreScope, *, using: str) -> RawS
         )"""
         params += [pk, pk]
     return RawSQL(sql, params, output_field=UUIDField())
-
-
-def genre_and_ancestors_query(genre_id, *, using: str) -> RawSQL:
-    """The genre and its graph ancestors: the genres whose playlists hold its songs, as in the song import merge."""
-    connection = connections[using]
-    quote = connection.ops.quote_name
-    criteria = quote(Criteria._meta.db_table)
-    access = quote(GenreGraphAccess._meta.db_table)
-    pk = Criteria._meta.pk.get_db_prep_value(genre_id, connection)
-    sql = f"""
-        SELECT c.uuid FROM {criteria} c JOIN {access} a ON a.ancestor_id = c.graph_node_id
-        WHERE a.dataset_id = %s AND a.scope = %s
-        AND a.descendant_id = (SELECT graph_node_id FROM {criteria} WHERE uuid = %s)
-        UNION SELECT %s
-    """
-    return RawSQL(sql, [DATASET_KEY, GraphScope.EXTENDED.value, pk, pk], output_field=UUIDField())

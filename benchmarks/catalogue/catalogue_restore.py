@@ -14,7 +14,6 @@ from .manifest import matching
 from .sanitization import IDENTIFIER, Policy
 
 TRACK = "the_music_tree_genre_kit_track"
-PLAYLIST = "the_music_tree_genre_kit_playlist"
 GRAPH = "the_music_tree_genre_kit_genregraph"
 TYPES = "the_music_tree_genre_kit_criteriatype"
 SCHEMA = Path(__file__).with_name("catalogue-schema.tsv")
@@ -45,25 +44,37 @@ EMPTY = frozenset(
         "grow_curation_sync_state",
         "grow_genealogy_snapshot",
         "grow_genre_classification_parent",
+        "grow_genre_classification_root",
         "grow_genre_closure",
         "grow_genre_edge_rule",
+        "grow_genre_edition",
         "grow_genre_graph_import",
         "grow_genre_graph_import_payload",
+        "grow_genre_location",
+        "grow_genre_region",
+        "grow_reference_changeset",
+        "grow_reference_content",
+        "grow_reference_ownership",
+        "grow_reference_revision",
+        "grow_reference_state",
+        "grow_region_edition",
         "grow_history_entry",
         "grow_import_attempt",
         "grow_worker_job",
         "grow_import_part",
         "grow_import_receipt",
         "grow_import_run",
-        "grow_manual_playlist",
         "grow_pipeline_run_request",
         "grow_play",
         "grow_region_map_file",
         "grow_region_map_file_staging",
+        "grow_region_map_place",
         "grow_region_map_snapshot",
         "grow_song_assignment_staging",
         "grow_song_genre_undo",
         "grow_song_import_staging",
+        "grow_source_difference",
+        "grow_source_difference_report",
         "grow_user_profile",
         f"{GRAPH}access",
         f"{GRAPH}assignmentstate",
@@ -79,7 +90,6 @@ EMPTY = frozenset(
 REBUILD = frozenset(
     [
         "grow_genre_catalogue_count",
-        "grow_genre_membership_count",
         "grow_genre_selection_count",
         "grow_genre_selection_adjustment",
         "grow_genre_selection_state",
@@ -112,7 +122,6 @@ def missing_reference(column: str, table: str, key: str = "uuid") -> str:
 # IS NOT TRUE can fall back to rescanning a materialized 32-million-row subplan.
 ROOTS = {
     TRACK: ('"user_id" IS NOT NULL', missing_reference("uuid", "grow_song", "track_id")),
-    PLAYLIST: ('"user_id" IS NOT NULL', missing_reference("uuid", "grow_criteria_playlist", "playlist_id")),
 }
 
 
@@ -122,10 +131,6 @@ DEPENDENTS = {
     # Redirects resolve released genre ids (grow/genre_graph/tmt_ids.py) in the restored catalogue as in the source, so
     # they stay with the genres they point to rather than being schema-only.
     "grow_genre_tmt_id_redirect": (missing_reference("genre_id", "grow_criteria"),),
-    "grow_criteria_playlist": (
-        missing_reference("playlist_id", PLAYLIST),
-        '"criteria_id" IS NOT NULL AND ' + missing_reference("criteria_id", "grow_criteria"),
-    ),
     "grow_album_album_artists": (
         missing_reference("album_id", "grow_album"),
         missing_reference("artist_id", "grow_artist"),
@@ -141,11 +146,8 @@ DEPENDENTS = {
         missing_reference("song_id", "grow_song", "track_id"),
     ),
     f"{TRACK}_artists": (missing_reference("track_id", TRACK), missing_reference("artist_id", "grow_artist")),
-    f"{TRACK}_playlist_rel": (
-        '"user_id" IS NOT NULL',
-        missing_reference("track_id", TRACK),
-        missing_reference("playlist_id", PLAYLIST),
-    ),
+    # Retained: preparation has no rebuild command for it, and only songs trigger writes to it.
+    "grow_genre_view_weight": (missing_reference("genre_id", "grow_genre", "criteria_ptr_id"),),
     # Derived rows carry titles and names: pruning them with their sources is a privacy requirement too. The state
     # tables are singletons without references.
     "grow_song_search": (missing_reference("track_id", "grow_song", "track_id"),),
@@ -173,12 +175,10 @@ REFERENCES = (
     ("grow_criteria", "parent_id", "grow_criteria", "uuid"),
     ("grow_criteria", "root_id", "grow_criteria", "uuid"),
     ("grow_criteria", "type_id", TYPES, "id"),
-    ("grow_criteria_playlist", "type_id", TYPES, "id"),
     (TRACK, "album_id", "grow_album", "uuid"),
     # Derived from the graph attribution (migration 0140). Its derivation is
     # verified after restore, not re-implemented here.
     ("grow_song", "genre_id", "grow_genre", "criteria_ptr_id"),
-    (f"{TRACK}_playlist_rel", "genre_id", "grow_criteria", "uuid"),
 )
 
 
@@ -320,26 +320,12 @@ def projection_sql(tsv: str) -> str:
     for table, predicates in (*ROOTS.items(), *DEPENDENTS.items()):
         for predicate in predicates:
             statements.append(f'DELETE FROM "public"."{table}" AS candidate WHERE {predicate};')
-    # A public playlist referencing private criteria was removed above; prune
-    # its parent and relationships again before any candidate can see names.
-    statements.append(
-        f'DELETE FROM "public"."{PLAYLIST}" AS candidate WHERE '
-        f"{missing_reference('uuid', 'grow_criteria_playlist', 'playlist_id')};"
-    )
-    rel = f"{TRACK}_playlist_rel"
-    statements.append(f'DELETE FROM "public"."{rel}" AS candidate WHERE {missing_reference("playlist_id", PLAYLIST)};')
     checks = [
         _require_empty(table, f'"{column}" IS NOT NULL AND {missing_reference(column, target, key)}')
         for table, column, target, key in REFERENCES
     ]
     # The graph is schema-only, so no retained criterion may point into it.
     checks.append(_require_empty("grow_criteria", '"graph_node_id" IS NOT NULL'))
-    checks.append(
-        f'IF (SELECT count(*) FROM "public"."{rel}" AS candidate '
-        f'JOIN "public"."grow_song" AS retained ON retained."track_id"=candidate."track_id" '
-        'WHERE candidate."genre_id" IS DISTINCT FROM retained."genre_id") > 0 THEN '
-        f"RAISE EXCEPTION 'catalogue verification failed: {rel}'; END IF;"
-    )
     statements.append("DO $$ BEGIN " + " ".join(checks) + " END $$;")
     statements.append("COMMIT;")
     return "\n".join(statements) + "\n"

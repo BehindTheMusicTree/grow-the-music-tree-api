@@ -6,17 +6,25 @@ from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
 from the_music_tree_genre_kit.criteria.selection.coverage import parse_coverage
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GenreGraphNode, GraphScope
-from the_music_tree_genre_kit.genre_graph.storage import effective_attributions
 
-from grow.genre_graph.models import GenreClassificationParent
-from grow.genre_graph.selection import require_reference_graph, select_songs, selected_node_ids
+from grow.genre_graph.parents import classification_ids
+from grow.genre_graph.selection import (
+    require_reference_graph,
+    select_songs,
+    select_songs_by_membership_genre,
+    selected_genre_attributions,
+    selected_node_ids,
+)
 from grow.genre_graph.service import DATASET_KEY
+from grow.genre_music.views import bulk_genre_views_count
 from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable, projected_selection_counts
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.youtube_regions import attemptable, with_region_status
 
 GENRELESS = "genreless"
+# Song ids are random: counting on the anchor's side of the midpoint reads about half a genre at most.
+UUID_MIDPOINT = UUID("80000000-0000-0000-0000-000000000000")
 
 
 def parse_genre(value: str) -> UUID | None:
@@ -35,13 +43,23 @@ def _reject_genreless_selection(coverage, subgenres):
         raise ValidationError({"subgenres": "Genreless has no subgenres."})
 
 
-def select_genre_songs(songs, *, genre, coverage, subgenres):
+def select_genre_songs(
+    songs, *, genre, coverage, subgenres, pk_page: bool = False, playable_only: bool = False, country: str | None = None
+):
     if genre is None:
         require_reference_graph()
         _reject_genreless_selection(coverage, subgenres)
-        return songs.exclude(pk__in=effective_attributions(key=DATASET_KEY).values("track_id"))
+        # The column is derived from the attributions by triggers. `NOT IN` over them cannot be an anti-join (#995).
+        return songs.filter(membership_genre__isnull=True)
     return select_songs(
-        songs, genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres, use_legacy_size=False
+        songs,
+        genre_id=genre,
+        coverage=parse_coverage(coverage),
+        subgenres=subgenres,
+        use_legacy_size=False,
+        pk_page=pk_page,
+        playable_only=playable_only,
+        country=country,
     )
 
 
@@ -56,39 +74,76 @@ def genre_selection_nodes(*, genre, coverage, subgenres) -> set[int] | None:
     return selected_node_ids(genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres)
 
 
-# Beyond this many playable predecessors of a `from` anchor the total is left to the live count: the scan is bounded.
-PLAYBACK_PREDECESSOR_CAP = 1024
+def selection_total(
+    songs, *, genre: UUID | None, coverage, subgenres, country, playable: bool | None, anchor: UUID | None
+) -> int:
+    """Total of a genre or genreless selection (all, playable or unplayable songs), from `anchor` on in pk order.
 
-
-def playback_total(songs, *, genre: UUID, coverage, subgenres, country, anchor: UUID | None) -> int | None:
-    """Playable total of a genre selection from the projection, minus the playable rows before `anchor` (pk order).
-
-    None when the projection is unavailable or the predecessors exceed the cap: the caller then counts live.
-    Call inside the graph read snapshot.
+    Taken from the projection, minus an index count of the songs before an anchor below the midpoint. From a later
+    anchor, or when the projection is unavailable or disagrees with the rows, the songs are counted on indexes from
+    the anchor on. Call inside the graph read snapshot.
     """
+    selection = {"genre": genre, "coverage": coverage, "subgenres": subgenres}
+
+    def counted(**track_ids) -> int:
+        return _indexed_total(songs, **selection, country=country, playable=playable, **track_ids)
+
+    if anchor is not None and anchor >= UUID_MIDPOINT:
+        return counted(from_id=anchor)
     nodes = genre_selection_nodes(genre=genre, coverage=coverage, subgenres=subgenres)
     try:
-        _, playable = projected_selection_counts(node_ids=nodes, country=country)
+        catalogue_count, playable_count = projected_selection_counts(node_ids=nodes, country=country)
     except GenreSelectionCountsUnavailable:
-        return None
+        return counted(from_id=anchor)
+    if playable is None:
+        total = catalogue_count
+    else:
+        total = playable_count if playable else catalogue_count - playable_count
     if anchor is None:
-        return playable
-    predecessors = list(
-        with_region_status(
-            select_genre_songs(songs.filter(pk__lt=anchor), genre=genre, coverage=coverage, subgenres=subgenres),
-            country,
+        return total
+    remaining = total - counted(before_id=anchor)
+    # The anchor itself is in the list, so an anchored remainder is at least 1. Any smaller value means the projection
+    # disagrees with the rows.
+    return remaining if remaining >= 1 else counted(from_id=anchor)
+
+
+def _indexed_total(
+    songs,
+    *,
+    genre: UUID | None,
+    coverage,
+    subgenres,
+    country,
+    playable: bool | None,
+    from_id: UUID | None = None,
+    before_id: UUID | None = None,
+) -> int:
+    """Count on the indexes of the attributions and of the songs, within a range of song ids."""
+    bounds = {lookup: value for lookup, value in (("gte", from_id), ("lt", before_id)) if value is not None}
+    in_range = songs.filter(**{f"pk__{lookup}": value for lookup, value in bounds.items()})
+
+    def select():
+        if genre is None:
+            return select_genre_songs(in_range, genre=None, coverage=coverage, subgenres=subgenres)
+        return select_songs_by_membership_genre(
+            in_range, genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres
         )
-        .filter(attemptable(country))
-        .order_by("pk")
-        .values_list("pk", flat=True)[: PLAYBACK_PREDECESSOR_CAP + 1]
-    )
-    if len(predecessors) > PLAYBACK_PREDECESSOR_CAP:
-        return None
-    remaining = playable - len(predecessors)
-    # The anchor itself is playable and counted in the remainder, so an anchored remainder is at least 1. Any smaller
-    # value means the projection disagrees with the rows: the live count is the exact answer.
-    minimum = 0 if anchor is None else 1
-    return remaining if remaining >= minimum else None
+
+    def count_all() -> int:
+        # Genreless songs have no attribution to count.
+        if genre is None:
+            return select().count()
+        attributions = selected_genre_attributions(
+            genre_id=genre, coverage=parse_coverage(coverage), subgenres=subgenres
+        )
+        return attributions.filter(**{f"track_id__{lookup}": value for lookup, value in bounds.items()}).count()
+
+    def count_playable() -> int:
+        return with_region_status(select(), country).filter(attemptable(country)).count()
+
+    if playable is None:
+        return count_all()
+    return count_playable() if playable else count_all() - count_playable()
 
 
 def song_counts(songs, country):
@@ -174,7 +229,7 @@ def grouped_rollup(exact_counts):
 def genre_tree(revision):
     genres = Genre.objects.filter(is_excluded=False).exclude(graph_node__is_active=False)
     rows = (
-        genres.annotate(views_count=Coalesce(F("criteria_playlist__views_count"), 0))
+        genres.annotate(views_count=bulk_genre_views_count())
         .order_by("pk")
         .values(
             "uuid",
@@ -192,19 +247,24 @@ def genre_tree(revision):
         )
     )
     nodes = {row["uuid"]: row for row in rows}
-    edges = set(
-        GenreClassificationParent.objects.filter(child_id__in=genres, parent_id__in=genres).values_list(
-            "parent_id", "child_id"
-        )
-    )
+    classified, roots = classification_ids()
+    edges: dict[tuple, str | None] = {
+        (parent, child): edge_type for parent, child, edge_type in classified if parent in nodes and child in nodes
+    }
     for row in nodes.values():
         parent = row.pop("parent_id")
         row["display_parent_id"] = parent if parent in nodes else None
         row["name"] = row.pop("_name")
+        root = roots.get(row["uuid"])
+        row["classification_root_id"] = root if root in nodes else None
+        # An edge of the display tree alone has no type: the published graph does not classify the genre under it.
         if row["display_parent_id"] is not None:
-            edges.add((parent, row["uuid"]))
+            edges.setdefault((parent, row["uuid"]), None)
     return {
         "revision": revision,
         "nodes": list(nodes.values()),
-        "edges": [{"parent_id": parent, "child_id": child} for parent, child in sorted(edges)],
+        "edges": [
+            {"parent_id": parent, "child_id": child, "type": edge_type}
+            for (parent, child), edge_type in sorted(edges.items(), key=lambda item: item[0])
+        ],
     }

@@ -7,5 +7,6 @@ import { zGrowResponseCurationColumnSpecKindEnum } from './zGrowResponseCuration
 export const zGrowResponseCurationColumnSpec = z.object({
     name: z.string(),
     kind: zGrowResponseCurationColumnSpecKindEnum,
-    optional: z.boolean()
+    optional: z.boolean(),
+    choices: z.array(z.string()).optional()
 });

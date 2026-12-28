@@ -9,9 +9,18 @@ from jsonschema import Draft7Validator, Draft202012Validator
 from jsonschema.protocols import Validator
 
 from .place_graph import place_graph_parts as place_graph_parts
+from .place_reference import PLACE_REFERENCE_CREDITS as PLACE_REFERENCE_CREDITS
+from .place_reference import PlaceProblem as PlaceProblem
+from .place_reference import place_problems as place_problems
+from .place_reference import place_reference_errors as place_reference_errors
+from .places import places_errors as places_errors
+from .reference_edition import canonical_bytes as canonical_bytes
+from .reference_edition import digest as digest
+from .reference_edition import reference_edition_errors as reference_edition_errors
 from .region_map_graph import parent_coverage_gaps as parent_coverage_gaps
 from .region_map_graph import region_map_graph_errors as region_map_graph_errors
 from .region_map_index import region_map_index_errors as region_map_index_errors
+from .source_differences import source_differences_errors as source_differences_errors
 
 SCHEMAS_DIR = Path(__file__).parent / "schemas"
 SCHEMA_NAMES = (
@@ -21,8 +30,13 @@ SCHEMA_NAMES = (
     "region_map_graph",
     "hidden_regions",
     "synthesized_overview_alerts",
+    "places",
     "curation_resolutions",
     "curation_export",
+    "source_differences",
+    "changeset",
+    "reference_edition",
+    "place_reference",
 )
 
 

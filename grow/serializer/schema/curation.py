@@ -2,6 +2,7 @@
 
 from rest_framework import serializers
 
+from grow.curation.origin_places import PLACE_CHECKS
 from grow.serializer.model.history.output.curation import CurationHistoryEntrySerializer
 from grow.serializer.schema.common import paginated_serializer
 
@@ -17,6 +18,12 @@ class CurationRuleSerializer(serializers.Serializer):
     row = serializers.DictField()
     created_on = serializers.DateTimeField()
     updated_on = serializers.DateTimeField(allow_null=True, help_text="Null until the first edit.")
+
+
+class CurationEntrySerializer(CurationRuleSerializer):
+    pending_genre_creation = serializers.BooleanField(
+        help_text="True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused."
+    )
 
 
 class PlaceAnchorTargetSerializer(serializers.Serializer):
@@ -39,10 +46,17 @@ class PlaceAnchorResolutionSerializer(serializers.Serializer):
     redundant = PlaceAnchorRedundantSerializer(many=True)
 
 
-class CurationWrittenEntrySerializer(CurationRuleSerializer):
-    """A curation write's response: the placement preview is null for every list but `place_anchorings`."""
+class CurationWrittenEntrySerializer(CurationEntrySerializer):
+    """A curation write's response: the placement preview is null for every list but `place_anchorings`, and the place
+    check for every list but `genre_origins`."""
 
     place_anchor_resolution = PlaceAnchorResolutionSerializer(allow_null=True)
+    place_check = serializers.ChoiceField(
+        choices=PLACE_CHECKS,
+        allow_null=True,
+        help_text="How the origin place was verified: `known`, `pending_addition` (in `entity_additions`, waiting for "
+        "the next pipeline run) or `unverified` (no accepted places imported).",
+    )
 
 
 class CurationRowRequestSerializer(serializers.Serializer):
@@ -50,7 +64,7 @@ class CurationRowRequestSerializer(serializers.Serializer):
 
 
 CurationEntriesPageSerializer = paginated_serializer(
-    "CurationEntriesPageSerializer", CurationRuleSerializer, labels=_labels()
+    "CurationEntriesPageSerializer", CurationEntrySerializer, labels=_labels()
 )
 CurationEdgesPageSerializer = paginated_serializer(
     "CurationEdgesPageSerializer", CurationRuleSerializer, labels=_labels()
@@ -64,6 +78,11 @@ class CurationColumnSpecSerializer(serializers.Serializer):
     name = serializers.CharField()
     kind = serializers.ChoiceField(choices=["item_id", "tradition_id", "qid", "entity_id", "int", "bool", "text"])
     optional = serializers.BooleanField()
+    choices = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        help_text="Accepted values, present only on a column with a closed value set.",
+    )
 
 
 class CurationListSerializer(serializers.Serializer):
@@ -75,7 +94,7 @@ class CurationListSerializer(serializers.Serializer):
     count = serializers.IntegerField(help_text="Canonical entries in the list.")
 
 
-class CurationListRuleSerializer(CurationRuleSerializer):
+class CurationListRuleSerializer(CurationEntrySerializer):
     list_name = serializers.CharField()
 
 
@@ -128,3 +147,32 @@ class CurationReviewItemSerializer(serializers.Serializer):
     target = serializers.CharField(allow_null=True)
     evidence = serializers.DictField(allow_null=True)
     reported_on = serializers.DateTimeField()
+
+
+class SourceDifferenceSerializer(serializers.Serializer):
+    object_id = serializers.CharField()
+    object_label = serializers.CharField(allow_null=True)
+    object_kind = serializers.CharField(allow_null=True)
+    field = serializers.CharField()
+    source = serializers.CharField()
+    source_value = serializers.CharField(allow_null=True)
+    suggested_value = serializers.CharField(allow_null=True)
+    reference_value = serializers.CharField(allow_null=True)
+    value_label = serializers.CharField(allow_null=True)
+
+
+class SourceDifferenceReportSerializer(serializers.Serializer):
+    reported_on = serializers.DateTimeField()
+    count = serializers.IntegerField(help_text="Differences of the report, whatever the filters.")
+
+
+class SourceDifferencesResultSerializer(serializers.Serializer):
+    object_type = serializers.CharField()
+    count = serializers.IntegerField()
+
+
+SourceDifferencesPageSerializer = paginated_serializer(
+    "SourceDifferencesPageSerializer",
+    SourceDifferenceSerializer,
+    report=SourceDifferenceReportSerializer(allow_null=True, help_text="Null when no report was ever received."),
+)

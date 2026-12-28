@@ -2,11 +2,14 @@
 
 import * as z from 'zod';
 
+import { zGrowResponseClassificationParent } from './zGrowResponseClassificationParent.js';
 import { zGrowResponseCriteriaAscendant } from './zGrowResponseCriteriaAscendant.js';
+import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
 import { zGrowResponseCriteriaRoot } from './zGrowResponseCriteriaRoot.js';
 import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
 import { zGrowResponseGenreAncestorEdge } from './zGrowResponseGenreAncestorEdge.js';
-import { zGrowResponseGenreCataloguePlaylist } from './zGrowResponseGenreCataloguePlaylist.js';
+import { zGrowResponseGenreLocation } from './zGrowResponseGenreLocation.js';
+import { zGrowResponseGenreRegion } from './zGrowResponseGenreRegion.js';
 import { zGrowResponseGenreRelative } from './zGrowResponseGenreRelative.js';
 import { zGrowResponseGenreTreeCatalogue } from './zGrowResponseGenreTreeCatalogue.js';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
@@ -26,7 +29,6 @@ export const zGrowResponseGenreDetailed = z.object({
     ascendants: z.array(zGrowResponseCriteriaAscendant).readonly(),
     root: zGrowResponseCriteriaRoot,
     children: z.array(zGrowResponseGenreRelative).readonly(),
-    criteriaPlaylist: zGrowResponseGenreCataloguePlaylist.readonly(),
     tracksCount: z.int().readonly(),
     side: z.union([
         zGrowResponseCriteriaSide,
@@ -35,7 +37,11 @@ export const zGrowResponseGenreDetailed = z.object({
     essentialSongs: z.array(zGrowResponseTrackWithoutAlbumPlaylistGenre).readonly(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
+    classificationParents: z.array(zGrowResponseClassificationParent).readonly(),
+    classificationRoot: zGrowResponseCriteriaMinimum.nullable(),
     isOverview: z.boolean().readonly(),
     ancestorEdges: z.array(zGrowResponseGenreAncestorEdge).readonly(),
+    locations: z.array(zGrowResponseGenreLocation).readonly(),
+    regions: z.array(zGrowResponseGenreRegion).readonly(),
     catalogue: zGrowResponseGenreTreeCatalogue.readonly()
 });

@@ -15,7 +15,8 @@ export const zRegionMapGraphRegion = z.object({
         'country',
         'subdivision',
         'cultural_region',
-        'city'
+        'city',
+        'district'
     ]),
     isoCode: z.string().regex(/^[A-Z]{2}$/).optional(),
     startYear: z.int().nullable(),

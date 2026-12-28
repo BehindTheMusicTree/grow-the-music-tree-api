@@ -22,7 +22,7 @@ class AbstractCriteria(PrivateUniqueResource):
     """
     Owns the pure tree-structure fields and behavior for criteria (name,
     parent/root, tree constraints/indexes). Non-tree concerns
-    (uploaded tracks, playlists, etc.) are layered in by concrete subclasses.
+    (uploaded tracks, etc.) are layered in by concrete subclasses.
     """
 
     _name = AppCharField(max_length=settings.CRITERIA_NAME_LEN_MAX, db_column=Fields.NAME_PUBLIC)

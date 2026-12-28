@@ -100,15 +100,14 @@ def test_genre_operations_have_typed_responses(schema):
     assert "patch" not in paths["/v1/genres/{uuid}/"]
     assert "202" in paths["/v1/genres/graph/import-runs/"]["post"]["responses"]
     assert "409" in paths["/v1/genres/graph/import-runs/"]["post"]["responses"]
-    for path in ("/v1/genres/graph/", "/v1/genres/{uuid}/alias-of/"):
+    for path in ("/v1/genres/graph/", "/v1/genres/{uuid}/merge-overview/"):
         assert paths[path], path
     legacy = ("/v1/genres/tree/import/", "/v1/genres/selection-tree/", "/v1/tags/tree/", "/v1/tags/tree/import/")
     assert not set(legacy) & set(paths)
     assert "GenreTree" not in schema["components"]["schemas"]
     assert _ok_body(schema, "/v1/genres/tree/")["$ref"].endswith("/SelectionTree")
     assert not [path for path in paths if "/trees/" in path or path.endswith("/secondary-parents/")]
-    tree_params = {p["name"] for p in paths["/v1/genre-playlists/tree/"]["get"]["parameters"]}
-    assert "tree_name" in tree_params
+    assert not [path for path in paths if "playlist" in path]
 
 
 def test_graph_revision_is_a_public_required_nullable_uuid(schema):
@@ -130,11 +129,6 @@ def test_library_viewsets_generate_without_errors():
         "AlbumViewSet",
         "RegionMapViewSet",
         "TagViewSet",
-        "PlaylistViewSet",
-        "ManualPlaylistViewSet",
-        "CriteriaPlaylistViewSet",
-        "TagPlaylistViewSet",
-        "GenrePlaylistViewSet",
         "Curation",
     )
     errors = [message for message in GENERATOR_STATS._error_cache if any(f"[{view}" in message for view in views)]
@@ -241,24 +235,6 @@ def test_song_curation_operations_are_typed(schema):
     assert set(paths["/v1/library/songs/{uuid}/"]["delete"]["responses"]) == {"204"}
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/v1/playlists/{uuid}/tracks/",
-        "/v1/manual-playlists/{uuid}/tracks/",
-        "/v1/tag-playlists/{uuid}/tracks/",
-        "/v1/genre-playlists/{uuid}/tracks/",
-    ],
-)
-def test_playlist_tracks_document_only_the_parameters_they_read(schema, path):
-    """The tracks action never calls `filter_queryset`: the viewset's filterset parameters do not apply."""
-    operation = schema["paths"][path]["get"]
-    names = {p["name"] for p in operation["parameters"]}
-    assert {"from", "page", "page_size"} <= names
-    assert not names & {"ordering", "created_on", "name", "parent"}
-    assert "Mix into" not in operation["description"]
-
-
 def test_tag_destroy_and_overview_are_typed(schema):
     assert set(schema["paths"]["/v1/tags/{uuid}/"]["delete"]["responses"]) == {"204"}
     assert _ok_body(schema, "/v1/tags/{uuid}/overview/")["$ref"].endswith("/CriteriaOverview")
@@ -291,6 +267,24 @@ def test_paginated_curation_views_document_the_real_envelope(schema, path, page)
     }
     names = {p["name"] for p in schema["paths"][path]["get"]["parameters"]}
     assert {"page", "page_size"} <= names
+
+
+def test_source_differences_page_documents_its_report(schema):
+    path = "/v1/curation/source-differences/"
+    assert _ok_body(schema, path)["$ref"].endswith("/SourceDifferencesPage")
+    properties = schema["components"]["schemas"]["SourceDifferencesPage"]["properties"]
+    assert set(properties) == {
+        "overallTotal",
+        "next",
+        "previous",
+        "results",
+        "page",
+        "pageSize",
+        "totalPages",
+        "report",
+    }
+    names = {p["name"] for p in schema["paths"][path]["get"]["parameters"]}
+    assert {"object_type", "field", "source", "page", "page_size"} <= names
 
 
 def test_curation_rows_keep_their_snake_case_columns(schema):
@@ -439,6 +433,7 @@ def test_genealogy_import_and_read_use_the_same_json_contract(schema):
         ("genealogy", "traditionLinks", "tradition_links", {}),
         ("region_map", "tileset", "tileSet", 123),
         ("curation_export", "exported_on", "exportedOn", []),
+        ("source_differences", "objectType", "object_type", 1),
     ],
 )
 def test_embedded_contract_matches_package_on_positive_and_negative_examples(schema, name, key, wrong_case, wrong_type):
@@ -539,12 +534,10 @@ def test_adaptation_refuses_malformed_discriminator(discriminator):
 @pytest.mark.parametrize(
     ("path", "method", "status", "component"),
     [
-        ("/v1/genres/", "post", "201", "GenreDetailed"),
         ("/v1/genres/{uuid}/", "put", "200", "GenreDetailed"),
         ("/v1/tags/", "post", "201", "CriteriaDetailed"),
         ("/v1/tags/{uuid}/", "put", "200", "CriteriaDetailed"),
         ("/v1/tags/{uuid}/", "patch", "200", "CriteriaDetailed"),
-        ("/v1/manual-playlists/", "post", "201", "ManualPlaylistDetailed"),
     ],
 )
 def test_write_operations_answer_with_the_detailed_schema(schema, path, method, status, component):
@@ -565,30 +558,6 @@ def test_write_responses_never_reuse_the_request_schema(schema):
                     assert body != request, f"{method.upper()} {path} answers with its request schema {request}"
 
 
-_SUMMARY_FIELDS = {"tracksCount", "genreOnlyTracksCount", "genreAndSubgenresTracksCount", "catalogue"}
-
-
-@pytest.mark.parametrize(
-    ("component", "declared"),
-    [
-        ("GenrePlaylistTreeRow", True),
-        ("GenrePlaylistSimple", True),
-        ("GenrePlaylistDetailed", True),
-        ("CriteriaPlaylistSimple", False),
-        ("CriteriaPlaylistDetailed", False),
-    ],
-)
-def test_genre_playlist_summaries_are_declared(schema, component, declared):
-    components = schema["components"]["schemas"]
-    body = components[component]
-    present = set(body["properties"]) & _SUMMARY_FIELDS
-    if declared:
-        assert present >= _SUMMARY_FIELDS
-        assert set(body["required"]) >= _SUMMARY_FIELDS
-    else:
-        assert present <= {"tracksCount"}
-
-
 def test_graph_roots_are_public_with_a_closed_role(schema):
     path = "/v1/genres/graph/roots/"
     operation = schema["paths"][path]["get"]
@@ -596,3 +565,18 @@ def test_graph_roots_are_public_with_a_closed_role(schema):
     assert "400" in operation["responses"]
     assert schema["components"]["schemas"]["GenreRootRoleEnum"]["enum"] == ["global", "world"]
     assert "admin" in schema["components"]["schemas"]["RoleEnum"]["enum"]
+
+
+def test_reference_operations_are_typed(schema):
+    paths = {path: operations for path, operations in schema["paths"].items() if "/reference/" in path}
+
+    def response(path, method, code="200"):
+        return paths[path][method]["responses"][code]["content"]["application/json"]["schema"]["$ref"].split("/")[-1]
+
+    changeset = "/v1/reference/changesets/{uuid}/"
+    assert response(changeset, "get") == "ChangesetDetail"
+    assert response(f"{changeset}export/", "get") == "ReferenceChangeset"
+    assert response("/v1/reference/editions/{kind}/{number}/export/", "get") == "ReferenceEdition"
+    assert response(f"{changeset}publish/", "post", "409") == "ReferenceError"
+    assert paths[changeset]["put"]["requestBody"]["required"] is True
+    assert {"contentSha256", "revisions"} <= set(schema["components"]["schemas"]["ChangesetDetail"]["properties"])

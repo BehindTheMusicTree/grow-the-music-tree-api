@@ -174,8 +174,7 @@
           "type": "string",
           "enum": [
             "political",
-            "cultural",
-            "point"
+            "cultural"
           ]
         }
       }
@@ -215,9 +214,10 @@
             "country",
             "subdivision",
             "cultural_region",
-            "city"
+            "city",
+            "district"
           ],
-          "description": "Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession."
+          "description": "Fixed for the entity's lifespan; a change of kind needs distinct dated entities linked by succession. It does not say how the place is drawn: see `bbox`."
         },
         "isoCode": {
           "type": "string",
@@ -259,6 +259,7 @@
           }
         },
         "bbox": {
+          "description": "Null when undrawn. A box of zero width and height is a point drawing, any other box a surface.",
           "anyOf": [
             {
               "$ref": "#/definitions/box"

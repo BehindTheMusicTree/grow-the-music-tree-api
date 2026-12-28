@@ -2,15 +2,23 @@
 
 import * as z from 'zod';
 
+import { zNullEnum } from './zNullEnum.js';
 import { zPlaceAnchorResolution } from './zPlaceAnchorResolution.js';
+import { zPlaceCheckEnum } from './zPlaceCheckEnum.js';
 
 /**
- * A curation write's response: the placement preview is null for every list but `place_anchorings`.
+ * A curation write's response: the placement preview is null for every list but `place_anchorings`, and the place
+ * check for every list but `genre_origins`.
  */
 export const zCurationWrittenEntry = z.object({
     uuid: z.uuid(),
     row: z.record(z.string(), z.unknown()),
     createdOn: z.iso.datetime({ offset: true }),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
-    placeAnchorResolution: zPlaceAnchorResolution.nullable()
+    pendingGenreCreation: z.boolean(),
+    placeAnchorResolution: zPlaceAnchorResolution.nullable(),
+    placeCheck: z.union([
+        zPlaceCheckEnum,
+        zNullEnum
+    ])
 });

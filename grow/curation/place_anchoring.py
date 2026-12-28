@@ -6,7 +6,7 @@ map makes redundant or unknown.
 
 import gzip
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from the_music_tree_geography.place_anchoring import (
@@ -18,6 +18,7 @@ from the_music_tree_geography.place_anchoring import (
 )
 from the_music_tree_grow_contracts import place_graph_parts
 
+from grow.curation.rule_set import merged_overviews
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.region_map.RegionMapFile import RegionMapFile
@@ -38,8 +39,8 @@ class LoadedPlaceGraph:
 _memo: LoadedPlaceGraph | None = None
 
 
-def load_place_graph() -> LoadedPlaceGraph | None:
-    """The place graph of the latest region map, or None without a snapshot. Memoised on the index checksum."""
+def _indexed_place_graph() -> LoadedPlaceGraph | None:
+    """The place graph as the index publishes it. Memoised on the index checksum."""
     global _memo
     snapshot = RegionMapSnapshot.objects.first()
     if snapshot is None:
@@ -61,6 +62,17 @@ def load_place_graph() -> LoadedPlaceGraph | None:
         listed_genres=dict(parts.listed_genres),
     )
     return _memo
+
+
+def load_place_graph() -> LoadedPlaceGraph | None:
+    """The place graph of the latest region map, or None without a snapshot. A merged overview is named by its
+    target."""
+    loaded = _indexed_place_graph()
+    if loaded is None:
+        return None
+    # Applied after the memo, which is keyed on the index alone: a merge doesn't change the index.
+    merged = merged_overviews(CurationEntry.objects.all())
+    return replace(loaded, overviews={place: merged.get(item, item) for place, item in loaded.overviews.items()})
 
 
 def curated_places(item_id: str) -> set[str]:

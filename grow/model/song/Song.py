@@ -8,7 +8,7 @@ from the_music_tree_genre_kit.track.Track import Track as KitTrack
 from the_music_tree_genre_kit.track.YoutubeUnplayableReason import YoutubeUnplayableReason
 
 from grow.model.artist.Artist import Artist
-from grow.model.song.playable import RESTRICTED_POLICY
+from grow.model.song.playable import PLAYABLE, RESTRICTED_POLICY
 from grow.model.track.Fields import Fields
 from grow.model.track.TrackManager import TrackManager
 
@@ -45,6 +45,13 @@ class Song(KitTrack):
                 name="grow_song_restricted_idx",
                 condition=RESTRICTED_POLICY,
             ),
+            # Counts a genre selection's playable songs without reading the song table (#956).
+            models.Index(
+                fields=["membership_genre", "track"],
+                include=["youtube_region_restriction"],
+                name="grow_song_playable_genre_idx",
+                condition=PLAYABLE,
+            ),
         ]
         verbose_name = "Song"
         verbose_name_plural = "Songs"
@@ -80,13 +87,3 @@ class Song(KitTrack):
             ", ".join(artist.name for artist in artists) if self.artists.exists() else f"no {TrackFields.ARTISTS}"
         )
         return f"{self.uuid} | '{self.title}' by {artists_str}"
-
-    @property
-    def playlists_with_positions(self) -> list[tuple[str, int | None]]:
-        from the_music_tree_genre_kit.criteria.track_playlist_rel.Fields import Fields as TrackPlaylistRelFields
-        from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
-
-        track_playlist_rels = TrackPlaylistRel.objects.filter(user=self.user, track=self)
-        return list(
-            track_playlist_rels.values_list(TrackPlaylistRelFields.PLAYLIST + "__uuid", TrackPlaylistRelFields.POSITION)
-        )

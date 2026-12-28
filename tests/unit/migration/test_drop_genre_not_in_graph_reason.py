@@ -4,8 +4,8 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 from the_music_tree_grow_contracts.curation_lists import ITEM_ID_COLUMNS
 
-BEFORE = "0224_review_item_root_reasons"
-AFTER = "0225_drop_genre_not_in_graph_reason"
+BEFORE = "0239_retire_playlists"
+AFTER = "0241_drop_genre_not_in_graph_reason"
 
 
 def _items(migration: str):

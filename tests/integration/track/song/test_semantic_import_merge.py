@@ -5,8 +5,6 @@ import pytest
 from django.db import connection
 from django.urls import reverse
 from rest_framework import status
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
-from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
 from the_music_tree_genre_kit.genre_graph.assignments import assignment_snapshot
 from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphAssignmentState,
@@ -17,7 +15,6 @@ from the_music_tree_genre_kit.genre_graph.models import (
 from grow.artist_selection_counts.models import ArtistSelectionState
 from grow.artist_selection_counts.projection import rebuild
 from grow.artist_selection_counts.verification import check
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
 from grow.model.song.Song import Song
 from tests.integration.track.song.test_song_import_runs import ARTIST_MBID, MBID, OTHER_MBID, RUNS, SONG, _gzip_ndjson
 from tests.utils.AppTestCase import AppTestCase
@@ -97,15 +94,8 @@ class TestSemanticImportMerge(AppTestCase):
         # Inserted with the fill trigger off: the materialisation step derives it from the published assignment.
         assert new.membership_genre_id == self.rock.pk
         assert set(assignment_snapshot(dataset=self.dataset, track_id=new.pk)) == {self._identity(self.rock)}
-        assert list(
-            TrackPlaylistRel.objects.filter(playlist=self.rock.criteria_playlist)
-            .values_list("track_id", flat=True)
-            .order_by("track_id")
-        ) == sorted([new.pk, self.existing.pk])
-        genreless = CriteriaPlaylist.objects.get(criteria__isnull=True, type_id=CriteriaTypePks.GENRE.value)
-        assert list(TrackPlaylistRel.objects.filter(track__title="Empty").values_list("playlist_id", flat=True)) == [
-            genreless.pk
-        ]
+        assert Song.objects.get(pk=self.existing.pk).membership_genre_id == self.rock.pk
+        assert Song.objects.get(title="Empty").membership_genre_id is None
         assert assignment_snapshot(dataset=self.dataset, track_id=Song.objects.get(title="Empty").pk) == {}
         assert GenreGraphAttributionRevision.objects.filter(track_id=self.existing.pk).count() >= 2
 

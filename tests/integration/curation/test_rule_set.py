@@ -36,6 +36,126 @@ def _violations() -> list:
     return find_rule_set_violations(CurationEntry.objects.filter(), GenreEdgeRule.objects.filter())
 
 
+DANCE, DANCE_POP = "Q999993001", "Q999993002"
+LOCAL_DANCE = "LOCAL:old-dance"
+MBID = "11111111-1111-4111-8111-111111111111"
+PROVENANCE = {"decision_id": "d1", "decision_source": "admin curation", "reason": "r"}
+MERGE_ROW = {"source_item_id": DANCE, "target_item_id": DANCE_POP, "operation": "replace", **PROVENANCE}
+REFERENCING_ROWS = {
+    "genre_precedence": {"item_id": DANCE_POP, "over_item_id": DANCE, "reason": "r"},
+    "genre_disambiguation": {"musicbrainz_genre_name": "club", "item_id": DANCE, "is_default": "", "reason": "r"},
+    "genre_disambiguation_context": {
+        "musicbrainz_genre_name": "club",
+        "item_id": DANCE_POP,
+        "context_item_id": DANCE,
+        "reason": "r",
+    },
+    "song_genre": {"musicbrainz_recording_id": MBID, "genre_item_id": DANCE, **PROVENANCE},
+    "umbrella_stylistic_genres": {"item_id": DANCE, "reason": "r"},
+    "essential_songs": {"item_id": DANCE, "musicbrainz_recording_id": MBID, "position": "1", "reason": "r"},
+    "summary_overrides": {"item_id": DANCE, "summary": "s", "reason": "r"},
+    "global_genre_scene": {"item_id": DANCE, "scene": "commercial", "reason": "r"},
+    "global_genre_pop_side": {"root_item_id": DANCE, "pop_child_item_id": DANCE_POP, "reason": "r"},
+    "global_roots": {"item_id": DANCE, **PROVENANCE},
+    "overview_reclassifications": {"item_id": DANCE, "reason": "r"},
+    "genre_merges": MERGE_ROW,
+    "genre_additions": {"item_id": LOCAL_DANCE, "is_overview": "false", "label": "Old dance", **PROVENANCE},
+}
+PRUNING_LIST_NAMES = ("umbrella_non_stylistic_genres", "theme_genres")
+
+
+def _referenced_item(list_name: str) -> str:
+    return LOCAL_DANCE if list_name == "genre_additions" else DANCE
+
+
+class TestExcludedReferences(AppTestCase):
+    def _assert_refused(self, stored: str, row: dict, refused: str, refused_row: dict, match: str) -> None:
+        CurationEntry.objects.all().delete()
+        CurationEntry.objects.upsert(stored, row)
+        with pytest.raises(InvalidRow, match=match):
+            CurationEntry.objects.upsert(refused, refused_row)
+        with pytest.raises(RowConflict, match=match):
+            check_edit(CurationEntry.objects.filter(), refused, refused_row)
+
+    def test_excluding_a_referenced_genre_is_refused(self):
+        for pruning_list in PRUNING_LIST_NAMES:
+            for list_name, row in REFERENCING_ROWS.items():
+                with self.subTest(pruning_list=pruning_list, list_name=list_name):
+                    item = _referenced_item(list_name)
+                    match = f"{item} is in {pruning_list} but {list_name}"
+                    exclusion = {"item_id": item, "reason": "r"}
+                    self._assert_refused(list_name, row, pruning_list, exclusion, match)
+
+    def test_referencing_an_excluded_genre_is_refused(self):
+        for pruning_list in PRUNING_LIST_NAMES:
+            for list_name, row in REFERENCING_ROWS.items():
+                with self.subTest(pruning_list=pruning_list, list_name=list_name):
+                    item = _referenced_item(list_name)
+                    match = f"{item} is in {pruning_list} but {list_name}"
+                    exclusion = {"item_id": item, "reason": "r"}
+                    self._assert_refused(pruning_list, exclusion, list_name, row, match)
+
+    def test_excluding_the_second_item_of_a_row_is_refused_in_both_orders(self):
+        exclusion = {"item_id": DANCE_POP, "reason": "r"}
+        for list_name in ("genre_disambiguation_context", "global_genre_pop_side", "genre_merges"):
+            with self.subTest(list_name=list_name):
+                match = f"{DANCE_POP} is in theme_genres but {list_name}"
+                row = REFERENCING_ROWS[list_name]
+                self._assert_refused(list_name, row, "theme_genres", exclusion, match)
+                self._assert_refused("theme_genres", exclusion, list_name, row, match)
+
+    def test_excluding_a_stored_replacement_overview_item_is_refused(self):
+        _store_replacement()
+
+        with pytest.raises(InvalidRow, match=f"{DANCE} is in theme_genres but synthetic_overview_resolutions"):
+            CurationEntry.objects.upsert("theme_genres", {"item_id": DANCE, "reason": "r"})
+
+    def test_stored_replacement_overview_item_is_a_violation(self):
+        _exclude("theme_genres", DANCE)
+        _store_replacement()
+
+        [violation] = [v for v in _violations() if v.kind == "excluded_reference"]
+
+        assert violation.items == {DANCE}
+
+    def test_removed_overview_without_replacement_is_accepted(self):
+        _exclude("theme_genres", DANCE)
+        row = {"item_id": "LOCAL:region-x", "action": "remove", "replacement_item_id": "", "reason": "r"}
+
+        assert CurationEntry.objects.upsert("synthetic_overview_resolutions", row) == "created"
+
+    def test_alias_and_label_override_on_an_excluded_genre_are_accepted(self):
+        _exclude("theme_genres", DANCE)
+        CurationEntry.objects.create(
+            list_name="genre_alias",
+            key="club",
+            values={"target_item_id": DANCE, "wikidata_genre_name": "club"},
+            reason="r",
+        )
+        CurationEntry.objects.create(list_name="label_overrides", key=DANCE, values={"display_label": "x"}, reason="r")
+
+        assert [v for v in _violations() if v.kind == "excluded_reference"] == []
+
+    def test_stored_reference_is_a_violation(self):
+        _exclude("umbrella_non_stylistic_genres", DANCE)
+        CurationEntry.objects.create(list_name="genre_precedence", key=f"{DANCE_POP}\t{DANCE}", values={}, reason="r")
+
+        [violation] = _violations()
+
+        assert violation.kind == "excluded_reference"
+        assert DANCE in violation.items
+
+
+def _store_replacement() -> None:
+    """A `replace` row predates its freeze: it can be stored but no longer written."""
+    CurationEntry.objects.create(
+        list_name="synthetic_overview_resolutions",
+        key="LOCAL:region-x",
+        values={"action": "replace", "replacement_item_id": DANCE},
+        reason="r",
+    )
+
+
 class TestLocationAliasViolations(AppTestCase):
     def test_manager_upsert_prevents_chains_and_export_rejects_stored_chains(self):
         name = "location_aliases"
@@ -104,25 +224,42 @@ class TestRootRegionalConflict(AppTestCase):
 
 class TestExcludedEdgeConflict(AppTestCase):
     def test_edge_on_an_excluded_item_then_invalid_row(self):
-        _exclude("theme_genres", A)
+        for pruning_list in PRUNING_LIST_NAMES:
+            for item_id, target_item_id in ((A, B), (B, A)):
+                with self.subTest(pruning_list=pruning_list, item_id=item_id):
+                    CurationEntry.objects.all().delete()
+                    _exclude(pruning_list, A)
 
-        with self.assertRaises(InvalidRow) as raised:
-            GenreEdgeRule.objects.upsert("classification", A, B, action="assert", reason="r")
+                    with self.assertRaises(InvalidRow) as raised:
+                        GenreEdgeRule.objects.upsert(
+                            "classification", item_id, target_item_id, action="assert", reason="r"
+                        )
 
-        assert "theme_genres" in raised.exception.errors["item_id"]
+                    assert pruning_list in str(raised.exception.errors)
+
+    def test_prohibit_edge_on_an_excluded_item_then_created(self):
+        _exclude("umbrella_non_stylistic_genres", A)
+
+        assert GenreEdgeRule.objects.upsert("classification", A, B, action="prohibit", reason="r") == "created"
 
     def test_excluding_an_item_with_an_edge_then_row_conflict(self):
         GenreEdgeRule.objects.upsert("classification", A, B, action="assert", reason="r")
 
-        with self.assertRaises(RowConflict):
-            check_edit(CurationEntry.objects.filter(), "theme_genres", {"item_id": A, "reason": "r"})
+        for pruning_list in PRUNING_LIST_NAMES:
+            with self.subTest(pruning_list=pruning_list), self.assertRaises(RowConflict):
+                check_edit(CurationEntry.objects.filter(), pruning_list, {"item_id": A, "reason": "r"})
 
     def test_unrelated_stored_violation_then_edit_still_allowed(self):
-        _exclude("theme_genres", A)
-        _edge("classification", A, B)
+        for pruning_list in PRUNING_LIST_NAMES:
+            with self.subTest(pruning_list=pruning_list):
+                CurationEntry.objects.all().delete()
+                GenreEdgeRule.objects.all().delete()
+                _exclude(pruning_list, A)
+                _edge("classification", A, B)
 
-        assert [v.kind for v in _violations()] == ["excluded_edge"]
-        assert GenreEdgeRule.objects.upsert("classification", "Q999991003", B, action="assert", reason="r") == "created"
+                assert [v.kind for v in _violations()] == ["excluded_edge"]
+                result = GenreEdgeRule.objects.upsert("classification", "Q999991003", B, action="assert", reason="r")
+                assert result == "created"
 
     def test_item_in_two_exclusive_lists_then_exclusivity_violation(self):
         _exclude("theme_genres", A)
@@ -448,7 +585,7 @@ class TestOverviewKindFromGraph(AppTestCase):
         assert _kinds() == ["local_kind"]
 
     def test_no_stored_graph_then_no_graph_kinds(self):
-        assert reference_overview_flags() == {}
+        assert reference_overview_flags({OVERVIEW_A}) == {}
         _edge("classification", OVERVIEW_A, OVERVIEW_B)
 
         assert _kinds() == []
@@ -456,7 +593,7 @@ class TestOverviewKindFromGraph(AppTestCase):
     def test_stored_graph_then_flags_cover_active_nodes_only(self):
         _store_contract_6_graph()
 
-        flags = reference_overview_flags()
+        flags = reference_overview_flags({OVERVIEW_A, GRAPH_GENRE})
 
         assert flags[OVERVIEW_A] is True
         assert flags[GRAPH_GENRE] is False
@@ -466,7 +603,7 @@ class TestOverviewKindFromGraph(AppTestCase):
         GenreGraphDataset.objects.filter(pk=DATASET_KEY).update(contract_version=5)
 
         with pytest.raises(GraphValidationError):
-            reference_overview_flags()
+            reference_overview_flags({OVERVIEW_A})
 
 
 class TestIso3166QidViolations(AppTestCase):

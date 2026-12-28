@@ -12,8 +12,6 @@ from .Fields import Fields
 if TYPE_CHECKING:
     from the_music_tree_genre_kit.track.Track import Track
 
-    from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
-
 
 class Criteria(AbstractCriteria, TrackMixin):
     genre_graph_id = models.CharField(max_length=255, null=True, blank=True, unique=True, db_column="semantic_identity")
@@ -32,9 +30,6 @@ class Criteria(AbstractCriteria, TrackMixin):
         output_field=models.TextField(),
         db_persist=True,
     )
-
-    if TYPE_CHECKING:
-        criteria_playlist: CriteriaPlaylist
 
     objects: CriteriaManager = CriteriaManager()
 

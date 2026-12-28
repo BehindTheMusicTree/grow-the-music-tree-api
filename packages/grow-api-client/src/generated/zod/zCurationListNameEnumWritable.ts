@@ -51,6 +51,7 @@ import * as z from 'zod';
  * * `cultural_place_overrides` - cultural_place_overrides
  * * `tradition_placement_overrides` - tradition_placement_overrides
  * * `tradition_extra_places` - tradition_extra_places
+ * * `genre_origins` - genre_origins
  * * `tradition_link_overrides` - tradition_link_overrides
  * * `genre_edges` - genre_edges
  */
@@ -103,6 +104,7 @@ export const zCurationListNameEnumWritable = z.enum([
     'cultural_place_overrides',
     'tradition_placement_overrides',
     'tradition_extra_places',
+    'genre_origins',
     'tradition_link_overrides',
     'genre_edges'
 ]);

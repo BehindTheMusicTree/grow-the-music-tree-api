@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/BehindTheMusicTree/grow-the-music-tree-api/main/packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/changeset.schema.json",
+  "title": "Changeset",
+  "description": "A changeset of the reference with its revisions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "environment",
+    "uuid",
+    "status",
+    "origin",
+    "reason",
+    "author",
+    "publishedBy",
+    "createdOn",
+    "reverts",
+    "base",
+    "contentSha256",
+    "regionEdition",
+    "genreEdition",
+    "revisions"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "environment": {
+      "type": "string",
+      "enum": [
+        "local",
+        "staging",
+        "production"
+      ]
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "published",
+        "abandoned"
+      ]
+    },
+    "origin": {
+      "type": "string",
+      "enum": [
+        "manual",
+        "proposal",
+        "import",
+        "revert"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "author": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "publishedBy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "createdOn": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reverts": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "base": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "regionEdition",
+        "genreEdition"
+      ],
+      "properties": {
+        "regionEdition": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "genreEdition": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        }
+      }
+    },
+    "contentSha256": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{64}(?![\\s\\S]))$",
+      "description": "Digest of the revisions, to send back when updating or publishing."
+    },
+    "regionEdition": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "genreEdition": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "revisions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/revision"
+      }
+    }
+  },
+  "$defs": {
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "objectType",
+        "objectId",
+        "before",
+        "after"
+      ],
+      "properties": {
+        "objectType": {
+          "type": "string"
+        },
+        "objectId": {
+          "type": "string"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/value"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null for a creation."
+        },
+        "after": {
+          "$ref": "#/$defs/value"
+        }
+      }
+    },
+    "value": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "description": "The object's value, whose other fields belong to its type.",
+      "additionalProperties": {},
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "retired"
+          ]
+        },
+        "replacedBy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Present exactly on a retired object."
+        }
+      }
+    }
+  }
+}

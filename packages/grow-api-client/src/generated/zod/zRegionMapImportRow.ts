@@ -2,6 +2,7 @@
 
 import * as z from 'zod';
 
+import { zAcceptedPlaces } from './zAcceptedPlaces.js';
 import { zHiddenRegions } from './zHiddenRegions.js';
 import { zRegionMap } from './zRegionMap.js';
 import { zRegionMapGraph } from './zRegionMapGraph.js';
@@ -22,6 +23,11 @@ export const zRegionMapImportRow = z.union([
         path: z.literal('index.json'),
         sha256: z.string().regex(/^[0-9a-f]{64}$/),
         document: zRegionMapGraph
+    }),
+    z.object({
+        path: z.literal('places.json'),
+        sha256: z.string().regex(/^[0-9a-f]{64}$/),
+        document: zAcceptedPlaces
     }),
     z.object({
         path: z.literal('synthesized_overview_alerts.json'),

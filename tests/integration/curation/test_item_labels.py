@@ -114,4 +114,17 @@ class TestItemLabels(AppTestCase):
         specs = {lst["name"]: lst["columnSpecs"] for lst in response.json()}
         assert "canonical_parent" not in specs
         assert {"name": "label", "kind": "text", "optional": False} in specs["genre_additions"]
+        assert {
+            "name": "operation",
+            "kind": "text",
+            "optional": False,
+            "choices": ["replace", "merge"],
+        } in specs["genre_merges"]
+        assert {"name": "source_item_id", "kind": "item_id", "optional": False} in specs["genre_merges"]
+        assert {
+            "name": "scene",
+            "kind": "text",
+            "optional": False,
+            "choices": ["commercial", "underground"],
+        } in specs["global_genre_scene"]
         assert {"name": "genre_item_id", "kind": "item_id", "optional": True} in specs["song_genre"]

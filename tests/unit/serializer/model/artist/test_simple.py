@@ -17,7 +17,7 @@ class TestCase(AppTestCase):
         assert data["albums"][0]["name"] == "The Wall"
         assert data["tracks_count"] == 0
 
-    def test_tracks_count_skips_genreless_songs(self):
+    def test_tracks_count_includes_genreless_songs(self):
         artist = self.model_fixture_factory.create_artist("Pink Floyd")
         genre = self.model_fixture_factory.create_genre("Rock")
         self.model_fixture_factory.create_song("Money", genre).artists.set([artist])
@@ -26,4 +26,4 @@ class TestCase(AppTestCase):
 
         data = ArtistSimpleSerializer(ArtistSimpleSerializer.setup_queryset(Artist.objects.all()).get()).data
 
-        assert data["tracks_count"] == 1
+        assert data["tracks_count"] == 2

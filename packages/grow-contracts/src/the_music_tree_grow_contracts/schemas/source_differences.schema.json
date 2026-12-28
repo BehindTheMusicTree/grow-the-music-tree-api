@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/BehindTheMusicTree/grow-the-music-tree-api/main/packages/grow-contracts/src/the_music_tree_grow_contracts/schemas/source_differences.schema.json",
+  "title": "Source differences",
+  "description": "Every open difference between the sources and the reference for one object type: each report replaces the previous one. Values are strings, years included; a null year is an open bound.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "objectType",
+    "differences"
+  ],
+  "properties": {
+    "objectType": {
+      "type": "string",
+      "enum": [
+        "place"
+      ]
+    },
+    "differences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "objectId",
+          "objectLabel",
+          "objectKind",
+          "field",
+          "source",
+          "sourceValue",
+          "suggestedValue",
+          "referenceValue",
+          "valueLabel"
+        ],
+        "properties": {
+          "objectId": {
+            "type": "string",
+            "pattern": "^(?:\\S+(?![\\s\\S]))$",
+            "maxLength": 255,
+            "description": "Identifier of the object, e.g. `Q183`, `Q183@1871` or a Glottocode."
+          },
+          "objectLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Displayed name: the reference's, else the source's."
+          },
+          "objectKind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Displayed kind: the reference's, else the source's."
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "label",
+              "kind",
+              "start_year",
+              "end_year",
+              "parents",
+              "periods",
+              "existence",
+              "id"
+            ],
+            "description": "`parents` and `periods` hold several values: one row per member, added (`suggestedValue`) or removed (`suggestedValue` null, the member in `referenceValue`)."
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9_]*(?![\\s\\S]))$",
+            "maxLength": 64
+          },
+          "sourceValue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source's raw value."
+          },
+          "suggestedValue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The proposed value, in the reference's vocabulary."
+          },
+          "referenceValue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reference's current value."
+          },
+          "valueLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Readable name of the suggested value; for `existence`, of the genre behind it."
+          }
+        }
+      }
+    }
+  }
+}

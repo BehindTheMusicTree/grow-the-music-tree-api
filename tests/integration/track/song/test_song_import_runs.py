@@ -13,7 +13,6 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.bulk_import.BulkImportDeletion import BulkImportDeletion
@@ -21,8 +20,9 @@ from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.ImportAttempt import ImportAttempt
 from grow.bulk_import.run_steps import run_steps
 from grow.bulk_import.staging_partitions import purge_orphan_staging
+from grow.genre_graph.models import GenreClosure
 from grow.genre_music.catalogue_verification import stored_catalogue_bucket_counts, verify_catalogue_counts
-from grow.genre_music.membership import membership_bucket_counts, stored_membership_bucket_counts
+from grow.genre_music.views import genre_views_count
 from grow.genre_selection_counts import projection as selection_counts
 from grow.genre_selection_counts.verification import check as check_selection_counts
 from grow.model.artist.Artist import Artist
@@ -32,8 +32,6 @@ from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.model.import_run.ImportRun import ImportRun
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
 from grow.model.song_search.SongSearch import SongSearch
 from grow.model.song_search.SongSearchState import SongSearchState
@@ -42,7 +40,7 @@ from grow.track.bulk_import.merge import _merge
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.essential_songs import add_essential_song
-from tests.utils.song_graph import install_graph_from_parents, install_song_graph, link_extra_parents
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph
 from tests.utils.staging import ensure_staging_partitions
 
 MBID = "b1a9c0e9-d987-4042-ae91-78d6a3267d69"
@@ -292,12 +290,21 @@ class TestImportRunMerge(AppTestCase):
         assert task.data["status"] == "success", task.data
         return task.data["result"]
 
-    def _playlist_tracks(self, genre) -> list[str]:
+    def _playable_titles(self, genre) -> list[str]:
+        descendant_ids = GenreClosure.objects.filter(ancestor_id=genre.pk, scope="extended").values("descendant_id")
         return list(
-            TrackPlaylistRel.objects.filter(playlist=genre.criteria_playlist)
-            .order_by("track_id")
-            .values_list("track__title", flat=True)
+            Song.objects.filter(
+                membership_genre_id__in=descendant_ids,
+                youtube_video_id__isnull=False,
+                youtube_unplayable_reason__isnull=True,
+            )
+            .order_by("pk")
+            .values_list("title", flat=True)
         )
+
+    def _genre_views(self) -> dict[str, int]:
+        views = Genre.objects.annotate(total=genre_views_count()).values_list("_name", "total")
+        return {name: total for name, total in views if total}
 
     def test_import_creates_songs_with_and_without_video_or_genre(self):
         rock = self.model_fixture_factory.create_genre("Rock")
@@ -314,7 +321,7 @@ class TestImportRunMerge(AppTestCase):
         assert (track.title, track.youtube_video_id) == ("Comfortably Numb", "abc123defgh")
         assert [a.name for a in track.artists.all()] == ["Pink Floyd"]
         assert Song.objects.get(title="No video").youtube_video_id is None
-        assert self._playlist_tracks(rock) == ["Comfortably Numb"]
+        assert self._playable_titles(rock) == ["Comfortably Numb"]
         assert not SongImportStaging.objects.exists() and not BulkImportRun.objects.exists()
 
     def test_first_release_year_imported_updated_and_nullable(self):
@@ -347,17 +354,15 @@ class TestImportRunMerge(AppTestCase):
 
         assert counts() == {uuid.UUID(MBID): 2**40, uuid.UUID(OTHER_MBID): 7}
 
-    def test_regional_only_delta_preserves_playlist_memberships(self):
+    def test_regional_only_delta_updates_only_that_song(self):
         self.model_fixture_factory.create_genre("Rock")
         song = {**SONG, "artist_musicbrainz_id": ARTIST_MBID}
         initial = {"mode": "allowed", "countries": ["FR"]}
         changed = {"mode": "blocked", "countries": ["AL"]}
         self._sync([{**song, "youtube_region_restriction": initial}])
-        memberships = list(TrackPlaylistRel.objects.values_list("pk", flat=True))
         steps = self._steps(self._sync([{**song, "youtube_region_restriction": changed}], mode="delta"))
         assert steps["changed_song"] == steps["update_songs"] == 1
         assert Song.objects.get(musicbrainz_recording_id=MBID).youtube_region_restriction == changed
-        assert list(TrackPlaylistRel.objects.values_list("pk", flat=True)) == memberships
         assert (
             self._steps(self._sync([{**song, "youtube_region_restriction": changed}], mode="delta"))["changed_song"]
             == 0
@@ -404,49 +409,31 @@ class TestImportRunMerge(AppTestCase):
         assert steps["update_tracks"] == 0
         assert dict(Song.objects.values_list("title", "recording_count")) == {"Comfortably Numb": 40, "Other": 2}
 
-    def _assert_views_count_matches_rels(self) -> dict[str, int]:
-        def label(playlist: CriteriaPlaylist) -> str:
-            return playlist.criteria.genre.name if playlist.criteria else "Genreless"
-
-        expected: dict[str, int] = {}
-        for rel in TrackPlaylistRel.objects.select_related(
-            "playlist__criteria_playlist__criteria__genre", "track__song"
-        ):
-            name = label(rel.playlist.criteria_playlist)
-            expected[name] = expected.get(name, 0) + (rel.track.song.youtube_view_count or 0)
-        actual = {
-            label(playlist): playlist.views_count
-            for playlist in CriteriaPlaylist.objects.select_related("criteria__genre")
-            if playlist.views_count or label(playlist) in expected
-        }
-        assert actual == expected
-        return actual
-
-    def test_playlist_views_count_follows_full_and_delta_runs_and_deletions(self):
+    def test_views_count_follows_full_and_delta_runs_and_deletions(self):
         self.model_fixture_factory.create_genre("Rock")
         self.model_fixture_factory.create_genre("Pop")
         other = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other", "youtube_video_id": "othervideo1"}
 
         self._sync([{**SONG, "youtube_view_count": 10}, {**other, "youtube_view_count": 5}])
-        assert self._assert_views_count_matches_rels() == {"Rock": 15}
+        assert self._genre_views() == {"Rock": 15}
 
         self._sync([{**SONG, "youtube_view_count": 30}, {**other, "genre_name": "Pop", "youtube_view_count": None}])
-        assert self._assert_views_count_matches_rels() == {"Rock": 30, "Pop": 0}
+        assert self._genre_views() == {"Rock": 30}
 
         self._sync([{**other, "genre_name": "Pop", "youtube_view_count": 7}], mode="delta", deleted=(MBID,))
-        assert self._assert_views_count_matches_rels() == {"Pop": 7}
+        assert self._genre_views() == {"Pop": 7}
 
         self._sync([{**SONG, "youtube_view_count": 4}])
-        assert self._assert_views_count_matches_rels() == {"Rock": 4}
+        assert self._genre_views() == {"Rock": 4}
 
-    def test_view_count_only_change_updates_playlist_and_trigger_is_active_again_after_merge(self):
-        rock = self.model_fixture_factory.create_genre("Rock")
+    def test_view_count_only_change_updates_genre_views_and_trigger_is_active_again_after_merge(self):
+        self.model_fixture_factory.create_genre("Rock")
         other = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other", "youtube_video_id": "othervideo1"}
         self._sync([{**SONG, "youtube_view_count": 10}, {**other, "youtube_view_count": 5}])
 
         self._sync([{**SONG, "youtube_view_count": 25}], mode="delta")
 
-        assert self._assert_views_count_matches_rels() == {"Rock": 30}
+        assert self._genre_views() == {"Rock": 30}
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_setting('grow.skip_views_count_song_update', true)")
             assert cursor.fetchone()[0] != "on"
@@ -454,7 +441,7 @@ class TestImportRunMerge(AppTestCase):
             assert cursor.fetchone()[0] != "on"
         song = Song.objects.get(musicbrainz_recording_id=OTHER_MBID)
         Song.objects.update_instance(song, actor=None, youtube_view_count=100)
-        assert CriteriaPlaylist.objects.get(criteria=rock).views_count == 125
+        assert self._genre_views() == {"Rock": 125}
 
     def _song_update_triggers(self, unchanged: bool) -> set[str]:
         song = Song.objects.get(musicbrainz_recording_id=MBID)
@@ -472,7 +459,7 @@ class TestImportRunMerge(AppTestCase):
     def test_genre_statement_triggers_skip_song_updates_under_genre_unchanged_flag(self):
         self.model_fixture_factory.create_genre("Rock")
         self._sync([SONG])
-        gated = {"genre_catalogue_s_update", "genre_membership_s_update", "sync_rel_genre_from_track"}
+        gated = {"genre_catalogue_s_update"}
 
         assert gated <= self._song_update_triggers(unchanged=False)
         assert not gated & self._song_update_triggers(unchanged=True)
@@ -511,7 +498,7 @@ class TestImportRunMerge(AppTestCase):
         with pytest.raises(IntegrityError, match=r"grow\.song_genre_unchanged is on"):
             move_song_under_flag()
 
-    def test_delta_moving_and_reviewing_songs_keeps_rels_and_counts_exact(self):
+    def test_delta_moving_and_reviewing_songs_keeps_counts_exact(self):
         rock = self.model_fixture_factory.create_genre("Rock")
         pop = self.model_fixture_factory.create_genre("Pop")
         other = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other", "youtube_video_id": "othervideo1"}
@@ -521,24 +508,23 @@ class TestImportRunMerge(AppTestCase):
             [{**SONG, "genre_name": "Pop", "youtube_view_count": 20}, {**other, "youtube_view_count": 6}], mode="delta"
         )
 
-        assert self._playlist_tracks(rock) == ["Other"]
-        assert self._playlist_tracks(pop) == [SONG["title"]]
-        assert self._assert_views_count_matches_rels() == {"Rock": 6, "Pop": 20}
+        assert self._playable_titles(rock) == ["Other"]
+        assert self._playable_titles(pop) == [SONG["title"]]
+        assert self._genre_views() == {"Rock": 6, "Pop": 20}
         counts = self._assert_catalogue_counts_exact()
         assert (counts[rock.pk], counts[pop.pk]) == (1, 1)
 
-    def test_playlist_views_count_follows_playability_and_video_change(self):
-        rock = self.model_fixture_factory.create_genre("Rock")
+    def test_views_count_follows_playability_and_video_change(self):
+        self.model_fixture_factory.create_genre("Rock")
         self._sync([{**SONG, "youtube_view_count": 10}])
         self._sync([{**SONG, "youtube_view_count": 10, "youtube_video_id": None}])
-        assert self._assert_views_count_matches_rels() == {}
+        assert self._genre_views() == {}
 
         self._sync([{**SONG, "youtube_view_count": 10}])
         song = Song.objects.get(musicbrainz_recording_id=MBID)
         Song.objects.update_instance(song, actor=None, youtube_video_id="newvideo001", youtube_view_count=None)
 
-        assert CriteriaPlaylist.objects.get(criteria=rock).views_count == 0
-        self._assert_views_count_matches_rels()
+        assert self._genre_views() == {}
 
     def test_import_accepts_musicbrainz_length_title_and_artist(self):
         self.model_fixture_factory.create_genre("Rock")
@@ -550,31 +536,15 @@ class TestImportRunMerge(AppTestCase):
         assert track.title == song["title"]
         assert [a.name for a in track.artists.all()] == [song["artist"]]
 
-    def test_import_resolves_genre_case_insensitively_into_ascendant_playlists(self):
+    def test_import_resolves_genre_case_insensitively_into_ascendant_genres(self):
         rock = self.model_fixture_factory.create_genre("Rock")
         prog = self.model_fixture_factory.create_genre("Progressive Rock", parent=rock)
 
         self._sync([{**SONG, "genre_name": "progressive rock"}])
 
-        assert self._playlist_tracks(prog) == self._playlist_tracks(rock) == ["Comfortably Numb"]
+        assert self._playable_titles(prog) == self._playable_titles(rock) == ["Comfortably Numb"]
 
-    def test_import_lists_song_in_every_graph_ancestor_playlist(self):
-        rock = self.model_fixture_factory.create_genre("Rock")
-        jazz = self.model_fixture_factory.create_genre("Jazz")
-        music = self.model_fixture_factory.create_genre("Music")
-        rock.parent = music
-        rock.save()
-        fusion = self.model_fixture_factory.create_genre("Fusion", parent=rock)
-        link_extra_parents(fusion, jazz)
-        pop = self.model_fixture_factory.create_genre("Pop")
-
-        self._sync([{**SONG, "genre_name": "Fusion"}])
-
-        for genre in (fusion, rock, jazz, music):
-            assert self._playlist_tracks(genre) == ["Comfortably Numb"], genre.name
-        assert self._playlist_tracks(pop) == []
-
-    def test_reimport_updates_in_place_and_moves_playlists(self):
+    def test_reimport_updates_in_place_and_moves_genres(self):
         rock = self.model_fixture_factory.create_genre("Rock")
         pop = self.model_fixture_factory.create_genre("Pop")
         self._sync([SONG, {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other"}])
@@ -589,118 +559,27 @@ class TestImportRunMerge(AppTestCase):
 
         moved = Song.objects.get(musicbrainz_recording_id=MBID)
         assert (moved.uuid, moved.youtube_unplayable_reason) == (track.uuid, "not_embeddable")
-        assert self._playlist_tracks(rock) == ["Other"]
-        assert self._playlist_tracks(pop) == []
-        assert list(
-            TrackPlaylistRel.objects.filter(playlist=rock.criteria_playlist).values_list("position", flat=True)
-        ) == [None]
-
-    def test_playability_change_adds_or_drops_rels(self):
-        rock = self.model_fixture_factory.create_genre("Rock")
-        prog = self.model_fixture_factory.create_genre("Progressive Rock", parent=rock)
-        third = {**SONG, "musicbrainz_recording_id": str(uuid.uuid4()), "title": "Third", "genre_name": "Rock"}
-        other = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other", "youtube_video_id": None}
-        self._sync([{**SONG, "genre_name": "Progressive Rock"}, other, third])
-        assert sorted(self._playlist_tracks(rock)) == ["Comfortably Numb", "Third"]
-
-        self._sync([{**SONG, "genre_name": "Progressive Rock", "youtube_video_id": None}, other, third])
-        assert self._playlist_tracks(rock) == ["Third"]
-        assert self._playlist_tracks(prog) == []
-        assert list(
-            TrackPlaylistRel.objects.filter(playlist=rock.criteria_playlist).values_list("position", flat=True)
-        ) == [None]
-
-        self._sync(
-            [
-                SONG,
-                {**other, "youtube_video_id": "zzz123defgh"},
-                {**third, "youtube_unplayable_reason": "not_embeddable"},
-            ]
-        )
-        assert sorted(self._playlist_tracks(rock)) == ["Comfortably Numb", "Other"]
-        assert self._playlist_tracks(prog) == []
-
-    def _in_track_id_order(self, titles: list[str]) -> list[str]:
-        return list(Song.objects.filter(title__in=titles).order_by("pk").values_list("title", flat=True))
-
-    def _genreless_tracks(self) -> list[str]:
-        return list(
-            TrackPlaylistRel.objects.filter(playlist=GenrePlaylist.objects.get(criteria=None))
-            .order_by("track_id")
-            .values_list("track__title", flat=True)
-        )
-
-    def test_genreless_playlist_follows_genre_and_playability(self):
-        rock = self.model_fixture_factory.create_genre("Rock")
-        playable = {**SONG, "genre_name": None}
-        no_video = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "No video", "genre_name": None}
-        no_video["youtube_video_id"] = None
-        rocker = {**SONG, "musicbrainz_recording_id": str(uuid.uuid4()), "title": "Rocker"}
-        self._sync([playable, no_video, rocker])
-        assert self._genreless_tracks() == ["Comfortably Numb"]
-
-        self._sync([playable, {**no_video, "youtube_video_id": "zzz123defgh"}, {**rocker, "genre_name": None}])
-        assert self._genreless_tracks() == self._in_track_id_order(["Comfortably Numb", "No video", "Rocker"])
-        assert self._playlist_tracks(rock) == []
-
-        self._sync(
-            [
-                {**playable, "youtube_unplayable_reason": "private"},
-                {**no_video, "youtube_video_id": "zzz123defgh", "genre_name": "Rock"},
-                {**rocker, "genre_name": None},
-            ]
-        )
-        assert self._genreless_tracks() == ["Rocker"]
-        assert self._playlist_tracks(rock) == ["No video"]
-        assert list(
-            TrackPlaylistRel.objects.filter(playlist=GenrePlaylist.objects.get(criteria=None)).values_list(
-                "position", flat=True
-            )
-        ) == [None]
-
-    def _genre_rel_rows(self, genre) -> dict[int, tuple[int | None, int]]:
-        """Position and row version of each rel; an UPDATE of a row changes its xmin."""
-        rels = TrackPlaylistRel.objects.filter(playlist=genre.criteria_playlist).extra(
-            select={"xmin": "xmin::text::bigint"}
-        )
-        return {rel.pk: (rel.position, rel.xmin) for rel in rels}
-
-    def test_merge_adding_a_member_updates_no_other_rel(self):
-        rock = self.model_fixture_factory.create_genre("Rock")
-        self._sync([SONG, {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other"}])
-        before = self._genre_rel_rows(rock)
-
-        self._sync(
-            [
-                SONG,
-                {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other"},
-                {**SONG, "musicbrainz_recording_id": str(uuid.uuid4()), "title": "Third"},
-            ]
-        )
-
-        after = self._genre_rel_rows(rock)
-        assert {pk: after[pk] for pk in before} == before
-        [added] = after.keys() - before.keys()
-        assert after[added][0] is None
+        assert self._playable_titles(rock) == ["Other"]
+        assert self._playable_titles(pop) == []
 
     @staticmethod
     def _steps(result: dict) -> dict[str, int]:
         return {timing["label"]: timing["rowcount"] for timing in result["stepTimings"]}
 
-    def test_unchanged_rerun_writes_nothing_and_keeps_playlists(self):
+    def test_unchanged_rerun_writes_nothing_and_keeps_genre_songs(self):
         rock = self.model_fixture_factory.create_genre("Rock")
         songs = [
             {**SONG, "artist_musicbrainz_id": ARTIST_MBID},
             {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other", "artist_musicbrainz_id": ARTIST_MBID},
         ]
         self._sync(songs)
-        before = self._playlist_tracks(rock)
+        before = self._playable_titles(rock)
 
         steps = self._steps(self._sync(songs))
 
         assert steps["changed_song"] == 0
         assert steps["update_tracks"] == steps["update_songs"] == steps["insert_track_artists"] == 0
-        assert self._playlist_tracks(rock) == before
+        assert self._playable_titles(rock) == before
 
     def test_merges_keep_song_search_in_sync(self):
         self.model_fixture_factory.create_genre("Rock")
@@ -906,17 +785,6 @@ class TestImportRunMerge(AppTestCase):
         assert valid, report
         assert Song.objects.get(musicbrainz_recording_id=MBID).title == SONG["title"]
         assert all(report.valid for report in verify_catalogue_counts().values())
-        assert stored_membership_bucket_counts() == membership_bucket_counts()
-
-    def test_missing_genreless_playlist_then_merge_fails_and_commits_nothing(self):
-        run_id = self._create_run([SONG])
-        GenrePlaylist.objects.filter(criteria=None).delete()
-
-        response = self.api_client.post(path=f"{RUNS}{run_id}/commit/")
-
-        assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
-        assert ImportAttempt.objects.get(run_id=run_id).state == ImportAttempt.State.FAILED
-        assert not Song.objects.exists()
 
     def test_delta_run_upserts_without_deleting_unlisted_tracks(self):
         rock = self.model_fixture_factory.create_genre("Rock")
@@ -1086,7 +954,7 @@ class TestImportRunMerge(AppTestCase):
 
     def _catalogue_counts(self) -> dict:
         return {
-            **dict.fromkeys(GenrePlaylist.objects.filter().values_list("criteria_id", flat=True), 0),
+            **dict.fromkeys([None, *Genre.objects.values_list("pk", flat=True)], 0),
             **stored_catalogue_bucket_counts(),
         }
 
@@ -1163,18 +1031,3 @@ class TestImportRunMerge(AppTestCase):
             assert "selection_counts" in self._steps(result)
             valid, report = check_selection_counts()
             assert valid, report
-
-    def test_membership_buckets_follow_full_and_delta_sql_imports(self):
-        self.model_fixture_factory.create_genre("Rock")
-        self.model_fixture_factory.create_genre("Pop")
-        other = {**SONG, "musicbrainz_recording_id": OTHER_MBID, "title": "Other"}
-        for songs in (
-            [SONG, other],
-            [{**SONG, "genre_name": "Pop"}, other],
-            [{**SONG, "genre_name": "Pop", "youtube_unplayable_reason": "private"}],
-            [SONG, other],
-        ):
-            self._sync(songs)
-            assert stored_membership_bucket_counts() == membership_bucket_counts()
-        self._sync([{**SONG, "genre_name": "Pop"}], mode="delta", deleted=(OTHER_MBID,))
-        assert stored_membership_bucket_counts() == membership_bucket_counts()

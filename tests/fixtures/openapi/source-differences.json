@@ -1,0 +1,16 @@
+{
+  "objectType": "place",
+  "differences": [
+    {
+      "objectId": "Q5777",
+      "objectLabel": "Extremadura",
+      "objectKind": "subdivision",
+      "field": "end_year",
+      "source": "wikidata",
+      "sourceValue": null,
+      "suggestedValue": null,
+      "referenceValue": "1983",
+      "valueLabel": null
+    }
+  ]
+}

@@ -11,7 +11,7 @@ PROFILE = json.loads((SYNTHETIC / "profile.json").read_text())
 URL = os.environ.get("GROW_SYNTHETIC_DATABASE_URL")
 DIVISOR = 1000
 TOLERANCE = 1.5
-ROOTS = "grow_artist, grow_album, grow_criteria, the_music_tree_genre_kit_playlist, the_music_tree_genre_kit_track"
+ROOTS = "grow_artist, grow_album, grow_criteria, the_music_tree_genre_kit_track"
 
 FINGERPRINT_SQL = """
 SELECT md5(concat_ws('|',

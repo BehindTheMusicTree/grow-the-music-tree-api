@@ -32,6 +32,7 @@ sys.exit(module.main(
     timeouts=tuple(json.loads(sys.argv[5])),
     cleanup_timeout=float(sys.argv[6]),
     state_path=__import__("pathlib").Path(sys.argv[7]),
+    lock_wait=float(sys.argv[8]),
 ))
 """
 
@@ -83,7 +84,7 @@ def set_mode(env, command, mode):
     (env["ctl"] / f"{command}.mode").write_text(mode)
 
 
-def start(env, argv=(), timeouts=(3000, 3600), lock=None, cleanup_timeout=60):
+def start(env, argv=(), timeouts=(3000, 3600), lock=None, cleanup_timeout=60, lock_wait=0):
     # Files, not pipes: an orphaned migrate keeps inherited pipes open and would block communicate().
     runs = env["tmp"] / "runs"
     runs.mkdir(exist_ok=True)
@@ -101,6 +102,7 @@ def start(env, argv=(), timeouts=(3000, 3600), lock=None, cleanup_timeout=60):
             json.dumps(list(timeouts)),
             str(cleanup_timeout),
             str(env["state"]),
+            str(lock_wait),
         ],
         env={**os.environ, "CTL": str(env["ctl"])},
         stdout=out,
@@ -120,6 +122,13 @@ def wait_for(path, timeout=20):
     deadline = time.monotonic() + timeout
     while not path.exists():
         assert time.monotonic() < deadline, f"barrier {path.name} never reached"
+        time.sleep(0.05)
+
+
+def wait_for_output(proc, text, timeout=20):
+    deadline = time.monotonic() + timeout
+    while text not in proc.paths[1].read_text():
+        assert time.monotonic() < deadline, f"{text!r} never printed"
         time.sleep(0.05)
 
 
@@ -172,6 +181,54 @@ def test_busy_lock_defers_without_running_any_command(env):
     assert result[0] == ""
     assert "lock busy" in result[1]
     assert calls(env) == []
+
+
+def test_lock_released_during_the_wait_runs_every_phase(env):
+    holder = os.open(env["lock"], os.O_RDONLY)
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    try:
+        deploy = start(env, lock_wait=30)
+        wait_for_output(deploy, "waiting")
+        assert calls(env) == []
+    finally:
+        os.close(holder)
+    _, err = finish(deploy)
+    assert deploy.returncode == 0, err
+    assert "lock obtained" in err
+    preflight, drain, migrate = calls(env)
+    assert (preflight, migrate) == (cleanup_call(app_name(env)), MIGRATE)
+    assert drain[:2] == DRAIN[:2]
+    # The time spent waiting for the lock comes out of the drain's budget.
+    assert int(DRAIN[2]) - 30 <= int(drain[2]) < int(DRAIN[2])
+
+
+def test_lock_held_for_the_whole_wait_defers(env):
+    holder = os.open(env["lock"], os.O_RDONLY)
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    try:
+        deploy = start(env, lock_wait=1)
+        _, err = finish(deploy)
+    finally:
+        os.close(holder)
+    assert deploy.returncode == 75
+    assert "lock busy" in err
+    assert calls(env) == []
+    assert env["state"].read_bytes() == b"idle\n"
+
+
+def test_sigterm_during_the_wait_runs_nothing(env):
+    holder = os.open(env["lock"], os.O_RDONLY)
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    try:
+        deploy = start(env, lock_wait=60)
+        wait_for_output(deploy, "waiting")
+        deploy.send_signal(signal.SIGTERM)
+        finish(deploy)
+    finally:
+        os.close(holder)
+    assert deploy.returncode == 128 + signal.SIGTERM
+    assert calls(env) == []
+    assert not lock_is_held(env["lock"])
 
 
 def test_busy_lock_leaves_an_active_state_untouched(env):

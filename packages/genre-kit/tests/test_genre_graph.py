@@ -707,10 +707,12 @@ def test_e03_legacy_metadata_survives_semantic_roundtrip(payload):
             "licenseUrl": None,
         },
     }
-    node(payload, "dub").update(metadata)
+    node(payload, "bluegrass").update(metadata)
+    payload["nodes"].append({**genre("alt-country"), "scene": "underground"})
+    payload["relations"].append(relation("alt-country", "country"))
     graph = GenreGraph(payload)
     assert GenreGraph(graph.to_payload()).to_payload() == payload
-    assert all(graph.node(ref("dub"))[key] == value for key, value in metadata.items())
+    assert all(graph.node(ref("bluegrass"))[key] == value for key, value in metadata.items())
 
 
 @pytest.mark.parametrize(

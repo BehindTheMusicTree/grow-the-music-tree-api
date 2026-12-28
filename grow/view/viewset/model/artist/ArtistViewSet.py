@@ -78,7 +78,7 @@ class ArtistViewSet(GrowModelViewSet[Artist]):
         pagination_class=None,
     )
     def genre_counts(self, request, pk=None):
-        """Sparse per-genre-playlist counts of the artist's songs, for pruning the genre tree to their footprint."""
+        """Sparse per-genre counts of the artist's songs, for pruning the genre tree to their footprint."""
         return Response(artist_genre_counts(pk))
 
     (

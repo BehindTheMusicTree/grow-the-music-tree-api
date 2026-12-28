@@ -177,7 +177,7 @@ class TestEndpoints(AppTestCase):
 
 
 class TestEdgeKindRules(AppTestCase):
-    G1, G2, OV = "Q999990011", "Q999990012", "Q999990013"
+    G1, G2, OV, OV2 = "Q999990011", "Q999990012", "Q999990013", "Q999990014"
 
     def _post(self, **body):
         return self.api_client.post(path=reverse("curation-edges"), data=body, format="json")
@@ -226,6 +226,127 @@ class TestEdgeKindRules(AppTestCase):
             assert as_item.status_code == status.HTTP_400_BAD_REQUEST, relation
             assert as_target.status_code == status.HTTP_400_BAD_REQUEST, relation
         assert not GenreEdgeRule.objects.filter(item_id__in=[self.OV, A]).exists()
+
+    def _stored(self, item: str, target: str, action: str = "assert") -> GenreEdgeRule:
+        # `bulk_create` skips the manager, which refuses new asserts under overviews.
+        GenreEdgeRule.objects.bulk_create(
+            [GenreEdgeRule(relation="classification", item_id=item, target_item_id=target, action=action, reason="r")]
+        )
+        return GenreEdgeRule.objects.get(item_id=item, target_item_id=target)
+
+    def _patch(self, rule: GenreEdgeRule, **body):
+        return self.api_client.patch(path=reverse("curation-edge", args=[rule.uuid]), data=body, format="json")
+
+    def test_genre_classified_under_an_overview_then_400_on_target(self):
+        self._overview(self.OV)
+        self._global(self.G1)
+
+        for item in (self.G1, A):
+            response = self._post(relation="classification", itemId=item, targetItemId=self.OV, action="assert")
+
+            assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+            assert "place_anchorings" in response.content.decode()
+            assert "targetItemId" in response.content.decode()
+        assert not GenreEdgeRule.objects.filter(target_item_id=self.OV).exists()
+
+    def _assert_overview_parent_refused(self, response):
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        message = response.json()["details"]["fieldErrors"]["targetItemId"][0]["message"]
+        assert "tradition_placement_overrides" in message
+        assert "correct the place hierarchy" in message
+
+    def test_post_overview_classification_under_an_overview(self):
+        self._overview(self.OV)
+        self._overview(self.OV2)
+        edge = {"relation": "classification", "itemId": self.OV2, "targetItemId": self.OV}
+
+        self._assert_overview_parent_refused(self._post(**edge, action="assert"))
+        assert not GenreEdgeRule.objects.filter(item_id=self.OV2).exists()
+
+        prohibited = self._post(**edge, action="prohibit")
+        assert prohibited.status_code == status.HTTP_201_CREATED, prohibited.content
+
+    def test_post_local_overview_under_an_overview_then_no_pin_advice(self):
+        local = "LOCAL:andean-music"
+        self._overview(self.OV)
+        self._overview(local)
+
+        response = self._post(relation="classification", itemId=local, targetItemId=self.OV, action="assert")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        message = response.json()["details"]["fieldErrors"]["targetItemId"][0]["message"]
+        assert "correct the place hierarchy" in message
+        assert "tradition_placement_overrides" not in message
+
+    def test_patch_turning_a_rule_into_an_overview_parent_then_400(self):
+        self._overview(self.OV)
+        self._overview(self.OV2)
+        prohibited = self._stored(self.OV2, self.OV, action="prohibit")
+        other = self._stored(self.OV, A)
+
+        self._assert_overview_parent_refused(self._patch(prohibited, action="assert"))
+        self._assert_overview_parent_refused(self._patch(other, targetItemId=self.OV2))
+
+        prohibited.refresh_from_db()
+        other.refresh_from_db()
+        assert prohibited.action == "prohibit"
+        assert other.target_item_id == A
+
+    def test_stored_overview_placement_reason_patch_then_400(self):
+        self._overview(self.OV)
+        rule = self._stored(A, self.OV)
+
+        response = self._patch(rule, reason="changed")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+        rule.refresh_from_db()
+        assert rule.reason == "r"
+
+    def test_stored_overview_placement_can_be_prohibited_or_retargeted_to_a_genre(self):
+        self._overview(self.OV)
+        self._global(self.G1)
+
+        prohibited = self._patch(self._stored(A, self.OV), action="prohibit")
+        retargeted = self._patch(self._stored(B, self.OV), targetItemId=self.G1)
+
+        assert prohibited.status_code == status.HTTP_200_OK, prohibited.content
+        assert retargeted.status_code == status.HTTP_200_OK, retargeted.content
+
+    def test_patch_turning_a_rule_into_an_overview_placement_then_400(self):
+        self._overview(self.OV)
+        self._global(self.G1)
+
+        asserted = self._patch(self._stored(A, self.OV, action="prohibit"), action="assert")
+        retargeted = self._patch(self._stored(B, self.G1), targetItemId=self.OV)
+
+        assert asserted.status_code == status.HTTP_400_BAD_REQUEST, asserted.content
+        assert retargeted.status_code == status.HTTP_400_BAD_REQUEST, retargeted.content
+
+    def test_stored_overview_placement_stays_exported_and_deletable(self):
+        self._overview(self.OV)
+        rule = self._stored(A, self.OV)
+
+        export = self.api_client.get(path=reverse("curation-export"))
+        deleted = self.api_client.delete(path=reverse("curation-edge", args=[rule.uuid]))
+
+        assert export.status_code == status.HTTP_200_OK, export.content
+        assert any(e["item_id"] == A and e["target_item_id"] == self.OV for e in export.json()["edges"])
+        assert deleted.status_code == status.HTTP_204_NO_CONTENT, deleted.content
+
+    def test_stored_overview_parent_stays_readable_exported_and_deletable(self):
+        self._overview(self.OV)
+        self._overview(self.OV2)
+        rule = self._stored(self.OV2, self.OV)
+        path = reverse("curation-edge", args=[rule.uuid])
+
+        read = self.api_client.get(path=path)
+        export = self.api_client.get(path=reverse("curation-export"))
+        deleted = self.api_client.delete(path=path)
+
+        assert read.status_code == status.HTTP_200_OK, read.content
+        assert export.status_code == status.HTTP_200_OK, export.content
+        assert any(e["item_id"] == self.OV2 and e["target_item_id"] == self.OV for e in export.json()["edges"])
+        assert deleted.status_code == status.HTTP_204_NO_CONTENT, deleted.content
 
 
 class TestExportAndSeed(AppTestCase):

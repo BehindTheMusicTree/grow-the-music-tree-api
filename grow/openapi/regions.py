@@ -3,7 +3,7 @@ from typing import Any
 from django.urls import reverse
 
 from grow.openapi.documents import component_ref, object_schema
-from grow.region_map.bulk_import.merge import SCHEMA_NAMES_BY_VERSION
+from grow.region_map.bulk_import.merge import OPTIONAL_SCHEMA_NAMES, SCHEMA_NAMES_BY_VERSION
 
 _STRING = {"type": "string"}
 _HEADER = {"schema": _STRING}
@@ -46,7 +46,6 @@ def region_map_paths() -> dict[str, Any]:
             "uuid": {"type": "string", "format": "uuid"},
             "name": _STRING,
             "treeName": _STRING,
-            "genrePlaylistUuid": {"type": ["string", "null"], "format": "uuid"},
             "isUmbrella": {"type": "boolean"},
             "viewsCount": {"type": "integer"},
         }
@@ -131,7 +130,8 @@ def region_map_paths() -> dict[str, Any]:
 
 def region_map_import_row(component_names: dict[str, str]) -> dict[str, Any]:
     # `index.json` has one schema per version, so a path can match two branches: `anyOf`, not `oneOf`.
-    pairs = sorted({(path, name) for schemas in SCHEMA_NAMES_BY_VERSION.values() for path, name in schemas.items()})
+    file_sets = [*SCHEMA_NAMES_BY_VERSION.values(), OPTIONAL_SCHEMA_NAMES]
+    pairs = sorted({(path, name) for schemas in file_sets for path, name in schemas.items()})
     return {
         "anyOf": [
             object_schema(

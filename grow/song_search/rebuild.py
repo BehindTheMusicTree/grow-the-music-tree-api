@@ -44,9 +44,14 @@ def rebuild_song_search(*, only_if_not_ready: bool = False) -> int | None:
             [TABLE, primary_key],
         )
         indexes = cursor.fetchall()
+        # LIKE does not copy storage parameters (the table's autovacuum thresholds).
+        cursor.execute("SELECT reloptions FROM pg_class WHERE oid = %s::regclass", [TABLE])
+        (storage_parameters,) = cursor.fetchone()
 
         cursor.execute(f"DROP TABLE IF EXISTS {NEW_TABLE}")
         cursor.execute(f"CREATE TABLE {NEW_TABLE} (LIKE {TABLE} INCLUDING DEFAULTS)")
+        if storage_parameters:
+            cursor.execute(f"ALTER TABLE {NEW_TABLE} SET ({', '.join(storage_parameters)})")
         cursor.execute(f"INSERT INTO {NEW_TABLE} ({COLUMNS}) {PROJECTION} ORDER BY s.track_id")
         rows = cursor.rowcount
         # Indexes are built after the fill, which is much faster than maintaining them row by row.

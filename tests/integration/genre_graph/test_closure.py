@@ -1,7 +1,6 @@
 import pytest
 from django.db import connection
 from django.db.models import F
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphAccess, GraphScope
 from the_music_tree_genre_kit.genre_graph.storage import replace_track_attributions
 
@@ -12,16 +11,15 @@ from grow.genre_graph.closure import (
     selected_closure_cache,
     selected_genres_query,
 )
-from grow.genre_graph.models import GenreClosure
-from grow.genre_graph.parents import classification_parents
+from grow.genre_graph.models import CLASSIFICATION_SCOPE, GenreClosure
+from grow.genre_graph.parents import classification_links
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_music.selection import SubgenreScope
-from grow.genre_music.summary import genre_playlist_summaries
+from grow.genre_music.summary import summaries_and_links
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
-from grow.model.playlist.children.criteria.CriteriaPlaylist import CriteriaPlaylist
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
+from grow.model.genre_views.GenreViewWeight import GenreViewWeight
 from grow.model.song.Song import Song
 from grow.query_expressions import InSubquery
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
@@ -38,13 +36,12 @@ from tests.utils.song_graph import (
 def tree():
     factory = ModelFixtureFactory(default_user=None)
     root = factory.create_genre("Selection root")
-    other_root = factory.create_genre("Other root")
+    other_root = factory.create_genre("Other regional parent", tree_name="regional")
     canonical = factory.create_genre("Canonical child", parent=root)
-    link_extra_parents(canonical, other_root)
     regional = factory.create_genre("Regional child", tree_name="regional")
     link_extra_parents(regional, root)
     diamond = factory.create_genre("Diamond", tree_name="regional", parent=regional)
-    link_extra_parents(diamond, canonical)
+    link_extra_parents(diamond, other_root)
     secondary = factory.create_genre("Secondary only")
     install_graph_from_parents()
     kept = factory.create_genre("Kept without node")
@@ -88,11 +85,11 @@ def test_genre_without_graph_node_selects_only_itself(tree, scope):
 @pytest.mark.django_db
 def test_selections_roll_up_to_every_classification_parent(tree):
     selections = genre_selections()
-    root, other_root, canonical = tree["root"], tree["other_root"], tree["canonical"]
-    assert selections.ancestors[canonical.pk] == {canonical.pk, root.pk, other_root.pk}
-    assert canonical.pk in selections.selections[other_root.pk][SubgenreScope.GLOBAL]
-    assert tree["secondary"].pk not in selections.selections[root.pk][SubgenreScope.ALL]
-    assert {p["uuid"] for p in classification_parents()[canonical.pk]} == {root.pk, other_root.pk}
+    regional, other_root, diamond = tree["regional"], tree["other_root"], tree["diamond"]
+    assert {regional.pk, other_root.pk} <= selections.ancestors[diamond.pk]
+    assert diamond.pk in selections.selections[other_root.pk][SubgenreScope.ALL]
+    assert tree["secondary"].pk not in selections.selections[tree["root"].pk][SubgenreScope.ALL]
+    assert {p["uuid"] for p in classification_links().parents[diamond.pk]} == {regional.pk, other_root.pk}
 
 
 @pytest.mark.django_db
@@ -112,53 +109,52 @@ def test_closures_from_access_match_genre_selections(tree):
 @pytest.mark.django_db
 def test_projected_closures_match_genre_selections(tree):
     selections = genre_selections()
-    rows = list(GenreClosure.objects.values_list("playlist_id", "ancestor_id", "scope", "descendant_id"))
-    assert all(selections.playlists[ancestor] == playlist for playlist, ancestor, _, _ in rows)
-    projected = closures_from_access(
-        dict(selections.tree_names), [(ancestor, scope, descendant) for _, ancestor, scope, descendant in rows]
-    )
+    rows = list(GenreClosure.objects.values_list("ancestor_id", "scope", "descendant_id"))
+    projected = closures_from_access(dict(selections.tree_names), rows)
     assert projected == selections.selections
     assert all(
-        scope == GraphScope.EXTENDED for _, ancestor, scope, _ in rows if selections.tree_names[ancestor] != "global"
+        scope in {GraphScope.EXTENDED, CLASSIFICATION_SCOPE}
+        for ancestor, scope, _ in rows
+        if selections.tree_names[ancestor] != "global"
     )
-    assert tree["kept"].pk not in {ancestor for _, ancestor, _, _ in rows}
+    assert tree["kept"].pk not in {ancestor for ancestor, _, _ in rows}
 
 
 @pytest.mark.django_db
 def test_graph_republication_reprojects_closures(tree):
-    other_root, canonical = tree["other_root"], tree["canonical"]
-    ancestors = GenreClosure.objects.filter(descendant_id=canonical.pk, scope=GraphScope.EXTENDED).values_list(
+    other_root, diamond = tree["other_root"], tree["diamond"]
+    ancestors = GenreClosure.objects.filter(descendant_id=diamond.pk, scope=GraphScope.EXTENDED).values_list(
         "ancestor_id", flat=True
     )
     assert other_root.pk in set(ancestors)
-    unlink_extra_parent(canonical, other_root)
+    unlink_extra_parent(diamond, other_root)
     token = GenreTreeVersion.current_closure_token()
     install_graph_from_parents()
 
     assert GenreTreeVersion.current_closure_token() != token
-    assert set(ancestors.all()) == genre_selections().ancestors[canonical.pk]
+    assert set(ancestors.all()) == genre_selections().ancestors[diamond.pk]
 
 
 @pytest.mark.django_db
 def test_classification_parents_are_projected_sorted_by_name(tree):
-    parents = classification_parents()
-    assert [p["name"] for p in parents[tree["canonical"].pk]] == ["Other root", "Selection root"]
+    parents = classification_links().parents
+    assert [p["name"] for p in parents[tree["diamond"].pk]] == ["Other regional parent", "Regional child"]
     assert tree["root"].pk not in parents
 
 
 @pytest.mark.django_db
 def test_graph_republication_reloads_closures(tree):
-    other_root, canonical = tree["other_root"], tree["canonical"]
+    other_root, diamond = tree["other_root"], tree["diamond"]
     before = genre_selections()
-    unlink_extra_parent(canonical, other_root)
+    unlink_extra_parent(diamond, other_root)
     token = GenreTreeVersion.current_token()
     install_graph_from_parents()
 
     assert GenreTreeVersion.current_token() != token
     after = genre_selections()
-    assert other_root.pk in before.ancestors[canonical.pk]
-    assert other_root.pk not in after.ancestors[canonical.pk]
-    assert other_root.pk not in {p["uuid"] for p in classification_parents()[canonical.pk]}
+    assert other_root.pk in before.ancestors[diamond.pk]
+    assert other_root.pk not in after.ancestors[diamond.pk]
+    assert other_root.pk not in {p["uuid"] for p in classification_links().parents[diamond.pk]}
 
 
 @pytest.mark.django_db
@@ -176,32 +172,6 @@ def test_genre_on_inactive_node_selects_only_itself(tree, scope):
     assert genre_selections().selections[secondary.pk][SubgenreScope.ALL] == {secondary.pk}
 
 
-@pytest.mark.django_db
-def test_track_writes_follow_graph_ancestors_and_replace_stale_memberships():
-    factory = ModelFixtureFactory(default_user=None)
-    rock, metal, jazz = (factory.create_genre(name) for name in ("Rock", "Metal", "Jazz"))
-    fusion = factory.create_genre("Fusion", parent=rock)
-    graph = {genre: [] for genre in (rock, metal, jazz, fusion)}
-    install_song_graph(graph, classifications=[(fusion, rock), (fusion, metal)])
-
-    def memberships():
-        rels = TrackPlaylistRel.objects.filter(track=song)
-        return set(rels.values_list("playlist__criteria_playlist__criteria_id", flat=True))
-
-    song = factory.create_song(title="Song", genre=fusion)
-    move_song_genre(song, fusion)
-    assert memberships() == {rock.pk, metal.pk, fusion.pk}
-
-    # A republication leaves memberships behind until the song is written again.
-    install_song_graph(graph, classifications=[(fusion, jazz)])
-    move_song_genre(song, jazz)
-    assert memberships() == {jazz.pk}
-    move_song_genre(song, fusion)
-    assert memberships() == {jazz.pk, fusion.pk}
-    song = Song.objects.update_instance(song, youtube_video_id=None)
-    assert memberships() == set()
-
-
 def _rename(genre: Genre, name: str) -> None:
     Criteria.objects.filter(pk=genre.pk).update(_name=name)
 
@@ -211,7 +181,7 @@ def test_closure_token_follows_only_closure_sources(tree):
     root = tree["root"]
     tokens = GenreTreeVersion.current_tokens()
     ModelFixtureFactory(default_user=None).create_song(title="Closure-neutral song", genre=root)
-    CriteriaPlaylist.objects.filter(criteria=root).update(views_count=F("views_count") + 1)
+    GenreViewWeight.objects.update_or_create(genre_id=root.pk, defaults={"views_count": 1})
     token, closure_token = GenreTreeVersion.current_tokens()
     assert token != tokens[0]
     assert closure_token == tokens[1]
@@ -223,10 +193,9 @@ def test_closure_token_follows_only_closure_sources(tree):
 @pytest.mark.django_db
 def test_closure_caches_survive_song_writes_and_reload_on_rename_and_republication(tree):
     root = tree["root"]
-    playlist = GenrePlaylist.objects.get(criteria=root).pk
     clear_closure_cache()
     selections = genre_selections()
-    summary = genre_playlist_summaries({playlist})[playlist]
+    summary = summaries_and_links({root.pk})[0][root.pk]
     selected = selected_closure_cache()
 
     song = ModelFixtureFactory(default_user=None).create_song(title="Cached closure song", genre=tree["canonical"])
@@ -239,7 +208,7 @@ def test_closure_caches_survive_song_writes_and_reload_on_rename_and_republicati
         expected_assignment_revision=None,
     )
     assert genre_selections() is selections
-    after_write = genre_playlist_summaries({playlist})[playlist]
+    after_write = summaries_and_links({root.pk})[0][root.pk]
     assert selected_closure_cache() is selected
     catalogue = after_write["catalogue"]["genre_and_subgenres_tracks_count"]["global"]
     assert catalogue == summary["catalogue"]["genre_and_subgenres_tracks_count"]["global"] + 1
@@ -247,13 +216,13 @@ def test_closure_caches_survive_song_writes_and_reload_on_rename_and_republicati
     _rename(root, "Renamed root")
     renamed = genre_selections()
     assert renamed is not selections
-    genre_playlist_summaries({playlist})
+    summaries_and_links({root.pk})
     assert selected_closure_cache()[0] != selected[0]
 
     selected = selected_closure_cache()
     install_graph_from_parents()
     assert genre_selections() is not renamed
-    genre_playlist_summaries({playlist})
+    summaries_and_links({root.pk})
     assert selected_closure_cache()[0] != selected[0]
 
 
@@ -269,5 +238,7 @@ def test_succession_parents_are_projected_and_selected_through():
         node_overrides={successor: overview, predecessor: overview},
     )
 
-    assert classification_parents() == {predecessor.pk: [{"uuid": successor.pk, "name": "Music of Russia"}]}
+    assert classification_links().parents == {
+        predecessor.pk: [{"uuid": successor.pk, "name": "Music of Russia", "type": "succession"}]
+    }
     assert successor.pk in genre_selections().ancestors[predecessor.pk]

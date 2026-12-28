@@ -31,6 +31,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     ITEM_PAIR_LISTS,
     KEY_MAX_LENGTH,
     LOCATION_ALIASES_LIST,
+    PRUNING_LISTS,
     QID_ENTITY_LISTS,
     QID_PATTERN,
     REGION_PARENT_LIST,
@@ -86,13 +87,10 @@ def _parse_bool(value: Any) -> bool:
 def _check_synthetic_overview_resolution(parsed: dict[str, Any], errors: dict[str, str]) -> None:
     if not parsed["item_id"].startswith(GENERATED_OVERVIEW_PREFIX):
         errors["item_id"] = "Must be a generated LOCAL:region-<slug> overview"
-    replacement = parsed["replacement_item_id"]
-    if parsed["action"] == "replace" and not replacement:
-        errors["replacement_item_id"] = "Required to replace an overview"
-    elif parsed["action"] == "remove" and replacement:
+    if parsed["action"] == "replace":
+        errors["action"] = "Frozen: merge the overview with the merge-overview action of its genre"
+    elif parsed["action"] == "remove" and parsed["replacement_item_id"]:
         errors["replacement_item_id"] = "Must be empty to remove an overview"
-    elif replacement == parsed["item_id"]:
-        errors["replacement_item_id"] = "Must differ from item_id"
 
 
 def _is_overview_row(row: dict[str, Any]) -> bool:
@@ -304,27 +302,6 @@ def find_other_pop_child_error(
     return f"{root} already has the pop child {other_key.split(KEY_SEPARATOR, 1)[1]}; a root has at most one"
 
 
-def scene_split_group_error(scenes: dict[str, str], parent: str, children: Iterable[str]) -> str | None:
-    """Why the effective `children` of `parent` break its scene split, if they do. `scenes` maps effective identities.
-
-    A genre with a scene child is a split: its children are exactly one commercial and one underground scene node.
-    Only curated placements are visible here; the pipeline's Gold stage checks the built tree."""
-    children = sorted(children)
-    scene_children = [key for key in children if key in scenes]
-    if not scene_children:
-        return None
-    stray = next((key for key in children if key not in scenes), None)
-    if stray is not None:
-        return (
-            f"{parent} is split into a commercial and an underground scene, so {stray} can't be its direct child; "
-            "place it under one of the two scenes"
-        )
-    duplicate = next((s for s, count in Counter(scenes[key] for key in scene_children).items() if count > 1), None)
-    if duplicate is not None:
-        return f"{parent} already has a {duplicate} scene child; a split has exactly one of each"
-    return None
-
-
 def find_scene_split_error(
     queryset: models.QuerySet, list_name: str, parsed: ParsedRow, exclude_pk: Any = None
 ) -> str | None:
@@ -333,12 +310,19 @@ def find_scene_split_error(
     if list_name != SCENE_LIST:
         return None
     from grow.curation.edges import classification_asserts
-    from grow.curation.rule_set import effective_items, resolved_merges, scene_map, scene_violations
+    from grow.curation.rule_set import (
+        effective_items,
+        global_parent_pairs,
+        resolved_merges,
+        scene_map,
+        scene_violations,
+    )
 
     scenes = scene_map(queryset.exclude(pk=exclude_pk))
     scenes[parsed.key] = parsed.values["scene"]
     resolution = resolved_merges(queryset)
-    violations = scene_violations(queryset, scenes, classification_asserts(), resolution)
+    pairs = global_parent_pairs(queryset, classification_asserts(), resolution)
+    violations = scene_violations(scenes, pairs, resolution)
     identities = effective_items(resolution, {parsed.key})
     # A split stored broken above the edited row is not this write's to repair: only a split the row is a child of counts.
     involved = [v for v in violations if v.items & (identities - {v.parent})]
@@ -384,6 +368,7 @@ def find_item_rules(queryset: models.QuerySet, item_id: str) -> models.QuerySet:
     """Entries referencing `item_id`: as their key, as part of a composite key, or as an item-id value."""
     query = models.Q(key=item_id) | models.Q(key__startswith=item_id + KEY_SEPARATOR)
     query |= models.Q(key__endswith=KEY_SEPARATOR + item_id)
+    query |= models.Q(key__contains=KEY_SEPARATOR + item_id + KEY_SEPARATOR)
     for column in ITEM_ID_COLUMNS:
         query |= models.Q(**{f"values__{column}": item_id})
     return queryset.filter(query)
@@ -391,7 +376,7 @@ def find_item_rules(queryset: models.QuerySet, item_id: str) -> models.QuerySet:
 
 def find_excluded_edge_error(entries: models.QuerySet, list_name: str, key: str) -> str | None:
     """Why `key` can't join a pruning list, if it can't: a curated edge still names it."""
-    if list_name not in EXCLUSIVE_LISTS:
+    if list_name not in PRUNING_LISTS:
         return None
     from grow.curation.edges import edge_rules
     from grow.curation.rule_set import find_excluded_edge_conflicts
@@ -409,6 +394,14 @@ def find_root_edge_error(entries: models.QuerySet, list_name: str, key: str) -> 
 
     violations = find_root_parent_conflicts({key}, entries, edge_rules())
     return violations[0].message if violations else None
+
+
+def _find_excluded_reference_error(
+    entries: models.QuerySet, list_name: str, parsed: ParsedRow, exclude_pk: Any = None
+) -> str | None:
+    from grow.curation.rule_set import find_excluded_reference_error
+
+    return find_excluded_reference_error(entries, list_name, parsed, exclude_pk)
 
 
 def find_graph_error(entries: models.QuerySet, list_name: str, parsed: ParsedRow, exclude_pk: Any = None) -> str | None:
@@ -558,6 +551,31 @@ def find_place_anchor_errors(entries: models.QuerySet, list_name: str, parsed: P
     return {}
 
 
+MANUAL_OVERVIEW_ERROR = (
+    "Regional overviews are derived, not declared: anchor the genre on its place in place_anchorings instead (#864)"
+)
+
+
+def find_manual_overview_errors(entries: models.QuerySet, list_name: str, parsed: ParsedRow) -> dict[str, str]:
+    """Why a row would create a regional overview by hand; one already stored under the same key stays editable."""
+    if list_name not in ("genre_additions", "overview_reclassifications"):
+        return {}
+    stored = entries.filter(list_name=list_name, key=parsed.key).first()
+    if list_name == "overview_reclassifications":
+        if stored is not None or not parsed.key.startswith("LOCAL:"):
+            return {}
+        return {
+            "item_id": f"Only an existing Wikidata item can be reclassified as an overview. {MANUAL_OVERVIEW_ERROR}"
+        }
+    if parsed.values.get("is_overview"):
+        return {} if stored is not None and stored.values.get("is_overview") else {"is_overview": MANUAL_OVERVIEW_ERROR}
+    if stored is None and parsed.key.startswith(GENERATED_OVERVIEW_PREFIX):
+        return {
+            "item_id": f"{GENERATED_OVERVIEW_PREFIX}* ids are reserved for generated overviews. {MANUAL_OVERVIEW_ERROR}"
+        }
+    return {}
+
+
 def check_upsert(
     entries: models.QuerySet,
     list_name: str,
@@ -576,6 +594,9 @@ def check_upsert(
     anchor_errors = find_place_anchor_errors(entries, list_name, parsed)
     if anchor_errors:
         raise InvalidRow(anchor_errors)
+    overview_errors = find_manual_overview_errors(entries, list_name, parsed) if check_edges else {}
+    if overview_errors:
+        raise InvalidRow(overview_errors)
     conflict = find_exclusivity_conflict(entries, list_name, parsed.key)
     if conflict:
         raise InvalidRow(
@@ -603,6 +624,9 @@ def check_upsert(
     excluded_edge_error = find_excluded_edge_error(entries, list_name, parsed.key) if check_edges else None
     if excluded_edge_error:
         raise InvalidRow({CURATION_LISTS[list_name].key[0]: excluded_edge_error})
+    reference_error = _find_excluded_reference_error(entries, list_name, parsed) if check_edges else None
+    if reference_error:
+        raise InvalidRow({CURATION_LISTS[list_name].key[0]: reference_error})
     entry = entries.filter(list_name=list_name, key=parsed.key).first()
     if list_name == LOCATION_ALIASES_LIST and not defer_location_alias_check:
         try:
@@ -651,6 +675,9 @@ def check_edit(entries: models.QuerySet, list_name: str, row: dict[str, Any], ex
     root_edge_error = find_root_edge_error(entries, list_name, parsed.key)
     if root_edge_error:
         raise RowConflict(root_edge_error)
+    reference_error = _find_excluded_reference_error(entries, list_name, parsed, exclude_pk)
+    if reference_error:
+        raise RowConflict(reference_error)
     return parsed
 
 

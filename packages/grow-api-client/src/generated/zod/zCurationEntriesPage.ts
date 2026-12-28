@@ -2,14 +2,14 @@
 
 import * as z from 'zod';
 
-import { zCurationRule } from './zCurationRule.js';
+import { zCurationEntry } from './zCurationEntry.js';
 
 export const zCurationEntriesPage = z.object({
     labels: z.record(z.string(), z.string()),
     overallTotal: z.int(),
     next: z.url().nullable(),
     previous: z.url().nullable(),
-    results: z.array(zCurationRule),
+    results: z.array(zCurationEntry),
     page: z.int(),
     pageSize: z.int(),
     totalPages: z.int()

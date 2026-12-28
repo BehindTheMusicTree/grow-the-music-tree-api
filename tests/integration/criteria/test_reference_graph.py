@@ -13,15 +13,13 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import DatabaseError, IntegrityError, connection, transaction
-from django.db.migrations.loader import MigrationLoader
 from django.urls import reverse
 from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
-from the_music_tree_genre_graph import GenreGraph, GraphValidationError
+from the_music_tree_genre_graph import GenreGraph, GraphValidationError, with_derived_umbrellas
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
-from the_music_tree_genre_kit.criteria.track_playlist_rel.TrackPlaylistRel import TrackPlaylistRel
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.genre_graph.assignments import assignment_snapshot
 from the_music_tree_genre_kit.genre_graph.models import (
@@ -36,10 +34,18 @@ from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict, 
 
 from grow.authentication.ApiKeyAuthentication import PipelineUser
 from grow.authentication.Principal import Principal
+from grow.curation.admin_rules import admin_provenance, upsert_admin_rule
+from grow.curation.local_genres import ADDITIONS, ROOTS, find_local_genre_removal_error, held_local_genres
 from grow.curation.rows import lock_writes
 from grow.filtering.set.song.SongFilterSet import SongFilterSet
 from grow.genre_graph import service
-from grow.genre_graph.models import GenreGraphImport
+from grow.genre_graph.models import (
+    GenreClassificationParent,
+    GenreClassificationRoot,
+    GenreClosure,
+    GenreGraphImport,
+    GenreLocation,
+)
 from grow.genre_graph.overview_transfers import apply_overview_transfers
 from grow.genre_graph.roots import WORLD_ROOT_ID
 from grow.genre_graph.selection import select_songs
@@ -55,7 +61,6 @@ from grow.genre_graph.service import (
 from grow.genre_graph.song_selection import genre_tree
 from grow.genre_graph.tmt_ids import mint_tmt_id
 from grow.genre_music.catalogue_verification import derived_song_genres, verify_catalogue_counts
-from grow.genre_music.membership import verify_membership_counts
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.children.genre.GenreEssentialSong import GenreEssentialSong
 from grow.model.criteria.children.genre.GenreManager import GenreManager
@@ -66,10 +71,10 @@ from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.curation.CurationSyncState import CurationSyncState
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
-from grow.model.playlist.children.criteria.genre.GenrePlaylist import GenrePlaylist
 from grow.model.song.Song import Song
+from grow.model.song.SongCurationManager import SongCurationManager
 from grow.model.user.UserProfile import UserProfile
-from tests.integration.criteria.playlist.test_catalogue_projection_concurrency import in_connection
+from tests.integration.criteria.catalogue.test_catalogue_projection_concurrency import in_connection
 from tests.utils.curation_export import record_export, record_graph_export
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.openapi import assert_response_matches_schema
@@ -78,16 +83,11 @@ from tests.utils.song_graph import move_song_genre, reject_scalar_genre_projecti
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
-from tests.utils.historical_owner_columns import owner_columns
-
-
 @pytest.fixture(autouse=True)
 def reference_configuration(db):
     # Response snapshots must own their transaction; transaction tests flush migration seeds.
     CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
     GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
-    if not GenrePlaylist.objects.filter(criteria=None).exists():
-        GenrePlaylist.objects.create(criteria=None, type_id=0)
 
 
 def assignment_revision(song_id):
@@ -131,7 +131,7 @@ def test_overview_names_are_one_projection_and_live_overrides_are_reversible(pay
     dataset = import_graph(_homonyms(payload))
     ids = {"LOCAL:france", "LOCAL:jamaica"}
     expected = {"music of Mesopotamia (country)", "music of Mesopotamia (cultural region)"}
-    assert {row["name"] for row in Genre.objects.region_lexicon(ids)} == expected
+    assert {row["name"] for row in Genre.objects.region_lexicon(ids, {})} == expected
     assert {row["name"] for row in Genre.objects.search("Mesopotamia", 2)} == expected
     assert {row["name"] for row in genre_tree(dataset.revision)["nodes"] if "Mesopotamia" in row["name"]} == expected
     token = GenreTreeVersion.objects.get(pk=1).token
@@ -143,12 +143,26 @@ def test_overview_names_are_one_projection_and_live_overrides_are_reversible(pay
     assert response.status_code == 201, response.content
     assert GenreTreeVersion.objects.get(pk=1).token != token
     curated = {"Ancient Mesopotamia", "music of Mesopotamia"}
-    assert {r["name"] for r in Genre.objects.region_lexicon(ids)} == curated
+    assert {r["name"] for r in Genre.objects.region_lexicon(ids, {})} == curated
     dataset = import_graph(_with_own_export(payload), revision=dataset.revision)
-    assert {r["name"] for r in Genre.objects.region_lexicon(ids)} == curated
+    assert {r["name"] for r in Genre.objects.region_lexicon(ids, {})} == curated
     entry = CurationEntry.objects.get(**kwargs, key="LOCAL:france")
     assert client.delete(reverse("curation-entry", kwargs={**kwargs, "uuid": entry.pk})).status_code == 204
-    assert {r["name"] for r in Genre.objects.region_lexicon(ids)} == expected
+    assert {r["name"] for r in Genre.objects.region_lexicon(ids, {})} == expected
+
+
+def test_overview_countries_name_homonyms_of_the_same_kind(payload):
+    spain, france = {"id": "Q29", "name": "Spain"}, {"id": "Q142", "name": "France"}
+    for node in _homonyms(payload)["nodes"]:
+        if node["id"] in {"LOCAL:france", "LOCAL:jamaica"}:
+            node["place"]["kind"] = "cultural_region"
+            node["place"]["countries"] = [spain] if node["id"] == "LOCAL:france" else [spain, france]
+    dataset = import_graph(payload)
+    ids = {"LOCAL:france", "LOCAL:jamaica"}
+    expected = {"music of Mesopotamia (Spain)", "music of Mesopotamia (France, Spain)"}
+    assert {row["name"] for row in Genre.objects.region_lexicon(ids, {})} == expected
+    assert {row["name"] for row in Genre.objects.search("Mesopotamia", 2)} == expected
+    assert {row["name"] for row in genre_tree(dataset.revision)["nodes"] if "Mesopotamia" in row["name"]} == expected
 
 
 def test_curated_label_clashing_with_another_node_is_refused(payload):
@@ -431,7 +445,7 @@ def test_v8_reads_and_replacement_with_retirement_and_stale_replay(payload, monk
     result = assert_response_matches_schema(loaded, url)
     assert result["graph"] == archived
     assert graph_client("pipeline").get(reverse("curation-export")).status_code == 200
-    assert service.reference_overview_flags()["LOCAL:france"]
+    assert service.reference_overview_flags({"LOCAL:france"})["LOCAL:france"]
     song = ModelFixtureFactory(None).create_song("French dub", None)
     move_song_genre(song, Genre.objects.get(genre_graph_id="LOCAL:french-dub"))
     changed = _without_identity(_homonyms(payload), "LOCAL:french-dub")
@@ -523,6 +537,91 @@ def test_null_mapping_refuses_a_genre_owned_by_another_identity(payload):
         service._legacy_genres(["LOCAL:new"])
 
 
+def test_import_writes_the_node_identity_as_wikidata_id(payload):
+    long_identity = "LOCAL:french-bluegrass-from-a-very-long-region-name"
+    renamed = json.dumps(payload).replace('"LOCAL:dub"', '"Q9759"')
+    payload = json.loads(renamed.replace('"LOCAL:french-bluegrass"', f'"{long_identity}"'))
+    import_graph(payload)
+    stored = dict(
+        Genre.objects.filter(genre_graph_id__in=["Q9759", long_identity]).values_list("genre_graph_id", "wikidata_id")
+    )
+    assert stored == {"Q9759": "Q9759", long_identity: long_identity}
+
+
+def test_publication_writes_wikidata_id_on_a_bound_genre_without_one(payload):
+    dataset = import_graph(payload)
+    Genre.objects.filter(genre_graph_id="LOCAL:dub").update(wikidata_id=None)
+    changed = deepcopy(payload)
+    for node in changed["nodes"]:
+        if node["id"] == "LOCAL:dub":
+            node["name"] = "Renamed dub"
+    import_graph(changed, GenreGraphImport.objects.get(pk=dataset.revision).mapping, dataset.revision)
+    assert Genre.objects.get(genre_graph_id="LOCAL:dub").wikidata_id == "LOCAL:dub"
+
+
+def _curator():
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    return actor
+
+
+def _declare_local_genres(actor, *item_ids):
+    for item_id in item_ids:
+        row = {"item_id": item_id, "is_overview": False, "label": f"music of {item_id}", "reason": "test"}
+        upsert_admin_rule("genre_additions", row, actor, provenance=admin_provenance(actor, "genre-addition"))
+
+
+def test_bound_local_overview_is_not_a_held_genre(payload):
+    import_graph(payload)
+    held = held_local_genres()
+    assert "LOCAL:dub" in held
+    assert "LOCAL:france" not in held
+    assert find_local_genre_removal_error({ADDITIONS: set(), ROOTS: set()}, [], ["LOCAL:france"]) is None
+
+
+def test_reparent_under_a_bound_local_overview_is_refused(payload):
+    import_graph(payload)
+    genre = Genre.objects.get(genre_graph_id="LOCAL:roots")
+    overview = Genre.objects.get(genre_graph_id="LOCAL:france")
+    actor = _curator()
+    _declare_local_genres(actor, "LOCAL:roots")
+    # A stored overview: the curation writes refuse declaring one by hand.
+    CurationEntry.objects.create(
+        list_name="genre_additions",
+        key="LOCAL:france",
+        values={
+            "item_id": "LOCAL:france",
+            "is_overview": True,
+            "label": "music of France",
+            "decision_id": "d-france",
+            "decision_source": "gold",
+            "reason": "test",
+        },
+    )
+    with pytest.raises(AppValidationException, match="regional or excluded genre can't become a new parent"):
+        Genre.objects.update_instance(genre, actor=actor, parent=overview)
+    assert not GenreEdgeRule.objects.filter(item_id="LOCAL:roots").exists()
+
+
+def test_local_genre_with_a_classification_edge_can_still_be_excluded(payload):
+    import_graph(payload)
+    actor = _curator()
+    _declare_local_genres(actor, "LOCAL:roots", "LOCAL:reggae")
+    GenreEdgeRule.objects.upsert("classification", "LOCAL:roots", "LOCAL:reggae", action="assert", reason="test")
+    genre = Genre.objects.get(genre_graph_id="LOCAL:roots")
+    Genre.objects.exclude_instance(genre, "theme", actor=actor)
+    genre.refresh_from_db()
+    assert genre.is_excluded
+
+
+def test_local_overview_cannot_be_assigned_to_a_song(payload):
+    import_graph(payload)
+    song = ModelFixtureFactory(None).create_song("Song", None, musicbrainz_recording_id=uuid4())
+    overview = Genre.objects.get(genre_graph_id="LOCAL:france")
+    with pytest.raises(AppValidationException, match="overview"):
+        SongCurationManager().assign_genre([song], overview, actor=_curator())
+
+
 def _nodeless_message(*genres):
     listed = ", ".join(f"{genre.name} ({genre.pk})" for genre in genres)
     return f"Genres without a node in the reference graph ({len(genres)}); map or delete them: {listed}"
@@ -600,8 +699,14 @@ def test_e02_invalid_graph_keeps_original(payload):
 
 
 def test_e03_input_order_does_not_create_revision(payload):
+    _locate(payload, "LOCAL:dub", _location("origin", "Q262", "P495", "P740"), _location("anchor", "Q28227", "a"))
     dataset = import_graph(payload)
     shuffled = deepcopy(payload)
+    for node in shuffled["nodes"]:
+        if "locations" in node:
+            node["locations"].reverse()
+            for location in node["locations"]:
+                location["sources"].reverse()
     for field in ("nodes", "relations", "globalRoots"):
         shuffled[field].reverse()
     mapping = GenreGraphImport.objects.get(pk=dataset.revision).mapping
@@ -609,6 +714,121 @@ def test_e03_input_order_does_not_create_revision(payload):
     assert replay.revision == dataset.revision
     assert replay.membership_revision == dataset.membership_revision
     assert GenreGraphImport.objects.count() == 1
+
+
+def _location(kind, place_id, *sources):
+    return {"kind": kind, "placeId": place_id, "sources": list(sources)}
+
+
+def _locate(payload, identity, *locations):
+    next(node for node in payload["nodes"] if node["id"] == identity)["locations"] = list(locations)
+
+
+def _detail(identity):
+    genre = Genre.objects.get(genre_graph_id=identity)
+    response = APIClient().get(reverse("genre-detail", kwargs={"pk": genre.uuid}))
+    assert response.status_code == 200
+    return response.json()
+
+
+def _replace_graph(payload, previous):
+    mapping = GenreGraphImport.objects.get(pk=previous.revision).mapping
+    return import_graph(_with_own_export(payload), mapping, previous.revision)
+
+
+def test_locations_keep_origin_and_anchor_with_their_sources(payload):
+    anchor = _location("anchor", "Q28227", "place_anchorings")
+    origin = _location("origin", "Q262", "P495")
+    other_origin = _location("origin", "Q1028", "P740", "P495")
+    rai = "LOCAL:rai"
+    payload["nodes"].append({"id": rai, "name": "Raï", "isOverview": False})
+    payload["globalRoots"].append({**payload["globalRoots"][0], "nodeId": rai})
+    _locate(payload, rai, origin, anchor, other_origin)
+    dataset = import_graph(payload)
+    stored = next(node for node in current_payload(dataset)["nodes"] if node["id"] == rai)
+    expected = [anchor, {**other_origin, "sources": ["P495", "P740"]}, origin]
+    assert stored["locations"] == expected
+    assert _detail(rai)["locations"] == expected
+    assert _detail("LOCAL:reggae")["locations"] == []
+
+
+def _structure():
+    genres = Genre.objects.order_by("genre_graph_id")
+    return {
+        "genres": list(genres.values_list("genre_graph_id", "tree_name", "parent___name", "root___name")),
+        "parents": sorted(
+            GenreClassificationParent.objects.values_list("child__genre_graph_id", "parent__genre_graph_id")
+        ),
+        "closures": sorted(
+            GenreClosure.objects.values_list("ancestor__genre_graph_id", "scope", "descendant__genre_graph_id")
+        ),
+    }
+
+
+def test_origin_of_a_global_genre_changes_nothing_else(payload):
+    jazz = "LOCAL:jazz"
+    payload["nodes"].append({"id": jazz, "name": "Jazz", "isOverview": False})
+    payload["globalRoots"].append({**payload["globalRoots"][0], "nodeId": jazz})
+    dataset = import_graph(payload)
+    state = GenreGraph(payload).state(jazz)
+    before = _structure()
+    assert state == "global"
+    _locate(payload, jazz, _location("origin", "Q30", "P495"))
+    updated = _replace_graph(payload, dataset)
+    assert updated.revision != dataset.revision
+    assert GenreGraph(current_payload(updated)).state(jazz) == state
+    assert _structure() == before
+    assert _detail(jazz)["regions"] == []
+
+
+def test_detail_regions_are_own_or_inherited_and_follow_the_graph(payload):
+    _locate(payload, "LOCAL:french-reggae", _location("origin", "Q142", "P495"))
+    dataset = import_graph(payload)
+    france = Genre.objects.get(genre_graph_id="LOCAL:france")
+    expected = {"uuid": str(france.uuid), "name": france.name}
+    assert _detail("LOCAL:french-reggae")["regions"] == [{**expected, "isInherited": False}]
+    assert _detail("LOCAL:french-reggae-child")["regions"] == [{**expected, "isInherited": True}]
+    assert _detail("LOCAL:french-reggae")["locations"]
+    assert _detail("LOCAL:french-reggae-child")["locations"] == []
+    assert _detail("LOCAL:france")["regions"] == []
+    assert _detail("LOCAL:reggae")["regions"] == []
+
+    # A graph without locations is accepted and clears the earlier rows.
+    for node in payload["nodes"]:
+        node.pop("locations", None)
+    _replace_graph(payload, dataset)
+    assert not GenreLocation.objects.exists()
+    assert _detail("LOCAL:french-reggae")["locations"] == []
+
+
+def test_genre_turned_global_keeps_locations_and_loses_regions(payload):
+    origin = _location("origin", "Q142", "P495")
+    _locate(payload, "LOCAL:breton-rock", origin)
+    dataset = import_graph(payload)
+    assert _detail("LOCAL:breton-rock")["regions"]
+    payload["relations"] = [row for row in payload["relations"] if row["childId"] != "LOCAL:breton-rock"]
+    payload["relations"].append(_relation("LOCAL:breton-rock", "LOCAL:reggae", "classification"))
+    _replace_graph(with_derived_umbrellas(payload), dataset)
+    detail = _detail("LOCAL:breton-rock")
+    assert detail["regions"] == []
+    assert detail["locations"] == [origin]
+
+
+def test_merge_unites_locations_and_restore_brings_them_back(payload):
+    payload = _homonyms(payload)
+    first = _location("origin", "Q1", "P495")
+    second = _location("origin", "Q2", "P495")
+    _locate(payload, "LOCAL:jamaican-dub", first)
+    _locate(payload, "LOCAL:french-dub", second)
+    original = import_graph(payload)
+    source = Genre.objects.get(genre_graph_id="LOCAL:jamaican-dub")
+    target = Genre.objects.get(genre_graph_id="LOCAL:french-dub")
+    service.merge_reference_genres(source=source, target=target, provenance=_retirement(None)["provenance"])
+    assert _detail("LOCAL:french-dub")["locations"] == [first, second]
+    assert not GenreLocation.objects.filter(genre=source).exists()
+    restore_reference_graph(revision=original.revision, expected_revision=reference_dataset().revision)
+    assert _detail("LOCAL:jamaican-dub")["locations"] == [first]
+    assert _detail("LOCAL:french-dub")["locations"] == [second]
 
 
 def test_e03_restore_updates_projection_and_keeps_songs(payload):
@@ -1155,7 +1375,6 @@ def test_retirement_snapshots_and_reactivation_preserve_duplicate_label_uuid(pay
         expected_membership_revision=original.membership_revision,
         expected_assignment_revision=assignment_revision(song.pk),
     )
-    relation = TrackPlaylistRel.objects.create(track=song, playlist=retained.criteria_playlist)
     untouched = ModelFixtureFactory(None).create_song("Unaffected", None)
     changed = _without_identity(payload, "LOCAL:french-dub")
     mapping = dict(GenreGraphImport.objects.get(pk=original.revision).mapping)
@@ -1175,15 +1394,11 @@ def test_retirement_snapshots_and_reactivation_preserve_duplicate_label_uuid(pay
     expected = {target} if target else set()
     assert set(song.graph_attributions.values_list("node__identity", flat=True)) == expected
     song.refresh_from_db()
-    relation.refresh_from_db()
     expected_genre = mapping[target] if target else None
     assert (str(song.membership_genre_id) if song.membership_genre_id else None) == expected_genre
-    assert relation.genre_id == song.membership_genre_id
     assert Song.objects.get(pk=untouched.pk).membership_genre_id is None
     assert derived_song_genres() == {song.pk: song.membership_genre_id, untouched.pk: None}
     assert verify_catalogue_counts()["catalogue"].valid
-    expected_counts, stored_counts = verify_membership_counts()
-    assert expected_counts == stored_counts
     snapshot = GenreGraphAttributionRevision.objects.filter(
         track_id=song.pk, attributions__has_key="LOCAL:french-dub"
     ).latest("created_at")
@@ -1354,6 +1569,17 @@ def _assert_refused_atomically(case, match, decision=None):
     assert reference_dataset().revision == case.original.revision
 
 
+def _stored_overview_parent(item_id, overview_id, reason):
+    """A stored assert under an overview: `bulk_create` skips the manager, which now refuses new ones."""
+    GenreEdgeRule.objects.bulk_create(
+        [
+            GenreEdgeRule(
+                relation="classification", item_id=item_id, target_item_id=overview_id, action="assert", reason=reason
+            )
+        ]
+    )
+
+
 def test_overview_replacement_refused_when_an_incident_edge_appears_after_the_export(payload):
     def before():
         # An edge may name a LOCAL item only once genre_additions declares it.
@@ -1370,15 +1596,11 @@ def test_overview_replacement_refused_when_an_incident_edge_appears_after_the_ex
             reason="test",
         )
         # A declared addition needs a placement: its parent edge keeps the export valid.
-        GenreEdgeRule.objects.create(
-            relation="classification", item_id=SOURCE, target_item_id=TARGET, action="assert", reason="test"
-        )
+        _stored_overview_parent(SOURCE, TARGET, "test")
 
     case = _replacement_case(payload, before)
     # An overview is only ever a classification end, so the edge that appears after the export is a classification.
-    GenreEdgeRule.objects.create(
-        relation="classification", item_id="Q8", target_item_id=SOURCE, action="assert", reason="test"
-    )
+    _stored_overview_parent("Q8", SOURCE, "test")
 
     _assert_refused_atomically(case, rf"{SOURCE} -> {TARGET} refused: edges")
 
@@ -1467,15 +1689,9 @@ def _referenced_by_source():
         )
         # An overview is only ever a classification end. Q7 is a child of both: the target's own rule must win over
         # the one projected from the source. Q8 is a child of the source alone and moves onto the target.
-        GenreEdgeRule.objects.create(
-            relation="classification", item_id="Q7", target_item_id=TARGET, action="assert", reason="target"
-        )
-        GenreEdgeRule.objects.create(
-            relation="classification", item_id="Q7", target_item_id=SOURCE, action="assert", reason="source"
-        )
-        GenreEdgeRule.objects.create(
-            relation="classification", item_id="Q8", target_item_id=SOURCE, action="assert", reason="child"
-        )
+        _stored_overview_parent("Q7", TARGET, "target")
+        _stored_overview_parent("Q7", SOURCE, "source")
+        _stored_overview_parent("Q8", SOURCE, "child")
 
     return before
 
@@ -1591,6 +1807,51 @@ def test_overview_transfer_orders_essential_songs_on_a_wikidata_target(payload):
     assert _essential(SOURCE) == []
 
 
+@pytest.mark.parametrize("target_is_stored_genre", [False, True])
+def test_overview_transfer_moves_a_nested_overview_onto_its_target(target_is_stored_genre):
+    CurationEntry.objects.filter().delete()
+    GenreEdgeRule.objects.filter().delete()
+    source, target, parent = "Q900101", "Q900102", "Q900103"
+    for item_id in (source, parent):
+        CurationEntry.objects.create(
+            list_name="regional_overview_types",
+            key=item_id,
+            values={"decision_id": f"o-{item_id}", "decision_source": "gold", "overview_type": "current"},
+            reason="test",
+        )
+    _stored_overview_parent(source, parent, "test")
+    if target_is_stored_genre:
+        CurationEntry.objects.create(
+            list_name="global_roots",
+            key=target,
+            values={"decision_id": "r-target", "decision_source": "gold"},
+            reason="test",
+        )
+
+    with transaction.atomic():
+        apply_overview_transfers({source: target}, {target: "Music of Reggae"})
+
+    assert GenreEdgeRule.objects.get().item_id == target
+
+
+def test_overview_transfer_refuses_an_edge_the_rule_set_rejects():
+    CurationEntry.objects.filter().delete()
+    GenreEdgeRule.objects.filter().delete()
+    source, target, other = "Q900101", "Q900102", "Q900103"
+    for item_id in (source, target, other):
+        CurationEntry.objects.create(
+            list_name="regional_overview_types",
+            key=item_id,
+            values={"decision_id": f"o-{item_id}", "decision_source": "gold", "overview_type": "current"},
+            reason="test",
+        )
+    for item_id, parent_id in ((other, source), (target, other)):
+        _stored_overview_parent(item_id, parent_id, "test")
+
+    with pytest.raises(GraphValidationError, match=f"{source} -> {target} refused: "), transaction.atomic():
+        apply_overview_transfers({source: target}, {target: "Music of Reggae"})
+
+
 def _materialized_essential_songs(identity):
     links = GenreEssentialSong.objects.filter(genre__genre_graph_id=identity).select_related("song")
     return [(str(link.song.musicbrainz_recording_id), link.position) for link in links.order_by("position")]
@@ -1612,8 +1873,7 @@ def test_overview_replacement_hands_essential_songs_to_a_target_the_graph_binds(
             )
 
     case = _replacement_case(payload, before)
-    # The graph binds the target without a Wikidata id: a lookup by wikidata_id cannot find it.
-    assert Genre.objects.get(genre_graph_id=TARGET).wikidata_id is None
+    assert Genre.objects.get(genre_graph_id=TARGET).wikidata_id == TARGET
 
     _replace(case)
 
@@ -1873,10 +2133,9 @@ def test_reference_graph_identity_binding_at_global_tree_scale(payload):
     assert str(Genre.objects.get(genre_graph_id="LOCAL:scale-0").pk) == retired_uuid
 
 
-def test_retirement_api_hides_archived_genres_and_playlists(payload):
+def test_retirement_api_hides_archived_genres(payload):
     original = import_graph(payload)
     retired = Genre.objects.get(genre_graph_id="LOCAL:french-dub")
-    playlist_id = retired.criteria_playlist.pk
     changed = _without_identity(payload, "LOCAL:french-dub")
     mapping = dict(GenreGraphImport.objects.get(pk=original.revision).mapping)
     del mapping["LOCAL:french-dub"]
@@ -1892,8 +2151,7 @@ def test_retirement_api_hides_archived_genres_and_playlists(payload):
     )
     assert response.status_code == 200, response.data
     client = APIClient()
-    for basename, pk in (("genre", retired.pk), ("genre-playlist", playlist_id), ("playlist", playlist_id)):
-        assert client.get(reverse(f"{basename}-detail", kwargs={"pk": pk})).status_code == 404
+    assert client.get(reverse("genre-detail", kwargs={"pk": retired.pk})).status_code == 404
     songs = client.get(reverse("song-list"), {"genre": str(retired.pk)})
     assert songs.status_code == 200, songs.content
     assert songs.json()["results"] == []
@@ -1954,23 +2212,6 @@ def test_database_preserves_permanent_graph_bindings(payload, mutation):
     genre.refresh_from_db()
     assert genre.genre_graph_id == "LOCAL:dub"
     assert genre.graph_node.identity == "LOCAL:dub"
-
-
-def test_permanent_binding_migration_rejects_invalid_existing_rows(payload):
-    migration = import_module("grow.migrations.0132_permanent_graph_bindings")
-    import_graph(payload)
-    genre = Genre.objects.get(genre_graph_id="LOCAL:dub")
-    editor = connection.schema_editor(atomic=False)
-    migration.remove_guards(apps, editor)
-    try:
-        Genre.objects.filter(pk=genre.pk).update(genre_graph_id="LOCAL:invalid")
-        with pytest.raises(RuntimeError, match="Existing graph binding"):
-            migration.install_guards(apps, editor)
-    finally:
-        Genre.objects.filter(pk=genre.pk).update(genre_graph_id="LOCAL:dub")
-        migration.install_guards(apps, editor)
-    with pytest.raises(IntegrityError, match="Permanent graph"), transaction.atomic():
-        Genre.objects.filter(pk=genre.pk).update(graph_node=None)
 
 
 @pytest.mark.parametrize("dataset_key,identity", [("other", "LOCAL:free"), ("grow", "LOCAL:different")])
@@ -2118,7 +2359,6 @@ def test_error_after_final_projection_rolls_back_and_restores_setting(payload, m
         expected_membership_revision=original.membership_revision,
         expected_assignment_revision=assignment_revision(song.pk),
     )
-    relation, _ = TrackPlaylistRel.objects.get_or_create(track=song, playlist=genre.criteria_playlist)
     mapping = GenreGraphImport.objects.get(pk=original.revision).mapping
     del mapping["LOCAL:french-dub"]
     changed = _without_identity(payload, "LOCAL:french-dub")
@@ -2145,10 +2385,7 @@ def test_error_after_final_projection_rolls_back_and_restores_setting(payload, m
         assert cursor.fetchone()[0] == "off"
         assert reference_dataset().revision == original.revision
         assert Song.objects.get(pk=song.pk).membership_genre_id == genre.pk
-        assert TrackPlaylistRel.objects.get(pk=relation.pk).genre_id == genre.pk
         assert verify_catalogue_counts()["catalogue"].valid
-        expected, actual = verify_membership_counts()
-        assert expected == actual
 
 
 def test_graph_parents_lists_non_overview_classification_parents(payload):
@@ -2263,41 +2500,6 @@ def test_absorbed_identity_redirects_to_the_target_that_keeps_its_id(payload):
     assert missing.status_code == 404
 
 
-def test_backfill_mints_live_identities_and_redirects_retired_ones(payload, owner_columns):
-    renamed = _renamed(payload, {"LOCAL:french-dub": "Q111", "LOCAL:dub": "Q222"})
-    first = import_graph(renamed)
-    changed = _without_identity(renamed, "Q111")
-    mapping = _mapping_of(first.revision)
-    del mapping["Q111"]
-    import_reference_graph(
-        payload=changed,
-        mapping=mapping,
-        expected_revision=first.revision,
-        curation_exported_on=changed["curationExportedOn"],
-        retirements={"Q111": _retirement("Q222")},
-    )
-    # Rewind to the state before migration 0197: no ids, no redirects.
-    GenreTmtIdRedirect.objects.all().delete()
-    Genre.objects.filter(genre_graph_id__isnull=False).update(tmt_id=None)
-
-    backfill = import_module("grow.migrations.0197_criteria_tmt_id").backfill
-    historical = MigrationLoader(connection).project_state(("grow", "0197_criteria_tmt_id")).apps
-    # Migration 0199 dropped GenreGraphImport.has_initial_assignment_backup, so the 0197 state would select a missing column;
-    # the backfill only reads the live table's retirements and created_on.
-    historical_only = SimpleNamespace(
-        get_model=lambda app, name: (
-            apps.get_model(app, name) if name == "GenreGraphImport" else historical.get_model(app, name)
-        )
-    )
-    backfill(historical_only, SimpleNamespace(connection=connection))
-
-    ids = _tmt_ids()
-    assert ids["Q222"] == mint_tmt_id("Q222")
-    assert ids["Q111"] is None
-    assert GenreTmtIdRedirect.objects.get(tmt_id=mint_tmt_id("Q111")).genre.genre_graph_id == "Q222"
-    assert GenreTmtIdRedirect.objects.count() == 1
-
-
 def test_reactivated_identity_mints_the_first_free_attempt(payload):
     original = import_graph(payload)
     renamed = _renamed(payload, {"LOCAL:french-dub": "Q98528253"})
@@ -2344,6 +2546,89 @@ def test_local_replaced_by_an_existing_wikidata_item_hands_over_its_id(payload):
     assert _tmt_ids()["Q222"] == ids["LOCAL:french-dub"]
     assert Genre.objects.get(genre_graph_id="LOCAL:french-dub").tmt_id is None
     assert GenreTmtIdRedirect.objects.get(tmt_id=ids["Q222"]).genre.genre_graph_id == "Q222"
+
+
+def _merge_rule(source, target, operation, provenance):
+    return CurationEntry.objects.create(
+        list_name="genre_merges",
+        key=f"{source}\t{target}",
+        values={
+            "operation": operation,
+            "decision_id": provenance["decisionId"],
+            "decision_source": provenance["source"],
+        },
+        reason=provenance["rationale"],
+    )
+
+
+def _curated_retirement(payload, source, operation):
+    """An import that retires `source` into `Q222` under its stored `genre_merges` rule."""
+    renamed = _renamed(payload, {"LOCAL:dub": "Q222", **({"LOCAL:french-dub": source} if source == "Q111" else {})})
+    first = import_graph(renamed)
+    decision = {**_retirement("Q222"), "operation": operation}
+    _merge_rule(source, "Q222", operation, decision["provenance"])
+    changed = _without_identity(renamed, source)
+    mapping = _mapping_of(first.revision)
+    del mapping[source]
+    return SimpleNamespace(
+        original=first, changed=changed, mapping=mapping, retirements={source: decision}, ids=_tmt_ids()
+    )
+
+
+def _redirects():
+    return {row.tmt_id: row.genre.genre_graph_id for row in GenreTmtIdRedirect.objects.select_related("genre")}
+
+
+@pytest.mark.parametrize("operation", ["merge", "replace"])
+@pytest.mark.parametrize("source", ["LOCAL:french-dub", "Q111"])
+def test_curated_retirement_operation_decides_the_surviving_tmt_id(payload, source, operation):
+    state = _curated_retirement(payload, source, operation)
+
+    updated = _replay(state)
+
+    kept, redirected = state.ids["Q222"], state.ids[source]
+    if operation == "replace":
+        kept, redirected = redirected, kept
+    assert _tmt_ids()["Q222"] == kept
+    assert Genre.objects.get(genre_graph_id=source).tmt_id is None
+    assert _redirects() == {redirected: "Q222"}
+    target = Genre.objects.get(genre_graph_id="Q222")
+    for tmt_id in (kept, redirected):
+        response = APIClient().get(reverse("genre-by-tmt-id", kwargs={"tmt_id": tmt_id}))
+        assert response.status_code == 200
+        assert response.json()["uuid"] == str(target.pk)
+
+    ids, redirects = _tmt_ids(), _redirects()
+    assert _replay(state).revision == updated.revision
+    assert (_tmt_ids(), _redirects()) == (ids, redirects)
+
+    later = _with_own_export(deepcopy(state.changed))
+    import_reference_graph(
+        payload=later,
+        mapping=_mapping_of(updated.revision),
+        expected_revision=updated.revision,
+        curation_exported_on=later["curationExportedOn"],
+    )
+    assert (_tmt_ids(), _redirects()) == (ids, redirects)
+
+
+@pytest.mark.parametrize("operation", ["merge", "replace"])
+def test_curated_retirement_of_a_source_with_two_targets_is_refused(payload, operation):
+    state = _curated_retirement(payload, "LOCAL:french-dub", operation)
+    _merge_rule(
+        "LOCAL:french-dub",
+        "LOCAL:reggae",
+        operation,
+        {"decisionId": "second", "source": "fixture", "rationale": "Conflicting rule"},
+    )
+    revision = service.reference_dataset().revision
+
+    with pytest.raises(GraphValidationError, match="Curated retirement must match its genre_merges rule"):
+        _replay(state)
+
+    assert service.reference_dataset().revision == revision
+    assert _tmt_ids() == state.ids
+    assert not GenreTmtIdRedirect.objects.exists()
 
 
 def test_two_local_sources_into_one_target_leave_redirects_and_keep_the_target_id(payload):
@@ -2591,7 +2876,7 @@ def test_root_alert_evidence_names_the_node_and_its_parents(payload):
         "name": "Regional groupings",
     }
     unexpected = CurationReviewItem.objects.get(reason="unexpected_root")
-    assert unexpected.evidence == {"name": "Music of Ancient Rome"}
+    assert unexpected.evidence == {"name": "Music of Ancient Rome", "unplacedDescendants": 0}
 
 
 def test_missing_root_absent_from_the_graph_has_no_parent_nor_name(payload):

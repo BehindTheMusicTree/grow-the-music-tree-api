@@ -14,6 +14,7 @@ class TestCase(GenreTestCase):
         install_song_graph(
             {france: [], occitan: [], overview: [], folk: []},
             classifications=[(occitan, france), (overview, france), (folk, occitan), (folk, overview)],
+            node_overrides={france: {"isOverview": True}},
         )
 
         response = self.api_client.get(reverse("genre-list"), {"page_size": 100})
@@ -26,12 +27,14 @@ class TestCase(GenreTestCase):
         ]
         assert rows["France"]["primaryParents"] == []
         assert all("secondaryParents" not in row for row in rows.values())
+        assert all(row["hasNameConflict"] is False for row in rows.values())
 
     def test_name_conflicts_serialize_parents_of_grouped_genres(self):
         france = self.model_fixture_factory.create_genre("France")
         plain = self.model_fixture_factory.create_genre("Folk", parent=france)
         flagged = self.model_fixture_factory.create_genre("Folk (Q1)", parent=france)
         type(flagged).objects.filter(pk=flagged.pk).update(has_name_conflict=True, wikidata_id="Q1")
+        flagged.refresh_from_db()
         install_song_graph({france: [], plain: [], flagged: []}, classifications=[(plain, france), (flagged, france)])
 
         response = self.api_client.get(reverse("genre-name-conflicts"))

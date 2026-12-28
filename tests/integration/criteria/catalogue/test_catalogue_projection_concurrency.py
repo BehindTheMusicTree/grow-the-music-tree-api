@@ -1,0 +1,370 @@
+from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
+from threading import Event
+from time import monotonic, sleep
+from unittest.mock import patch
+from uuid import uuid4
+
+import pytest
+from django.apps import apps
+from django.contrib.contenttypes.models import ContentType
+from django.db import OperationalError, ProgrammingError, close_old_connections, connection, transaction
+from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
+from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
+from the_music_tree_genre_kit.criteria.type.CriteriaTypePks import CriteriaTypePks
+from the_music_tree_genre_kit.track.Track import Track
+
+from grow.bulk_import.BulkImportRun import BulkImportRun
+from grow.bulk_import.ImportPart import ImportPart
+from grow.genre_graph.closure import genre_selections
+from grow.genre_music.catalogue_verification import (
+    catalogue_bucket_counts,
+    stored_catalogue_bucket_counts,
+    verify_catalogue_counts,
+)
+from grow.genre_music.summary import summaries_and_links
+from grow.genre_music.summary_inputs import clear_summary_inputs_cache
+from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
+from grow.model.history.HistoryAction import HistoryAction
+from grow.model.import_run.ImportRun import ImportRun
+from grow.model.song.Song import Song
+from grow.model.song.SongCurationManager import SongCurationManager
+from grow.track.bulk_import import merge as song_merge
+from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
+from grow.track.bulk_import.SongImportStaging import SongImportStaging
+from tests.utils.ModelFixtureFactory import ModelFixtureFactory
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph, move_song_genre
+from tests.utils.staging import ensure_staging_partitions
+
+pytestmark = [pytest.mark.django_db(transaction=True)]
+
+
+def in_connection(operation):
+    close_old_connections()
+    try:
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("SET LOCAL lock_timeout = '5s'")
+                cursor.execute("SET LOCAL statement_timeout = '10s'")
+            return operation()
+    finally:
+        close_old_connections()
+
+
+@pytest.fixture
+def catalogue():
+    CriteriaType.objects.get_or_create(pk=0, defaults={"label": "genre"})
+    GenreTreeVersion.objects.get_or_create(pk=1, defaults={"token": uuid4(), "closure_token": uuid4()})
+    factory = ModelFixtureFactory(default_user=None)
+    a, b, c = [factory.create_genre(name) for name in ("A", "B", "C")]
+    song = factory.create_song("Song", genre=a)
+    # The writers need a reference dataset; the tests move the song from this attributed state, rels included.
+    install_graph_from_parents()
+    return factory, a, b, c, song
+
+
+EVIDENCE = {"decisionId": "import-test", "source": "fixture", "rationale": "Reviewed"}
+
+
+def reviewed_import(catalogue, mode, target):
+    """Stages a reviewed run assigning the catalogue's song to `target`; returns the run and the merge params."""
+    _, a, b, c, song = catalogue
+    mbid = uuid4()
+    Song.objects.filter(pk=song.pk).update(musicbrainz_recording_id=mbid)
+    dataset = install_song_graph({a: [song], b: [], c: []})
+    dataset.refresh_from_db()
+    run = BulkImportRun.objects.create(
+        kind=ImportRun.Kind.SONGS,
+        mode=mode,
+        graph_revision=dataset.revision,
+        membership_revision=dataset.membership_revision,
+        expected_parts={"songs": 1, "assignments": 1, **({"deletions": 0} if mode == BulkImportRun.Mode.DELTA else {})},
+    )
+    ensure_staging_partitions(run.pk)
+    SongImportStaging.objects.create(
+        run_id=run.pk, part=0, musicbrainz_recording_id=mbid, title="Imported", artist="Artist"
+    )
+    SongAssignmentStaging.objects.create(
+        run_id=run.pk, part=0, musicbrainz_recording_id=mbid, assignments={f"LOCAL:{target.pk}": [EVIDENCE]}
+    )
+    for stream in ("songs", "assignments"):
+        ImportPart.objects.create(run=run, stream=stream, part=0, row_count=1, sha256="a" * 64)
+    params = {
+        "run": run.pk,
+        "user": None,
+        "genre_changed": HistoryAction.GENRE_CHANGED.value,
+        "genre_type": CriteriaTypePks.GENRE.value,
+        "content_type": ContentType.objects.get_for_model(Song).pk,
+    }
+    return run, params
+
+
+def race(first, second):
+    held, release, started, finished = Event(), Event(), Event(), Event()
+
+    def hold():
+        first()
+        held.set()
+        if not release.wait(5):
+            raise TimeoutError("Test did not release source writer")
+
+    def wait():
+        started.set()
+        second()
+        finished.set()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        writer = pool.submit(in_connection, hold)
+        try:
+            if not held.wait(5):
+                writer.result(timeout=1)  # surface the writer's own failure
+                raise AssertionError("Source writer never held the lock")
+            contender = pool.submit(in_connection, wait)
+            assert started.wait(5)
+            assert not finished.wait(0.1), "Source exclusion was bypassed"
+        finally:
+            release.set()
+        writer.result(timeout=10)
+        contender.result(timeout=10)
+    assert stored_catalogue_bucket_counts() == catalogue_bucket_counts()
+
+
+@pytest.mark.parametrize("action", ["move", "delete"])
+@pytest.mark.parametrize("rollback_first", [False, True])
+@pytest.mark.parametrize("rollback_second", [False, True])
+def test_managed_stale_move_move_and_move_delete(catalogue, action, rollback_first, rollback_second):
+    _, _, b, c, song = catalogue
+    stale = Song.objects.get(pk=song.pk)
+
+    def first():
+        move_song_genre(song, b)
+        transaction.set_rollback(rollback_first)
+
+    def second():
+        if action == "move":
+            move_song_genre(stale, c)
+        else:
+            Song.objects.delete_instance(stale)
+        transaction.set_rollback(rollback_second)
+
+    race(first, second)
+    assert all(report.valid for report in verify_catalogue_counts().values())
+
+
+@pytest.mark.parametrize("source", ["child_insert", "child_delete", "move", "delete", "create"])
+@pytest.mark.parametrize("repair", [False, True])
+def test_verification_waits_for_every_source_write(catalogue, source, repair):
+    factory, a, b, _, song = catalogue
+    pk = song.pk
+    if source == "child_insert":
+        song.delete(keep_parents=True)
+        verify_catalogue_counts(repair=True)
+
+    def first():
+        if source == "child_insert":
+            with connection.cursor() as cursor:
+                cursor.execute("INSERT INTO grow_song (track_id, is_manually_edited) VALUES (%s, false)", [pk])
+        elif source == "child_delete":
+            with connection.cursor() as cursor:
+                cursor.execute("DELETE FROM grow_song WHERE track_id = %s", [pk])
+        elif source == "move":
+            move_song_genre(song, b)
+        elif source == "delete":
+            Song.objects.get(pk=pk).delete()
+        else:
+            factory.create_song("New", genre=a)
+
+    def second():
+        reports = verify_catalogue_counts(repair=repair)
+        assert reports["catalogue"].valid
+
+    race(first, second)
+    assert verify_catalogue_counts()["catalogue"].valid
+
+
+def test_verification_rejects_repeatable_read(catalogue):
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        with pytest.raises(ValueError, match="READ COMMITTED"):
+            verify_catalogue_counts()
+
+
+@pytest.mark.parametrize("rollback_move", [False, True])
+def test_genre_delete_waits_for_song_assignment_then_is_refused(catalogue, rollback_move):
+    _, a, b, _, song = catalogue
+
+    def move():
+        move_song_genre(song, b)
+        transaction.set_rollback(rollback_move)
+
+    def delete_genre():
+        # A graph-bound genre is permanent (0132): the delete still waits for the move, then is refused.
+        with pytest.raises(AppValidationException, match="bound to the reference graph"), transaction.atomic():
+            Genre.objects.delete_instance(a)
+
+    race(move, delete_genre)
+    assert all(report.valid for report in verify_catalogue_counts().values())
+    assert Genre.objects.filter(pk=a.pk).exists()
+    song.refresh_from_db()
+    assert song.membership_genre_id == (a.pk if rollback_move else b.pk)
+
+
+@pytest.mark.parametrize("edit_kind", ["genre_move", "unchanged_video_lock"])
+def test_import_snapshot_excludes_concurrent_admin_edit(catalogue, edit_kind):
+    _, _a, b, c, song = catalogue
+    run, params = reviewed_import(catalogue, BulkImportRun.Mode.DELTA, b)
+    snapshot, release, started, finished = Event(), Event(), Event(), Event()
+    original = song_merge.run_steps
+
+    def pause_after_snapshot(cursor, steps, *args, **kwargs):
+        result = original(cursor, steps, *args, **kwargs)
+        if steps[0][0] == "song_import":
+            snapshot.set()
+            if not release.wait(5):
+                raise TimeoutError("Import test did not release snapshot")
+        return result
+
+    def edit():
+        started.set()
+        if edit_kind == "genre_move":
+            move_song_genre(song, c)
+        else:
+            SongCurationManager().update_youtube(Song.objects.get(pk=song.pk), {}, actor=None)
+        finished.set()
+
+    with (
+        patch.object(song_merge, "run_steps", side_effect=pause_after_snapshot),
+        patch("grow.model.song.SongCurationManager.upsert_admin_rule"),
+        ThreadPoolExecutor(max_workers=2) as pool,
+    ):
+        importer = pool.submit(in_connection, lambda: song_merge._merge(run.pk, params, False))
+        try:
+            assert snapshot.wait(5)
+            editor = pool.submit(in_connection, edit)
+            assert started.wait(5)
+            assert not finished.wait(0.1), "Admin edit bypassed the import source gate"
+        finally:
+            release.set()
+        importer.result(timeout=10)
+        editor.result(timeout=10)
+    assert all(report.valid for report in verify_catalogue_counts().values())
+    song.refresh_from_db()
+    if edit_kind == "genre_move":
+        assert song.membership_genre_id == c.pk
+    else:
+        assert song.membership_genre_id == b.pk  # the import committed first
+        assert song.is_manually_edited
+
+
+@pytest.mark.parametrize("mode", [BulkImportRun.Mode.FULL, BulkImportRun.Mode.DELTA])
+@pytest.mark.parametrize("repair", [False, True])
+def test_verification_waits_for_running_import(catalogue, mode, repair):
+    _, _, b, _, song = catalogue
+    run, params = reviewed_import(catalogue, mode, b)
+
+    def second():
+        assert verify_catalogue_counts(repair=repair)["catalogue"].valid
+
+    race(lambda: song_merge._merge(run.pk, params, False), second)
+    assert all(report.valid for report in verify_catalogue_counts().values())
+    song.refresh_from_db()
+    assert song.title == "Imported"
+
+
+def test_savepoint_failure_preserves_outer_projection(catalogue):
+    _, a, b, c, song = catalogue
+
+    def failed_mutation():
+        with transaction.atomic():
+            move_song_genre(song, c)
+            raise ValueError("abort inner mutation")
+
+    with transaction.atomic():
+        move_song_genre(song, b)
+        with pytest.raises(ValueError, match="abort inner mutation"):
+            failed_mutation()
+        assert catalogue_bucket_counts() == {b.pk: 1}
+        assert all(report.valid for report in verify_catalogue_counts().values())
+        # The instance still holds the rolled-back genre; manager refresh must handle it.
+        move_song_genre(song, a)
+    assert all(report.valid for report in verify_catalogue_counts().values())
+
+
+@pytest.mark.parametrize("table", ["grow_song", "the_music_tree_genre_kit_track"])
+def test_truncate_rebuilds_shadow_and_rollback_restores_it(catalogue, table):
+    before = catalogue_bucket_counts()
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute(f"TRUNCATE {connection.ops.quote_name(table)} CASCADE")
+        assert catalogue_bucket_counts() == {}
+        assert stored_catalogue_bucket_counts() == {}
+        transaction.set_rollback(True)
+    assert catalogue_bucket_counts() == before
+    assert stored_catalogue_bucket_counts() == before
+
+
+def test_unrelated_updates_do_not_rewrite_catalogue(catalogue):
+    _, _, _, _, song = catalogue
+
+    def stored_versions():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT genre_id, tracks_count, xmin::text FROM grow_genre_catalogue_count ORDER BY id")
+            return cursor.fetchall()
+
+    versions = stored_versions()
+    Track.objects.filter(pk=song.pk).update(title="Renamed")
+    Song.objects.filter(pk=song.pk).update(is_manually_edited=True)
+    assert stored_versions() == versions
+    assert all(report.valid for report in verify_catalogue_counts().values())
+
+
+@pytest.mark.parametrize("warm", [False, True])
+def test_summary_is_coherent_when_writer_commits_before_materialization(catalogue, warm):
+    _, a, b, _, song = catalogue
+    clear_summary_inputs_cache()
+    if warm:
+        summaries_and_links([a.pk])
+    committed = []
+
+    def commit_after_statement(execute, sql, params, many, context):
+        result = execute(sql, params, many, context)
+        if "UNION ALL" in sql and not committed:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pool.submit(in_connection, lambda: move_song_genre(song, b)).result(timeout=10)
+            committed.append(True)
+        return result
+
+    with connection.execute_wrapper(commit_after_statement):
+        summary = summaries_and_links([a.pk])[0][a.pk]
+    assert committed == [True]
+    assert summary["catalogue"]["genre_only_tracks_count"] == 1
+    current = summaries_and_links([a.pk])[0][a.pk]
+    assert current["catalogue"]["genre_only_tracks_count"] == 0
+
+
+@pytest.mark.parametrize("warm", [False, True])
+def test_summary_cache_discards_rolled_back_inputs(catalogue, warm):
+    _, a, b, _, song = catalogue
+    clear_summary_inputs_cache()
+    if warm:
+        summaries_and_links([a.pk])
+    with transaction.atomic():
+        move_song_genre(song, b)
+        changed = summaries_and_links([a.pk])[0][a.pk]
+        assert changed["catalogue"]["genre_only_tracks_count"] == 0
+        transaction.set_rollback(True)
+    restored = summaries_and_links([a.pk])[0][a.pk]
+    assert restored["catalogue"]["genre_only_tracks_count"] == 1
+
+
+@pytest.mark.parametrize("warm", [False, True])
+def test_summary_inputs_use_one_query(catalogue, warm, django_assert_num_queries):
+    _, a, _, _, _ = catalogue
+    clear_summary_inputs_cache()
+    genre_selections()  # the closures are cached per tree version, outside the summary's statement
+    if warm:
+        summaries_and_links([a.pk])
+    with django_assert_num_queries(1):
+        summaries_and_links([a.pk])

@@ -14,6 +14,7 @@ export const zSynthesizedOverviewAlerts = z.object({
             'orphaned',
             'renamed'
         ]),
-        targetItemId: z.string().nullable()
+        targetItemId: z.string().nullable(),
+        candidateItemIds: z.array(z.string().min(1)).min(1).optional()
     }))
 });

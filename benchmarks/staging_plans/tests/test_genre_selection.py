@@ -3,6 +3,7 @@ import io
 import subprocess
 import unittest
 from unittest import mock
+from uuid import UUID
 
 from benchmarks.staging_plans import genre_selection as tool
 
@@ -43,6 +44,142 @@ class SelectionStatementTest(unittest.TestCase):
 
         self.assertEqual(tool.api_path(SMALL_SELECTION_MAX_SONGS), "array")
         self.assertEqual(tool.api_path(SMALL_SELECTION_MAX_SONGS + 1), "semi")
+
+
+ANCHOR = UUID("80000000-0000-0000-0000-000000000000")
+
+
+class RouteStatementTest(unittest.TestCase):
+    def _page(self, path: str, anchor: UUID | None = None) -> str:
+        return tool.route_statement(21354, path, "page", anchor, "true", "")
+
+    def test_playable_path_looks_ids_up_on_the_genre_column(self):
+        sql = self._page("playable")
+        self.assertIn('"grow_song"."track_id" = ANY(ARRAY(', sql)
+        self.assertIn('."genre_id" = ANY(ARRAY(', sql)
+
+    def test_api_path_of_a_playable_page_with_few_playable_songs(self):
+        tool.setup_django()
+        from grow.genre_graph.selection import SPARSE_PLAYABLE_MAX_SONGS
+
+        self.assertEqual(tool.route_api_path(100, "page", "true", playable=SPARSE_PLAYABLE_MAX_SONGS), "playable")
+        self.assertEqual(tool.route_api_path(100, "page", "true", playable=SPARSE_PLAYABLE_MAX_SONGS + 1), "array")
+        self.assertEqual(tool.route_api_path(100, "page", "none", playable=0), "array")
+
+    def test_each_path_has_its_marker(self):
+        array, probe, semi = (self._page(path) for path in ("array", "probe", "semi"))
+        self.assertIn('"grow_song"."track_id" = ANY(ARRAY(', array)
+        self.assertNotIn('"grow_song"."track_id" = ANY(ARRAY(', probe)
+        self.assertIn(") = ANY(ARRAY(", probe)
+        self.assertIn('"grow_song"."track_id" IN (SELECT', semi)
+        self.assertNotIn("= ANY(ARRAY(", semi)
+
+    def test_page_includes_the_serializers_album_join(self):
+        sql = self._page("probe")
+        self.assertIn('LEFT OUTER JOIN "grow_album"', sql)
+        self.assertNotIn('"user_id" IS NULL', sql)
+
+    def test_anchor_seeks_on_the_primary_key(self):
+        sql = self._page("probe", ANCHOR)
+        self.assertIn(f'"grow_song"."track_id" >= \'{ANCHOR}\'', sql)
+        self.assertNotIn('"track_id" IS NULL', sql)
+        self.assertIn("LIMIT 101", sql)
+
+    def test_predecessors_count_every_row_before_the_anchor(self):
+        sql = tool.route_statement(21354, "genre", "predecessors", ANCHOR, "true", "FR")
+        self.assertTrue(sql.startswith("SELECT count(*) FROM ("))
+        self.assertIn(f'"grow_song"."track_id" < \'{ANCHOR}\'', sql)
+        self.assertIn('"grow_song"."genre_id" = ANY(ARRAY(', sql)
+        self.assertNotIn("LIMIT", sql)
+        self.assertNotIn('JOIN "grow_album"', sql)
+
+    def test_successors_count_every_row_from_the_anchor(self):
+        sql = tool.route_statement(21354, "genre", "successors", ANCHOR, "true", "FR")
+        self.assertIn(f'"grow_song"."track_id" >= \'{ANCHOR}\'', sql)
+        self.assertNotIn("LIMIT", sql)
+
+    def test_attribution_ranges_count_on_the_node(self):
+        for statement, operator in (("predecessors", "<"), ("successors", ">=")):
+            sql = tool.route_statement(21354, "attribution", statement, ANCHOR, "none", "FR")
+            self.assertTrue(sql.startswith("SELECT count(*) FROM ("))
+            self.assertIn(f"\"track_id\" {operator} '{ANCHOR}'", sql)
+            self.assertIn('"node_id" = ANY(ARRAY(', sql)
+            self.assertNotIn("grow_song", sql)
+
+    def test_count_counts_the_whole_part(self):
+        sql = tool.route_statement(21354, "semi", "count", ANCHOR, "true", "FR")
+        self.assertTrue(sql.startswith("SELECT count(*) FROM ("))
+        self.assertNotIn("LIMIT", sql)
+
+    def test_size_is_read_from_the_attributions(self):
+        sql = tool.attribution_size_statement(21354)
+        self.assertIn("genregraphattribution", sql)
+        self.assertNotIn("grow_genre_catalogue_count", sql)
+        self.assertIn("LIMIT 300001", sql)
+
+    def test_api_paths_of_the_selection_statements(self):
+        tool.setup_django()
+        from grow.genre_graph.selection import SMALL_SELECTION_MAX_SONGS
+
+        over = SMALL_SELECTION_MAX_SONGS + 1
+        self.assertEqual(tool.route_api_path(over, "page", "true"), "probe")
+        self.assertEqual(tool.route_api_path(over, "predecessors", "true"), "genre")
+        self.assertEqual(tool.route_api_path(over, "successors", "none"), "attribution")
+        self.assertEqual(tool.route_api_path(over, "count", "false"), "projection")
+        self.assertEqual(tool.route_api_path(over, "count", "true", ANCHOR), "genre")
+        self.assertEqual(tool.route_api_path(over, "count", "false", ANCHOR), "attribution-genre")
+        self.assertEqual(tool.route_api_path(SMALL_SELECTION_MAX_SONGS, "page", "none"), "array")
+
+
+class MainTest(unittest.TestCase):
+    def _main(self, argv: list[str], *outputs: subprocess.CompletedProcess[str]) -> tuple[list[str], list[str]]:
+        stdout = io.StringIO()
+        with mock.patch.object(tool, "Vps") as vps, contextlib.redirect_stdout(stdout):
+            vps.return_value.run.side_effect = outputs
+            with contextlib.redirect_stderr(io.StringIO()):
+                tool.main(argv)
+        return stdout.getvalue().splitlines(), [call.args[0] for call in vps.return_value.run.call_args_list]
+
+    def test_list_route_output_is_unchanged(self):
+        lines, _ = self._main(
+            ["--nodes", "21379", "--paths", "array", "--parts", "none", "--runs", "1"],
+            _completed(stdout="state\nglobal\n"),
+            _completed(stdout="size\n20000\n"),
+            _completed(stdout="Execution Time: 34.0 ms\n"),
+        )
+        self.assertEqual(
+            lines,
+            [
+                "| node | songs | API path | path | part | run 1 |",
+                "| --- | ---: | --- | --- | --- | ---: |",
+                "| 21379 | 20,000 | array | array | all | 34 |",
+            ],
+        )
+
+    def test_selection_route_skips_predecessors_without_an_anchor(self):
+        args = ["--route", "selection", "--nodes", "21354", "--paths", "probe", "--parts", "none", "--runs", "1"]
+        lines, queries = self._main(
+            [*args, "--anchors", f"none,{ANCHOR}", "--statements", "predecessors", "--country", ""],
+            _completed(stdout="size\n426000\n"),
+            _completed(stdout="Execution Time: 500.0 ms\n"),
+        )
+        self.assertEqual(lines[-1], "| 21354 | >300,000 | genre | probe | predecessors | 80000000 | playable | 500 |")
+        self.assertIn("country unknown", lines[0])
+        self.assertTrue(queries[-1].startswith("SET LOCAL jit = off; EXPLAIN (ANALYZE, BUFFERS) "))
+
+    def test_selection_route_names_the_playable_api_path_without_measuring_it(self):
+        args = ["--route", "selection", "--nodes", "21354", "--paths", "probe", "--parts", "true", "--runs", "1"]
+        lines, _ = self._main(
+            [*args, "--statements", "page"],
+            _completed(stdout="size\n426000\n"),
+            _completed(stdout="size\n269\n"),
+            _completed(stdout="Execution Time: 500.0 ms\n"),
+        )
+        self.assertEqual(lines[-1], "| 21354 | >300,000 | playable | probe | page | - | playable | 500 |")
+
+    def test_list_route_refuses_the_probe(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            tool.parse_args(["--paths", "probe"])
 
 
 class ExplainMsTest(unittest.TestCase):

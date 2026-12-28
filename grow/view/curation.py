@@ -3,6 +3,7 @@ import uuid
 from datetime import UTC
 from typing import Any
 
+from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -38,7 +39,18 @@ from grow.curation.export_snapshot import curation_export_body
 from grow.curation.genre_aliases import prepare_alias_write, search_alias_targets
 from grow.curation.history import FORMER_LIST_NAMES, HISTORY_ITEM_ID_COLUMNS
 from grow.curation.labels import item_ids, resolve_item_labels, snapshot_item_ids
-from grow.curation.local_genres import find_local_genre_removal_error, stored_entry_keys
+from grow.curation.local_genres import (
+    GENERATED_OVERVIEW_PREFIX,
+    find_local_genre_removal_error,
+    stored_entry_keys,
+)
+from grow.curation.origin_places import (
+    ADDITIONS_LIST,
+    find_origin_place_errors,
+    origin_place_check,
+    report_origin_places,
+)
+from grow.curation.origin_places import LIST_NAME as ORIGINS_LIST
 from grow.curation.place_anchoring import LIST_NAME as PLACE_ANCHORINGS_LIST
 from grow.curation.place_anchoring import (
     item_resolution_payload,
@@ -47,6 +59,7 @@ from grow.curation.place_anchoring import (
 )
 from grow.curation.resolutions import apply_wikidata_resolutions
 from grow.curation.rows import (
+    FROZEN_LISTS,
     KEY_SEPARATOR,
     InvalidRow,
     ParsedRow,
@@ -55,10 +68,12 @@ from grow.curation.rows import (
     check_edit,
     find_graph_removal_error,
     find_item_rules,
+    find_manual_overview_errors,
     lock_writes,
 )
-from grow.curation.rule_set import Violation, find_stored_violations
+from grow.curation.rule_set import MERGE_LIST, Violation, find_stored_violations
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.criteria.children.genre.GenreManager import PendingGenreInUse, PendingGenreNotFound
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationExport import CurationExport
 from grow.model.curation.CurationReviewItem import CurationReviewItem
@@ -72,6 +87,7 @@ from grow.serializer.schema.common import PAGE_PARAMETERS, DetailSerializer
 from grow.serializer.schema.curation import (
     CurationEdgesPageSerializer,
     CurationEntriesPageSerializer,
+    CurationEntrySerializer,
     CurationHistoryPageSerializer,
     CurationItemsSerializer,
     CurationListSerializer,
@@ -105,11 +121,27 @@ def _serialize(entry: CurationEntry) -> dict[str, Any]:
     return {"uuid": entry.uuid, "row": entry.row, "created_on": entry.created_on, "updated_on": entry.updated_on}
 
 
+def _serialize_entries(entries: list[CurationEntry]) -> list[dict[str, Any]]:
+    """Entries with `pending_genre_creation`, resolved for all of them at once."""
+    declared = {e.key for e in entries if e.list_name == "genre_additions" and not e.values.get("is_overview")}
+    pending = declared - Genre.objects.imported_item_ids(declared)
+    return [
+        {**_serialize(e), "pending_genre_creation": e.list_name == "genre_additions" and e.key in pending}
+        for e in entries
+    ]
+
+
 def _written(list_name: str, entry: CurationEntry) -> dict[str, Any]:
-    """A write's response. A place anchoring also gets its placement, computed after the write, and refreshes the alerts."""
-    payload = _serialize(entry)
+    """A write's response. A place anchoring also gets its placement, computed after the write, and a genre origin how
+    its place was verified. Both refresh their alerts."""
+    [serialized] = _serialize_entries([entry])
+    payload = {**serialized, "place_anchor_resolution": None, "place_check": None}
+    if list_name in ORIGIN_ALERT_LISTS:
+        report_origin_places()
+    if list_name == ORIGINS_LIST:
+        return {**payload, "place_check": origin_place_check(entry.row["place_id"])}
     if list_name != PLACE_ANCHORINGS_LIST:
-        return {**payload, "place_anchor_resolution": None}
+        return payload
     loaded = load_place_graph()
     if loaded is None:
         raise RuntimeError("a place anchoring was written without a region map")
@@ -129,13 +161,46 @@ def _row(request: Request) -> dict[str, Any]:
     return row
 
 
+SYNTHETIC_RESOLUTIONS_LIST = "synthetic_overview_resolutions"
+ORIGIN_ALERT_LISTS = (ORIGINS_LIST, ADDITIONS_LIST)
+
+
 def _validate(list_name: str, row: dict[str, Any], exclude_pk: Any = None) -> ParsedRow:
     try:
-        return check_edit(_entries(), list_name, row, exclude_pk)
+        parsed = check_edit(_entries(), list_name, row, exclude_pk)
     except InvalidRow as e:
         raise ValidationError({"row": e.errors}) from e
     except RowConflict as e:
         raise ValidationError({"row": str(e)}) from e
+    _check_overview_write(list_name, parsed, exclude_pk)
+    # Kept out of `check_edit`: a Wikidata redirect must apply even if the stored place is unknown, and is then reported.
+    if errors := find_origin_place_errors(_entries(), list_name, parsed.key, exclude_pk):
+        raise ValidationError({"row": errors})
+    return parsed
+
+
+def _check_overview_write(list_name: str, parsed: ParsedRow, exclude_pk: Any) -> None:
+    """Refuses the hand-written rows about a generated overview that only grow's own alerts can justify. Kept out of
+    `check_edit`, which the Wikidata redirect resolutions also use."""
+    overview_errors = find_manual_overview_errors(_entries(), list_name, parsed)
+    if overview_errors:
+        raise ValidationError({"row": overview_errors})
+    stored = None if exclude_pk is None else _entries().get(pk=exclude_pk).row
+    if list_name == MERGE_LIST:
+        source = parsed.key.split(KEY_SEPARATOR)[0]
+        if source.startswith(GENERATED_OVERVIEW_PREFIX):
+            raise ValidationError(
+                {"row": {"source_item_id": "Merge a generated overview with the merge-overview action of its genre"}}
+            )
+    if list_name == SYNTHETIC_RESOLUTIONS_LIST and parsed.values.get("action") == "remove":
+        item_id = parsed.key
+        # The alert is gone after the run that applied the removal, so editing only the reason stays possible.
+        if stored is not None and (stored["item_id"], stored["action"]) == (item_id, "remove"):
+            return
+        if not CurationReviewItem.objects.filter(
+            reason=CurationReviewItem.Reason.SYNTHETIC_OVERVIEW_ORPHANED, item_id=item_id
+        ).exists():
+            raise ValidationError({"row": {"action": f"{item_id} has no open orphaned overview alert"}})
 
 
 def _apply_essential_songs(list_name: str, *item_ids: str | None, written_key: str | None = None) -> None:
@@ -242,7 +307,7 @@ class CurationEntriesView(CurationView):
         paginator = AppPagination()
         page = paginator.paginate_queryset(queryset.order_by(ORDERINGS[ordering], "key"), request, view=self)
         entries = list(page or [])
-        response = paginator.get_paginated_response([_serialize(e) for e in entries])
+        response = paginator.get_paginated_response(_serialize_entries(entries))
         response.data["labels"] = _labels(entries)
         return response
 
@@ -280,10 +345,11 @@ class CurationEntryView(CurationView):
         lock_writes(_entries(), projects_names=list_name == "label_overrides")
         return get_object_or_404(_entries(), list_name=list_name, uuid=uuid)
 
-    @extend_schema(operation_id="v1_curation_entries_retrieve", responses=CurationRuleSerializer)
+    @extend_schema(operation_id="v1_curation_entries_retrieve", responses=CurationEntrySerializer)
     def get(self, request: Request, list_name: str, uuid: str) -> Response:
         _check_list(list_name)
-        return Response(_serialize(get_object_or_404(_entries(), list_name=list_name, uuid=uuid)))
+        [entry] = _serialize_entries([get_object_or_404(_entries(), list_name=list_name, uuid=uuid)])
+        return Response(entry)
 
     @extend_schema(
         request=CurationRowRequestSerializer,
@@ -292,7 +358,7 @@ class CurationEntryView(CurationView):
     @transaction.atomic
     def patch(self, request: Request, list_name: str, uuid: str) -> Response:
         bound_lock_wait(_entries())
-        if list_name == GENRE_ALIAS_LIST:
+        if list_name == GENRE_ALIAS_LIST or list_name in ORIGIN_ALERT_LISTS:
             lock_writes(_entries())
         entry = self._get(list_name, uuid)
         old_item_id = entry.row.get("item_id")
@@ -315,6 +381,8 @@ class CurationEntryView(CurationView):
         if list_name == GENRE_ALIAS_LIST:
             lock_writes(_entries())
         entry = self._get(list_name, uuid)
+        if list_name in FROZEN_LISTS:
+            raise ValidationError({"row": FROZEN_LISTS[list_name]})
         item_id = entry.row.get("item_id")
         graph_error = find_graph_removal_error(_entries(), entry)
         if graph_error:
@@ -322,6 +390,8 @@ class CurationEntryView(CurationView):
         CurationEntry.objects.delete_instance(entry, actor=request.user)
         if list_name == PLACE_ANCHORINGS_LIST:
             report_place_anchors(load_place_graph())
+        if list_name in ORIGIN_ALERT_LISTS:
+            report_origin_places()
         _apply_essential_songs(list_name, item_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -368,6 +438,12 @@ class _EdgePatchSerializer(_StrictSerializer):
     reason = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
 
 
+_EDGE_REFUSED = OpenApiResponse(
+    description="The rule is refused. A classification assert under an overview cannot be created or edited: anchor "
+    "a genre in `place_anchorings`; pin a Wikidata overview in `tradition_placement_overrides` or correct the place hierarchy."
+)
+
+
 class CurationEdgesView(CurationView):
     """The curated genre edges: classification, derivation and influence decisions, asserted or prohibited."""
 
@@ -411,7 +487,14 @@ class CurationEdgesView(CurationView):
         response.data["labels"] = _edge_labels(rules)
         return response
 
-    @extend_schema(request=_EdgeSerializer, responses={status.HTTP_201_CREATED: CurationRuleSerializer, **_BUSY})
+    @extend_schema(
+        request=_EdgeSerializer,
+        responses={
+            status.HTTP_201_CREATED: CurationRuleSerializer,
+            status.HTTP_400_BAD_REQUEST: _EDGE_REFUSED,
+            **_BUSY,
+        },
+    )
     @transaction.atomic
     def post(self, request: Request) -> Response:
         bound_lock_wait(edge_rules())
@@ -422,6 +505,57 @@ class CurationEdgesView(CurationView):
         except (DjangoValidationError, InvalidRow) as e:
             raise ValidationError(_edge_errors(e)) from e
         return Response(_serialize_edge(rule), status=status.HTTP_201_CREATED)
+
+
+class _GenreCreationSerializer(_StrictSerializer):
+    name = serializers.CharField(max_length=settings.CRITERIA_NAME_LEN_MAX)
+    parent = serializers.UUIDField()
+
+
+class _DeclaredGenreSerializer(serializers.Serializer):
+    item_id = serializers.CharField()
+    name = serializers.CharField()
+    parent = serializers.UUIDField()
+
+
+class CurationGenresView(CurationView):
+    @extend_schema(
+        operation_id="v1_curation_genres_create",
+        description="Declares a genre as curation only; the next graph import creates it under the returned item id.",
+        request=_GenreCreationSerializer,
+        responses={status.HTTP_201_CREATED: _DeclaredGenreSerializer, **_BUSY},
+    )
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        bound_lock_wait(_entries())
+        serializer = _GenreCreationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        name, parent = serializer.validated_data["name"], serializer.validated_data["parent"]
+        item_id = Genre.objects.declare_genre(name, parent, request.user)
+        return Response({"item_id": item_id, "name": name, "parent": parent}, status=status.HTTP_201_CREATED)
+
+
+class CurationGenreView(CurationView):
+    @extend_schema(
+        operation_id="v1_curation_genres_cancel",
+        description="Cancels a genre declaration no import has created yet.",
+        responses={
+            **_DELETED,
+            status.HTTP_404_NOT_FOUND: OpenApiResponse(description="No pending genre creation has this id."),
+            status.HTTP_409_CONFLICT: object_schema({"detail": {"type": "string"}}),
+            **_BUSY,
+        },
+    )
+    @transaction.atomic
+    def delete(self, request: Request, item_id: str) -> Response:
+        bound_lock_wait(_entries())
+        try:
+            Genre.objects.cancel_declared_genre(item_id, request.user)
+        except PendingGenreNotFound as e:
+            raise Http404("No pending genre creation has this id") from e
+        except PendingGenreInUse as e:
+            return Response({"detail": str(e)}, status=status.HTTP_409_CONFLICT)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def _check_local_placement_kept(rule: GenreEdgeRule) -> None:
@@ -446,7 +580,14 @@ class CurationEdgeView(CurationView):
     def get(self, request: Request, uuid: str) -> Response:
         return Response(_serialize_edge(get_object_or_404(edge_rules(), uuid=uuid)))
 
-    @extend_schema(request=_EdgePatchSerializer, responses={status.HTTP_200_OK: CurationRuleSerializer, **_BUSY})
+    @extend_schema(
+        request=_EdgePatchSerializer,
+        responses={
+            status.HTTP_200_OK: CurationRuleSerializer,
+            status.HTTP_400_BAD_REQUEST: _EDGE_REFUSED,
+            **_BUSY,
+        },
+    )
     @transaction.atomic
     def patch(self, request: Request, uuid: str) -> Response:
         rule = self._get(uuid)
@@ -480,7 +621,10 @@ class CurationRulesView(CurationView):
         edges = list(find_edge_rules(item_id).order_by("item_id", "relation", "target_item_id"))
         return Response(
             {
-                "results": [{"list_name": e.list_name, **_serialize(e)} for e in entries],
+                "results": [
+                    {"list_name": e.list_name, **payload}
+                    for e, payload in zip(entries, _serialize_entries(entries), strict=True)
+                ],
                 "edges": [_serialize_edge(r) for r in edges],
                 "labels": {**_labels(entries), **_edge_labels(edges)},
             }
@@ -674,6 +818,7 @@ class _ReviewItemSerializer(_CurationItemSerializer):
                 *CurationReviewItem.SYNTHETIC_OVERVIEW_REASONS,
                 *CurationReviewItem.GENRE_ALIAS_REASONS,
                 *CurationReviewItem.GRAPH_REASONS,
+                *CurationReviewItem.ORIGIN_PLACE_REASONS,
             )
         ]
         + [(REDIRECT_SELF_EDGE_REASON, "Redirect Self Edge")]

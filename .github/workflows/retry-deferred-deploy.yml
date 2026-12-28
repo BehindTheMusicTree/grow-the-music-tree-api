@@ -1,11 +1,18 @@
 name: Retry deferred deploy
 
 # Re-dispatches build-and-deploy for a branch whose deploy was deferred by the pipeline lock
-# (scripts/deploy-migrate.py). The script itself decides; see its docstring for the rules.
+# (scripts/deploy-migrate.py). A deferred run starts this workflow itself, so the chain waits for the lock inside
+# each deploy; the cron is only a fallback, as GitHub delivers few scheduled runs. The script itself decides; see
+# its docstring for the rules.
 on:
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Set by a deferred build-and-deploy run; its id, waited for before deciding
+        type: string
+        default: ""
 
 permissions:
   actions: write
@@ -14,6 +21,9 @@ permissions:
 concurrency:
   group: retry-deferred-deploy
   cancel-in-progress: false
+  # By default GitHub keeps one pending run: a deferral of main would replace the one of develop, which nothing
+  # else would then wait for.
+  queue: max
 
 jobs:
   retry:
@@ -32,4 +42,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
         run: python3 scripts/retry_deferred_deploy.py
+
+      - name: Alert when the retry chain stops
+        if: ${{ failure() }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL_STATUS_ALERTS }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -n --arg url "$RUN_URL" \
+            '{embeds: [{title: "Deferred deploy retry failed", url: $url, color: 15158332,
+            description: "A deferred deploy may not retry: check Build and deploy and dispatch it by hand."}]}' \
+            | curl -sf -o /dev/null -X POST -H "Content-Type: application/json" --data @- "$DISCORD_WEBHOOK_URL"

@@ -30,21 +30,30 @@ def wire_validator(document, fragment):
 
 
 # Embedded Gold contracts (embed_wire_contracts): their optionality belongs to the pipeline contract.
-EMBEDDED_CONTRACT_PREFIXES = ("GenreGraph_", "LegacyGenreGraph_", "RegionMap_", "RegionMapGraph_", "LegacyRegionMap")
+EMBEDDED_CONTRACT_PREFIXES = (
+    "GenreGraph_",
+    "LegacyGenreGraph_",
+    "RegionMap_",
+    "RegionMapGraph_",
+    "LegacyRegionMap",
+    "ReferenceChangeset_",
+    "ReferenceEdition_",
+)
 
 # Response properties that are really omitted from some responses, by component: dict-built responses whose keys
 # depend on the data. Every other readable property is always emitted, hence required.
 CONDITIONAL_RESPONSE_FIELDS: dict[str, frozenset[str]] = {
     "CatalogueImportRunStatus": frozenset({"error", "progress", "result"}),
     "CatalogueMergeResult": frozenset({"stepTimings"}),
+    "CurationColumnSpec": frozenset({"choices"}),
     "GenreCountsByScope": frozenset({"global", "regional"}),
     "GenreGraphImportRunStatus": frozenset({"error", "progress", "result"}),
-    "GenrePlaylistTreeRow": frozenset({"viewsCount"}),
     "HealthCheckEntry": frozenset({"message", "vendor"}),
     "ImportSqlActivity": frozenset({"blockerCount", "queryAgeSeconds", "sessionPresent", "state", "waitEventType"}),
     "PipelineRun": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
     "PipelineRunHistory": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
     "PipelineRunLatest": frozenset({"manifestSha256", "songsSnapshotSha256", "sourceRunUuid"}),
+    "ReferenceError": frozenset({"conflicts", "message", "problems"}),
     "RegionMapImportRunStatus": frozenset({"error", "progress", "result"}),
 }
 
@@ -86,6 +95,10 @@ def optional_response_properties(document: dict) -> dict[str, frozenset[str]]:
     return {name: frozenset(props) for name, props in gaps.items() if not is_embedded_contract(name)}
 
 
+# Served but hidden from the schema until clients drop it (#885): the strict check accepts it as an optional key. Step C removes the field and this entry.
+UNDECLARED_RESPONSE_FIELDS: dict[str, frozenset[str]] = {"GenreSimple": frozenset({"hasNameConflict"})}
+
+
 @cache
 def strict_schema():
     # Every object schema that lists properties rejects undeclared keys. All allOf in the document wrap a single
@@ -105,7 +118,10 @@ def strict_schema():
     forbid_extra(document)
     for name, component in document["components"]["schemas"].items():
         if "properties" in component and not is_embedded_contract(name):
-            optional = CONDITIONAL_RESPONSE_FIELDS.get(name, frozenset())
+            hidden = UNDECLARED_RESPONSE_FIELDS.get(name, frozenset())
+            for field in hidden:
+                component["properties"][field] = {}
+            optional = CONDITIONAL_RESPONSE_FIELDS.get(name, frozenset()) | hidden
             component["required"] = [prop for prop in component["properties"] if prop not in optional]
     return document
 

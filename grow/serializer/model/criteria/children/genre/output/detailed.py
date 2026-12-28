@@ -1,16 +1,21 @@
 from functools import cached_property
 
-from drf_spectacular.utils import extend_schema_field
+from django.contrib.postgres.expressions import ArraySubquery
+from django.db.models import OuterRef
+from django.db.models.functions import JSONObject
+from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
 from rest_framework import serializers
 
 from grow.genre_graph.lineage import genre_children, genre_lineage
-from grow.genre_music.summary import genre_playlist_summaries
+from grow.genre_graph.models import GenreLocation, GenreRegion
+from grow.genre_graph.parents import ClassificationLinks
+from grow.genre_music.summary import LOADED_CONTEXT_KEY, context_links, summaries_and_links
 from grow.model.criteria.Fields import Fields as ModelFields
 from grow.serializer.model.criteria.output.ascendant import CriteriaAscendantSerializer
 from grow.serializer.model.criteria.output.detailed import CriteriaDetailedSerializer
 from grow.serializer.model.criteria.output.relative import GenreRelativeSerializer, is_overview
-from grow.serializer.model.playlist.children.criteria.output.minimum import CriteriaPlaylistMinimumSerializer
-from grow.serializer.schema.genre import GenreCataloguePlaylistSerializer, GenreTreeCatalogueSerializer
+from grow.serializer.model.criteria.output.simple import GraphClassificationMixin
+from grow.serializer.schema.genre_counts import GenreTreeCatalogueSerializer
 
 
 class GenreAncestorEdgeSerializer(serializers.Serializer):
@@ -18,7 +23,20 @@ class GenreAncestorEdgeSerializer(serializers.Serializer):
     child_uuid = serializers.UUIDField()
 
 
-class GenreDetailedSerializer(CriteriaDetailedSerializer):
+class GenreLocationSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=GenreLocation.KINDS)
+    place_id = serializers.CharField(help_text="Place identifier; it may be absent from the region map.")
+    sources = serializers.ListField(child=serializers.CharField())
+
+
+class GenreRegionSerializer(serializers.Serializer):
+    uuid = serializers.UUIDField()
+    name = serializers.CharField()
+    is_inherited = serializers.BooleanField(help_text="False when the genre has its own membership of the region.")
+
+
+@extend_schema_serializer(deprecate_fields=["parent", "root"])
+class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializer):
     """`children` and `ascendants` follow every classification parent of the published genre graph, not only the
     display `parent`: a regional overview lists the subgenres whose display parent is elsewhere."""
 
@@ -29,14 +47,28 @@ class GenreDetailedSerializer(CriteriaDetailedSerializer):
     parent = GenreRelativeSerializer(allow_null=True, read_only=True)
     children = serializers.SerializerMethodField()
     is_overview = serializers.SerializerMethodField()
+    locations = serializers.SerializerMethodField(
+        help_text="The genre's own geographic facts in the last published graph, sorted by (kind, placeId). "
+        "Never those of a parent."
+    )
+    regions = serializers.SerializerMethodField(
+        help_text="Regions the genre belongs to in the last published graph, its own or else inherited from its "
+        "parents, sorted by (name, uuid). Empty for a global genre or a region overview."
+    )
     catalogue = serializers.SerializerMethodField()
-    criteria_playlist = serializers.SerializerMethodField()
     tracks_count = serializers.SerializerMethodField()
 
     @cached_property
     def summary(self):
-        playlist_id = self.instance.criteria_playlist.pk
-        return genre_playlist_summaries({playlist_id})[playlist_id]
+        # The classification of the genre comes with its summary, in one statement.
+        summaries, links, genres = summaries_and_links({self.instance.pk})
+        context_links(self.context).update(links)
+        self.context.setdefault(LOADED_CONTEXT_KEY, set()).update(genres)
+        return summaries[self.instance.pk]
+
+    def _links(self, instance) -> ClassificationLinks:
+        _ = self.summary
+        return context_links(self.context)
 
     @cached_property
     def lineage(self):
@@ -44,10 +76,20 @@ class GenreDetailedSerializer(CriteriaDetailedSerializer):
 
     @classmethod
     def setup_queryset(cls, queryset, prefix=""):
+        locations = GenreLocation.objects.filter(genre=OuterRef("pk")).order_by("kind", "place_id")
+        regions = GenreRegion.objects.filter(genre=OuterRef("pk")).order_by("region___name", "region_id")
         return (
             super()
             .setup_queryset(queryset, prefix)
             .select_related(f"{prefix}graph_node", f"{prefix}{ModelFields.PARENT}__graph_node")
+            .annotate(
+                location_rows=ArraySubquery(
+                    locations.values(json=JSONObject(kind="kind", place_id="place_id", sources="sources"))
+                ),
+                region_rows=ArraySubquery(
+                    regions.values(json=JSONObject(uuid="region_id", name="region___name", is_inherited="is_inherited"))
+                ),
+            )
         )
 
     @classmethod
@@ -73,6 +115,14 @@ class GenreDetailedSerializer(CriteriaDetailedSerializer):
         children = genre_children(instance.pk, using=instance._state.db or "default").select_related("graph_node")
         return GenreRelativeSerializer(children, many=True, context=self.context).data
 
+    @extend_schema_field(GenreLocationSerializer(many=True))
+    def get_locations(self, instance):
+        return instance.location_rows
+
+    @extend_schema_field(GenreRegionSerializer(many=True))
+    def get_regions(self, instance):
+        return instance.region_rows
+
     @extend_schema_field(GenreTreeCatalogueSerializer)
     def get_catalogue(self, instance):
         return self.summary["catalogue"]
@@ -82,14 +132,14 @@ class GenreDetailedSerializer(CriteriaDetailedSerializer):
         scopes = self.summary["catalogue"]["genre_and_subgenres_tracks_count"]
         return scopes.get("global", scopes["all"])
 
-    @extend_schema_field(GenreCataloguePlaylistSerializer)
-    def get_criteria_playlist(self, instance):
-        identity = CriteriaPlaylistMinimumSerializer(instance.criteria_playlist, context=self.context).data
-        return {
-            **identity,
-            "genre_only_tracks_count": self.summary["genre_only_tracks_count"],
-            "genre_and_subgenres_tracks_count": self.summary["genre_and_subgenres_tracks_count"],
-        }
-
     class Meta(CriteriaDetailedSerializer.Meta):
-        fields = [*CriteriaDetailedSerializer.Meta.fields, "is_overview", "ancestor_edges", "catalogue"]
+        fields = [
+            *CriteriaDetailedSerializer.Meta.fields,
+            "classification_parents",
+            "classification_root",
+            "is_overview",
+            "ancestor_edges",
+            "locations",
+            "regions",
+            "catalogue",
+        ]

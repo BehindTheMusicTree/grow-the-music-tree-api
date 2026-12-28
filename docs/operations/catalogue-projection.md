@@ -1,16 +1,12 @@
 # Catalogue projection
 
 The source is the canonical Song/Track join, including unplayable and genreless songs.
-`grow_genre_catalogue_count` stores sparse exact-genre buckets, independently of
-playlist membership. Missing zero buckets are intentional; missing required genre
-playlists and the tree-version singleton are configuration errors.
+`grow_genre_catalogue_count` stores sparse exact-genre buckets. Missing zero buckets
+are intentional; a missing tree-version singleton is a configuration error.
 
 ## Readers and writers
 
-Detail summaries and the genre playlist tree read this projection. Migration
-`0138` removes the obsolete `CriteriaPlaylist.direct_songs_count` column and its
-application maintenance. Deploy the matching application with the migration;
-older application versions require reversing `0138`, which rebuilds their counts.
+Genre list and detail summaries, and the size estimate of a genre song selection, read this projection.
 
 | Mutation | Projection owner |
 | --- | --- |
@@ -38,7 +34,7 @@ configuration. This compares actual canonical Song rows with catalogue buckets. 
 
 `--repair` explicitly rebuilds the projection atomically, removes orphan catalogue
 buckets, and independently rechecks before committing. Output retains pre-repair
-findings. Invalid playlist configuration is rejected instead of manufactured.
+findings.
 
 Verification and repair require PostgreSQL READ COMMITTED isolation and acquire
 the existing transaction advisory source gate before the tree-version row. Long

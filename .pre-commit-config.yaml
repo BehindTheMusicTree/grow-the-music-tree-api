@@ -11,7 +11,9 @@ repos:
       # Its bytes are frozen by sha256 in the genre kit's R19 inventory test: keep it as vendored.
       - id: end-of-file-fixer
         exclude: ^packages/genre-kit/tests/fixtures/genre_graph/observed-additional-children\.json$
+      # The function bodies keep the bytes that databases migrated by the replaced chain already store.
       - id: trailing-whitespace
+        exclude: ^grow/migrations/_baseline_triggers\.sql$
 
   # Tool versions come from uv.lock; `python -m` never falls back to a globally installed binary.
   - repo: local

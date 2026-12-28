@@ -7,9 +7,5 @@ import * as z from 'zod';
  */
 export const zRegionMapGraphParent = z.object({
     id: z.string().min(1),
-    relation: z.enum([
-        'political',
-        'cultural',
-        'point'
-    ])
+    relation: z.enum(['political', 'cultural'])
 });
