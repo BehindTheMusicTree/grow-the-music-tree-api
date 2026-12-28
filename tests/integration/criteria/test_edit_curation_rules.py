@@ -213,6 +213,18 @@ class TestCase(GenreTestCase):
         assert self._additions() == {"LOCAL:outer": "Outer"}
         assert self._local_edges() == [("LOCAL:outer", "Q888001"), ("Q888002", "LOCAL:outer")]
 
+    def test_delete_local_genre_then_essential_songs_rules_dropped(self):
+        local = self._local_genre("Local genre", self.rock)
+        song = self.model_fixture_factory.create_song(
+            "Song", None, musicbrainz_recording_id="11111111-1111-4111-8111-111111111111"
+        )
+        Genre.objects.update_instance(local, actor=self.admin, essential_songs=[song])
+        assert CurationEntry.objects.filter(list_name="essential_songs", key__startswith=local.wikidata_id).exists()
+
+        Genre.objects.delete_instance(Genre.objects.get(pk=local.pk), actor=self.admin)
+
+        assert not CurationEntry.objects.filter(list_name="essential_songs").exists()
+
     def test_delete_chained_local_genres_then_child_spliced_to_nearest_surviving_ancestor(self):
         outer, inner = self._outer_inner_punk()
 

@@ -1880,6 +1880,98 @@ def test_overview_replacement_hands_essential_songs_to_a_target_the_graph_binds(
     assert _materialized_essential_songs(SOURCE) == []
 
 
+def _set_essential_songs_as_admin(identity, mbids):
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    factory = ModelFixtureFactory(None)
+    songs = [factory.create_song(f"Song {mbid}", None, musicbrainz_recording_id=mbid) for mbid in mbids]
+    Genre.objects.update_instance(Genre.objects.get(genre_graph_id=identity), actor=actor, essential_songs=songs)
+
+
+def test_overview_replacement_keeps_the_essential_songs_an_admin_set(payload):
+    mbids = ("00000000-0000-4000-8000-00000000000c", "00000000-0000-4000-8000-00000000000a")
+    case = _replacement_case(payload, lambda: _set_essential_songs_as_admin(SOURCE, mbids))
+
+    _replace(case)
+
+    assert _materialized_essential_songs(TARGET) == [(mbids[0], 1), (mbids[1], 2)]
+    assert _materialized_essential_songs(SOURCE) == []
+
+
+@pytest.mark.parametrize(
+    "action, changed, unlinked",
+    [("replace", False, False), ("remove", False, False), ("replace", True, False), ("replace", False, True)],
+)
+def test_curated_overview_retirement_only_moves_essential_songs_for_unchanged_replacement(
+    payload, action, changed, unlinked
+):
+    a, b, c = (f"00000000-0000-4000-8000-00000000000{suffix}" for suffix in "abc")
+    list_name = "synthetic_overview_resolutions"
+
+    def before():
+        actor = User.objects.create_user(username="curator")
+        UserProfile.objects.create(user=actor, pseudo="curator")
+        factory = ModelFixtureFactory(None)
+        songs = {mbid: factory.create_song(f"Song {mbid}", None, musicbrainz_recording_id=mbid) for mbid in (a, b, c)}
+        for identity, mbids in ((SOURCE, (a, c)), (TARGET, (b,))):
+            Genre.objects.update_instance(
+                Genre.objects.get(genre_graph_id=identity), actor=actor, essential_songs=[songs[mbid] for mbid in mbids]
+            )
+        if unlinked:
+            CurationEntry.objects.filter(list_name="essential_songs", key__startswith=f"{SOURCE}\t").delete()
+        CurationEntry.objects.bulk_create(
+            [
+                CurationEntry(
+                    list_name=list_name,
+                    key=SOURCE,
+                    values={"action": action, "replacement_item_id": TARGET if action == "replace" else ""},
+                    reason="Legacy resolution",
+                )
+            ]
+        )
+
+    case = _replacement_case(payload, before)
+    if changed:
+        CurationEntry.objects.filter(list_name=list_name, key=SOURCE).update(reason="Edited after export")
+    _replace(
+        case,
+        {
+            "target": TARGET,
+            "provenance": {
+                "decisionId": f"{list_name}:{SOURCE}:fixture",
+                "source": list_name,
+                "rationale": "Legacy resolution",
+            },
+        },
+    )
+
+    moved = action == "replace" and not changed and not unlinked
+    expected_target = [(b, 1), (a, 2), (c, 3)] if moved else [(b, 1)]
+    assert _materialized_essential_songs(TARGET) == expected_target
+    if moved:
+        assert _materialized_essential_songs(SOURCE) == []
+    entries = CurationEntry.objects.filter(list_name="essential_songs")
+    assert {entry.key: int(entry.values["position"]) for entry in entries} == {
+        **{f"{TARGET}\t{mbid}": position for mbid, position in expected_target},
+        **({} if moved or unlinked else {f"{SOURCE}\t{a}": 1, f"{SOURCE}\t{c}": 2}),
+    }
+    if unlinked:
+        assert _materialized_essential_songs(SOURCE) == [(a, 1), (c, 2)]
+
+
+def test_admin_essential_songs_on_an_imported_wikidata_genre_write_their_rules(payload):
+    import_graph(_with_overview_pair(payload, SOURCE, True, TARGET, True))
+    mbids = ("00000000-0000-4000-8000-00000000000c", "00000000-0000-4000-8000-00000000000a")
+
+    _set_essential_songs_as_admin(TARGET, mbids)
+
+    entries = CurationEntry.objects.filter(list_name="essential_songs", key__startswith=f"{TARGET}\t")
+    assert {entry.key: int(entry.values["position"]) for entry in entries} == {
+        f"{TARGET}\t{mbids[0]}": 1,
+        f"{TARGET}\t{mbids[1]}": 2,
+    }
+
+
 def test_transferred_essential_songs_stay_editable_and_deletable_through_the_curation_api(payload):
     # The transferred entries are keyed by the target's QID, which the graph binds without a Wikidata id: the
     # curation API must still apply their edits and deletions to the target genre.
