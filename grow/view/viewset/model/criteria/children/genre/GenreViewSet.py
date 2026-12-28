@@ -26,12 +26,10 @@ from grow.bulk_import.BulkImportRun import GENRE_GRAPH_KIND, BulkImportRun
 from grow.bulk_import.lifecycle import accept_attempt
 from grow.genre_graph.bulk_import.merge import merge_reference_graph_import_run
 from grow.genre_graph.selection import require_reference_graph
-from grow.genre_graph.service import reference_dataset
 from grow.genre_graph.snapshot import graph_snapshot
 from grow.genre_graph.song_selection import (
     exact_song_counts,
     genre_selection_nodes,
-    genre_tree,
     grouped_rollup,
     parse_genre,
     select_genre_songs,
@@ -79,6 +77,7 @@ from grow.serializer.schema.genre_selection import (
     SelectionScopeQuery,
     SelectionTreeSerializer,
 )
+from grow.view.genre_tree import genre_tree_response
 from grow.view.grouped_selection_counts_renderer import GroupedSelectionCountsRenderer
 from grow.view.permission.IsAdmin import IsAdmin
 from grow.view.permission.IsPipelineOrAdmin import IsPipelineOrAdmin
@@ -145,11 +144,9 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
     # Replaces the kit's parent-only tree, which CriteriaViewSet still answers with 405 for tags.
     @extend_schema(responses=SelectionTreeSerializer, filters=False)
     @action(detail=False, methods=["get"], url_path="tree", pagination_class=None)
-    @graph_snapshot
     def tree(self, request):
         """Published genre tree: one node per genre UUID, with its display parent, and every parent edge."""
-        require_reference_graph()
-        return Response(genre_tree(reference_dataset().revision))
+        return genre_tree_response(request, self.get_renderer_context())
 
     @extend_schema(
         parameters=[SelectionScopeQuery],

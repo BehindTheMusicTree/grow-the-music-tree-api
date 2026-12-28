@@ -446,6 +446,31 @@ def test_search_median_latency_within_slo(route, query, perf_record):
     assert_within_slo(p50, SEARCH_SLO_MS[(route, query)])
 
 
+# The "genre selection tree" scenario measures cache hits: the miss and the 304 are recorded beside it, no SLO yet.
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("scenario", ["uncached", "not modified"])
+def test_genre_tree_median_latency_recorded(scenario, perf_record):
+    client = AppApiClient()
+    path = reverse("genre-tree")
+    headers = {}
+    if scenario == "not modified":
+        headers = {"HTTP_IF_NONE_MATCH": client.get(path)["ETag"]}
+    expected = status.HTTP_304_NOT_MODIFIED if headers else status.HTTP_200_OK
+
+    timings = []
+    for _ in range(WARMUPS + RUNS):
+        if scenario == "uncached":
+            cache.clear()
+        start = time.perf_counter()
+        response = client.get(path, **headers)
+        timings.append((time.perf_counter() - start) * 1000)
+        assert response.status_code == expected, response.content[:500]
+
+    p50 = statistics.median(timings[WARMUPS:])
+    print(f"\ngenre selection tree ({scenario})".ljust(39) + f"p50={p50:8.1f}ms")
+    perf_record(f"genre selection tree ({scenario})", timings[WARMUPS:], slo_ms=None)
+
+
 # Five stable CI self-comparisons; 3x the slowest pooled side median, rounded up.
 REGION_SLO_MS = {
     "region-map-genres (identity, cold)": 280,

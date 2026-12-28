@@ -14,7 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
-- The `places` reference domain: a `place_reference` document (`the-music-tree-grow-contracts`) describes the places, their dated parents, partitions and outline recipes; the reference refuses any batch that breaks one of its rules, and refuses to retire a place a genre still cites. Places stay owned by the pipeline until a seed takes them over (#808).
+- The version 2 region map import accepts and serves the historical tileset (`historicalTileset`, `historicalAttribution`) and, per region, the years with a historical outline (`outlinePeriods`, `[start, end)`) (#665).
+- `seed_region_reference <path|-> [--dry-run]` publishes the places of a pipeline `place_reference` document as a region edition, only the differences from the current one, and writes nothing when refused or on a dry run; `scripts/compare_place_seeds.py` lists the differences between two seeds (BehindTheMusicTree/grow-the-music-tree-api#808). Publishing a change of places only re-checks the shape of the changed ones.
+- The `places` reference domain: a `place_reference` document (`the-music-tree-grow-contracts`) describes the places, their dated parents, partitions and outline recipes; the reference refuses any batch that breaks one of its rules, and refuses to retire a place a genre still cites. Places stay owned by the pipeline until a seed takes them over (#808). A `root` place (no administrative parent) may sit in a cultural or macro region (#808).
 - `/v1/reference/changesets/` (curators and admins) creates, edits, previews, publishes, reverts, abandons and exports changesets of the reference, and `/v1/reference/editions/{regions|genres}/` (pipeline key, curators and admins) lists and exports the published editions with their licences. The `changeset` and `reference_edition` contracts are published in `the-music-tree-grow-contracts`. There is no edition to read until one is published. Requires `GROW_ENVIRONMENT` (`local`, `staging` or `production`); migration `0237` (#1027).
 - `POST /v1/curation/source-differences/` (pipeline key or admin) stores the differences between the sources and the place registry, each report replacing the previous one, and `GET` lists them for admins, filtered by field and source, with the date of the last report (BehindTheMusicTree/the-music-tree-pipelines#970). The `source_differences` contract is published in `the-music-tree-grow-contracts`.
 - Reference engine `grow/reference/`: a changeset publishes the complete, immutable region and genre editions in one transaction, with per-object conflict detection, revert, and a per-domain owner (`pipeline` or `grow`); tables of migration `0235`, protected by triggers. No public behavior changes (#1026).
@@ -74,6 +76,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Improved
 
+- `GET genres/tree/` is served from a cache keyed by the genre tree version token: a cache hit and a matching `If-None-Match` (304) no longer build or render the tree. The response body is unchanged; it gains `Cache-Control: no-cache`, and its `ETag` format changes, so each client downloads the tree once more. Covered by tests of hits, 304s, invalidation and snapshot consistency (#1056).
 - `GET genres/tree/` and a cold `GET regions/map/genres/` lexicon sum genre views once per request instead of once per genre; responses are unchanged, covered by tests (#1050).
 - Tests pin that the region map version 2 contract accepts macro and cultural regions with or without years, rejects a year that is not an integer, and that an import keeps a dated cultural region (#679).
 - `GET library/songs/selection/` reads each song's genre from `membership_genre` instead of prefetching its attributions, so a page reads fewer database pages on a first read. Responses are unchanged, covered by a test (#1034).
@@ -144,6 +147,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- The source distributions of the workspace packages (`the-music-tree-grow-contracts` included) use the pax tar format that PyPI will require: their build backend moves to `uv_build` 0.14.
 - The Grow migrations are squashed into a two-migration baseline with the same schema and seeded data, so a new installation migrates much faster (#1010). `migrate` refuses a database that applied only part of the earlier chain: finish it with the previous version first (README "Prod data locally"). The tests of the replaced data transitions are removed.
 - Guidance and shared-kit metadata now name grow as the only consumer of the kits.
 - The scene-split rule comes from `the-music-tree-genre-graph` 0.18.0 instead of a copy in genre-kit (genre-kit pins `~=0.18.0`). Graph imports and restores refuse a scene split missing one of its scenes, and a graph merge keeps the target's scene (or takes the source's when it has none), refusing two different scenes. Curation error messages are unchanged (#1004).

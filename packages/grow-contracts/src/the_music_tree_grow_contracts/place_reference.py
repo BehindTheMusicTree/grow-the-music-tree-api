@@ -22,6 +22,8 @@ OUTLINE_REASONS = frozenset(
 TRACKED_OUTLINE_REASONS = frozenset({"children_not_found", "partition_unproven"})
 PARTITION_PROOFS = frozenset({"definition", "pending"})
 RECIPE_USAGES = frozenset({"containment", "display"})
+# `root` means reviewed as having no administrative parent, so these parents do not contradict it.
+ROOT_PARENT_KINDS = frozenset({"cultural_region", "macro_region"})
 
 # The credits of the sources behind the facts, not behind the outlines.
 PLACE_REFERENCE_CREDITS: tuple[dict[str, str | None], ...] = (
@@ -413,8 +415,9 @@ def _link_problems(places: Mapping[str, Mapping], active: Mapping[str, Mapping])
         for parent in sorted(never):
             yield PlaceProblem("parent_without_overlap", place_id, {"parent": parent})
 
-        if place["root"] and parents:
-            yield PlaceProblem("root_with_parent", place_id, {"parents": sorted(parents)})
+        administrative = sorted(p for p in parents if parent_kinds.get(p) not in ROOT_PARENT_KINDS)
+        if place["root"] and administrative:
+            yield PlaceProblem("root_with_parent", place_id, {"parents": administrative})
         for decision in place["rejectedParents"]:
             if decision["placeId"] in parents:
                 yield PlaceProblem("rejected_parent", place_id, {"parent": decision["placeId"]})
@@ -461,16 +464,19 @@ def _ordered(problems: Iterable[PlaceProblem]) -> list[PlaceProblem]:
     return sorted(problems, key=lambda p: (p.place_id, p.code, json.dumps(p.details, sort_keys=True)))
 
 
-def place_problems(places: Mapping[str, Any], retired: Collection[str] = ()) -> list[PlaceProblem]:
+def place_problems(
+    places: Mapping[str, Any], retired: Collection[str] = (), *, shape_checked: Collection[str] = ()
+) -> list[PlaceProblem]:
     """Every problem of a complete set of places, by `(place_id, code)`.
 
     A `retired` place only has its shape checked. A place of invalid shape returns only the `invalid_place` problems,
-    since the other rules read the shape.
+    since the other rules read the shape. The shape of the `shape_checked` places is trusted: it depends on the place
+    alone, so a caller may skip it for values it already validated.
     """
     invalid = [
         PlaceProblem("invalid_place", place_id, {"field": field})
         for place_id, place in places.items()
-        if (field := _shape_error(place_id, place)) is not None
+        if place_id not in shape_checked and (field := _shape_error(place_id, place)) is not None
     ]
     if invalid:
         return _ordered(invalid)

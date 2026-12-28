@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 
 from grow.authentication.ApiKeyAuthentication import CURATION_BOT_USERNAME
 from grow.model.user.UserProfile import UserProfile
+from grow.reference.models import ReferenceOwnership, ReferenceState
 from tests.integration.reference import fakes
 
 
@@ -27,3 +28,10 @@ def curation_bot(db):
     bot, _ = get_user_model().objects.get_or_create(username=CURATION_BOT_USERNAME)
     UserProfile.objects.get_or_create(user=bot, defaults={"pseudo": CURATION_BOT_USERNAME})
     return bot
+
+
+@pytest.fixture
+def importer(db):
+    """`places` owned by the pipeline."""
+    ReferenceOwnership.objects.update_or_create(domain="places", defaults={"owner": ReferenceOwnership.Owner.PIPELINE})
+    ReferenceState.objects.get_or_create(pk=1)

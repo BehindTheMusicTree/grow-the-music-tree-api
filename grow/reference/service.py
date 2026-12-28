@@ -114,6 +114,17 @@ def _current(state: ReferenceState) -> Reference:
     )
 
 
+def _validated(before: Reference, state: ReferenceState) -> Reference:
+    """The sides of `before` published under the current rules, `None` for the others."""
+    kept = {}
+    for kind, edition, loaded in (
+        (EditionKind.REGION, state.current_region, before.region),
+        (EditionKind.GENRE, state.current_genre, before.genre),
+    ):
+        kept[kind] = loaded if edition and edition.rules_version == domains.RULES_VERSIONS.get(kind) else None
+    return Reference(region=kept[EditionKind.REGION], genre=kept[EditionKind.GENRE])
+
+
 def _value(reference: Reference, object_type: str, object_id: str) -> dict | None:
     edition = reference.region if _domain_of(object_type).kind is EditionKind.REGION else reference.genre
     return (edition or {}).get(object_type, {}).get(object_id)
@@ -295,9 +306,10 @@ def _prepare(changeset: Changeset, state: ReferenceState) -> _Prepared:
             region=_apply(before.region, by_kind[EditionKind.REGION]) if EditionKind.REGION in kinds else before.region,
             genre=_apply(before.genre, by_kind[EditionKind.GENRE]) if EditionKind.GENRE in kinds else before.genre,
         )
+        validated = _validated(before, state)
         for domain in domains.DOMAINS:
             if domain.kind in kinds:
-                problems.extend(domain.validate(after))
+                problems.extend(domain.validate(after, validated))
         for domain in touched_domains:
             problems.extend(domain.check_stored(before, after, touched))
 

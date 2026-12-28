@@ -63,6 +63,7 @@ def region_map_graph_errors(graph: dict[str, Any]) -> list[str]:
             continue
         nodes[region_id] = region
     _check_homes_and_overviews(graph, nodes, report)
+    _check_historical(graph, report)
     for region in graph["regions"]:
         _check_drawing(region, report)
         _check_lineage(region, nodes, report)
@@ -87,6 +88,36 @@ def _check_homes_and_overviews(graph: dict[str, Any], nodes: dict[str, dict[str,
             report(
                 region["id"], "overviewItemId", f"overviewItemId {overview!r} must be one of its non-tradition genres"
             )
+
+
+def _check_historical(graph: dict[str, Any], report: Report) -> None:
+    """The historical tileset comes with its credit, and outline periods need the tileset."""
+    has_tileset = "historicalTileset" in graph
+    if has_tileset != ("historicalAttribution" in graph):
+        report("", "historicalTileset", "historicalTileset and historicalAttribution must be given together")
+    for region in graph["regions"]:
+        if "outlinePeriods" in region:
+            if not has_tileset:
+                report(region["id"], "outlinePeriods", "needs historicalTileset")
+            _check_outline_periods(region, report)
+
+
+def _check_outline_periods(region: dict[str, Any], report: Report) -> None:
+    """Each outline period is a non-empty `[start, end)` range within the region's lifespan, after the previous one."""
+    region_id = region["id"]
+    first = -inf if region["startYear"] is None else region["startYear"]
+    last = inf if region["endYear"] is None else region["endYear"]
+    previous: tuple[int, int] | None = None
+    for start, end in region["outlinePeriods"]:
+        period = f"[{start}, {end})"
+        if start >= end:
+            report(region_id, "outlinePeriods", f"{period} is empty or reversed")
+            continue
+        if previous is not None and start < previous[1]:
+            report(region_id, "outlinePeriods", f"{period} starts before [{previous[0]}, {previous[1]}) ends")
+        if start < first or end > last:
+            report(region_id, "outlinePeriods", f"{period} is outside the region's [{_year(first)}, {_year(last)})")
+        previous = (start, end)
 
 
 def _check_drawing(region: dict[str, Any], report: Report) -> None:
