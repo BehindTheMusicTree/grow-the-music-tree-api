@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('grow', '0240_guard_genre_view_weight_token'),
+        ('grow', '0241_drop_genre_not_in_graph_reason'),
     ]
 
     operations = [

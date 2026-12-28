@@ -42,10 +42,10 @@ def test_without_dataset_no_song_has_an_effective_genre():
 def test_with_dataset_the_attributed_genre_is_derived():
     factory = ModelFixtureFactory(None)
     genre = factory.create_genre("Semantic")
-    factory.create_genre("Outside the graph")
     song = factory.create_song("Song", None)
     factory.create_song("Unattributed", None)
     install_song_graph({genre: [song]})
+    factory.create_genre("Outside the graph")
     assert assert_parity() == {}
     drift(song, None)
     assert assert_parity() == {song.pk: (genre.pk, None)}

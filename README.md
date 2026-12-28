@@ -406,7 +406,7 @@ binding; otherwise it adopts the ownerless genre whose `wikidata_id` equals the
 identity (the Gold id), or gets a new genre when there is none. Ambiguous
 `wikidata_id`s and genres already bound to another identity answer 400. Graph publication rejects a global genre
 with more than one classification parent, even if those parents reach the same root: this also applies to an
-archived revision being restored, and to an overview merge while the stored graph still has such a genre. Missing
+archived revision being restored, and to an overview merge while the stored graph still has such a genre. A genre, excluded or not, that would be left without a node after the mapping is applied also causes the import to fail, even on a replay. Missing
 mappings and stale revisions fail, except a body whose graph and retirements equal those of the current revision (a retry of the import that
 produced it, whatever its `expectedRevision`), which answers with that revision without writing. Curator/admin `POST /v1/genres/graph/restore/` accepts
 the archived `revision` and the current `expectedRevision`.
