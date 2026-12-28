@@ -6,9 +6,11 @@ from rest_framework.test import APIClient
 
 from grow.genre_music.views import bulk_genre_views_count, genre_views_count
 from grow.model.criteria.children.genre.Genre import Genre
+from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.genre_views.GenreViewWeight import GenreViewWeight
+from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
-from tests.utils.song_graph import install_graph_from_parents, link_extra_parents
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph, link_extra_parents
 
 pytestmark = pytest.mark.django_db
 
@@ -96,3 +98,75 @@ def test_region_lexicon_rolls_up_views(genres):
     rows = Genre.objects.region_lexicon(item_ids, {})
 
     assert {row["uuid"]: row["views_count"] for row in rows} == {genres["root"].pk: 15, genres["right"].pk: 5}
+
+
+@pytest.fixture
+def playable_song():
+    factory = ModelFixtureFactory(default_user=None)
+    genre = factory.create_genre("Weighted")
+    song = factory.create_song("Song", genre, first_release_year=2000)
+    install_song_graph({genre: [song]})
+    return genre, song
+
+
+def _weight(genre) -> int | None:
+    return GenreViewWeight.objects.filter(genre_id=genre.pk).values_list("views_count", flat=True).first()
+
+
+def _execute(sql: str) -> None:
+    with connection.cursor() as cursor:
+        cursor.execute(sql)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE grow_song SET first_release_year = 2001 WHERE FALSE",
+        "UPDATE grow_song SET first_release_year = 2001",
+        "DELETE FROM grow_genre_view_weight WHERE FALSE",
+    ],
+    ids=["matching-no-song", "year-only", "empty-weight-delete"],
+)
+def test_write_without_view_change_preserves_tree_token(playable_song, statement):
+    tokens = GenreTreeVersion.current_tokens()
+
+    _execute(statement)
+
+    assert GenreTreeVersion.current_tokens() == tokens
+
+
+def test_song_view_changes_rotate_tree_token(playable_song):
+    genre, song = playable_song
+    assert _weight(genre) is None
+
+    for views in (10, 17):
+        token, closure_token = GenreTreeVersion.current_tokens()
+
+        Song.objects.filter(pk=song.pk).update(youtube_view_count=views)
+
+        assert _weight(genre) == views
+        assert GenreTreeVersion.current_token() != token
+        assert GenreTreeVersion.current_closure_token() == closure_token
+
+
+def test_offsetting_view_changes_preserve_tree_token(playable_song):
+    genre, song = playable_song
+    other = ModelFixtureFactory(default_user=None).create_song("Other", genre, youtube_video_id="abcdefghijk")
+    install_song_graph({genre: [song, other]})
+    Song.objects.filter(pk__in=[song.pk, other.pk]).update(youtube_view_count=10)
+    token = GenreTreeVersion.current_token()
+
+    _execute(f"UPDATE grow_song SET youtube_view_count = CASE WHEN track_id = '{song.pk}' THEN 11 ELSE 9 END")
+
+    assert _weight(genre) == 20
+    assert GenreTreeVersion.current_token() == token
+
+
+@pytest.mark.parametrize("statement", ["DELETE FROM grow_genre_view_weight", "TRUNCATE grow_genre_view_weight"])
+def test_removing_weights_rotates_tree_token(genres, statement):
+    _weigh(genres, left=10)
+    token = GenreTreeVersion.current_token()
+
+    _execute(statement)
+
+    assert GenreTreeVersion.current_token() != token
