@@ -315,6 +315,12 @@ class TestGraphViolations(AppTestCase):
 
         assert _kinds() == ["undeclared_local"]
 
+    def test_merge_from_generated_identity_node_then_accepted(self):
+        _local("LOCAL:over-a", "overview", "d1")
+        _graph("genre_merges", "LOCAL:identity-franco-main\tLOCAL:over-a", "d2", operation="merge")
+
+        assert _kinds() == []
+
     def test_wrong_local_kind_then_violation(self):
         _local("LOCAL:genre-a", "genre", "d1")
         _graph("regional_anchorings", "Q1\tLOCAL:genre-a", "d2")

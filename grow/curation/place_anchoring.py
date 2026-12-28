@@ -32,6 +32,7 @@ KEY_SEPARATOR = "\t"
 class LoadedPlaceGraph:
     checksum: str
     graph: PlaceGraph
+    spans: dict[str, TimeSpan]
     overviews: dict[str, str]
     listed_genres: dict[str, frozenset[str]]
 
@@ -51,13 +52,15 @@ def _indexed_place_graph() -> LoadedPlaceGraph | None:
     if body is None:
         raise RuntimeError(f"region map index {snapshot.checksum} has a snapshot but no stored file")
     parts = place_graph_parts(json.loads(gzip.decompress(bytes(body))))
+    spans = {place: TimeSpan(start, end) for place, (start, end) in parts.spans.items()}
     graph = PlaceGraph(
-        spans={place: TimeSpan(start, end) for place, (start, end) in parts.spans.items()},
+        spans=spans,
         edges=[PlaceEdge(child, parent, TimeSpan(start, end)) for child, parent, start, end in parts.edges],
     )
     _memo = LoadedPlaceGraph(
         checksum=snapshot.checksum,
         graph=graph,
+        spans=spans,
         overviews=parts.overviews,
         listed_genres=dict(parts.listed_genres),
     )

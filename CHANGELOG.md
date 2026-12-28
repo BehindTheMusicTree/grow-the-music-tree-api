@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- New `identity_periods` and `identity_places` geohistory curation lists: the cultural identity registry (periods of an identity with their adjective, and the places each is established in), exported by `GET /v1/curation/export/` and editable through `curation/<list>/entries/`. Every write checks the whole registry (ids, one kind per identity, no overlapping periods, known periods); creating or editing also checks that a place exists on the region map during the period and that an adopted overview is known; an adopted overview addition cannot be removed, renamed or turned into a genre, and a Wikidata remap that would invalidate the registry goes to review. The `LOCAL:identity-` and `LOCAL:intersection-` id prefixes are now reserved for generated nodes, like `LOCAL:region-`.
 - The version 2 region map import accepts and serves the historical tileset (`historicalTileset`, `historicalAttribution`) and, per region, the years with a historical outline (`outlinePeriods`, `[start, end)`) (#665).
 - `seed_region_reference <path|-> [--dry-run]` publishes the places of a pipeline `place_reference` document as a region edition, only the differences from the current one, and writes nothing when refused or on a dry run; `scripts/compare_place_seeds.py` lists the differences between two seeds (BehindTheMusicTree/grow-the-music-tree-api#808). Publishing a change of places only re-checks the shape of the changed ones.
 - The `places` reference domain: a `place_reference` document (`the-music-tree-grow-contracts`) describes the places, their dated parents, partitions and outline recipes; the reference refuses any batch that breaks one of its rules, and refuses to retire a place a genre still cites. Places stay owned by the pipeline until a seed takes them over (#808). A `root` place (no administrative parent) may sit in a cultural or macro region (#808).
@@ -150,6 +151,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- The genre graph fixture matrix no longer asks witness E06 for sectors that ignore song counts.
 - CI: the `the-music-tree-grow-contracts` prerelease uses the shared build of `github-workflows` v7.2.0, which refuses a non-pax source distribution, and both contracts publications use its installability check; the release workflow pins move from v6.9.0 to v7.2.0 (#1064).
 - The source distributions of the workspace packages (`the-music-tree-grow-contracts` included) use the pax tar format that PyPI will require: their build backend moves to `uv_build` 0.14.
 - The Grow migrations are squashed into a two-migration baseline with the same schema and seeded data, so a new installation migrates much faster (#1010). `migrate` refuses a database that applied only part of the earlier chain: finish it with the previous version first (README "Prod data locally"). The tests of the replaced data transitions are removed.

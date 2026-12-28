@@ -38,6 +38,7 @@ from grow.curation.essential_songs import apply_essential_songs
 from grow.curation.export_snapshot import curation_export_body
 from grow.curation.genre_aliases import prepare_alias_write, search_alias_targets
 from grow.curation.history import FORMER_LIST_NAMES, HISTORY_ITEM_ID_COLUMNS
+from grow.curation.identity_registry import find_identity_reference_errors, find_identity_registry_write_error
 from grow.curation.labels import item_ids, resolve_item_labels, snapshot_item_ids
 from grow.curation.local_genres import (
     GENERATED_OVERVIEW_PREFIX,
@@ -175,6 +176,10 @@ def _validate(list_name: str, row: dict[str, Any], exclude_pk: Any = None) -> Pa
     _check_overview_write(list_name, parsed, exclude_pk)
     # Kept out of `check_edit`: a Wikidata redirect must apply even if the stored place is unknown, and is then reported.
     if errors := find_origin_place_errors(_entries(), list_name, parsed.key, exclude_pk):
+        raise ValidationError({"row": errors})
+    if error := find_identity_registry_write_error(_entries(), list_name, parsed, exclude_pk):
+        raise ValidationError({"row": error})
+    if errors := find_identity_reference_errors(_entries(), list_name, parsed, exclude_pk):
         raise ValidationError({"row": errors})
     return parsed
 
@@ -387,6 +392,8 @@ class CurationEntryView(CurationView):
         graph_error = find_graph_removal_error(_entries(), entry)
         if graph_error:
             raise ValidationError({"row": graph_error})
+        if error := find_identity_registry_write_error(_entries(), list_name, None, entry.pk):
+            raise ValidationError({"row": error})
         CurationEntry.objects.delete_instance(entry, actor=request.user)
         if list_name == PLACE_ANCHORINGS_LIST:
             report_place_anchors(load_place_graph())

@@ -61,7 +61,7 @@ Contract 8 mapping: `overviewType` and `overviewProvenance` were removed. An ove
 | E03 | Repeated import, remapped identity, retry and rollback | No duplicates/orphans; unchanged identities preserved; data restored on rollback |
 | E04 | Root list or membership change after cached queries | Affected selections, counts, provenance and refinement refreshed; no stale regional access |
 | E05 | Input permutation or display-parent change | Membership, state, exact selections and counts invariant |
-| E06 | Regional breadcrumbs and sectors on wide/narrow screens | Parallel clickable paths, shared portions, progressive disclosure; sectors not proportional to counts |
+| E06 | Regional breadcrumbs on wide/narrow screens | Parallel clickable paths, shared portions, progressive disclosure |
 | E07 | Global/regional/all selections and personal-tree consumers | Existing scope meanings explicitly mapped and tested; regional anchoring does not double-count global songs |
 | E08 | Baseline global replay versus curated root migration | Unaffected behavior preserved; intentional classification differences listed and reviewed |
 | E09 | Songs without genre or playable video | Retained end to end; regional uncertainty never deletes a song |

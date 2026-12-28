@@ -4,8 +4,10 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from the_music_tree_grow_contracts.curation_lists import IDENTITY_PERIODS_LIST
 
 from grow.curation.edges import edge_field, edge_rules
+from grow.curation.identity_registry import find_identity_registry_write_error
 from grow.curation.origin_places import report_origin_places
 from grow.curation.rows import InvalidRow, RowConflict, check_edit, lock_writes
 from grow.model.curation.CurationEntry import CurationEntry
@@ -76,7 +78,9 @@ def apply_wikidata_resolutions(remaps: list[dict[str, Any]], review: list[dict[s
     for remap in remaps:
         by_entry[remap["list"], remap["key"]].append(remap)
     remapped = _remap_edges(edge_remaps, review)
-    for (list_name, key), entry_remaps in by_entry.items():
+    # Periods first: an adopted overview addition can only be renamed once its period names the new id.
+    periods_first = sorted(by_entry.items(), key=lambda item: item[0][0] != IDENTITY_PERIODS_LIST)
+    for (list_name, key), entry_remaps in periods_first:
         entry = entries.filter(list_name=list_name, key=key).first()
         if entry is None:
             continue
@@ -87,6 +91,8 @@ def apply_wikidata_resolutions(remaps: list[dict[str, Any]], review: list[dict[s
         row.update({r["column"]: r["to"] for r in applied})
         try:
             parsed = check_edit(entries, list_name, row, exclude_pk=entry.pk)
+            if error := find_identity_registry_write_error(entries, list_name, parsed, entry.pk):
+                raise RowConflict(error)
             # The overview label guard refuses a remap that clashes with another node: it goes to review too.
             CurationEntry.objects.update_instance(entry, actor=None, key=parsed.key, values=parsed.values)
         except InvalidRow, RowConflict:

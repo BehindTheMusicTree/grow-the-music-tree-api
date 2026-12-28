@@ -3089,3 +3089,54 @@ def test_root_alerts_follow_each_publication(payload):
     assert _root_alerts() == []
     restore_reference_graph(revision=original, expected_revision=dataset.revision)
     assert _root_alerts() == [("unexpected_root", "LOCAL:ancient-rome")]
+
+
+def test_identity_and_intersection_overviews_keep_their_genres_across_imports(payload):
+    identity, intersection = "LOCAL:identity-franco-main", "LOCAL:intersection-france-franco-main"
+    relation = next(row for row in payload["relations"] if row["childId"] == "LOCAL:france")
+    payload["nodes"] += [
+        {"id": identity, "name": "Francophone music", "isOverview": True, "isUmbrella": True},
+        {"id": intersection, "name": "Francophone music of France", "isOverview": True, "isUmbrella": False},
+    ]
+    payload["relations"] += [
+        {**relation, "childId": identity},
+        {**relation, "childId": intersection, "parentId": "LOCAL:france"},
+        {**relation, "childId": intersection, "parentId": identity},
+    ]
+
+    def primary_keys():
+        return {
+            genre.graph_node.identity: genre.pk
+            for genre in Genre.objects.select_related("graph_node")
+            if genre.graph_node.identity in (identity, intersection)
+        }
+
+    def reimport(revision):
+        changed = _with_own_export(deepcopy(payload))
+        return import_reference_graph(
+            payload=changed,
+            mapping=_mapping_of(revision),
+            expected_revision=revision,
+            curation_exported_on=changed["curationExportedOn"],
+        )
+
+    first = import_graph(payload)
+    created = primary_keys()
+    assert set(created) == {identity, intersection}
+    empty = reimport(first.revision)
+    assert primary_keys() == created
+
+    song = ModelFixtureFactory(None).create_song("intersection", None)
+    populated = write_song_attributions(
+        song_id=song.pk,
+        attributions={intersection: [{"decisionId": "test", "source": "fixture", "rationale": "Explicit assignment"}]},
+        expected_revision=empty.revision,
+        expected_membership_revision=empty.membership_revision,
+        expected_assignment_revision=assignment_revision(song.pk),
+    )
+    reimport(populated.revision)
+
+    assert primary_keys() == created
+    genre_of_song = Song.objects.get(pk=song.pk).membership_genre_id
+    assert genre_of_song == created[intersection]
+    assert derived_song_genres() == {song.pk: genre_of_song}

@@ -8,6 +8,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     ENTITY_ID_PATTERN,
     EXCLUSIVE_LISTS,
     PRUNING_LISTS,
+    validate_identity_registry,
     validate_iso_3166_decision,
     validate_location_aliases,
 )
@@ -133,3 +134,60 @@ def test_iso_3166_decision_accepts_shared_item_and_unmapped() -> None:
 def test_pruning_lists_extend_the_exclusive_lists() -> None:
     assert PRUNING_LISTS > EXCLUSIVE_LISTS
     assert CURATION_LISTS.keys() >= PRUNING_LISTS
+
+
+def _period(period_id: str = "identity:franco@main", **values: str | None) -> dict[str, str | None]:
+    return {
+        "period_id": period_id,
+        "kind": "linguistic",
+        "start_year": "",
+        "end_year": "",
+        "overview_item_id": "",
+        **values,
+    }
+
+
+def test_identity_registry_accepts_consecutive_periods_and_an_adopted_overview() -> None:
+    validate_identity_registry(
+        [
+            _period("identity:franco@old", end_year="1960", overview_item_id="Q624044"),
+            _period("identity:franco@new", start_year="1960"),
+        ],
+        [("identity:franco@old", "Q142")],
+    )
+
+
+@pytest.mark.parametrize(
+    ("periods", "message"),
+    [
+        ([_period("identity:Franco@main")], "must be identity"),
+        ([_period("identity:a-b@c"), _period("identity:a@b-c")], "same public id"),
+        (
+            [
+                _period("identity:a@old", end_year="1960"),
+                _period("identity:a@new", start_year="1960", kind="religious"),
+            ],
+            "different kinds",
+        ),
+        ([_period(start_year="0")], "no year 0"),
+        ([_period(start_year="1960", end_year="1960")], "is empty"),
+        ([_period("identity:a@old", end_year="1961"), _period("identity:a@new", start_year="1960")], "overlap"),
+        ([_period("identity:a@old"), _period("identity:a@new", start_year="1960")], "overlap"),
+        ([_period(overview_item_id="LOCAL:Bad")], "invalid overview_item_id"),
+        ([_period(overview_item_id="LOCAL:region-france")], "generated id"),
+        ([_period(overview_item_id="LOCAL:identity-a-b")], "generated id"),
+        ([_period(overview_item_id="LOCAL:intersection-a-b")], "generated id"),
+        (
+            [_period("identity:a@main", overview_item_id="Q1"), _period("identity:b@main", overview_item_id="Q1")],
+            "adopt the same overview",
+        ),
+    ],
+)
+def test_identity_registry_rejects(periods: list[dict[str, str | None]], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        validate_identity_registry(periods, [])
+
+
+def test_identity_registry_rejects_a_place_of_an_unknown_period() -> None:
+    with pytest.raises(ValueError, match="unknown periods: identity:franco@other"):
+        validate_identity_registry([_period()], [("identity:franco@other", "Q142")])

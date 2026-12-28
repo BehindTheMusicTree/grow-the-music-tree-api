@@ -16,7 +16,9 @@ from the_music_tree_grow_contracts.curation_lists import (
     CURATION_LISTS,
     DECISION_ID_COLUMN,
     EXCLUSIVE_LISTS,
+    GENERATED_ID_PREFIXES,
     GRAPH_LISTS,
+    IDENTITY_PERIODS_LIST,
     ISO_3166_QIDS_LIST,
     ITEM_ID_COLUMNS,
     LOCATION_ALIASES_LIST,
@@ -26,6 +28,7 @@ from the_music_tree_grow_contracts.curation_lists import (
 
 from grow.curation.edges import Action, Relation
 from grow.curation.identity import Resolution, chain_operations, resolve_pairs
+from grow.curation.identity_registry import find_identity_registry_violation
 from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX, ROOTS, is_declared_local_item, placed_items
 from grow.curation.rows import (
     KEY_SEPARATOR,
@@ -113,7 +116,7 @@ def known_kinds(entries: models.QuerySet, items: Iterable[str]) -> dict[str, str
             kinds[key] = "overview"
         elif list_name == "regional_anchorings":
             kinds[values["overview_item_id"]] = "overview"
-    kinds.update(dict.fromkeys((i for i in items if i.startswith(GENERATED_OVERVIEW_PREFIX)), "overview"))
+    kinds.update(dict.fromkeys((i for i in items if i.startswith(GENERATED_ID_PREFIXES)), "overview"))
     return kinds
 
 
@@ -528,7 +531,7 @@ def _find_undeclared_graph_locals(rows: list[GraphRow], kinds: dict[str, str], a
         for n, k, v in rows
         if n == MERGE_LIST
         for source in [k.split(KEY_SEPARATOR)[0]]
-        if source.startswith(GENERATED_OVERVIEW_PREFIX)
+        if source.startswith(GENERATED_ID_PREFIXES)
     }
     # A merge or a root names global nodes, which genre_additions declares like any other local item.
     for list_name, usage in ((MERGE_LIST, "a genre merge"), ("global_roots", "the global roots")):
@@ -715,6 +718,14 @@ def find_location_alias_violations(entries: models.QuerySet) -> list[Violation]:
     return violations
 
 
+def find_identity_registry_violations(entries: models.QuerySet) -> list[Violation]:
+    error = find_identity_registry_violation(entries)
+    if error is None:
+        return []
+    keys = entries.filter(list_name=IDENTITY_PERIODS_LIST).values_list("key", flat=True)
+    return [Violation("identity_registry", error, frozenset(keys))]
+
+
 def find_rule_set_violations(entries: models.QuerySet, edges: Iterable[GenreEdgeRule]) -> list[Violation]:
     """Every invariant the stored curation entries and `edges` break together, in a stable order.
 
@@ -762,6 +773,7 @@ def find_rule_set_violations(entries: models.QuerySet, edges: Iterable[GenreEdge
         placed_items({ROOTS: global_root_items(entries)}, edges),
     )
     violations += find_location_alias_violations(entries)
+    violations += find_identity_registry_violations(entries)
     violations += find_iso_3166_qid_violations(entries)
     graph_rows = entries.filter(list_name__in=GRAPH_LISTS).order_by("list_name", "key")
     violations += find_graph_violations(
