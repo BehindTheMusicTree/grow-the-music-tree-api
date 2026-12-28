@@ -85,6 +85,7 @@ class TestCase(AppTestCase):
 
     def test_with_dataset_then_genre_without_active_node_is_rejected_and_nothing_changes(self):
         rock, jazz, song = self._setup()
+        install_song_graph({rock: [], jazz: []})
         install_song_graph({rock: []})
 
         response = self._assign([song], jazz)

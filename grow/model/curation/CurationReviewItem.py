@@ -25,9 +25,6 @@ class CurationReviewItem(models.Model):
         """A generated overview is kept although its region no longer has any genre."""
         SYNTHETIC_OVERVIEW_RENAMED = "synthetic_overview_renamed"
         """A generated overview is kept under its former name; `target_item_id` is the new item, if any."""
-        GENRE_NOT_IN_GRAPH = "genre_not_in_graph"
-        """A genre grow holds with no node in the reference graph (a `LOCAL:` genre Gold stopped emitting) is kept by
-        the import; `item_id` is its `wikidata_id` (empty if none) and `evidence` its uuid, kept parent and songs."""
         OVERVIEW_NAME_AMBIGUOUS = "overview_name_ambiguous"
         """Homonyms without a safe distinction. The first sorted member identifies the group in evidence."""
         CLASSIFICATION_CARDINALITY = "classification_cardinality"
@@ -53,7 +50,6 @@ class CurationReviewItem(models.Model):
         Reason.ALIAS_SOURCE_AUTO_RESOLVED,
     )
     GRAPH_REASONS = (
-        Reason.GENRE_NOT_IN_GRAPH,
         Reason.CLASSIFICATION_CARDINALITY,
         Reason.OVERVIEW_NAME_AMBIGUOUS,
         Reason.UNEXPECTED_ROOT,
@@ -96,7 +92,6 @@ class CurationReviewItem(models.Model):
                         models.Q(reason__startswith="synthetic_overview_")
                         | models.Q(
                             reason__in=[
-                                "genre_not_in_graph",
                                 "classification_cardinality",
                                 "overview_name_ambiguous",
                                 "unexpected_root",

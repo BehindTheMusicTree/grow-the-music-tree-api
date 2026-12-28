@@ -298,22 +298,24 @@ def test_revision_changed_between_post_and_merge_then_failed_with_conflict_and_c
     assert not GenreGraphImportPayload.objects.exists()
 
 
-def test_unmapped_existing_genre_then_kept_with_alert(payload):
+def test_genre_without_node_then_failed_with_its_name_and_uuid(payload):
     orphan = ModelFixtureFactory(None).create_genre("Orphan")
     api = client("pipeline")
-
     with patch("grow.view.genre_graph.enqueue_merge"):
-        response = api.post(runs_url(), body(payload), format="json")
+        queued = api.post(runs_url(), body(payload), format="json")
     run = BulkImportRun.objects.get()
     attempt = ImportAttempt.objects.get()
 
-    merge_reference_graph_import_run(run.pk, run.actor_id, run.record, attempt_id=attempt.pk)
+    with pytest.raises(GraphValidationError):
+        merge_reference_graph_import_run(run.pk, run.actor_id, run.record, attempt_id=attempt.pk)
 
-    assert status_of(api, response.json()["taskId"])["status"] != "failed"
-    orphan.refresh_from_db()
-    assert orphan.graph_node_id is None
-    item = CurationReviewItem.objects.get(reason="genre_not_in_graph")
-    assert item.evidence["genreUuid"] == str(orphan.pk)
+    failed = status_of(api, queued.json()["taskId"])
+    assert failed["status"] == "failed"
+    assert failed["error"] == (
+        "GraphValidationError: Genres without a node in the reference graph (1); "
+        f"map or delete them: Orphan ({orphan.pk})"
+    )
+    assert not GenreGraphImport.objects.exists()
 
 
 def test_unlisted_merge_error_then_failed_with_the_generic_message(payload):

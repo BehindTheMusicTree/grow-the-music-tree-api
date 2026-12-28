@@ -21,6 +21,8 @@ graph identity, a Wikidata QID or a `LOCAL:` key.
 
 A stale `expectedRevision` answers 409, except when the body's graph and retirements equal those of the current revision (a retry of the import that produced it, whatever its `expectedRevision`): that retry answers with the current revisions and writes nothing. Restores and initial imports (`expectedRevision: null`) never take this path.
 
+The import answers 400 and writes nothing while a genre, excluded ones included, would be left without a node in the graph (its `graph_node_id` unset and not bound by the graph). The check runs before the retry path above, so such a retry is refused too. The response lists those genres, up to a fixed number, with the rest counted.
+
 `POST {base}` answers 405: genres are created through curation (below), never directly.
 
 ## Creating a genre through curation
