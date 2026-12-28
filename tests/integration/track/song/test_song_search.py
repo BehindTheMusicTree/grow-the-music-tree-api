@@ -343,6 +343,33 @@ class TestSongSearch(AppTestCase):
         assert len(statements) == 2
         assert not any("to_tsquery" in statement for statement in statements)
 
+    def test_title_prefix_short_of_top_rows_sorts_the_title_range(self):
+        self.song("Numb Remix")
+        self.song("Numb Reprise")
+        rebuild_song_search()
+
+        with patch("grow.model.song_search.SongSearchManager.TOP_ROWS", 0):
+            statements = self.tier_statements("numb", limit=1)
+
+        assert statements[2].startswith("WITH titles AS MATERIALIZED")
+        # The word tier follows: the range read was enough.
+        assert "to_tsquery" in statements[3]
+
+    def test_title_prefix_over_the_bound_walks_the_rank_index(self):
+        self.song("Numb Remix")
+        self.song("Numb Reprise")
+        rebuild_song_search()
+
+        with (
+            patch("grow.model.song_search.SongSearchManager.TOP_ROWS", 0),
+            patch("grow.model.song_search.SongSearchManager.TITLE_MATCHES_MAX", 1),
+        ):
+            statements = self.tier_statements("numb", limit=5)
+
+        assert statements[2].startswith("WITH titles AS MATERIALIZED")
+        assert "WHERE title_key COLLATE" in statements[3]
+        assert "to_tsquery" not in statements[3]
+
     def test_word_short_of_title_matches_does_not_walk_the_rank_index(self):
         self.song("Numb")
         self.song("Encore", "Numb Band")
@@ -410,12 +437,12 @@ class TestSongSearch(AppTestCase):
             patch("grow.model.song_search.SongSearchManager.time") as clock,
             CaptureQueriesContext(connection) as queries,
         ):
-            clock.monotonic.side_effect = [0, 1, 2, 2.5, 2.75]
+            clock.monotonic.side_effect = [0, 1, 2, 2.5, 2.75, 2.875]
             SongSearch.objects.search("numb", limit=5)
 
         timeouts = [re.search(r"set_config\('statement_timeout', '(\d+)'", q["sql"]) for q in queries.captured_queries]
         # Each later read gets what is left; the song fetch gets a full timeout again.
-        assert [match.group(1) for match in timeouts if match] == ["3000", "2000", "1000", "500", "250", "3000"]
+        assert [match.group(1) for match in timeouts if match] == ["3000", "2000", "1000", "500", "250", "125", "3000"]
 
     def test_same_results_as_merging_all_three_tiers(self):
         self.song("Numb", genre=None, youtube_video_id=None)
@@ -427,12 +454,13 @@ class TestSongSearch(AppTestCase):
         self.assign_genres()
         rebuild_song_search()
 
-        # Each way of reading the word tier: among the top rows (all, then some), within the bound of the best ranked
-        # matches, then over it.
+        # Each way of reading the title prefix and word tiers: among the top rows (all, then some), within their bounds,
+        # then over them.
         for top_rows, bound in ((TOP_ROWS, BAND_MATCHES_MAX), (2, BAND_MATCHES_MAX), (0, BAND_MATCHES_MAX), (0, 0)):
             with (
                 patch("grow.model.song_search.SongSearchManager.TOP_ROWS", top_rows),
                 patch("grow.model.song_search.SongSearchManager.BAND_MATCHES_MAX", bound),
+                patch("grow.model.song_search.SongSearchManager.TITLE_MATCHES_MAX", bound),
             ):
                 for query in ("numb", "numb remix", "nu"):
                     for limit in range(1, 8):
@@ -487,7 +515,8 @@ class TestSongSearch(AppTestCase):
             cursor.execute("DROP INDEX grow_song_search_rank_idx")
             cursor.execute("SET LOCAL enable_seqscan = off")
             cursor.execute("SET LOCAL enable_bitmapscan = off")
-            for statement in statements[:2]:
+            # The exact tier, then the title range of the prefix tier (after its top rows probe).
+            for statement in (statements[0], statements[2]):
                 cursor.execute(f"EXPLAIN {statement}")
                 plan = "\n".join(row[0] for row in cursor.fetchall())
                 assert "grow_song_search_title_rank_idx" in plan, plan
@@ -516,10 +545,10 @@ class TestSongSearch(AppTestCase):
 
         with CaptureQueriesContext(connection) as queries:
             assert len(self.titles("song")) == 3
-        # SAVEPOINT/RELEASE of the read transaction excluded: ready+fold, five reads (both title tiers, then the word
-        # tier's top rows, best ranked and full reads, a timeout set before each but the first, then reset), songs,
+        # SAVEPOINT/RELEASE of the read transaction excluded: ready+fold, six reads (the exact tier, the prefix
+        # tier's top rows and title range, then the word tier's top rows, best ranked and full reads, a timeout set before each but the first, then reset), songs,
         # artists.
-        assert len([q for q in queries if "SAVEPOINT" not in q["sql"]]) == 13
+        assert len([q for q in queries if "SAVEPOINT" not in q["sql"]]) == 15
 
     def test_cached_until_a_song_write(self):
         song = self.song("Comfortably Numb")

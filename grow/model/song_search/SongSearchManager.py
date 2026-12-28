@@ -28,9 +28,10 @@ RANK_CAP = 2000
 TIER_BONUSES = (700, 350, 0)
 _POSSESSIVE = re.compile(r"(?<=\w)['\u2019]s\b", re.IGNORECASE)
 WORD_MATCH = "document @@ to_tsquery('simple', %(tsquery)s)"
+TITLE_PREFIX_MATCH = 'title_key COLLATE "C" LIKE %(prefix)s'
 TIER_MATCHES = (
     'title_key COLLATE "C" = %(folded)s',
-    'title_key COLLATE "C" LIKE %(prefix)s',
+    TITLE_PREFIX_MATCH,
     WORD_MATCH,
 )
 
@@ -40,9 +41,12 @@ TIER_MATCHES = (
 TOP_RANK_MIN = 1500
 TOP_BAND = f"(playable OR rank_score >= {TOP_RANK_MIN})"
 BAND_MATCHES_MAX = 2000
-# A common word has enough matches among the very first songs of the rank index, while Postgres may read the band for it
-# with a sequential scan that takes seconds. So the word tier looks there first.
+# A common word or title start has enough matches among the very first songs of the rank index, while Postgres may read
+# the band for such a word with a sequential scan that takes seconds. So both tiers look there first.
 TOP_ROWS = 5000
+# A title start with low-ranked songs only is sorted after reading its title range, because walking the rank index for it
+# reads most of the table. Above this many titles, the range itself is too slow to read and the rank index is walked.
+TITLE_MATCHES_MAX = 100_000
 # Without it, the bitmap scans of the word tier read cold heap pages one by one. Left alone where the server has it at 0,
 # the only value platforms without `posix_fadvise` (macOS) accept.
 IO_CONCURRENCY = 200
@@ -122,7 +126,9 @@ class SongSearchManager(models.Manager["SongSearch"]):
             for match, bonus in zip(TIER_MATCHES, TIER_BONUSES, strict=True):
                 if len(track_ids) == limit and -found[track_ids[-1]][0] >= RANK_CAP + bonus:
                     break
-                if match == WORD_MATCH:
+                if match == TITLE_PREFIX_MATCH:
+                    rows = self._title_prefix_matches(run, filters, probe, params, playable)
+                elif match == WORD_MATCH:
                     rows = self._word_matches(run, filters, probe, params, playable)
                 else:
                     rows = run(self._sorted(f"SELECT {_COLUMNS} FROM {TABLE} WHERE {match}", filters, probe))
@@ -148,10 +154,7 @@ class SongSearchManager(models.Manager["SongSearch"]):
         The best `limit` songs holding every word. Postgres cannot estimate how many songs match a prefix, and walking
         the rank index for a word with few of them, or with only low-ranked ones, reads the whole table.
         """
-        # `limit` matches among the best ranked rows are the best matches: every row further down ranks lower.
-        params["top_rows"] = TOP_ROWS
-        top = f"SELECT {_COLUMNS}, document FROM {TABLE} {_ORDER} LIMIT %(top_rows)s"
-        matches = run(self._sorted(f"SELECT * FROM ({top}) top WHERE {WORD_MATCH}", filters, probe))
+        matches = self._top_matches(run, "document", WORD_MATCH, filters, probe, params)
         if len(matches) >= params["limit"]:
             return matches
         # Playable songs only need the playable part of the band, and have then read all their matches.
@@ -175,6 +178,51 @@ class SongSearchManager(models.Manager["SongSearch"]):
             return matches
         every = self._sorted("SELECT * FROM matches", filters, probe)
         return run(f"WITH matches AS MATERIALIZED (SELECT {_COLUMNS} FROM {TABLE} WHERE {WORD_MATCH}) {every}")
+
+    def _title_prefix_matches(
+        self,
+        run: Callable[[str], list[tuple]],
+        filters: str,
+        probe: str,
+        params: dict,
+        playable: bool | None,
+    ) -> list[tuple]:
+        """The best `limit` songs whose title starts with the query."""
+        matches = self._top_matches(run, "title_key", TITLE_PREFIX_MATCH, filters, probe, params)
+        if len(matches) >= params["limit"]:
+            return matches
+        # Selects nothing more than the filters read, so the title indexes can answer alone.
+        columns = "track_id, rank_score" + (", has_genre" if "has_genre" in filters else "")
+        source = f"SELECT {columns} FROM {TABLE} WHERE {TITLE_PREFIX_MATCH}"
+        if playable:
+            source = f"SELECT {columns}, true AS playable FROM {TABLE} WHERE {TITLE_PREFIX_MATCH} AND playable"
+        params["title_bound"] = TITLE_MATCHES_MAX + 1
+        # Materialized so that the sort cannot be traded for a walk of the rank index.
+        best = self._sorted("SELECT * FROM titles", filters, probe)
+        rows = run(
+            f"WITH titles AS MATERIALIZED ({source} LIMIT %(title_bound)s)"
+            f" SELECT NULL::uuid, count(*) FROM titles UNION ALL SELECT found.track_id, found.rank_score FROM ({best}) found"
+        )
+        if next(count for track_id, count in rows if track_id is None) > TITLE_MATCHES_MAX:
+            return run(self._sorted(f"SELECT {_COLUMNS} FROM {TABLE} WHERE {TITLE_PREFIX_MATCH}", filters, probe))
+        return [row for row in rows if row[0] is not None]
+
+    def _top_matches(
+        self,
+        run: Callable[[str], list[tuple]],
+        column: str,
+        match: str,
+        filters: str,
+        probe: str,
+        params: dict,
+    ) -> list[tuple]:
+        """
+        The matches among the best ranked rows. `limit` of them are the best matches: every row further down ranks
+        lower.
+        """
+        params["top_rows"] = TOP_ROWS
+        top = f"SELECT {_COLUMNS}, {column} FROM {TABLE} {_ORDER} LIMIT %(top_rows)s"
+        return run(self._sorted(f"SELECT * FROM ({top}) top WHERE {match}", filters, probe))
 
     @staticmethod
     def _sorted(source: str, conditions: str, probe: str) -> str:
