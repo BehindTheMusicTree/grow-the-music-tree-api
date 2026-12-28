@@ -44,6 +44,8 @@ from grow.genre_graph.overview_transfers import (
     OVERVIEW_REPLACEMENT_RATIONALE,
     apply_overview_transfers,
     check_overview_transfers,
+    curated_overview_replacements,
+    move_essential_songs,
     overview_replacements,
 )
 from grow.genre_graph.parents import project_classification_parents
@@ -698,7 +700,10 @@ def import_reference_graph(
         transfers = overview_replacements(retirements)
         target_labels = {target: graph.node(target)["name"] for target in transfers.values()}
         transferred = apply_overview_transfers(transfers, target_labels)
-        cleared_sources = {source: active[source] for source in transfers if source in active}
+        curated = curated_overview_replacements(retirements, export)
+        moved = move_essential_songs(curated)
+        transferred.update(moved.values())
+        cleared_sources = {source: active[source] for source in transfers.keys() | moved.keys() if source in active}
     materialization = SongMaterialization(dataset_key=DATASET_KEY, initial=current is None)
     materialization.capture(retired)
     with membership_maintenance():
