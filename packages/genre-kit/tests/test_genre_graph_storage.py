@@ -31,6 +31,7 @@ from the_music_tree_genre_kit.genre_graph.models import (
     GraphScope,
 )
 from the_music_tree_genre_kit.genre_graph.publication import publish_staged_attributions
+from the_music_tree_genre_kit.genre_graph.statistics import analyze_changed_tables
 from the_music_tree_genre_kit.genre_graph.storage import (
     GRAPH_CONTRACT_VERSION,
     GraphRevisionConflict,
@@ -1273,6 +1274,32 @@ def test_retirement_only_reads_the_retired_attribution_population(dataset, paylo
         }
     else:
         assert not any("FOR UPDATE OF t" in q["sql"] for q in queries)
+
+
+@pytest.mark.parametrize(
+    ("changed", "analyzes"),
+    [(0, False), (99, False), (100, True)],
+)
+def test_statistics_follow_only_material_changes(dataset, changed, analyzes):
+    with connection.cursor() as cursor:
+        cursor.execute("CREATE TEMPORARY TABLE analyzed_volume (id int)")
+        cursor.execute("INSERT INTO analyzed_volume SELECT generate_series(1, 1000)")
+        cursor.execute("ANALYZE analyzed_volume")
+
+    with CaptureQueriesContext(connection) as queries, connection.cursor() as cursor:
+        analyze_changed_tables(cursor, {"analyzed_volume": changed})
+
+    assert any(q["sql"].startswith("ANALYZE") for q in queries) is analyzes
+
+
+def test_statistics_are_gathered_for_a_table_that_has_none(dataset):
+    with connection.cursor() as cursor:
+        cursor.execute("CREATE TEMPORARY TABLE never_analyzed (id int)")
+
+    with CaptureQueriesContext(connection) as queries, connection.cursor() as cursor:
+        analyze_changed_tables(cursor, {"never_analyzed": 1})
+
+    assert any(q["sql"].startswith("ANALYZE") for q in queries)
 
 
 def immediate_constraints():

@@ -22,6 +22,7 @@ from the_music_tree_genre_graph import GenreGraph, GraphValidationError, with_de
 from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverage
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.genre_graph.assignments import assignment_snapshot
+from the_music_tree_genre_kit.genre_graph.closure import replace_access
 from the_music_tree_genre_kit.genre_graph.models import (
     GenreGraphAccess,
     GenreGraphAssignmentState,
@@ -40,6 +41,8 @@ from grow.curation.local_genres import ADDITIONS, ROOTS, find_local_genre_remova
 from grow.curation.rows import lock_writes
 from grow.filtering.set.song.SongFilterSet import SongFilterSet
 from grow.genre_graph import service
+from grow.genre_graph.closure_projection import project_genre_closures
+from grow.genre_graph.locations import project_genre_locations
 from grow.genre_graph.models import (
     GenreClassificationParent,
     GenreClassificationRoot,
@@ -49,6 +52,7 @@ from grow.genre_graph.models import (
     GenreRegion,
 )
 from grow.genre_graph.overview_transfers import apply_overview_transfers
+from grow.genre_graph.parents import project_classification_parents
 from grow.genre_graph.roots import WORLD_ROOT_ID
 from grow.genre_graph.selection import select_songs
 from grow.genre_graph.service import (
@@ -60,6 +64,7 @@ from grow.genre_graph.service import (
     set_song_genre,
     write_song_attributions,
 )
+from grow.genre_graph.song_materialization import membership_maintenance
 from grow.genre_graph.song_selection import genre_tree
 from grow.genre_graph.tmt_ids import mint_tmt_id
 from grow.genre_music.catalogue_verification import derived_song_genres, verify_catalogue_counts
@@ -147,6 +152,54 @@ def test_rename_only_writes_the_changed_genre_row(payload):
         assert {model: row_versions(model) for model in unchanged_models} == before
         criteria_after = set(row_versions(Criteria))
         assert len(criteria_after - criteria_before) == len(criteria_before - criteria_after) == 1
+
+
+def _projection_rows():
+    querysets = (
+        GenreGraphAccess.objects.values_list("ancestor_id", "scope", "descendant_id"),
+        GenreClassificationParent.objects.values_list("child_id", "parent_id", "type"),
+        GenreClassificationRoot.objects.values_list("genre_id"),
+        GenreClosure.objects.values_list("ancestor_id", "scope", "descendant_id"),
+        GenreLocation.objects.values_list("genre_id", "kind", "place_id", "sources"),
+        GenreRegion.objects.values_list("genre_id", "region_id", "is_inherited"),
+    )
+    return [sorted(queryset.all(), key=str) for queryset in querysets]
+
+
+def test_moving_a_subtree_and_changing_a_relation_role_matches_a_full_rebuild(payload):
+    _locate(payload, "LOCAL:french-reggae", _location("origin", "Q142", "P495"))
+    original = import_graph(payload)
+    before = _projection_rows()
+    for edge in payload["relations"]:
+        if (edge["childId"], edge["parentId"]) == ("LOCAL:french-reggae", "LOCAL:france"):
+            edge["parentId"] = "LOCAL:jamaica"
+        elif (edge["childId"], edge["parentId"]) == ("LOCAL:kingdom-france", "LOCAL:france"):
+            edge["type"] = "succession"
+    dataset = _replace_graph(payload, original)
+    incremental = _projection_rows()
+    assert incremental != before
+
+    with transaction.atomic():
+        with membership_maintenance():
+            for model in (
+                GenreGraphAccess,
+                GenreClassificationParent,
+                GenreClassificationRoot,
+                GenreClosure,
+                GenreLocation,
+                GenreRegion,
+            ):
+                model.objects.all().delete()
+            stored = current_payload(dataset)
+            graph = GenreGraph(stored)
+            replace_access(
+                dataset, graph, {node.identity: node for node in GenreGraphNode.objects.filter(dataset=dataset)}
+            )
+            project_classification_parents(stored)
+            project_genre_locations(graph)
+            project_genre_closures(dataset.pk)
+            assert _projection_rows() == incremental
+        transaction.set_rollback(True)
 
 
 def _homonyms(payload):
