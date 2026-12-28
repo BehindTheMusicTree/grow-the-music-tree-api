@@ -49,8 +49,9 @@ def replace_access(dataset, graph, nodes):
         deleted = cursor.rowcount
         cursor.execute(
             f"INSERT INTO {table} (dataset_id, ancestor_id, scope, descendant_id) "
-            f"SELECT %s, s.ancestor_id, s.scope, s.descendant_id FROM {stage} s WHERE TRUE "
-            "ON CONFLICT (ancestor_id, scope, descendant_id) DO NOTHING",
+            f"SELECT %s, s.ancestor_id, s.scope, s.descendant_id FROM {stage} s WHERE NOT EXISTS ("
+            f"SELECT 1 FROM {table} a WHERE (a.ancestor_id, a.scope, a.descendant_id) = "
+            "(s.ancestor_id, s.scope, s.descendant_id))",
             [dataset.pk],
         )
         inserted = cursor.rowcount

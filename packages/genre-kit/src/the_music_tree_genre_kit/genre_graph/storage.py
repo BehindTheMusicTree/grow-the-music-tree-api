@@ -69,7 +69,6 @@ def require_graph_write_context():
             raise GraphValidationError("Graph writes require READ COMMITTED isolation")
 
 
-@transaction.atomic
 def replace_graph(
     *, key: str, payload: dict, expected_revision: UUID | None, retirements: Mapping | None = None
 ) -> GenreGraphDataset:
@@ -78,10 +77,30 @@ def replace_graph(
     None means create-only, never overwrite an existing graph. A removed node
     requires an explicit retirement decision, even when it has no attributions.
     """
+    _check_replace_context(key)
+    return _replace_validated_graph(
+        key=key, graph=GenreGraph(payload), expected_revision=expected_revision, retirements=retirements
+    )
+
+
+def _check_replace_context(key: str) -> None:
     if not key or len(key) > GenreGraphDataset._meta.get_field("key").max_length:
         raise GraphValidationError("A nonempty graph dataset key of at most 64 characters is required")
     require_graph_write_context()
-    graph = GenreGraph(payload)
+
+
+def replace_validated_graph(
+    *, key: str, graph: GenreGraph, expected_revision: UUID | None, retirements: Mapping | None = None
+) -> GenreGraphDataset:
+    """Publish an already validated graph using the same storage checks as replace_graph."""
+    _check_replace_context(key)
+    return _replace_validated_graph(key=key, graph=graph, expected_revision=expected_revision, retirements=retirements)
+
+
+@transaction.atomic
+def _replace_validated_graph(
+    *, key: str, graph: GenreGraph, expected_revision: UUID | None, retirements: Mapping | None
+) -> GenreGraphDataset:
     stored = graph.to_payload()
     previous_revision = expected_revision
     if expected_revision is None:

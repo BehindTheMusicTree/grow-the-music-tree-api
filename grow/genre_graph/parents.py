@@ -14,6 +14,7 @@ from grow.genre_graph.models import (
     GenreClassificationRoot,
     GenreClosure,
 )
+from grow.genre_graph.projection_rows import sync_projection
 from grow.genre_graph.roots import declared_root_ids
 from grow.model.criteria.Criteria import Criteria
 
@@ -36,16 +37,23 @@ def project_classification_parents(payload: dict) -> None:
         and relation["childId"] in identities
         and relation["parentId"] in identities
     }
-    GenreClassificationParent.objects.all().delete()
-    GenreClassificationParent.objects.bulk_create(
-        GenreClassificationParent(child_id=child, parent_id=parent, type=edge_type)
-        for (child, parent), edge_type in sorted(edges.items(), key=str)
+    sync_projection(
+        GenreClassificationParent.objects,
+        (
+            GenreClassificationParent(child_id=child, parent_id=parent, type=edge_type)
+            for (child, parent), edge_type in sorted(edges.items(), key=str)
+        ),
+        key=("child_id", "parent_id"),
+        fields=("type",),
     )
-    GenreClassificationRoot.objects.all().delete()
-    GenreClassificationRoot.objects.bulk_create(
-        GenreClassificationRoot(genre_id=identities[identity])
-        for identity in sorted(declared_root_ids(payload))
-        if identity in identities
+    sync_projection(
+        GenreClassificationRoot.objects,
+        (
+            GenreClassificationRoot(genre_id=identities[identity])
+            for identity in sorted(declared_root_ids(payload))
+            if identity in identities
+        ),
+        key=("genre_id",),
     )
 
 

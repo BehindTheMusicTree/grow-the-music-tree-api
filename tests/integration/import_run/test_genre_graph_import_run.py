@@ -372,7 +372,11 @@ def test_tables_written_by_the_import_are_all_analyzed(payload):
 
     pattern = re.compile(r'^\s*(?:INSERT INTO|UPDATE|DELETE FROM|TRUNCATE(?: TABLE)?)\s+(?:ONLY\s+)?"?(\w+)"?', re.I)
     written = {m.group(1) for query in sql if (m := pattern.match(query))}
-    written = {t for t in written if not t.startswith(("grow_assignment_", "graph_assignment_changes_"))}
+    written = {
+        t
+        for t in written
+        if not t.startswith(("grow_assignment_", "graph_assignment_changes_", "grow_genre_closure_stage_"))
+    }
     # Telemetry and the merge's own bookkeeping are not catalogue data.
     written -= {
         "grow_import_attempt",
@@ -384,7 +388,9 @@ def test_tables_written_by_the_import_are_all_analyzed(payload):
     }
     written -= {"grow_genre_graph_import_payload", "django_q_ormq", "django_q_task"}
     written.discard("grow_song")  # The bootstrap UPDATE changed zero rows.
-    assert written <= {query.removeprefix("ANALYZE ").strip('"') for query in sql if query.startswith("ANALYZE ")}
+    analyzed = [query.removeprefix("ANALYZE ").strip('"') for query in sql if query.startswith("ANALYZE ")]
+    assert written <= set(analyzed)
+    assert len(analyzed) == len(set(analyzed))
 
     mapping = GenreGraphImport.objects.get(pk=original["revision"]).mapping
     replay, steps, sql = publish(body(payload, original["revision"], mapping))
@@ -406,15 +412,30 @@ def test_tables_written_by_the_import_are_all_analyzed(payload):
     assert steps["materialize_song_genres"]["rowcount"] == 0
     assert not any("grow_song" in query or "grow_affected_song_" in query for query in sql)
     analyzed = {q.removeprefix("ANALYZE ").strip('"') for q in sql if q.startswith("ANALYZE ")}
-    assert {table for table in analyzed if not table.startswith("graph_access_stage_")} == set(
-        tables(GRAPH_REVISION_MODELS)
-    )
+    assert {
+        table for table in analyzed if not table.startswith(("graph_access_stage_", "grow_genre_closure_stage_"))
+    } == set(tables(GRAPH_REVISION_MODELS))
 
-    retired = body(_without_identity(edited, "LOCAL:french-dub"), updated["revision"], mapping)
+    empty = _without_identity(edited, "LOCAL:jamaican-dub")
+    empty_mapping = {identity: pk for identity, pk in mapping.items() if identity != "LOCAL:jamaican-dub"}
+    empty_decision = _retirement(None)
+    empty_decision["provenance"]["decisionId"] = "retire-empty"
+    updated, steps, sql = publish(
+        body(empty, updated["revision"], empty_mapping, {"LOCAL:jamaican-dub": empty_decision})
+    )
+    assert steps["capture_retired_song_candidates"]["rowcount"] == steps["materialize_song_genres"]["rowcount"] == 0
+    assert not any("FOR UPDATE OF t" in query for query in sql)
+    assert not any(query.startswith("ANALYZE ") and "genregraphattribution" in query for query in sql)
+
+    retired = body(_without_identity(empty, "LOCAL:french-dub"), updated["revision"], empty_mapping)
     del retired["mapping"]["LOCAL:french-dub"]
     retired["retirements"] = {"LOCAL:french-dub": _retirement(None)}
     _, steps, sql = publish(retired)
     assert steps["capture_retired_song_candidates"]["rowcount"] == 1
+    retirement_queries = [q for q in sql if q.startswith('CREATE TEMPORARY TABLE "graph_retired_tracks_')]
+    assert len(retirement_queries) == 1
+    assert "a.dataset_id = 'grow'" in retirement_queries[0]
+    assert "a.node_id = ANY(" in retirement_queries[0]
     assert steps["materialize_song_genres"]["rowcount"] == 1
     assert set(tables(SONG_PROJECTION_MODELS)) <= {
         q.removeprefix("ANALYZE ").strip('"') for q in sql if q.startswith("ANALYZE ")
