@@ -97,6 +97,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Song search lets popular matches outrank obscure exact titles and no longer requires a separate word starting with `s` for possessives such as `Muse's` (#1073, #1074).
 - Essential songs an admin sets with `PUT /v1/genres/{uuid}/` on a `LOCAL:` genre now write their `essential_songs` curation entries, like on a Wikidata one (BehindTheMusicTree/grow-the-music-tree-api#946): without them, a later curation write on the genre or the replacement of a generated overview silently dropped the songs. Such a request now answers 400 when a song has no MusicBrainz id, and deleting a curated `LOCAL:` genre deletes its entries. A generated overview replaced by an unchanged legacy resolution transfers its essential songs to the replacement, after the target's existing songs; removing an overview does not transfer them.
 - A song write that changes no genre view no longer invalidates the genre search, region map and genre summary caches (#1055).
 - Song search no longer times out on rare or misspelled words and on `playable=true` searches: the word tier reads the best ranked matches through a partial index before choosing how to read the rest, and playability is probed only for the songs about to be returned. Migration `0234` builds two partial indexes on `grow_song_search` concurrently (#655).

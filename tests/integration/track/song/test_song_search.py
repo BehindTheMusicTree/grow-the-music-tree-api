@@ -19,7 +19,14 @@ from grow.model.album.Album import Album
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.song.Song import Song
 from grow.model.song_search.SongSearch import SongSearch
-from grow.model.song_search.SongSearchManager import BAND_MATCHES_MAX, TIER_MATCHES, TOP_BAND, GenreFilter
+from grow.model.song_search.SongSearchManager import (
+    BAND_MATCHES_MAX,
+    RANK_CAP,
+    TIER_BONUSES,
+    TIER_MATCHES,
+    TOP_BAND,
+    GenreFilter,
+)
 from grow.model.song_search.SongSearchState import SongSearchState
 from grow.serializer.model.song.search import SEARCH_LIMIT_MAX
 from grow.song_search.rebuild import is_current, queue_song_search_build, rebuild_song_search
@@ -223,19 +230,40 @@ class TestSongSearch(AppTestCase):
         assert self.titles("queen bohem") == self.titles("bohemian que") == ["Bohemian Rhapsody"]
         assert self.titles("rhapsody dandy") == []
 
-    def test_exact_title_before_title_prefix_before_rank(self):
-        # The artist match is popular and playable, the title matches are not: the tiers still win.
+    def test_possessive_artist_does_not_require_an_s_word(self):
+        self.song("Knights of Cydonia", "Muse")
+        self.song("Life's Good", "Artist")
+        rebuild_song_search()
+
+        for apostrophe in ("'", "\u2019"):
+            assert self.titles(f"Muse{apostrophe}s knights of cydonia") == ["Knights of Cydonia"]
+            assert self.titles(f"Life{apostrophe}s Good") == ["Life's Good"]
+        assert self.titles("Life Good") == ["Life's Good"]
+        assert self.titles("muse s") == []
+
+    def test_popular_word_match_competes_with_more_than_a_page_of_exact_titles(self):
+        for _ in range(10):
+            self.song("Cydonia", youtube_video_id=None)
+        self.song("Cydonia", recording_count=100, youtube_view_count=10**7)
+        self.song("Knights of Cydonia", "Muse", recording_count=28, youtube_view_count=10485)
+        self.assign_genres()
+        rebuild_song_search()
+
+        assert self.titles("cydonia") == ["Cydonia", "Knights of Cydonia", *(["Cydonia"] * 6)]
+
+    def test_popularity_can_outweigh_both_title_bonuses(self):
         self.song("Numb Remix", genre=None, youtube_video_id=None)
         self.song("Numb", genre=None, youtube_video_id=None)
         self.song("Comfortably Numb", recording_count=200, youtube_view_count=10**9)
         rebuild_song_search()
 
-        assert self.titles("numb") == ["Numb", "Numb Remix", "Comfortably Numb"]
+        assert self.titles("numb") == ["Comfortably Numb", "Numb", "Numb Remix"]
 
     def test_title_prefix_kept_past_many_more_popular_word_matches(self):
         for i in range(9):
             self.song(f"Hit {i}", "Love Band", recording_count=200, youtube_view_count=10**9)
-        self.song("Lovesick", genre=None, youtube_video_id=None)
+        self.song("Lovesick", youtube_view_count=10**7)
+        self.assign_genres()
         rebuild_song_search()
 
         assert self.titles("love", limit=2)[0] == "Lovesick"
@@ -294,17 +322,19 @@ class TestSongSearch(AppTestCase):
             SongSearch.objects.search(query, limit)
         return [q["sql"] for q in queries if "FROM grow_song_search WHERE" in q["sql"] and "set_config" not in q["sql"]]
 
-    def test_exact_matches_filling_the_limit_skip_the_later_tiers(self):
-        self.song("Numb")
-        self.song("Numb")
+    def test_strong_exact_matches_filling_the_limit_skip_the_later_tiers(self):
+        self.song("Numb", youtube_view_count=10**7)
+        self.song("Numb", youtube_view_count=10**7)
+        self.assign_genres()
         rebuild_song_search()
 
         (exact,) = self.tier_statements("numb", limit=2)
         assert 'title_key COLLATE "C" = ' in exact
 
-    def test_title_matches_filling_the_limit_skip_the_word_tier(self):
-        self.song("Numb")
-        self.song("Numb Remix")
+    def test_strong_title_matches_filling_the_limit_skip_the_word_tier(self):
+        self.song("Numb", youtube_view_count=10**7)
+        self.song("Numb Remix", youtube_view_count=10**7)
+        self.assign_genres()
         rebuild_song_search()
 
         statements = self.tier_statements("numb", limit=2)
@@ -339,7 +369,7 @@ class TestSongSearch(AppTestCase):
         with patch("grow.model.song_search.SongSearchManager.BAND_MATCHES_MAX", 1):
             statements = self.tier_statements("numb", limit=5)
 
-        assert statements[-1].startswith("SELECT track_id FROM (SELECT")
+        assert statements[-1].startswith("SELECT track_id, rank_score FROM (SELECT")
         assert "WHERE document @@" in statements[-1]
 
     def test_playable_is_probed_on_the_sorted_matches_only(self):
@@ -397,7 +427,7 @@ class TestSongSearch(AppTestCase):
                                 assert [song.pk for song in found] == expected, (bound, query, limit, genre, playable)
 
     def all_tiers_merged(self, folded: str, limit: int, genre: GenreFilter, playable: bool | None) -> list:
-        """Reference: every tier read up to the limit, then merged best tier first."""
+        """Reference: read every tier and rank the combined results in SQL without early exits."""
         filters = {GenreFilter.ANY: "", GenreFilter.WITH: " AND has_genre", GenreFilter.WITHOUT: " AND NOT has_genre"}[
             genre
         ]
@@ -412,7 +442,7 @@ class TestSongSearch(AppTestCase):
         tiers = " UNION ALL ".join(
             f"(SELECT track_id, rank_score, {tier} AS tier FROM grow_song_search WHERE {match}{filters}"
             " ORDER BY rank_score DESC, track_id LIMIT %(limit)s)"
-            for tier, match in zip((2, 1, 0), TIER_MATCHES, strict=True)
+            for tier, match in zip(TIER_BONUSES, TIER_MATCHES, strict=True)
         )
         params.update(
             folded=folded,
@@ -423,7 +453,8 @@ class TestSongSearch(AppTestCase):
         with connection.cursor() as cursor:
             cursor.execute(
                 f"SELECT track_id FROM ({tiers}) found GROUP BY track_id"
-                " ORDER BY max(tier) DESC, max(rank_score) DESC, track_id LIMIT %(limit)s",
+                f" ORDER BY least(max(rank_score), {RANK_CAP}) + max(tier) DESC,"
+                " max(tier) DESC, max(rank_score) DESC, track_id LIMIT %(limit)s",
                 params,
             )
             return [row[0] for row in cursor.fetchall()]
