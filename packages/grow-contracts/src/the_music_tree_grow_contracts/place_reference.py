@@ -461,16 +461,19 @@ def _ordered(problems: Iterable[PlaceProblem]) -> list[PlaceProblem]:
     return sorted(problems, key=lambda p: (p.place_id, p.code, json.dumps(p.details, sort_keys=True)))
 
 
-def place_problems(places: Mapping[str, Any], retired: Collection[str] = ()) -> list[PlaceProblem]:
+def place_problems(
+    places: Mapping[str, Any], retired: Collection[str] = (), *, shape_checked: Collection[str] = ()
+) -> list[PlaceProblem]:
     """Every problem of a complete set of places, by `(place_id, code)`.
 
     A `retired` place only has its shape checked. A place of invalid shape returns only the `invalid_place` problems,
-    since the other rules read the shape.
+    since the other rules read the shape. The shape of the `shape_checked` places is trusted: it depends on the place
+    alone, so a caller may skip it for values it already validated.
     """
     invalid = [
         PlaceProblem("invalid_place", place_id, {"field": field})
         for place_id, place in places.items()
-        if (field := _shape_error(place_id, place)) is not None
+        if place_id not in shape_checked and (field := _shape_error(place_id, place)) is not None
     ]
     if invalid:
         return _ordered(invalid)

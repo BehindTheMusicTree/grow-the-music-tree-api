@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `place_problems` takes `shape_checked`, the IDs of places whose shape the caller already validated and that it does not check again. The links, cycles and outlines of those places are still checked.
 - Adds the `place_reference` schema (a `places` document of the reference: labels, kinds, dated parents, partitions, outline recipes and geometry exemptions) with `place_problems`, which lists every rule a place breaks, and `place_reference_errors`, which checks the envelope then the rules. The credit texts are `PLACE_REFERENCE_CREDITS`. The schema cannot bound a string-encoded coordinate, so the rules alone refuse an out-of-range one.
 - Adds the `changeset` and `reference_edition` schemas (the exports of the grow reference), with `canonical_bytes`, `digest` and `reference_edition_errors`, which checks an edition's `sha256` against its content.
 - Adds the `source_differences` schema (the differences between the sources and the reference for one object type) and `source_differences_errors`, which checks what the schema cannot.
