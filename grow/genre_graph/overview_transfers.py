@@ -28,6 +28,7 @@ OVERVIEW_REPLACEMENT_PREFIX = "gold:overview-replacement:"
 OVERVIEW_REPLACEMENT_RATIONALE = "unique Wikidata overview anchored on the same geographic entity"
 EDGE_SECTION = "edges"
 EDGE_KEY_COLUMNS = ("decision_id",)
+OVERVIEW_RESOLUTIONS_LIST = "synthetic_overview_resolutions"
 
 
 def overview_replacements(retirements: Mapping[str, dict[str, Any]]) -> dict[str, str]:
@@ -36,6 +37,30 @@ def overview_replacements(retirements: Mapping[str, dict[str, Any]]) -> dict[str
         source: decision["target"]
         for source, decision in retirements.items()
         if decision["provenance"]["decisionId"].startswith(OVERVIEW_REPLACEMENT_PREFIX)
+    }
+
+
+def curated_overview_replacements(retirements: Mapping[str, dict[str, Any]], export: CurationExport) -> dict[str, str]:
+    """Return Gold's retained targets only for explicit replacements still backed by the exported rule."""
+    candidates = {
+        source: decision["target"]
+        for source, decision in retirements.items()
+        if source.startswith("LOCAL:region-")
+        and "operation" not in decision
+        and decision["target"] is not None
+        and decision["provenance"]["decisionId"].startswith(f"{OVERVIEW_RESOLUTIONS_LIST}:{source}:")
+    }
+    if not candidates or export.snapshot is None:
+        return {}
+    exported = {
+        row["item_id"]: row
+        for row in export.snapshot.get(OVERVIEW_RESOLUTIONS_LIST, [])
+        if row["item_id"] in candidates and row["action"] == "replace"
+    }
+    return {
+        entry.key: candidates[entry.key]
+        for entry in CurationEntry.objects.filter(list_name=OVERVIEW_RESOLUTIONS_LIST, key__in=exported)
+        if entry.csv_row == exported[entry.key]
     }
 
 
@@ -141,6 +166,10 @@ def _move_essential_songs(source: str, target: str, actor: Any) -> bool:
                 reason=entry.reason,
             )
     return True
+
+
+def move_essential_songs(transfers: Mapping[str, str], *, actor: Any = None) -> set[str]:
+    return {target for source, target in sorted(transfers.items()) if _move_essential_songs(source, target, actor)}
 
 
 def _move_edges(source: str, target: str, actor: Any) -> None:

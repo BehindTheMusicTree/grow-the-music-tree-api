@@ -1898,6 +1898,58 @@ def test_overview_replacement_keeps_the_essential_songs_an_admin_set(payload):
     assert _materialized_essential_songs(SOURCE) == []
 
 
+@pytest.mark.parametrize("action, changed", [("replace", False), ("remove", False), ("replace", True)])
+def test_curated_overview_retirement_only_moves_essential_songs_for_unchanged_replacement(payload, action, changed):
+    a, b, c = (f"00000000-0000-4000-8000-00000000000{suffix}" for suffix in "abc")
+    list_name = "synthetic_overview_resolutions"
+
+    def before():
+        actor = User.objects.create_user(username="curator")
+        UserProfile.objects.create(user=actor, pseudo="curator")
+        factory = ModelFixtureFactory(None)
+        songs = {mbid: factory.create_song(f"Song {mbid}", None, musicbrainz_recording_id=mbid) for mbid in (a, b, c)}
+        for identity, mbids in ((SOURCE, (a, c)), (TARGET, (b,))):
+            Genre.objects.update_instance(
+                Genre.objects.get(genre_graph_id=identity), actor=actor, essential_songs=[songs[mbid] for mbid in mbids]
+            )
+        CurationEntry.objects.bulk_create(
+            [
+                CurationEntry(
+                    list_name=list_name,
+                    key=SOURCE,
+                    values={"action": action, "replacement_item_id": TARGET if action == "replace" else ""},
+                    reason="Legacy resolution",
+                )
+            ]
+        )
+
+    case = _replacement_case(payload, before)
+    if changed:
+        CurationEntry.objects.filter(list_name=list_name, key=SOURCE).update(reason="Edited after export")
+    _replace(
+        case,
+        {
+            "target": TARGET,
+            "provenance": {
+                "decisionId": f"{list_name}:{SOURCE}:fixture",
+                "source": list_name,
+                "rationale": "Legacy resolution",
+            },
+        },
+    )
+
+    moved = action == "replace" and not changed
+    expected_target = [(b, 1), (a, 2), (c, 3)] if moved else [(b, 1)]
+    assert _materialized_essential_songs(TARGET) == expected_target
+    if moved:
+        assert _materialized_essential_songs(SOURCE) == []
+    entries = CurationEntry.objects.filter(list_name="essential_songs")
+    assert {entry.key: int(entry.values["position"]) for entry in entries} == {
+        **{f"{TARGET}\t{mbid}": position for mbid, position in expected_target},
+        **({} if moved else {f"{SOURCE}\t{a}": 1, f"{SOURCE}\t{c}": 2}),
+    }
+
+
 def test_admin_essential_songs_on_an_imported_wikidata_genre_write_their_rules(payload):
     import_graph(_with_overview_pair(payload, SOURCE, True, TARGET, True))
     mbids = ("00000000-0000-4000-8000-00000000000c", "00000000-0000-4000-8000-00000000000a")
