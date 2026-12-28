@@ -7,12 +7,13 @@ with the same code and writes nothing.
 import copy
 
 import pytest
+from the_music_tree_grow_contracts import place_reference
 from the_music_tree_grow_contracts.vectors import load_place_reference_fixture
 
 from grow.genre_graph.models import GenreLocation
-from grow.reference import service
+from grow.reference import domains, service
 from grow.reference.errors import ReferenceInvalid, ReferenceRefused
-from grow.reference.models import Changeset, ReferenceOwnership, ReferenceState, RegionEdition
+from grow.reference.models import Changeset, RegionEdition
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
 pytestmark = pytest.mark.django_db
@@ -36,12 +37,6 @@ def batch(places: dict) -> dict:
 
 def fixture_batch() -> dict:
     return {place_id: stored(value) for place_id, value in FIXTURE.items()}
-
-
-@pytest.fixture
-def importer():
-    ReferenceOwnership.objects.update_or_create(domain="places", defaults={"owner": ReferenceOwnership.Owner.PIPELINE})
-    ReferenceState.objects.get_or_create(pk=1)
 
 
 def publish_import(changes: dict):
@@ -118,3 +113,26 @@ def test_an_already_retired_cited_place_does_not_block_another_batch(importer):
     relabelled = copy.deepcopy(FIXTURE["Q104285"])
     relabelled["label"] = "Occitania (renamed)"
     assert publish_import(batch({"Q104285": stored(relabelled)})) == service.PublishedEditions(2, None)
+
+
+@pytest.mark.parametrize("rules_version,expected", [("places-1", {"Q142"}), ("places-2", set(FIXTURE))])
+def test_only_changed_places_are_shape_checked_under_the_same_rules(importer, monkeypatch, rules_version, expected):
+    publish_import(batch(fixture_batch()))
+    monkeypatch.setattr(domains, "RULES_VERSIONS", {domains.EditionKind.REGION: rules_version})
+    checked = set()
+    shape_error = place_reference._shape_error
+    monkeypatch.setattr(
+        place_reference, "_shape_error", lambda place_id, value: checked.add(place_id) or shape_error(place_id, value)
+    )
+
+    publish_import(batch({"Q142": stored({**FIXTURE["Q142"], "label": "France (renamed)"})}))
+
+    assert checked == expected
+
+
+def test_a_bad_changed_value_is_still_refused(importer):
+    publish_import(batch(fixture_batch()))
+
+    changes = batch({"Q142": stored({**FIXTURE["Q142"], "label": " "})})
+
+    assert refuse(changes) == [("invalid_place", PLACE, "Q142")]

@@ -305,3 +305,10 @@ def test_document_errors():
     assert error.startswith("schemaVersion: ")
     [error] = place_reference_errors({**FIXTURE, "places": {"Q1": place(noGeometry=None)}})
     assert error == "Q1: outline_missing {}"
+
+
+def test_a_shape_checked_place_keeps_its_links_checked():
+    places = {"Q1": place(kind="planet", partOf=[part("Q9")])}
+
+    assert codes(places) == [("invalid_place", "Q1")]
+    assert [p.code for p in place_problems(places, shape_checked={"Q1"})] == ["unknown_place"]

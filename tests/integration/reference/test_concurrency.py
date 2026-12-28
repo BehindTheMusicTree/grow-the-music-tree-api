@@ -7,7 +7,7 @@ import pytest
 from django.db import IntegrityError, connection
 
 from grow.genre_music.source_gate import SOURCE_LOCK_KEY
-from grow.reference import service
+from grow.reference import domains, seed, service
 from grow.reference.errors import EditionConflict, ReferenceRefused
 from grow.reference.models import RegionEdition
 from tests.integration.criteria.catalogue.test_catalogue_projection_concurrency import in_connection
@@ -142,3 +142,20 @@ def test_gated_publication_waits_without_the_state_lock(actor, monkeypatch):
         finally:
             holder.rollback()
         assert future.result(timeout=30).region == 13
+
+
+def test_a_seed_waits_for_the_state_lock_before_reading_the_current_places(reference, actor, monkeypatch):
+    calls = []
+    monkeypatch.setattr(service, "load_content", lambda edition: calls.append(edition) or {})
+    monkeypatch.setattr(seed, "place_reference_errors", lambda document: [])
+    monkeypatch.setattr(domains, "LICENSES", {domains.EditionKind.REGION: []})
+
+    with other_session() as holder, other_session() as observer, ThreadPoolExecutor(max_workers=1) as pool:
+        holder.execute("SELECT 1 FROM grow_reference_state FOR UPDATE")
+        document = {"places": {}, "credits": [], "runId": "r"}
+        future = pool.submit(in_connection, lambda: seed.seed_places(document, dry_run=False))
+        wait_for_blocked(observer, 1)
+        assert calls == []
+        holder.commit()
+        assert future.result(timeout=5).edition is None
+    assert len(calls) == 1
