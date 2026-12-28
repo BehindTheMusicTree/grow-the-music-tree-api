@@ -23,6 +23,7 @@ from the_music_tree_genre_kit.criteria.selection.coverage import CriteriaCoverag
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 from the_music_tree_genre_kit.genre_graph.assignments import assignment_snapshot
 from the_music_tree_genre_kit.genre_graph.models import (
+    GenreGraphAccess,
     GenreGraphAssignmentState,
     GenreGraphAttribution,
     GenreGraphAttributionRevision,
@@ -45,6 +46,7 @@ from grow.genre_graph.models import (
     GenreClosure,
     GenreGraphImport,
     GenreLocation,
+    GenreRegion,
 )
 from grow.genre_graph.overview_transfers import apply_overview_transfers
 from grow.genre_graph.roots import WORLD_ROOT_ID
@@ -64,6 +66,7 @@ from grow.genre_music.catalogue_verification import derived_song_genres, verify_
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.children.genre.GenreEssentialSong import GenreEssentialSong
 from grow.model.criteria.children.genre.GenreManager import GenreManager
+from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationExport import CurationExport
@@ -111,6 +114,39 @@ def import_graph(payload, mapping=None, revision=None):
         expected_revision=revision,
         curation_exported_on=payload["curationExportedOn"],
     )
+
+
+def test_rename_only_writes_the_changed_genre_row(payload):
+    _locate(payload, "LOCAL:french-reggae", _location("origin", "Q142", "P495"))
+    original = import_graph(payload)
+    mapping = GenreGraphImport.objects.get(pk=original.revision).mapping
+    identity = "LOCAL:french-dub"
+
+    def row_versions(model):
+        table = connection.ops.quote_name(model._meta.db_table)
+        with connection.cursor() as cursor:
+            cursor.execute(f"SELECT t.ctid::text FROM {table} t ORDER BY t.ctid")
+            return [row[0] for row in cursor.fetchall()]
+
+    unchanged_models = (
+        Genre,
+        GenreGraphNode,
+        GenreGraphAccess,
+        GenreClassificationParent,
+        GenreClassificationRoot,
+        GenreClosure,
+        GenreLocation,
+        GenreRegion,
+    )
+    with transaction.atomic():
+        before = {model: row_versions(model) for model in unchanged_models}
+        criteria_before = set(row_versions(Criteria))
+        next(node for node in payload["nodes"] if node["id"] == identity)["name"] = "French dub style"
+        import_graph(payload, mapping, original.revision)
+        assert Genre.objects.get(pk=mapping[identity]).name == "French dub style"
+        assert {model: row_versions(model) for model in unchanged_models} == before
+        criteria_after = set(row_versions(Criteria))
+        assert len(criteria_after - criteria_before) == len(criteria_before - criteria_after) == 1
 
 
 def _homonyms(payload):
@@ -792,6 +828,12 @@ def test_detail_regions_are_own_or_inherited_and_follow_the_graph(payload):
     assert _detail("LOCAL:france")["regions"] == []
     assert _detail("LOCAL:reggae")["regions"] == []
 
+    location = GenreLocation.objects.get()
+    _locate(payload, "LOCAL:french-reggae", _location("origin", "Q142", "P740"))
+    dataset = _replace_graph(payload, dataset)
+    location.refresh_from_db()
+    assert location.sources == ["P740"]
+
     # A graph without locations is accepted and clears the earlier rows.
     for node in payload["nodes"]:
         node.pop("locations", None)
@@ -1385,6 +1427,11 @@ def test_retirement_snapshots_and_reactivation_preserve_duplicate_label_uuid(pay
         curation_exported_on=changed["curationExportedOn"],
         retirements={"LOCAL:french-dub": _retirement(target)},
     )
+    expected_attributions = {target: [provenance, _retirement(target)["provenance"]]} if target else {}
+    assert assignment_snapshot(dataset=updated, track_id=song.pk) == expected_attributions
+    assert GenreGraphAttributionRevision.objects.get(revision=assignment_revision(song.pk)).attributions == (
+        expected_attributions
+    )
     retired.refresh_from_db()
     assert retired.graph_node_id is not None
     assert not retired.graph_node.is_active
@@ -1747,7 +1794,7 @@ def test_overview_replacement_rolls_back_its_transfer_when_the_import_fails(payl
     def fail_replacement(**kwargs):
         raise RuntimeError("Injected failure after the transfer")
 
-    monkeypatch.setattr(service, "replace_graph", fail_replacement)
+    monkeypatch.setattr(service, "replace_validated_graph", fail_replacement)
     with pytest.raises(RuntimeError, match="Injected failure"):
         _replace(case)
     assert (
@@ -2089,10 +2136,13 @@ def test_retirement_failure_rolls_back_attributions_history_and_bindings(payload
     del mapping["LOCAL:french-dub"]
     history_count = GenreGraphAttributionRevision.objects.count()
 
+    replace = service.replace_validated_graph
+
     def fail_replacement(**kwargs):
+        replace(**kwargs)
         raise RuntimeError("Injected failure after attribution retirement")
 
-    monkeypatch.setattr(service, "replace_graph", fail_replacement)
+    monkeypatch.setattr(service, "replace_validated_graph", fail_replacement)
     with pytest.raises(RuntimeError, match="Injected failure"):
         import_reference_graph(
             payload=changed,

@@ -16,7 +16,7 @@ from .models import (
 )
 
 
-def archive_population(cursor, *, dataset, affected, fresh=False):
+def archive_population(cursor, *, dataset, affected, fresh=False) -> int:
     """Archive SQL populations; only graph-sized decisions ever enter Python.
 
     `fresh` asserts every state revision of `affected` was just minted, so none is archived yet: the history
@@ -61,6 +61,7 @@ def archive_population(cursor, *, dataset, affected, fresh=False):
             dataset.pk,
         ],
     )
+    return cursor.rowcount
 
 
 BYPASS_SETTING = "the_music_tree_genre_kit.staged_publication"

@@ -27,6 +27,11 @@ def validate_evidence(value: object) -> dict:
 
 
 def register_evidence(dataset, decisions) -> dict:
+    evidence, _ = register_evidence_with_count(dataset, decisions)
+    return evidence
+
+
+def register_evidence_with_count(dataset, decisions) -> tuple[dict, int]:
     """The dataset lock serializes decision registration with every publication."""
     requested = {}
     for value in decisions:
@@ -53,7 +58,7 @@ def register_evidence(dataset, decisions) -> dict:
         ]
     )
     existing.update((evidence.decision_id, evidence) for evidence in created)
-    return existing
+    return existing, len(created)
 
 
 def assignment_snapshot(*, dataset, track_id) -> dict:

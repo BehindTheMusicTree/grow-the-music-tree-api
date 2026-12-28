@@ -3,6 +3,7 @@
 from the_music_tree_genre_graph import GenreGraph
 
 from grow.genre_graph.models import GenreLocation, GenreRegion
+from grow.genre_graph.projection_rows import sync_projection
 from grow.model.criteria.Criteria import Criteria
 
 
@@ -30,7 +31,5 @@ def project_genre_locations(graph: GenreGraph) -> None:
             GenreRegion(genre_id=genre_id, region_id=identities[region], is_inherited=region not in own)
             for region in sorted(graph.regions(identity))
         )
-    GenreLocation.objects.all().delete()
-    GenreLocation.objects.bulk_create(locations)
-    GenreRegion.objects.all().delete()
-    GenreRegion.objects.bulk_create(regions)
+    sync_projection(GenreLocation.objects, locations, key=("genre_id", "kind", "place_id"), fields=("sources",))
+    sync_projection(GenreRegion.objects, regions, key=("genre_id", "region_id"), fields=("is_inherited",))
