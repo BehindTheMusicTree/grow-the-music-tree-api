@@ -18,11 +18,13 @@ from the_music_tree_grow_contracts.curation_lists import (
     ENTITY_ID_COLUMNS,
     ENTITY_ID_PATTERN,
     EXCLUSIVE_LISTS,
+    GENERATED_ID_PREFIXES,
     GENRE_ALIAS_LIST,
     GENRE_RETIREMENT_WAVE_APPROVALS_LIST,
     GRAPH_ITEM_ID_PATTERN,
     GRAPH_LISTS,
     GRAPH_PAIR_LISTS,
+    IDENTITY_PERIODS_LIST,
     INT_COLUMNS,
     ISO_3166_CODE_PATTERN,
     ISO_3166_QIDS_LIST,
@@ -420,6 +422,11 @@ def find_graph_error(entries: models.QuerySet, list_name: str, parsed: ParsedRow
             if local_error:
                 return local_error
     if list_name in ADDITION_LISTS:
+        replaced_addition = entries.filter(pk=exclude_pk).first() if exclude_pk is not None else None
+        if replaced_addition is not None:
+            adoption_error = _adopted_overview_error(entries, replaced_addition, parsed)
+            if adoption_error:
+                return adoption_error
         identity_error = _identity_edge_error(entries, parsed, renamed)
         if identity_error:
             return identity_error
@@ -445,6 +452,9 @@ def find_graph_removal_error(entries: models.QuerySet, entry: Any) -> str | None
     if local_error:
         return local_error
     if entry.list_name in ADDITION_LISTS:
+        adoption_error = _adopted_overview_error(entries, entry)
+        if adoption_error:
+            return adoption_error
         edge_error = _declaration_removal_error(entries, entry)
         if edge_error:
             return edge_error
@@ -497,6 +507,19 @@ def _declaration_removal_error(entries: models.QuerySet, entry: Any) -> str | No
     violations += find_undeclared_local_edges(declared_edge_items(others), edge_rules())
     violations = involving(violations, {entry.key})
     return violations[0].message if violations else None
+
+
+def _adopted_overview_error(entries: models.QuerySet, entry: Any, written: ParsedRow | None = None) -> str | None:
+    """Why dropping the addition `entry`, or replacing it with `written`, would leave an identity period adopting
+    something that is no longer an overview, if it would. The stored graph can't vouch for it: an imported addition's
+    node only exists because of this row."""
+    if not entry.values.get("is_overview"):
+        return None
+    if written is not None and written.key == entry.key and written.values.get("is_overview"):
+        return None
+    periods = entries.filter(list_name=IDENTITY_PERIODS_LIST, values__overview_item_id=entry.key)
+    period = periods.order_by("key").values_list("key", flat=True).first()
+    return f"{period} adopts the overview {entry.key}" if period else None
 
 
 def _identity_edge_error(entries: models.QuerySet, parsed: ParsedRow, renamed: Any) -> str | None:
@@ -569,10 +592,9 @@ def find_manual_overview_errors(entries: models.QuerySet, list_name: str, parsed
         }
     if parsed.values.get("is_overview"):
         return {} if stored is not None and stored.values.get("is_overview") else {"is_overview": MANUAL_OVERVIEW_ERROR}
-    if stored is None and parsed.key.startswith(GENERATED_OVERVIEW_PREFIX):
-        return {
-            "item_id": f"{GENERATED_OVERVIEW_PREFIX}* ids are reserved for generated overviews. {MANUAL_OVERVIEW_ERROR}"
-        }
+    if stored is None and parsed.key.startswith(GENERATED_ID_PREFIXES):
+        prefix = next(p for p in GENERATED_ID_PREFIXES if parsed.key.startswith(p))
+        return {"item_id": f"{prefix}* ids are reserved for generated overviews. {MANUAL_OVERVIEW_ERROR}"}
     return {}
 
 

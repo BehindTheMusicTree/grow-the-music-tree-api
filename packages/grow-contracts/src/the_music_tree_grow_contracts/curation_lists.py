@@ -1,7 +1,8 @@
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Literal, NotRequired, TypedDict
 
 ADDITION_LABEL_COLUMN = "label"
@@ -32,6 +33,8 @@ ITEM_ID_COLUMNS = frozenset(
 )
 GRAPH_ITEM_ID_PATTERN = r"Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*"
 """The regional graph contract's item id (genre-kit `genre_graph.schema.json`): stricter than `ITEM_ID_PATTERN`."""
+GENERATED_ID_PREFIXES = ("LOCAL:region-", "LOCAL:identity-", "LOCAL:intersection-")
+"""Id prefixes of the nodes the pipeline generates: no curator may create them."""
 ENTITY_ID_PATTERN = r"[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?"
 """A Glottocode, the QID of a Wikidata-only cultural entity, or one dated period of a split QID (`Q33946@1918`)."""
 
@@ -57,7 +60,13 @@ ISO_3166_QIDS_LIST = "iso_3166_qids"
 REGION_PARENT_LIST = "region_parent_overrides"
 QID_ENTITY_LISTS = frozenset({"entity_additions"})
 """Entity lists whose `entity_id` is always a QID: a Glottocode already comes from Glottolog."""
+IDENTITY_PERIODS_LIST = "identity_periods"
+IDENTITY_PLACES_LIST = "identity_places"
+IDENTITY_KINDS = ("linguistic", "ethnocultural", "religious")
+_IDENTITY_TOKEN = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
+IDENTITY_PERIOD_ID_PATTERN = rf"identity:{_IDENTITY_TOKEN}@{_IDENTITY_TOKEN}"
 COLUMN_CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
+    IDENTITY_PERIODS_LIST: {"kind": IDENTITY_KINDS},
     "federated_state_overrides": {"action": ("add", "remove")},
     "entity_lineage_overrides": {"action": ("add", "remove")},
     "tradition_link_overrides": {"kind": ("lineage", "association"), "action": ("add", "remove")},
@@ -98,7 +107,10 @@ SHA256_PATTERN = r"[0-9a-f]{64}"
 """A lowercase hex SHA-256 digest: the fingerprint Gold logs for a genre retirement wave it held."""
 """An ISO 3166-1 alpha-2 country code or an ISO 3166-2 subdivision code. Shape only: the code's existence is checked by the pipelines against the iso-codes inventory."""
 # `wikidata_id` is a tradition column elsewhere, so this list narrows it to a QID of its own: a stricter, optional one.
-LIST_OPTIONAL_COLUMNS: dict[str, frozenset[str]] = {ISO_3166_QIDS_LIST: frozenset({"wikidata_id"})}
+LIST_OPTIONAL_COLUMNS: dict[str, frozenset[str]] = {
+    ISO_3166_QIDS_LIST: frozenset({"wikidata_id"}),
+    IDENTITY_PERIODS_LIST: frozenset({"overview_item_id"}),
+}
 LIST_QID_COLUMNS: dict[str, frozenset[str]] = {ISO_3166_QIDS_LIST: frozenset({"wikidata_id"})}
 
 
@@ -122,6 +134,52 @@ def validate_location_aliases(pairs: Iterable[tuple[str, object]]) -> dict[str, 
     if chained:
         raise ValueError(f"Location alias targets must not themselves be aliases: {', '.join(chained)}")
     return dict(validated)
+
+
+def validate_identity_registry(periods: Iterable[Mapping[str, str | None]], places: Iterable[tuple[str, str]]) -> None:
+    """Validate the whole identity registry: `periods` rows of `identity_periods`, `places` as (period_id, place_id)
+    pairs of `identity_places`. A blank or null year leaves that bound open; `end_year` is exclusive."""
+    public_ids: dict[str, str] = {}
+    kinds: dict[str, str | None] = {}
+    spans: dict[str, list[tuple[float, float, str]]] = {}
+    adopted: dict[str, str] = {}
+    for period in sorted(periods, key=lambda row: str(row["period_id"])):
+        period_id = str(period["period_id"])
+        if not re.fullmatch(IDENTITY_PERIOD_ID_PATTERN, period_id):
+            raise ValueError(f"Identity period id {period_id} must be identity:<key>@<period>, lowercase slugs")
+        identity, label = period_id.split("@")
+        public_id = f"{identity.removeprefix('identity:')}-{label}"
+        if public_id in public_ids:
+            raise ValueError(f"Identity periods {public_ids[public_id]} and {period_id} give the same public id")
+        public_ids[public_id] = period_id
+        if kinds.setdefault(identity, period.get("kind")) != period.get("kind"):
+            raise ValueError(f"{identity} has periods of different kinds")
+        years = [int(year) if (year := period.get(column)) else None for column in ("start_year", "end_year")]
+        if 0 in years:
+            raise ValueError(f"Identity period {period_id}: there is no year 0")
+        start = float("-inf") if years[0] is None else years[0]
+        end = float("inf") if years[1] is None else years[1]
+        if start >= end:
+            raise ValueError(f"Identity period {period_id} is empty: end_year must be after start_year")
+        spans.setdefault(identity, []).append((start, end, period_id))
+        overview = period.get("overview_item_id")
+        if not overview:
+            continue
+        if not re.fullmatch(GRAPH_ITEM_ID_PATTERN, overview):
+            raise ValueError(f"Identity period {period_id}: invalid overview_item_id {overview}")
+        if overview.startswith(GENERATED_ID_PREFIXES):
+            raise ValueError(f"Identity period {period_id}: {overview} is a generated id, adopt a curated overview")
+        if overview in adopted:
+            raise ValueError(f"Identity periods {adopted[overview]} and {period_id} adopt the same overview {overview}")
+        adopted[overview] = period_id
+    for identity_spans in spans.values():
+        identity_spans.sort()
+        for (_, end, first), (start, _, second) in pairwise(identity_spans):
+            if start < end:
+                raise ValueError(f"Identity periods {first} and {second} overlap")
+    unknown = sorted({period_id for period_id, _ in places} - set(public_ids.values()))
+    if unknown:
+        raise ValueError(f"Identity places name unknown periods: {', '.join(unknown)}")
 
 
 def is_optional_column(column: str, list_name: str) -> bool:
@@ -502,6 +560,31 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("item_id", "place_id", "reason"),
         "Places where a genre was born, replacing its country of origin claims. One row per place. An origin neither "
         "anchors the genre nor makes it regional, and stays on a state that no longer exists.",
+    ),
+    IDENTITY_PERIODS_LIST: CurationList(
+        "geohistory",
+        ("period_id",),
+        (
+            "period_id",
+            "label",
+            "adjective",
+            "kind",
+            "definition",
+            "start_year",
+            "end_year",
+            "overview_item_id",
+            "source",
+            "reason",
+        ),
+        "Periods of a cultural identity, `identity:<key>@<period>`, with its `adjective` (music of Francophone "
+        "Belgium). Periods of one identity never overlap; `end_year` is exclusive and a blank year leaves the bound "
+        "open (BCE negative, no year 0). `overview_item_id` adopts a curated overview instead of generating one.",
+    ),
+    IDENTITY_PLACES_LIST: CurationList(
+        "geohistory",
+        ("period_id", "place_id"),
+        ("period_id", "place_id", "reason"),
+        "Places a cultural identity period is established in, one row per place.",
     ),
     "tradition_link_overrides": CurationList(
         "geohistory",

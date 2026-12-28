@@ -1323,6 +1323,10 @@ class TestManualOverviewCreation(AppTestCase):
         self._assert_refused(lambda: self._declare("LOCAL:region-foo", True), "is_overview")
         self._assert_refused(lambda: self._declare("LOCAL:region-foo", False), "item_id")
 
+    def test_create_reserved_identity_ids_then_rejected(self):
+        for item_id in ("LOCAL:identity-franco-main", "LOCAL:intersection-france-franco-main"):
+            self._assert_refused(lambda item_id=item_id: self._declare(item_id, False), "item_id")
+
     def test_flip_stored_genre_to_overview_then_rejected_and_unchanged(self):
         entry = self._addition("LOCAL:x", is_overview=False)
 

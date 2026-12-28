@@ -6327,6 +6327,8 @@ components:
       - tradition_placement_overrides
       - tradition_extra_places
       - genre_origins
+      - identity_periods
+      - identity_places
       - tradition_link_overrides
       - genre_edges
       type: string
@@ -6380,6 +6382,8 @@ components:
         * `tradition_placement_overrides` - tradition_placement_overrides
         * `tradition_extra_places` - tradition_extra_places
         * `genre_origins` - genre_origins
+        * `identity_periods` - identity_periods
+        * `identity_places` - identity_places
         * `tradition_link_overrides` - tradition_link_overrides
         * `genre_edges` - genre_edges
     CurationListRule:
@@ -11884,6 +11888,75 @@ components:
             - place_id
             - reason
             additionalProperties: false
+        identity_periods:
+          type: array
+          items:
+            type: object
+            properties:
+              period_id:
+                type: string
+                minLength: 1
+              label:
+                type: string
+                minLength: 1
+              adjective:
+                type: string
+                minLength: 1
+              kind:
+                type: string
+                enum:
+                - linguistic
+                - ethnocultural
+                - religious
+              definition:
+                type: string
+                minLength: 1
+              start_year:
+                type: string
+                pattern: ^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$
+              end_year:
+                type: string
+                pattern: ^(?:\s*(?:-?[1-9][0-9]*|0)\s*)?$
+              overview_item_id:
+                type: string
+                pattern: ^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)?$
+              source:
+                type: string
+                minLength: 1
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - period_id
+            - label
+            - adjective
+            - kind
+            - definition
+            - start_year
+            - end_year
+            - overview_item_id
+            - source
+            - reason
+            additionalProperties: false
+        identity_places:
+          type: array
+          items:
+            type: object
+            properties:
+              period_id:
+                type: string
+                minLength: 1
+              place_id:
+                type: string
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - period_id
+            - place_id
+            - reason
+            additionalProperties: false
         tradition_link_overrides:
           type: array
           items:
@@ -12003,6 +12076,8 @@ components:
       - tradition_placement_overrides
       - tradition_extra_places
       - genre_origins
+      - identity_periods
+      - identity_places
       - tradition_link_overrides
       - edges
       - exported_on

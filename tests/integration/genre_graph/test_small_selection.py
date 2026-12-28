@@ -1121,3 +1121,48 @@ def test_selection_page_reads_the_genre_without_attribution_queries(songs):
         "unassigned": None,
     }
     assert not [q["sql"] for q in queries if "genregraphattribution" in q["sql"]]
+
+
+def test_intersection_overview_songs_count_from_both_the_country_and_the_identity(songs, payload):
+    country = "LOCAL:region-q1041"
+    identity = "LOCAL:identity-francophonie-main"
+    intersection = "LOCAL:intersection-q1041-francophonie-main"
+    unrelated = "LOCAL:other-senegalese-genre"
+    mapping = {genre.graph_node.identity: str(genre.pk) for genre in Genre.objects.select_related("graph_node")}
+    mapping.update(dict.fromkeys((country, identity, intersection, unrelated)))
+    payload["nodes"] += [
+        {"id": country, "name": "Music of Senegal", "isOverview": True, "isUmbrella": True},
+        {"id": identity, "name": "Music of the Francophonie", "isOverview": True, "isUmbrella": True},
+        {"id": intersection, "name": "Music of Francophone Senegal", "isOverview": True, "isUmbrella": False},
+        {"id": unrelated, "name": "Other Senegalese genre", "isOverview": False, "isUmbrella": False},
+    ]
+    relation = next(row for row in payload["relations"] if row["childId"] == "LOCAL:france")
+    payload["relations"] += [
+        {**relation, "childId": country},
+        {**relation, "childId": identity},
+        {**relation, "childId": intersection, "parentId": country},
+        {**relation, "childId": intersection, "parentId": identity},
+        {**relation, "childId": unrelated, "parentId": country},
+    ]
+    dataset = import_graph(payload, mapping, reference_dataset().revision)
+
+    def titles(node):
+        response = APIClient().get(reverse("song-selection"), {"genre": _genre(node).pk, "subgenres": "extended"})
+        assert response.status_code == 200, response.content
+        return [row["title"] for row in response.json()["results"]]
+
+    assert titles(country) == titles(identity) == titles(intersection) == []
+
+    factory = ModelFixtureFactory(None)
+    for node, title in ((unrelated, "unrelated"), (intersection, "intersection")):
+        song = factory.create_song(title, None)
+        dataset = write_song_attributions(
+            song_id=song.pk,
+            attributions={node: [PROVENANCE]},
+            expected_revision=dataset.revision,
+            expected_membership_revision=dataset.membership_revision,
+            expected_assignment_revision=assignment_revision(song.pk),
+        )
+
+    assert sorted(titles(country)) == ["intersection", "unrelated"]
+    assert titles(identity) == titles(intersection) == ["intersection"]

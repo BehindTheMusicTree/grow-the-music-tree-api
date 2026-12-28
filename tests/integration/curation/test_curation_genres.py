@@ -197,6 +197,8 @@ def test_post_genres_is_not_allowed(dataset, admin):
     ("taken", "name", "item_id"),
     [
         ([], "Region X", "LOCAL:genre-region-x"),
+        ([], "Identity", "LOCAL:genre-identity"),
+        ([], "Intersection X", "LOCAL:genre-intersection-x"),
         (["LOCAL:region"], "Region", "LOCAL:genre-region"),
         (["LOCAL:lol-music", "LOCAL:lol-music-2"], "Lol Music", "LOCAL:lol-music-3"),
     ],
