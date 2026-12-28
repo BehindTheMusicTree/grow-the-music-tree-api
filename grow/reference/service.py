@@ -12,7 +12,7 @@ from django.db import connection, transaction
 
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.reference import content, domains
-from grow.reference.content import load_content
+from grow.reference.content import load_content, load_selected
 from grow.reference.domains import Domain, EditionKind, Problem, Reference, Touched
 from grow.reference.errors import (
     Conflict,
@@ -157,7 +157,9 @@ def _current_base() -> Base:
 
 def _build_revisions(changes: Mapping[tuple[str, str], dict], base: Base) -> list[Revision]:
     """Revisions of `changes`, their `before` read in the `base` editions."""
-    kinds = {_domain_of(object_type).kind for object_type, _ in changes}
+    keys: dict[EditionKind, list[tuple[str, str]]] = {kind: [] for kind in EditionKind}
+    for object_type, object_id in changes:
+        keys[_domain_of(object_type).kind].append((object_type, object_id))
     loaded: dict[EditionKind, dict | None] = {}
     for kind, model, number in (
         (EditionKind.REGION, RegionEdition, base.region),
@@ -168,7 +170,7 @@ def _build_revisions(changes: Mapping[tuple[str, str], dict], base: Base) -> lis
             edition = model.objects.filter(pk=number).first()
             if edition is None:
                 raise ReferenceRefused(ReferenceCode.UNKNOWN_BASE_EDITION)
-        loaded[kind] = load_content(edition) if edition and kind in kinds else None
+        loaded[kind] = load_selected(edition, keys[kind]) if edition and keys[kind] else None
     reference = Reference(region=loaded[EditionKind.REGION], genre=loaded[EditionKind.GENRE])
     revisions = []
     for (object_type, object_id), after in changes.items():
