@@ -64,7 +64,8 @@ Use `curation_lists.validate_location_aliases` on the sequence of QID pairs befo
 JSON Schema checks individual fields, not uniqueness of alias QIDs or disjointness of aliases and targets.
 `curation_export` always includes `identity_languages` (`period_id,language_code,reason`), even when empty. The JSON
 Schema checks only the shape of `language_code`: use `curation_lists.validate_identity_languages` to refuse unknown
-periods and codes outside the ISO 639-3 inventory of the pinned `pycountry`, its special codes (`mis`, `mul`, `und`, `zxx`) included. Before bumping that pin, check that every
+periods, codes outside the ISO 639-3 inventory of the pinned `pycountry`, and its special codes (`mis`, `mul`, `und`,
+`zxx`). Before bumping that pin, check that every
 stored code is still in `language_codes()`: a removed code makes the export answer 409.
 
 ## Staging prereleases
