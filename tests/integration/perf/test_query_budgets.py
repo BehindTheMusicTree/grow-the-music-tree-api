@@ -214,26 +214,28 @@ def test_genre_tree_query_count_is_constant_and_within_budget():
     assert (hit, not_modified) == (TREE_CACHED_BUDGET, TREE_CACHED_BUDGET)
 
 
-# Measured on the merged tree.
-REPARENT_BUDGET = 14
+# An admin reparent writes curation rules; the published graph moves at the next import.
+REPARENT_BUDGET = 90
 
 
 def _count_reparent_queries(track_count: int) -> int:
-    root = factory.create_genre(f"Root {track_count}")
-    old_parent = factory.create_genre(f"Old {track_count}", parent=root)
-    new_parent = factory.create_genre(f"New {track_count}", parent=root)
-    moved = factory.create_genre(f"Moved {track_count}", parent=old_parent)
+    root = factory.create_genre(f"Root {track_count}", wikidata_id=f"Q{track_count}01")
+    old_parent = factory.create_genre(f"Old {track_count}", parent=root, wikidata_id=f"Q{track_count}02")
+    new_parent = factory.create_genre(f"New {track_count}", parent=root, wikidata_id=f"Q{track_count}03")
+    moved = factory.create_genre(f"Moved {track_count}", parent=old_parent, wikidata_id=f"Q{track_count}04")
     for index in range(track_count):
         factory.create_song(title=f"Moved track {track_count}-{index}", genre=moved)
         factory.create_song(title=f"Parent track {track_count}-{index}", genre=new_parent)
     install_graph_from_parents()
+    admin = AppApiClient().admin
     with CaptureQueriesContext(connection) as queries:
-        Genre.objects.update_instance(moved, parent=new_parent)
+        Genre.objects.update_instance(moved, parent=new_parent, actor=admin)
     return _count_calibrated(queries)
 
 
 @pytest.mark.django_db(transaction=True)
 def test_reparent_query_count_is_constant_and_within_budget():
+    _count_reparent_queries(1)  # an empty curation skips reads that a real one always runs
     few_rows = _count_reparent_queries(2)
     many_rows = _count_reparent_queries(12)
 

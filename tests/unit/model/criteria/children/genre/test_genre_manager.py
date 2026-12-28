@@ -1,11 +1,13 @@
 import pytest
 from the_music_tree_api_kit.exception.validation.app.AppValidationException import AppValidationException
 
+from grow.genre_graph.models import GenreClassificationParent
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestCase(AppTestCase):
@@ -17,6 +19,7 @@ class TestCase(AppTestCase):
 
     def test_assert_required_roots_present_does_not_raise_when_present(self):
         self.model_fixture_factory.create_genre("Mainstream Pop")
+        install_graph_from_parents()
 
         Genre.objects.assert_required_roots_present()
 
@@ -29,6 +32,7 @@ class TestCase(AppTestCase):
 
     def test_delete_instance_on_sole_required_root_raises_and_rolls_back(self):
         root = self.model_fixture_factory.create_genre("Mainstream Pop")
+        install_graph_from_parents()
         root_pk = root.pk
 
         with pytest.raises(AppValidationException):
@@ -45,6 +49,7 @@ class TestCase(AppTestCase):
 
     def test_update_instance_renaming_required_root_away_raises_and_rolls_back(self):
         root = self.model_fixture_factory.create_genre("Mainstream Pop")
+        install_graph_from_parents()
 
         with pytest.raises(AppValidationException):
             Genre.objects.update_instance(root, name="Pop 2.0")
@@ -53,14 +58,14 @@ class TestCase(AppTestCase):
         assert root.name == "Mainstream Pop"
 
     def test_update_instance_reparenting_required_root_raises_and_rolls_back(self):
-        other = self.model_fixture_factory.create_genre("Electronic")
+        other = self.model_fixture_factory.create_genre("Electronic", wikidata_id="Q9778")
         root = self.model_fixture_factory.create_genre("Mainstream Pop")
+        install_graph_from_parents()
 
         with pytest.raises(AppValidationException):
-            Genre.objects.update_instance(root, parent=other)
+            Genre.objects.update_instance(root, parent=other, actor=self.admin)
 
-        root.refresh_from_db()
-        assert root.parent_id is None
+        assert not GenreClassificationParent.objects.filter(child_id=root.pk).exists()
 
     def test_update_instance_on_required_root_unrelated_field_succeeds(self):
         root = self.model_fixture_factory.create_genre("Mainstream Pop")
@@ -106,8 +111,9 @@ class TestCase(AppTestCase):
         assert entry.actor == self.admin
 
     def test_update_instance_parent_change_by_admin_locks_and_logs(self):
-        root = self.model_fixture_factory.create_genre("Rock")
-        genre = self.model_fixture_factory.create_genre("Electronic")
+        root = self.model_fixture_factory.create_genre("Rock", wikidata_id="Q11399")
+        genre = self.model_fixture_factory.create_genre("Electronic", wikidata_id="Q9778")
+        install_graph_from_parents()
 
         Genre.objects.update_instance(genre, parent=root, actor=self.admin)
 
@@ -160,6 +166,7 @@ class TestCase(AppTestCase):
 
     def test_exclude_instance_on_sole_required_root_raises_and_rolls_back(self):
         root = self.model_fixture_factory.create_genre("Mainstream Pop")
+        install_graph_from_parents()
 
         with pytest.raises(AppValidationException):
             Genre.objects.exclude_instance(root, "theme", actor=self.admin)
