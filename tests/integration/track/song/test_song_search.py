@@ -25,6 +25,7 @@ from grow.model.song_search.SongSearchManager import (
     TIER_BONUSES,
     TIER_MATCHES,
     TOP_BAND,
+    TOP_ROWS,
     GenreFilter,
 )
 from grow.model.song_search.SongSearchState import SongSearchState
@@ -320,7 +321,7 @@ class TestSongSearch(AppTestCase):
     def tier_statements(self, query: str, limit: int) -> list[str]:
         with CaptureQueriesContext(connection) as queries:
             SongSearch.objects.search(query, limit)
-        return [q["sql"] for q in queries if "FROM grow_song_search WHERE" in q["sql"] and "set_config" not in q["sql"]]
+        return [q["sql"] for q in queries if "FROM grow_song_search " in q["sql"] and "set_config" not in q["sql"]]
 
     def test_strong_exact_matches_filling_the_limit_skip_the_later_tiers(self):
         self.song("Numb", youtube_view_count=10**7)
@@ -357,9 +358,19 @@ class TestSongSearch(AppTestCase):
         self.song("Encore", "Numb Band", recording_count=200, youtube_view_count=10**9)
         rebuild_song_search()
 
-        statements = self.tier_statements("numb", limit=1)
+        with patch("grow.model.song_search.SongSearchManager.TOP_ROWS", 0):
+            statements = self.tier_statements("numb", limit=1)
 
         assert statements[-1].startswith("WITH band AS MATERIALIZED")
+
+    def test_word_found_among_the_top_rows_skips_the_band(self):
+        self.song("Encore", "Numb Band", recording_count=200, youtube_view_count=10**9)
+        rebuild_song_search()
+
+        statements = self.tier_statements("numb", limit=1)
+
+        assert "LIMIT 5000" in statements[-1]
+        assert not any(statement.startswith("WITH band") for statement in statements)
 
     def test_word_with_many_best_ranked_matches_walks_the_rank_index(self):
         self.song("Encore", "Numb Band")
@@ -381,6 +392,7 @@ class TestSongSearch(AppTestCase):
         for bound in (BAND_MATCHES_MAX, 1):
             with (
                 patch("grow.model.song_search.SongSearchManager.BAND_MATCHES_MAX", bound),
+                patch("grow.model.song_search.SongSearchManager.TOP_ROWS", 0),
                 CaptureQueriesContext(connection) as queries,
             ):
                 SongSearch.objects.search("numb", limit=1, playable=True)
@@ -398,12 +410,12 @@ class TestSongSearch(AppTestCase):
             patch("grow.model.song_search.SongSearchManager.time") as clock,
             CaptureQueriesContext(connection) as queries,
         ):
-            clock.monotonic.side_effect = [0, 1, 2, 2.5]
+            clock.monotonic.side_effect = [0, 1, 2, 2.5, 2.75]
             SongSearch.objects.search("numb", limit=5)
 
         timeouts = [re.search(r"set_config\('statement_timeout', '(\d+)'", q["sql"]) for q in queries.captured_queries]
         # Each later read gets what is left; the song fetch gets a full timeout again.
-        assert [match.group(1) for match in timeouts if match] == ["3000", "2000", "1000", "500", "3000"]
+        assert [match.group(1) for match in timeouts if match] == ["3000", "2000", "1000", "500", "250", "3000"]
 
     def test_same_results_as_merging_all_three_tiers(self):
         self.song("Numb", genre=None, youtube_video_id=None)
@@ -415,16 +427,21 @@ class TestSongSearch(AppTestCase):
         self.assign_genres()
         rebuild_song_search()
 
-        # Both ways of reading the word tier: within the bound of the best ranked matches, then over it.
-        for bound in (BAND_MATCHES_MAX, 0):
-            with patch("grow.model.song_search.SongSearchManager.BAND_MATCHES_MAX", bound):
+        # Each way of reading the word tier: among the top rows (all, then some), within the bound of the best ranked
+        # matches, then over it.
+        for top_rows, bound in ((TOP_ROWS, BAND_MATCHES_MAX), (2, BAND_MATCHES_MAX), (0, BAND_MATCHES_MAX), (0, 0)):
+            with (
+                patch("grow.model.song_search.SongSearchManager.TOP_ROWS", top_rows),
+                patch("grow.model.song_search.SongSearchManager.BAND_MATCHES_MAX", bound),
+            ):
                 for query in ("numb", "numb remix", "nu"):
                     for limit in range(1, 8):
                         for genre in GenreFilter:
                             for playable in (None, True, False):
                                 found = SongSearch.objects.search(query, limit, genre, playable)
                                 expected = self.all_tiers_merged(query, limit, genre, playable)
-                                assert [song.pk for song in found] == expected, (bound, query, limit, genre, playable)
+                                case = (top_rows, bound, query, limit, genre, playable)
+                                assert [song.pk for song in found] == expected, case
 
     def all_tiers_merged(self, folded: str, limit: int, genre: GenreFilter, playable: bool | None) -> list:
         """Reference: read every tier and rank the combined results in SQL without early exits."""
@@ -499,9 +516,10 @@ class TestSongSearch(AppTestCase):
 
         with CaptureQueriesContext(connection) as queries:
             assert len(self.titles("song")) == 3
-        # SAVEPOINT/RELEASE of the read transaction excluded: ready+fold, four reads (both title tiers, then the word
-        # tier's best ranked and full reads, a timeout set before each but the first, then reset), songs, artists.
-        assert len([q for q in queries if "SAVEPOINT" not in q["sql"]]) == 11
+        # SAVEPOINT/RELEASE of the read transaction excluded: ready+fold, five reads (both title tiers, then the word
+        # tier's top rows, best ranked and full reads, a timeout set before each but the first, then reset), songs,
+        # artists.
+        assert len([q for q in queries if "SAVEPOINT" not in q["sql"]]) == 13
 
     def test_cached_until_a_song_write(self):
         song = self.song("Comfortably Numb")

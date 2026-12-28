@@ -40,6 +40,9 @@ TIER_MATCHES = (
 TOP_RANK_MIN = 1500
 TOP_BAND = f"(playable OR rank_score >= {TOP_RANK_MIN})"
 BAND_MATCHES_MAX = 2000
+# A common word has enough matches among the very first songs of the rank index, while Postgres may read the band for it
+# with a sequential scan that takes seconds. So the word tier looks there first.
+TOP_ROWS = 5000
 # Without it, the bitmap scans of the word tier read cold heap pages one by one. Left alone where the server has it at 0,
 # the only value platforms without `posix_fadvise` (macOS) accept.
 IO_CONCURRENCY = 200
@@ -145,6 +148,12 @@ class SongSearchManager(models.Manager["SongSearch"]):
         The best `limit` songs holding every word. Postgres cannot estimate how many songs match a prefix, and walking
         the rank index for a word with few of them, or with only low-ranked ones, reads the whole table.
         """
+        # `limit` matches among the best ranked rows are the best matches: every row further down ranks lower.
+        params["top_rows"] = TOP_ROWS
+        top = f"SELECT {_COLUMNS}, document FROM {TABLE} {_ORDER} LIMIT %(top_rows)s"
+        matches = run(self._sorted(f"SELECT * FROM ({top}) top WHERE {WORD_MATCH}", filters, probe))
+        if len(matches) >= params["limit"]:
+            return matches
         # Playable songs only need the playable part of the band, and have then read all their matches.
         band = "playable" if playable else TOP_BAND
         params["band_bound"] = BAND_MATCHES_MAX + 1
