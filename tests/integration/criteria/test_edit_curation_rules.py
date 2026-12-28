@@ -422,6 +422,33 @@ class TestCase(GenreTestCase):
         assert Genre.objects.get(pk=teen_pop.pk).side != "pop"
         assert _rows("global_genre_pop_side") == []
 
+    def test_side_to_pop_after_unpublished_reparent_then_400_without_rule(self):
+        pop_punk = self.model_fixture_factory.create_genre("Pop punk", wikidata_id="Q888003", parent=self.rock)
+        other = self.model_fixture_factory.create_genre("Other root", wikidata_id="Q888020")
+
+        self._assert_pop_refused_after_move(pop_punk, moved=pop_punk, parent=str(other.uuid))
+
+    def test_side_to_pop_after_unpublished_make_root_then_400_without_rule(self):
+        pop_punk = self.model_fixture_factory.create_genre("Pop punk", wikidata_id="Q888003", parent=self.rock)
+
+        self._assert_pop_refused_after_move(pop_punk, moved=pop_punk, parent=None)
+
+    def test_side_to_pop_after_unpublished_root_reparent_then_400_without_rule(self):
+        pop_punk = self.model_fixture_factory.create_genre("Pop punk", wikidata_id="Q888003", parent=self.rock)
+        other = self.model_fixture_factory.create_genre("Other root", wikidata_id="Q888020")
+
+        self._assert_pop_refused_after_move(pop_punk, moved=self.rock, parent=str(other.uuid))
+
+    def _assert_pop_refused_after_move(self, genre, *, moved, parent):
+        response = self._put_genre(moved.uuid, data={"name": moved.name, "parent": parent})
+        assert response.status_code == status.HTTP_200_OK
+
+        response = self._put_genre(genre.uuid, data={"name": genre.name, "side": "pop"})
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert Genre.objects.get(pk=genre.pk).side != "pop"
+        assert _rows("global_genre_pop_side") == []
+
     def test_side_to_pop_on_unpublished_genre_then_400_without_rule(self):
         mine = self.model_fixture_factory.create_genre("My pop", parent=self.rock)
 

@@ -13,6 +13,7 @@ from rest_framework import status
 
 from grow.curation.placement import Placements
 from grow.genre_graph.closure import clear_closure_cache
+from grow.genre_graph.models import GenreClassificationParent
 from grow.genre_graph.service import song_genre
 from grow.genre_graph.song_selection import UUID_MIDPOINT, select_genre_songs
 from grow.genre_music.summary import _catalogue_projection
@@ -552,9 +553,11 @@ def test_criteria_detail_latency(name, mode, perf_record):
     else:
         genres = Genre.objects.all()
         if name == "leaf":
-            criteria = genres.filter(
-                children__isnull=True, pk__in=GenreCatalogueCount.objects.filter(tracks_count__gt=0).values("genre_id")
-            ).order_by("_name", "tree_name")[0]
+            criteria = (
+                genres.filter(pk__in=GenreCatalogueCount.objects.filter(tracks_count__gt=0).values("genre_id"))
+                .exclude(pk__in=GenreClassificationParent.objects.values("parent_id"))
+                .order_by("_name", "tree_name")[0]
+            )
         elif name == "empty":
             criteria = genres.exclude(
                 pk__in=GenreCatalogueCount.objects.filter(tracks_count__gt=0, genre_id__isnull=False).values("genre_id")

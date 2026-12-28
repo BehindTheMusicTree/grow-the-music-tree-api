@@ -490,6 +490,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         if instance.tree_name != CriteriaTreeName.GLOBAL or instance.wikidata_id is None or root_item_id is None:
             return
         if instance.side == CriteriaSide.POP:
+            self._refuse_pending_move(instance.wikidata_id, root_item_id)
             row = {"root_item_id": root_item_id, "pop_child_item_id": instance.wikidata_id}
             upsert_admin_rule(POP_SIDE_LIST, row, actor)
             return
@@ -498,6 +499,17 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         )
         for entry in entries:
             CurationEntry.objects.delete_instance(entry, actor=actor)
+
+    def _refuse_pending_move(self, item_id: str, root_item_id: str) -> None:
+        """A pop-side rule must match the tree the next import builds, not only the published one."""
+        from grow.curation.placement import Placements
+
+        placements = Placements()
+        placed = placements.get([item_id, root_item_id])
+        if placed[item_id].parents != {placements.resolve(root_item_id)} or placed[root_item_id].parents:
+            raise self._invalid(
+                "side", 'side="pop" needs the pending reparent of this genre or of its root to be published first'
+            )
 
     def assert_required_roots_present(self) -> None:
         from grow.genre_graph.models import GenreClassificationRoot
