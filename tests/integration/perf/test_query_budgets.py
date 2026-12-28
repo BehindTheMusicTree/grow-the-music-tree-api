@@ -187,25 +187,31 @@ def test_genre_detail_query_count_ignores_graph_cache_and_writes():
 
 
 TREE_BUDGET = 4
+# A cache hit and a 304 read only the dataset and the tree version token.
+TREE_CACHED_BUDGET = 2
 
 
-def _count_tree_queries() -> int:
+def _count_tree_queries(status_code: int = status.HTTP_200_OK, **headers) -> tuple[int, str]:
     client = AppApiClient()
     with CaptureQueriesContext(connection) as queries:
-        response = client.get(reverse("genre-tree"))
-    assert response.status_code == status.HTTP_200_OK
-    return QueryCounts.from_queries(queries.captured_queries).assert_protocol(snapshot=True, vendor=connection.vendor)
+        response = client.get(reverse("genre-tree"), **headers)
+    assert response.status_code == status_code
+    counts = QueryCounts.from_queries(queries.captured_queries)
+    return counts.assert_protocol(snapshot=True, vendor=connection.vendor), response["ETag"]
 
 
 @pytest.mark.django_db(transaction=True)
 def test_genre_tree_query_count_is_constant_and_within_budget():
     _seed_genres(0, 2)
-    few_rows = _count_tree_queries()
+    few_rows, _ = _count_tree_queries()
     _seed_genres(2, 12)
-    many_rows = _count_tree_queries()
+    many_rows, etag = _count_tree_queries()
+    hit, _ = _count_tree_queries()
+    not_modified, _ = _count_tree_queries(status.HTTP_304_NOT_MODIFIED, HTTP_IF_NONE_MATCH=etag)
 
     assert few_rows == many_rows, "genre-tree issues queries per row"
     assert many_rows == TREE_BUDGET, f"genre-tree: {many_rows} queries"
+    assert (hit, not_modified) == (TREE_CACHED_BUDGET, TREE_CACHED_BUDGET)
 
 
 # Measured on the merged tree.
