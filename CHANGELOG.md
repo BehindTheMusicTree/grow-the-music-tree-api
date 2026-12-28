@@ -75,6 +75,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Improved
 
+- Reference graph publication reads only the retired nodes' song attributions, preserves evidence links when an attribution moves, and writes only changed genre projection rows. Small retirements no longer refresh statistics for the entire catalogue (#1063).
 - `GET genres/tree/` is served from a cache keyed by the genre tree version token: a cache hit and a matching `If-None-Match` (304) no longer build or render the tree. The response body is unchanged; it gains `Cache-Control: no-cache`, and its `ETag` format changes, so each client downloads the tree once more. Covered by tests of hits, 304s, invalidation and snapshot consistency (#1056).
 - `GET genres/tree/` and a cold `GET regions/map/genres/` lexicon sum genre views once per request instead of once per genre; responses are unchanged, covered by tests (#1050).
 - Tests pin that the region map version 2 contract accepts macro and cultural regions with or without years, rejects a year that is not an integer, and that an import keeps a dated cultural region (#679).

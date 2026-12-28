@@ -31,6 +31,7 @@ from the_music_tree_genre_kit.genre_graph.models import (
     GraphScope,
 )
 from the_music_tree_genre_kit.genre_graph.publication import publish_staged_attributions
+from the_music_tree_genre_kit.genre_graph.statistics import analyze_changed_tables
 from the_music_tree_genre_kit.genre_graph.storage import (
     GRAPH_CONTRACT_VERSION,
     GraphRevisionConflict,
@@ -618,6 +619,27 @@ def test_retirement_merges_all_evidence_and_archives_complete_assignment_sets(da
         )
 
 
+def test_mixed_retirement_keeps_existing_evidence_links_without_duplicates(dataset, payload):
+    moved, cleared = tracks("Moved", "Cleared")
+    assign(dataset, moved, "french-dub")
+    assign(dataset, cleared, "jamaican-dub")
+    decision = provenance("french-dub")
+    old_link = GenreGraphAttributionEvidence.objects.get(attribution__track=moved).pk
+    updated = replace_graph(
+        key=dataset.pk,
+        payload=without_nodes(payload, "french-dub", "jamaican-dub"),
+        expected_revision=dataset.revision,
+        retirements={
+            ref("french-dub"): {"target": ref("dub"), "provenance": decision},
+            ref("jamaican-dub"): {"target": None, "provenance": provenance("clear")},
+        },
+    )
+    assert assignment_snapshot(dataset=updated, track_id=moved.pk) == {ref("dub"): [decision]}
+    assert GenreGraphAttributionEvidence.objects.get(attribution__track=moved).pk == old_link
+    assert assignment_snapshot(dataset=updated, track_id=cleared.pk) == {}
+    assert GenreGraphAttributionRevision.objects.get(revision=assignment_revision(updated, cleared)).attributions == {}
+
+
 def test_null_retirement_archives_original_and_keeps_decision(dataset, payload):
     (song,) = tracks("French")
     assign(dataset, song, "french-dub")
@@ -1193,6 +1215,91 @@ def test_retirement_preserves_single_assignment_constraint_and_evidence(dataset,
     finally:
         with connection.cursor() as cursor:
             cursor.execute("DROP INDEX singular_consumer_assignment")
+
+
+@pytest.mark.parametrize("has_assignment", [False, True])
+def test_retirement_only_reads_the_retired_attribution_population(dataset, payload, has_assignment):
+    unrelated = tracks(*(f"Unrelated {number}" for number in range(2048)))
+    busy = node_of(dataset.pk, "dub")
+    GenreGraphAttribution.objects.bulk_create(
+        GenreGraphAttribution(dataset=dataset, node=busy, track=track) for track in unrelated
+    )
+    other = replace_graph(key="other", payload=payload, expected_revision=None)
+    song = unrelated[0]
+    assign(other, song, "french-dub")
+    other_revision = assignment_revision(other, song)
+    if has_assignment:
+        (affected,) = tracks("Affected")
+        assign(dataset, affected, "french-dub")
+    unaffected_revision = assignment_revision(dataset, song)
+    table = connection.ops.quote_name(GenreGraphAttribution._meta.db_table)
+    with connection.cursor() as cursor:
+        cursor.execute(f"ANALYZE {table}")
+
+    plans = []
+
+    def explain_population(execute, sql, params, many, context):
+        if sql.startswith('CREATE TEMPORARY TABLE "graph_retired_tracks_'):
+            assert params == [dataset.pk, [node_of(dataset.pk, "french-dub").pk]]
+            with connection.cursor() as cursor:
+                cursor.execute(f"EXPLAIN (ANALYZE, FORMAT JSON) {sql.split(' AS', 1)[1]}", params)
+                plan = cursor.fetchone()[0]
+                plans.append((json.loads(plan) if isinstance(plan, str) else plan)[0]["Plan"])
+        return execute(sql, params, many, context)
+
+    decision = provenance("retire")
+    with connection.execute_wrapper(explain_population), CaptureQueriesContext(connection) as queries:
+        updated = replace_graph(
+            key=dataset.pk,
+            payload=without_nodes(payload, "french-dub"),
+            expected_revision=dataset.revision,
+            retirements={ref("french-dub"): {"target": ref("dub"), "provenance": decision}},
+        )
+    (plan,) = plans
+
+    def indexes(step):
+        return {step.get("Index Name")}.union(*(indexes(child) for child in step.get("Plans", ())))
+
+    assert "graph_attribution_node_cover" in indexes(plan)
+    assert plan["Actual Rows"] == int(has_assignment)
+    assert not plan.get("Rows Removed by Filter", 0)
+    assert assignment_revision(dataset, song) == unaffected_revision
+    assert assignment_revision(other, song) == other_revision
+    assert assignment_snapshot(dataset=other, track_id=song.pk) == {ref("french-dub"): [provenance("french-dub")]}
+    assert GenreGraphEvidence.objects.filter(dataset=dataset, decision_id="retire").exists()
+    assert not any(q["sql"].startswith(f"ANALYZE {table}") for q in queries)
+    if has_assignment:
+        assert assignment_snapshot(dataset=updated, track_id=affected.pk) == {
+            ref("dub"): [provenance("french-dub"), decision]
+        }
+    else:
+        assert not any("FOR UPDATE OF t" in q["sql"] for q in queries)
+
+
+@pytest.mark.parametrize(
+    ("changed", "analyzes"),
+    [(0, False), (99, False), (100, True)],
+)
+def test_statistics_follow_only_material_changes(dataset, changed, analyzes):
+    with connection.cursor() as cursor:
+        cursor.execute("CREATE TEMPORARY TABLE analyzed_volume (id int)")
+        cursor.execute("INSERT INTO analyzed_volume SELECT generate_series(1, 1000)")
+        cursor.execute("ANALYZE analyzed_volume")
+
+    with CaptureQueriesContext(connection) as queries, connection.cursor() as cursor:
+        analyze_changed_tables(cursor, {"analyzed_volume": changed})
+
+    assert any(q["sql"].startswith("ANALYZE") for q in queries) is analyzes
+
+
+def test_statistics_are_gathered_for_a_table_that_has_none(dataset):
+    with connection.cursor() as cursor:
+        cursor.execute("CREATE TEMPORARY TABLE never_analyzed (id int)")
+
+    with CaptureQueriesContext(connection) as queries, connection.cursor() as cursor:
+        analyze_changed_tables(cursor, {"never_analyzed": 1})
+
+    assert any(q["sql"].startswith("ANALYZE") for q in queries)
 
 
 def immediate_constraints():

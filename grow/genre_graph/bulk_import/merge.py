@@ -1,19 +1,19 @@
 from typing import Any
 from uuid import UUID
 
+from django.db import connection
 from django.db.models import Model
 from the_music_tree_genre_graph import GraphValidationError
 from the_music_tree_genre_kit.genre_graph.models import (
-    GenreGraphAccess,
     GenreGraphAssignmentState,
     GenreGraphAttribution,
     GenreGraphAttributionEvidence,
     GenreGraphAttributionRevision,
     GenreGraphDataset,
     GenreGraphEvidence,
-    GenreGraphNode,
     GenreGraphRevision,
 )
+from the_music_tree_genre_kit.genre_graph.statistics import analyze_changed_tables
 
 from grow.artist_selection_counts.models import ArtistSelectionCount, ArtistSelectionPolicy, ArtistSelectionState
 from grow.bulk_import.analyze import analyze
@@ -51,23 +51,18 @@ GRAPH_REVISION_MODELS = (
     GenreRegion,
     GenreGraphDataset,
     GenreGraphRevision,
-    GenreGraphNode,
-    GenreGraphAccess,
     GenreClassificationParent,
     GenreClassificationRoot,
     GenreClosure,
 )
-ASSIGNMENT_MODELS = (
-    GenreSelectionCount,
-    GenreSelectionAdjustment,
+ASSIGNMENT_MODELS = (GenreSelectionCount, GenreSelectionAdjustment)
+ARTIST_ASSIGNMENT_MODELS = (ArtistSelectionCount, ArtistSelectionPolicy, ArtistSelectionState)
+KIT_ASSIGNMENT_MODELS = (
     GenreGraphEvidence,
     GenreGraphAttribution,
     GenreGraphAttributionEvidence,
     GenreGraphAttributionRevision,
     GenreGraphAssignmentState,
-    ArtistSelectionCount,
-    ArtistSelectionPolicy,
-    ArtistSelectionState,
 )
 SONG_PROJECTION_MODELS = (Song, GenreCatalogueCount, GenreViewWeight)
 
@@ -111,10 +106,17 @@ def _merge(run_id: int, record: bool) -> dict[str, Any]:
         )
     if not unchanged:
         models: list[type[Model]] = list(GRAPH_REVISION_MODELS)
-        if expected is None or body.get("retirements"):
+        if expected is None:
+            models.extend((*ASSIGNMENT_MODELS, *ARTIST_ASSIGNMENT_MODELS, *KIT_ASSIGNMENT_MODELS))
+        elif stats.retired_song_candidates:
             models.extend(ASSIGNMENT_MODELS)
         if stats.songs_changed:
-            models.extend(SONG_PROJECTION_MODELS)
+            models.extend(SONG_PROJECTION_MODELS if expected is None else SONG_PROJECTION_MODELS[1:])
         with report_step("analyze"):
             analyze(models)
+            if expected is not None:
+                changes = {model._meta.db_table: stats.retired_song_candidates for model in ARTIST_ASSIGNMENT_MODELS}
+                changes[Song._meta.db_table] = stats.songs_changed
+                with connection.cursor() as cursor:
+                    analyze_changed_tables(cursor, changes)
     return {"revision": str(dataset.revision), "membership_revision": str(dataset.membership_revision)}

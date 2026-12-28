@@ -23,8 +23,8 @@ from the_music_tree_genre_kit.genre_graph.storage import (
     current_payload,
     graph_write_transaction,
     merge_graph_nodes,
-    replace_graph,
     replace_track_attributions,
+    replace_validated_graph,
 )
 from the_music_tree_grow_contracts.curation_lists import COLUMN_CHOICES, QID_PATTERN
 
@@ -70,6 +70,7 @@ _NO_REFERENCE_DATASET = "Import the reference graph with an explicit identity ma
 @dataclass
 class GraphPublicationStats:
     songs_changed: int = 0
+    retired_song_candidates: int = 0
     unchanged: bool = False
 
 
@@ -91,7 +92,7 @@ def _normalized_graph(payload: dict) -> GenreGraph:
             node["locations"].sort(key=lambda row: (row["kind"], row["placeId"]))
     for field in ("nodes", "relations", "globalRoots"):
         normalized[field].sort(key=lambda row: json.dumps(row, sort_keys=True))
-    return GenreGraph(normalized)
+    return graph if normalized == payload else GenreGraph(normalized)
 
 
 def _curation_state() -> CurationSyncState:
@@ -340,6 +341,7 @@ def _place_kept_genres(genres: dict, kept: set, nodes: dict) -> list[KeptGenre]:
     A kept genre whose parent is gone becomes a root that no `global_roots` entry accepts: the alert tells the
     curator, and grow never edits the curation. Only kept genres move: bound genres were projected from the graph."""
     inactive_nodes = {node.pk for node in nodes.values() if not node.is_active}
+    before = {pk: (genres[pk].parent_id, genres[pk].root_id) for pk in kept}
     placed = []
     for pk in kept:
         genre = genres[pk]
@@ -358,7 +360,8 @@ def _place_kept_genres(genres: dict, kept: set, nodes: dict) -> list[KeptGenre]:
             visited.add(root.parent_id)
             root = genres[root.parent_id]
         genre.root_id = root.pk
-    Genre.objects.bulk_update(placed, ["parent", "root"], batch_size=250)
+    changed = [genre for genre in placed if before[genre.pk] != (genre.parent_id, genre.root_id)]
+    Genre.objects.bulk_update(changed, ["parent", "root"], batch_size=250)
     return [KeptGenre(genre, genre.parent_id, False) for genre in placed]
 
 
@@ -534,16 +537,24 @@ def _publish_revision(
         for identity, pk in bindings.items():
             if pk in genres:
                 genre = genres[pk]
-                genre.graph_node = nodes[identity]
-                genre.genre_graph_id = identity
-                genre.wikidata_id = identity
-                bound.append(genre)
+                if (genre.graph_node_id, genre.genre_graph_id, genre.wikidata_id) != (
+                    nodes[identity].pk,
+                    identity,
+                    identity,
+                ):
+                    genre.graph_node = nodes[identity]
+                    genre.genre_graph_id = identity
+                    genre.wikidata_id = identity
+                    bound.append(genre)
         Genre.objects.bulk_update(bound, ["graph_node", "genre_graph_id", "wikidata_id"], batch_size=250)
-        metadata = []
+        labels = []
+        umbrellas = []
         for identity, pk in bindings.items():
             data = graph.node(identity)
             genre = genres.get(pk)
             tree_name = "global" if graph.state(identity) == "global" else "regional"
+            name = names.get(identity, data["name"])
+            umbrella = data.get("isUmbrella", False)
             if genre is None:
                 genre = Genre(
                     uuid=pk,
@@ -551,27 +562,32 @@ def _publish_revision(
                     graph_node=nodes[identity],
                     genre_graph_id=identity,
                     wikidata_id=identity,
-                    _name=names.get(identity, data["name"]),
+                    _name=name,
                     tree_name=tree_name,
-                    is_umbrella=data.get("isUmbrella", False),
+                    is_umbrella=umbrella,
                 )
                 genre.root = genre
                 genre.save()
             else:
                 # The complete semantic graph was validated above; legacy per-node saves
                 # would validate a temporary display projection while bindings are rebuilt.
-                genre._name = names.get(identity, data["name"])
-                genre.tree_name = tree_name
-                genre.is_umbrella = data.get("isUmbrella", False)
-                metadata.append(genre)
+                if (genre._name, genre.tree_name) != (name, tree_name):
+                    genre._name = name
+                    genre.tree_name = tree_name
+                    labels.append(genre)
+                if genre.is_umbrella != umbrella:
+                    genre.is_umbrella = umbrella
+                    umbrellas.append(genre)
             genres[pk] = genre
-        Genre.objects.bulk_update(metadata, ["_name", "tree_name", "is_umbrella"], batch_size=250)
+        Genre.objects.bulk_update(labels, ["_name", "tree_name"], batch_size=250)
+        Genre.objects.bulk_update(umbrellas, ["is_umbrella"], batch_size=250)
         assign_tmt_ids(bindings=bindings, unbound=unbound, genres=genres, retirements=retirements)
         for pk, (parent_id, root_id) in _project_display_tree(graph, bindings).items():
             genre = genres[pk]
-            genre.parent_id = parent_id
-            genre.root_id = root_id
-            projection.append(genre)
+            if (genre.parent_id, genre.root_id) != (parent_id, root_id):
+                genre.parent_id = parent_id
+                genre.root_id = root_id
+                projection.append(genre)
         Genre.objects.bulk_update(projection, ["parent", "root"], batch_size=250)
         placed = _place_kept_genres(genres, set(kept), nodes) if kept is not None else None
         project_classification_parents(payload)
@@ -706,11 +722,13 @@ def import_reference_graph(
         cleared_sources = {source: active[source] for source in transfers.keys() | moved.keys() if source in active}
     materialization = SongMaterialization(dataset_key=DATASET_KEY, initial=current is None)
     materialization.capture(retired)
+    if publication_stats is not None:
+        publication_stats.retired_song_candidates = materialization.candidate_count
     with membership_maintenance():
         with report_step("replace_graph"):
-            dataset = replace_graph(
+            dataset = replace_validated_graph(
                 key=DATASET_KEY,
-                payload=graph.to_payload(),
+                graph=graph,
                 expected_revision=expected_revision,
                 retirements=_kit_retirements(retirements),
             )
