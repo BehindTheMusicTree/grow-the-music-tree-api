@@ -21,7 +21,7 @@ jobs:
   release:
     permissions:
       contents: write
-    uses: BehindTheMusicTree/github-workflows/.github/workflows/release-tag.yml@b6b1f3922b06554dceac5fec7e7e5746b9bf7373 # v6.9.0
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/release-tag.yml@764d7e1693fb5666327b16d33a87fef22f35f48d # v7.2.0
     with:
       app-id: ${{ vars.RELEASE_APP_ID }}
     secrets:
@@ -32,7 +32,7 @@ jobs:
   tag-contracts:
     permissions:
       contents: write
-    uses: BehindTheMusicTree/github-workflows/.github/workflows/release-tag.yml@b6b1f3922b06554dceac5fec7e7e5746b9bf7373 # v6.9.0
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/release-tag.yml@764d7e1693fb5666327b16d33a87fef22f35f48d # v7.2.0
     with:
       app-id: ${{ vars.RELEASE_APP_ID }}
       release-policy-path: .github/grow-contracts-release-policy.json
@@ -42,7 +42,7 @@ jobs:
     needs: tag-contracts
     # The tag is empty when this push carries no contracts release.
     if: needs.tag-contracts.outputs.tag != ''
-    uses: BehindTheMusicTree/github-workflows/.github/workflows/publish-python.yml@b6b1f3922b06554dceac5fec7e7e5746b9bf7373 # v6.9.0
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/publish-python.yml@764d7e1693fb5666327b16d33a87fef22f35f48d # v7.2.0
     with:
       release-tag: ${{ needs.tag-contracts.outputs.tag }}
       package-name: the-music-tree-grow-contracts
@@ -101,23 +101,15 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install the released package from public PyPI
-        env:
-          VERSION: ${{ needs.build-contracts.outputs.version }}
-        run: |
-          # The Simple index page is cached for up to 600 s after an upload: pin the exact version and retry.
-          deadline=$((SECONDS + 660))
-          until python3 -m pip install --no-cache-dir "the-music-tree-grow-contracts==$VERSION"; do
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "the-music-tree-grow-contracts $VERSION is still not installable after 660 s" >&2
-              exit 1
-            fi
-            sleep 30
-          done
+        uses: BehindTheMusicTree/github-workflows/.github/actions/verify-python-install@764d7e1693fb5666327b16d33a87fef22f35f48d # v7.2.0
+        with:
+          package-name: the-music-tree-grow-contracts
+          version: ${{ needs.build-contracts.outputs.version }}
 
   tag-api-client:
     permissions:
       contents: write
-    uses: BehindTheMusicTree/github-workflows/.github/workflows/release-tag.yml@b6b1f3922b06554dceac5fec7e7e5746b9bf7373 # v6.9.0
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/release-tag.yml@764d7e1693fb5666327b16d33a87fef22f35f48d # v7.2.0
     with:
       app-id: ${{ vars.RELEASE_APP_ID }}
       release-policy-path: .github/grow-api-client-release-policy.json

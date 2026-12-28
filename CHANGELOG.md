@@ -145,6 +145,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- CI: the `the-music-tree-grow-contracts` prerelease uses the shared build of `github-workflows` v7.2.0, which refuses a non-pax source distribution, and both contracts publications use its installability check; the release workflow pins move from v6.9.0 to v7.2.0 (#1064).
+
 - The source distributions of the workspace packages (`the-music-tree-grow-contracts` included) use the pax tar format that PyPI will require: their build backend moves to `uv_build` 0.14.
 - The Grow migrations are squashed into a two-migration baseline with the same schema and seeded data, so a new installation migrates much faster (#1010). `migrate` refuses a database that applied only part of the earlier chain: finish it with the previous version first (README "Prod data locally"). The tests of the replaced data transitions are removed.
 - Guidance and shared-kit metadata now name grow as the only consumer of the kits.
