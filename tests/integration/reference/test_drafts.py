@@ -57,6 +57,28 @@ def test_an_old_base_keeps_the_later_change_as_a_conflict(seeded, actor):
     ]
 
 
+def test_drafting_and_editing_never_read_the_whole_edition(seeded, actor, monkeypatch):
+    publish(actor, {(PLACE, "Q1"): end(1920)})
+
+    def whole_edition(edition):
+        raise AssertionError("a draft read the whole edition")
+
+    monkeypatch.setattr(service, "load_content", whole_edition)
+    created = draft(actor, {(PLACE, "Q1"): end(1921), (PLACE, "Q9"): Q1}, base=R12)
+    update(created, {(PLACE, "Q2"): {**Q2, "end": 1922}, (GENRE, "g1"): {**G1, "name": "renamed"}})
+
+    revisions = {(r.object_type, r.object_id): r.before for r in created.revisions.all()}
+    assert revisions == {(PLACE, "Q2"): Q2, (GENRE, "g1"): G1}
+
+
+def test_a_draft_keeps_the_historic_value_and_none_for_an_absent_object(seeded, actor):
+    publish(actor, {(PLACE, "Q1"): end(1920)})
+
+    created = draft(actor, {(PLACE, "Q1"): end(1921), (PLACE, "Q9"): Q1}, base=R12)
+
+    assert {r.object_id: r.before for r in created.revisions.all()} == {"Q1": Q1, "Q9": None}
+
+
 @pytest.mark.parametrize("base", [service.Base(region=99, genre=58), service.Base(region=12, genre=99)])
 def test_an_unknown_base_edition_is_refused(seeded, actor, base):
     refused("unknown_base_edition", lambda: draft(actor, {(PLACE, "Q1"): end(1920)}, base=base))
