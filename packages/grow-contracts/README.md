@@ -45,7 +45,8 @@ repository (not shipped in the wheel): `tests/fixtures/region_map/transfer_1713.
 country A until 1713, as the region `C@1600`, and to country V from then, as `C@1713`).
 
 A version 2 graph may carry the historical outlines: `historicalTileset` (sha256) and `historicalAttribution` (the credit
-to show with them), given together, and on a region `outlinePeriods`, the years the tileset draws it, as `[start, end)`
+to show with them), given together (the pipeline publishes the tileset as `historical/<sha256>.pmtiles` before
+committing the run), and on a region `outlinePeriods`, the years the tileset draws it, as `[start, end)`
 pairs. It needs `historicalTileset`; each pair is non-empty, they are chronological without overlap (they may touch), and
 they stay within the region's `startYear`/`endYear` (null is unbounded). It is independent of `drawingId`, and of
 `periodIds` and `members`.
