@@ -23,6 +23,7 @@ export const zRegionMapGraphRegion = z.object({
     endYear: z.int().nullable(),
     parents: z.array(zRegionMapGraphParent),
     periodIds: z.array(z.string().min(1)).optional(),
+    outlinePeriods: z.array(z.tuple([z.int(), z.int()])).min(1).optional(),
     members: z.array(zRegionMapGraphLineageMember).min(1).optional(),
     bbox: zRegionMapGraphBox.nullable(),
     mainBbox: zRegionMapGraphBox.optional(),

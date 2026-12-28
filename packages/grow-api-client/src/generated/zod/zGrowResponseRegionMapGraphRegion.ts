@@ -16,6 +16,7 @@ export const zGrowResponseRegionMapGraphRegion = z.object({
     endYear: z.int().nullable(),
     parents: z.array(zGrowResponseRegionMapGraphParent),
     periodIds: z.array(z.string().min(1)).optional(),
+    outlinePeriods: z.array(z.tuple([z.int(), z.int()])).min(1).optional(),
     members: z.array(zGrowResponseRegionMapGraphLineageMember).min(1).optional(),
     bbox: zGrowResponseRegionMapGraphBox.nullable(),
     mainBbox: zGrowResponseRegionMapGraphBox.optional(),
