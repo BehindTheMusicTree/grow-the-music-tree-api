@@ -582,6 +582,23 @@ class TestRegionMapImportRun(AppTestCase):
         assert self._sync([lines]) == {"imported": 9, "skipped": 0}
         assert json.loads(APIClient().get(INDEX).content) == graph
 
+    def test_v2_historical_outlines_are_imported_and_served(self):
+        graph = json.loads(GRAPH_FIXTURE.read_text(encoding="utf-8"))
+        graph |= {"historicalTileset": "1" * 64, "historicalAttribution": "Cliopatria, CC BY 4.0"}
+        region = next(region for region in graph["regions"] if region["id"] == "C@1713")
+        region["outlinePeriods"] = [[1713, 1800], [1800, 1900]]
+        alerts = _line("synthesized_overview_alerts.json", {"alerts": []})
+
+        assert self._sync([[_line("index.json", graph), alerts]]) == {"imported": 9, "skipped": 0}
+        response = APIClient().get(INDEX)
+        assert json.loads(response.content) == graph
+        assert_response_matches_schema(response, INDEX)
+
+        kept = RegionMapSnapshot.objects.get()
+        region["outlinePeriods"] = [[1712, 1800]]
+        self._refused([[_line("index.json", graph), alerts]])
+        assert RegionMapSnapshot.objects.get() == kept
+
     def test_sources_without_their_database_license_are_refused(self):
         self._sync(_parts())
         snapshot = RegionMapSnapshot.objects.get()

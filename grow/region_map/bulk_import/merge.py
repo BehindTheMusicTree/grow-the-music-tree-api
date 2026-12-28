@@ -72,7 +72,8 @@ def merge_region_map_import_run(
     """
     Swaps in the committed run's region map index as the only snapshot, in one transaction. The geometry is not stored
     here: the index references the immutable tileset (`tileset`, a sha256) that the pipeline published to object storage
-    before this commit, so clients flip between geometry and stats atomically with the index. An index identical to the
+    before this commit, so clients flip between geometry and stats atomically with the index. The same goes for the
+    optional `historicalTileset` of a version 2 index. An index identical to the
     latest snapshot's is recorded as skipped. The index's version (`schemaVersion`, absent for version 1) selects the
     file set: version 1 uploads the index, `hidden_regions.json` and the alerts; version 2 uploads the index and the alerts.
     Both may add `places.json`, which replaces the accepted genre origin places; without it they are cleared.
