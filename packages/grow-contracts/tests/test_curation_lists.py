@@ -8,6 +8,8 @@ from the_music_tree_grow_contracts.curation_lists import (
     ENTITY_ID_PATTERN,
     EXCLUSIVE_LISTS,
     PRUNING_LISTS,
+    language_codes,
+    validate_identity_languages,
     validate_identity_registry,
     validate_iso_3166_decision,
     validate_location_aliases,
@@ -191,3 +193,38 @@ def test_identity_registry_rejects(periods: list[dict[str, str | None]], message
 def test_identity_registry_rejects_a_place_of_an_unknown_period() -> None:
     with pytest.raises(ValueError, match="unknown periods: identity:franco@other"):
         validate_identity_registry([_period()], [("identity:franco@other", "Q142")])
+
+
+def test_identity_languages_require_an_explicit_list() -> None:
+    schema = build_curation_export_schema()
+    name = "identity_languages"
+    assert name in schema["required"]
+    validator = Draft202012Validator(schema["properties"][name])
+    row = {"period_id": "identity:wolof@main", "language_code": "wol", "reason": "testing"}
+    assert validator.is_valid([])
+    assert validator.is_valid([row])
+    for code in ("", "wo", "Wol", "wol\n", "wol ", "wöl"):
+        assert not validator.is_valid([{**row, "language_code": code}])
+
+
+def test_identity_languages_accept_known_languages_without_expanding_macrolanguages() -> None:
+    a, b = "identity:community-a@main", "identity:community-b@main"
+    assert len(language_codes()) == 7919
+    validate_identity_languages([a, b], [(a, "ara"), (a, "zho"), (b, "ara"), (b, "wol")])
+    validate_identity_languages([a], [])
+
+
+def test_identity_languages_report_unknown_periods_before_unknown_codes() -> None:
+    a, b = "identity:community-a@main", "identity:community-b@main"
+    pairs = [(b, "fre"), (a, "ber")]
+    with pytest.raises(ValueError, match=f"^Identity languages name unknown periods: {b}$"):
+        validate_identity_languages([a], pairs)
+    with pytest.raises(ValueError, match=r"^Identity languages name unknown ISO 639-3 codes: ber, fre$"):
+        validate_identity_languages([a, b], pairs)
+
+
+@pytest.mark.parametrize("code", ["Wol", "wo", "fre", "qaa", "mis", "mul", "und", "zxx"])
+def test_identity_languages_reject_invalid_codes(code: str) -> None:
+    period_id = "identity:wolof@main"
+    with pytest.raises(ValueError, match=f"^Identity languages name unknown ISO 639-3 codes: {code}$"):
+        validate_identity_languages([period_id], [(period_id, code)])

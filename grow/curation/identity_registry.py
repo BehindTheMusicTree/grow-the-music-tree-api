@@ -1,19 +1,21 @@
-"""The cultural identity registry (`identity_periods` and `identity_places`): checked as a whole on every write and on
-export, and its places and adopted overviews checked against what grow knows when a row is written."""
+"""The cultural identity registry (periods, places and languages): checked as a whole on writes and export.
+Its places and adopted overviews are checked against what Grow knows when a row is written."""
 
 from typing import TYPE_CHECKING, Any
 
 from django.db import models
 from the_music_tree_grow_contracts.curation_lists import (
+    IDENTITY_LANGUAGES_LIST,
     IDENTITY_PERIODS_LIST,
     IDENTITY_PLACES_LIST,
+    validate_identity_languages,
     validate_identity_registry,
 )
 
 if TYPE_CHECKING:
     from grow.curation.rows import ParsedRow
 
-LISTS = (IDENTITY_PERIODS_LIST, IDENTITY_PLACES_LIST)
+LISTS = (IDENTITY_PERIODS_LIST, IDENTITY_PLACES_LIST, IDENTITY_LANGUAGES_LIST)
 KEY_SEPARATOR = "\t"
 
 
@@ -33,13 +35,18 @@ def find_identity_registry_violation(
     rows = entries.filter(list_name__in=LISTS).exclude(pk=exclude_pk).values_list("list_name", "key", "values")
     periods = []
     places = []
-    for name, key, values in [*rows, *([(list_name, parsed.key, parsed.values)] if parsed else [])]:
-        if name == IDENTITY_PERIODS_LIST:
-            periods.append(_period(key, values))
-        else:
-            places.append(_place(key))
+    languages = []
     try:
+        for name, key, values in [*rows, *([(list_name, parsed.key, parsed.values)] if parsed else [])]:
+            if name == IDENTITY_PERIODS_LIST:
+                periods.append(_period(key, values))
+            elif name == IDENTITY_PLACES_LIST:
+                places.append(_place(key))
+            elif name == IDENTITY_LANGUAGES_LIST:
+                period_id, code = key.split(KEY_SEPARATOR)
+                languages.append((period_id, code))
         validate_identity_registry(periods, places)
+        validate_identity_languages((period["period_id"] for period in periods), languages)
     except ValueError as e:
         return str(e)
     return None
