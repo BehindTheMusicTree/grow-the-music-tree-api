@@ -94,7 +94,8 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     @staticmethod
     def _is_wikidata_item(instance: Genre) -> bool:
         """App-created genres (no wikidata_id) and the pipeline's synthetic `LOCAL:` items aren't in the Wikidata
-        tree the curation lists apply to, so the lock alone keeps their edits."""
+        tree the curation lists apply to, so the lock alone keeps their edits. `essential_songs` is the exception:
+        its rows are a genre's whole list, which curation writes and overview transfers rebuild from them alone."""
         return instance.wikidata_id is not None and instance.wikidata_id.startswith("Q")
 
     @staticmethod
@@ -204,12 +205,15 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     def _delete_item_rules(
         item_id: str, actor: Any, after_edge: Callable[[GenreEdgeRule], None] = lambda _: None
     ) -> None:
-        """Deletes a `LOCAL:` item's edges, then its addition and accepted root."""
+        """Deletes a `LOCAL:` item's edges, then its addition, accepted root and essential songs."""
         for rule in list(find_edge_rules(item_id)):
             GenreEdgeRule.objects.delete_instance(rule, actor=actor)
             after_edge(rule)
         for entry in list(
-            CurationEntry.objects.filter(key=item_id, list_name__in=[*ADDITION_LISTS, GLOBAL_ROOTS_LIST])
+            CurationEntry.objects.filter(
+                Q(key=item_id, list_name__in=[*ADDITION_LISTS, GLOBAL_ROOTS_LIST])
+                | Q(key__startswith=f"{item_id}{KEY_SEPARATOR}", list_name="essential_songs")
+            )
         ):
             CurationEntry.objects.delete_instance(entry, actor=actor)
 
@@ -673,7 +677,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
     def _write_essential_songs_rules(self, instance: Genre, songs: list[Any], actor: Any) -> None:
         """The rows are the genre's whole ordered list: a row per song, and none left for dropped ones."""
-        if not self._is_wikidata_item(instance):
+        if not self._is_pipeline_item(instance):
             return
         missing = [song for song in songs if song.musicbrainz_recording_id is None]
         if missing:
@@ -816,7 +820,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         from grow.genre_graph.service import merge_reference_genres, reference_graph_node_name
 
         source_id, target_id = source.genre_graph_id, target.genre_graph_id
-        source_songs = self._essential_track_pks(source)
         transferred = apply_overview_transfers(
             {source_id: target_id}, {target_id: reference_graph_node_name(target_id)}, actor=actor
         )
@@ -831,12 +834,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         self.set_essential_songs(source, [])
         apply_essential_songs(sorted(transferred))
         target.refresh_from_db()
-        # An admin's essential songs on a generated overview have no curation rule, so they move by song.
-        pks = self._essential_track_pks(target)
-        added = [pk for pk in source_songs if pk not in pks]
-        if added:
-            songs = self.model.essential_songs.field.related_model.objects.in_bulk(pks + added)
-            self.update_instance(target, actor=actor, essential_songs=[songs[pk] for pk in pks + added])
         CurationReviewItem.objects.filter(
             reason=CurationReviewItem.Reason.SYNTHETIC_OVERVIEW_SUPERSEDED, item_id=source_id
         ).delete()

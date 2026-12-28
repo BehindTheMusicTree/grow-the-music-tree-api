@@ -23,9 +23,9 @@ defaults:
     shell: bash
 
 jobs:
-  build:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -37,34 +37,22 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v5
-        with:
-          python-version: "3.14"
       - name: Compute the prerelease version
         id: version
-        run: echo "version=$(python3 scripts/contracts_release.py version "$GITHUB_RUN_NUMBER")" >> "$GITHUB_OUTPUT"
-      - name: Build the distributions
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          uv version --package the-music-tree-grow-contracts --frozen "$VERSION"
-          uv build --package the-music-tree-grow-contracts --out-dir dist
-          wheel="dist/the_music_tree_grow_contracts-$VERSION-py3-none-any.whl"
-          sdist="dist/the_music_tree_grow_contracts-$VERSION.tar.gz"
-          files=(dist/*)
-          if [ "${#files[@]}" -ne 2 ] || [ ! -f "$wheel" ] || [ ! -f "$sdist" ]; then
-            echo "Unexpected distributions: ${files[*]} (expected $wheel and $sdist)" >&2
-            exit 1
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: grow-contracts-next-distributions
-          path: dist/
-          if-no-files-found: error
-      - name: Summary
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: echo "the-music-tree-grow-contracts $VERSION from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          version=$(python3 scripts/contracts_release.py version "$GITHUB_RUN_NUMBER")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "the-music-tree-grow-contracts $version from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: version
+    uses: BehindTheMusicTree/github-workflows/.github/workflows/build-python-prerelease.yml@764d7e1693fb5666327b16d33a87fef22f35f48d # v7.2.0
+    with:
+      package-name: the-music-tree-grow-contracts
+      version: ${{ needs.version.outputs.version }}
+      package-directory: packages/grow-contracts
+      python-version: "3.12"
+      artifact-name: grow-contracts-next-distributions
 
   publish:
     needs: build
@@ -79,8 +67,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: grow-contracts-next-distributions
+          name: ${{ needs.build.outputs.artifact-name }}
           path: dist
+      - name: Keep only the distributions
+        run: rm dist/manifest.json
       - name: Publish with Trusted Publishing
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
@@ -97,16 +87,12 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install the prerelease from public PyPI
+        id: install
+        uses: BehindTheMusicTree/github-workflows/.github/actions/verify-python-install@764d7e1693fb5666327b16d33a87fef22f35f48d # v7.2.0
+        with:
+          package-name: the-music-tree-grow-contracts
+          version: ${{ needs.build.outputs.version }}
+      - name: Load a schema from the installed package
         env:
-          VERSION: ${{ needs.build.outputs.version }}
-        run: |
-          # The Simple index page is cached for up to 600 s after an upload: pin the exact version and retry.
-          deadline=$((SECONDS + 660))
-          until python3 -m pip install --no-cache-dir "the-music-tree-grow-contracts==$VERSION"; do
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "the-music-tree-grow-contracts $VERSION is still not installable after 660 s" >&2
-              exit 1
-            fi
-            sleep 30
-          done
-          python3 -c "from the_music_tree_grow_contracts import load_schema; load_schema('curation_export')"
+          PYTHONPATH: ${{ steps.install.outputs.install-path }}
+        run: python3 -c "from the_music_tree_grow_contracts import load_schema; load_schema('curation_export')"

@@ -3288,6 +3288,14 @@ export type RegionMapGraph = {
     maxYear: number;
     tileset: string;
     /**
+     * Tileset of the historical outlines, drawn for the years in the regions' outlinePeriods. Given with historicalAttribution.
+     */
+    historicalTileset?: string;
+    /**
+     * Credit to show with the historical outlines. Given with historicalTileset.
+     */
+    historicalAttribution?: string;
+    /**
      * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
      */
     genreHomes: {
@@ -3352,6 +3360,13 @@ export type RegionMapGraphRegion = {
      * Explicit historical period references, oldest first; metadata, not navigation.
      */
     periodIds?: Array<string>;
+    /**
+     * Years for which historicalTileset has an outline of the region, as [start, end) pairs in chronological order, without overlap, within the region's startYear and endYear.
+     */
+    outlinePeriods?: Array<[
+        number,
+        number
+    ]>;
     members?: Array<RegionMapGraphLineageMember>;
     /**
      * Null when undrawn. A box of zero width and height is a point drawing, any other box a surface.
@@ -6262,6 +6277,14 @@ export type GrowResponseRegionMapGraph = {
     maxYear: number;
     tileset: string;
     /**
+     * Tileset of the historical outlines, drawn for the years in the regions' outlinePeriods. Given with historicalAttribution.
+     */
+    historicalTileset?: string;
+    /**
+     * Credit to show with the historical outlines. Given with historicalTileset.
+     */
+    historicalAttribution?: string;
+    /**
      * The regions selecting a genre selects, by genre itemId: a global genre's countries of origin, a regional genre's own anchor places (never those inherited from an ancestor). A genre without one is absent.
      */
     genreHomes: {
@@ -6306,6 +6329,13 @@ export type GrowResponseRegionMapGraphRegion = {
      * Explicit historical period references, oldest first; metadata, not navigation.
      */
     periodIds?: Array<string>;
+    /**
+     * Years for which historicalTileset has an outline of the region, as [start, end) pairs in chronological order, without overlap, within the region's startYear and endYear.
+     */
+    outlinePeriods?: Array<[
+        number,
+        number
+    ]>;
     members?: Array<GrowResponseRegionMapGraphLineageMember>;
     /**
      * Null when undrawn. A box of zero width and height is a point drawing, any other box a surface.
