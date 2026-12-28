@@ -1,0 +1,54 @@
+name: Reference memory diagnostic
+
+on:
+  push:
+    branches: [bench/1060-reference-memory]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: ${{ matrix.code }} at ${{ matrix.cap }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { code: baseline, cap: 384m }
+          - { code: candidate, cap: 384m }
+          - { code: candidate, cap: 640m }
+    steps:
+      - uses: actions/checkout@v5.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build the image
+        env:
+          CODE: ${{ matrix.code }}
+          BASELINE: ea8c241c
+        run: |
+          mkdir source
+          if [ "$CODE" = baseline ]; then ref=$BASELINE; else ref=HEAD; fi
+          git archive "$ref" | tar -x -C source
+          docker build -t refmem-api:bench source
+          df -h /
+      - name: Measure
+        env:
+          CAP: ${{ matrix.cap }}
+        run: |
+          python3 --version
+          status=0
+          python3 -u benchmarks/reference_memory/run.py --repeat 3 --cap "$CAP" --image refmem-api:bench --output "$RUNNER_TEMP/refmem" || status=$?
+          # An OOM kill is a result here: only a run without any report fails.
+          echo "benchmark exit status: $status"
+          ls "$RUNNER_TEMP"/refmem/results-*.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: refmem-${{ matrix.code }}-${{ matrix.cap }}
+          path: |
+            ${{ runner.temp }}/refmem/*.json
+            ${{ runner.temp }}/refmem/*.log
+            !${{ runner.temp }}/refmem/places.json
