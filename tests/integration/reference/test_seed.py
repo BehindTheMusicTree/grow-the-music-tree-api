@@ -7,7 +7,7 @@ from django.core.management import CommandError, call_command
 from the_music_tree_grow_contracts.vectors import load_place_reference_fixture
 
 from grow.genre_graph.models import GenreLocation
-from grow.reference import service
+from grow.reference import domains, service
 from grow.reference.errors import ReferenceInvalid, ReferenceRefused
 from grow.reference.models import Changeset, ReferenceOwnership, ReferenceState, RegionEdition, Revision
 from grow.reference.seed import SeedRefused, SeedReport, seed_places
@@ -137,3 +137,7 @@ def test_the_command_lists_the_problems(importer, tmp_path):
     path.write_text("{", encoding="utf-8")
     with pytest.raises(CommandError):
         call_command("seed_region_reference", str(path))
+
+
+def test_the_seed_locks_the_state_first_so_places_must_not_need_the_gate():
+    assert not domains.PLACES.needs_catalogue_gate
