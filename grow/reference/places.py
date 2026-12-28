@@ -18,11 +18,15 @@ RETIRED = "retired"
 STORED_ONLY_FIELDS = ("status", "replacedBy")
 
 
-def validate(values: Mapping[str, Mapping]) -> list[PlaceProblem]:
-    """Every problem of the complete set of stored places, the contract's rules included."""
+def validate(values: Mapping[str, Mapping], validated: Mapping[str, Mapping]) -> list[PlaceProblem]:
+    """Every problem of the complete set of stored places, the contract's rules included.
+
+    A value that is the very object of `validated` (the current edition, checked under the same rules) keeps its shape.
+    """
     problems = []
     places = {}
     retired = set()
+    unchanged = set()
     for place_id, value in values.items():
         status = value.get("status")
         if status not in (ACTIVE, RETIRED):
@@ -30,8 +34,10 @@ def validate(values: Mapping[str, Mapping]) -> list[PlaceProblem]:
             continue
         if status == RETIRED:
             retired.add(place_id)
+        if validated.get(place_id) is value:
+            unchanged.add(place_id)
         places[place_id] = {key: field for key, field in value.items() if key not in STORED_ONLY_FIELDS}
-    return [*problems, *place_problems(places, retired)]
+    return [*problems, *place_problems(places, retired, shape_checked=unchanged)]
 
 
 def cited_retirements(

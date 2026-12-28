@@ -15,6 +15,9 @@ def lock_catalogue_sources(*, using: str = "default") -> None:
     its projections take, in the order above. Never take this gate while holding `ReferenceState`: a region publication
     goes without it, so that it does not wait for a titles merge. Any change of `ReferenceOwnership` must lock
     `ReferenceState`.
+
+    The seed (`grow.reference.seed`) takes `ReferenceState` before its own new changeset, which is safe only while its
+    `places` domain does not need this gate.
     """
     with connections[using].cursor() as cursor:
         cursor.execute("SHOW transaction_isolation")

@@ -27,7 +27,7 @@ GENRE_LICENSES = [
 ]
 
 
-def validate_genres(reference):
+def validate_genres(reference, validated):
     places = reference.region.get(PLACE, {}) if reference.region else {}
     cited: dict[str, list[str]] = {}
     for genre_id, genre in sorted(reference.genre.get(GENRE, {}).items()):
@@ -47,7 +47,7 @@ def make_domains(*, project=None, needs_gate=False):
             kind=EditionKind.REGION,
             object_types=frozenset({PLACE}),
             needs_catalogue_gate=needs_gate,
-            validate=lambda reference: [],
+            validate=lambda reference, validated: [],
             check_stored=lambda before, after, touched: [],
             project=project,
             count_songs=lambda before, after, touched: 0,
