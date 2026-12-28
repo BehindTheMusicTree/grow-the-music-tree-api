@@ -381,6 +381,40 @@ class TestCase(AppTestCase):
 
         assert [r["key"].split("\t")[1] for r in self._rule("essential_songs")] == [str(a.musicbrainz_recording_id)]
 
+    def test_put_essential_songs_on_local_genre_then_rules(self):
+        a = self._song("A")
+        b = self._song("B", mb_id="77777777-7777-4777-8777-777777777777")
+        for item_id in ("LOCAL:region-france", "LOCAL:curated-node"):
+            with self.subTest(item_id=item_id):
+                genre = self.model_fixture_factory.create_genre(item_id, wikidata_id=item_id)
+                url = reverse("genre-detail", kwargs={"pk": genre.uuid})
+
+                response = self.api_client.put(url, {"essentialSongs": [str(b.uuid), str(a.uuid)]}, format="json")
+
+                assert response.status_code == status.HTTP_200_OK, response.content
+                rules = {r["key"]: r["position"] for r in self._rule("essential_songs") if r["key"].startswith(item_id)}
+                assert rules == {
+                    f"{item_id}\t{b.musicbrainz_recording_id}": "1",
+                    f"{item_id}\t{a.musicbrainz_recording_id}": "2",
+                }
+
+                self.api_client.put(url, {"essentialSongs": [str(a.uuid)]}, format="json")
+
+                keys = [r["key"] for r in self._rule("essential_songs") if r["key"].startswith(item_id)]
+                assert keys == [f"{item_id}\t{a.musicbrainz_recording_id}"]
+
+    def test_put_essential_song_without_musicbrainz_id_on_local_genre_then_400_and_no_link(self):
+        genre = self.model_fixture_factory.create_genre("Music of France", wikidata_id="LOCAL:region-france")
+        song = self._song("No id", mb_id=None)
+
+        response = self.api_client.put(
+            reverse("genre-detail", kwargs={"pk": genre.uuid}), {"essentialSongs": [str(song.uuid)]}, format="json"
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert not genre.essential_songs.exists()
+        assert self._rule("essential_songs") == []
+
     def test_put_blank_summary_then_override_row_with_empty_summary_and_locked(self):
         genre = self._rock()
         genre.summary = "Loud."

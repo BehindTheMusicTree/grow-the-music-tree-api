@@ -1880,6 +1880,37 @@ def test_overview_replacement_hands_essential_songs_to_a_target_the_graph_binds(
     assert _materialized_essential_songs(SOURCE) == []
 
 
+def _set_essential_songs_as_admin(identity, mbids):
+    actor = User.objects.create_user(username="curator")
+    UserProfile.objects.create(user=actor, pseudo="curator")
+    factory = ModelFixtureFactory(None)
+    songs = [factory.create_song(f"Song {mbid}", None, musicbrainz_recording_id=mbid) for mbid in mbids]
+    Genre.objects.update_instance(Genre.objects.get(genre_graph_id=identity), actor=actor, essential_songs=songs)
+
+
+def test_overview_replacement_keeps_the_essential_songs_an_admin_set(payload):
+    mbids = ("00000000-0000-4000-8000-00000000000c", "00000000-0000-4000-8000-00000000000a")
+    case = _replacement_case(payload, lambda: _set_essential_songs_as_admin(SOURCE, mbids))
+
+    _replace(case)
+
+    assert _materialized_essential_songs(TARGET) == [(mbids[0], 1), (mbids[1], 2)]
+    assert _materialized_essential_songs(SOURCE) == []
+
+
+def test_admin_essential_songs_on_an_imported_wikidata_genre_write_their_rules(payload):
+    import_graph(_with_overview_pair(payload, SOURCE, True, TARGET, True))
+    mbids = ("00000000-0000-4000-8000-00000000000c", "00000000-0000-4000-8000-00000000000a")
+
+    _set_essential_songs_as_admin(TARGET, mbids)
+
+    entries = CurationEntry.objects.filter(list_name="essential_songs", key__startswith=f"{TARGET}\t")
+    assert {entry.key: int(entry.values["position"]) for entry in entries} == {
+        f"{TARGET}\t{mbids[0]}": 1,
+        f"{TARGET}\t{mbids[1]}": 2,
+    }
+
+
 def test_transferred_essential_songs_stay_editable_and_deletable_through_the_curation_api(payload):
     # The transferred entries are keyed by the target's QID, which the graph binds without a Wikidata id: the
     # curation API must still apply their edits and deletions to the target genre.

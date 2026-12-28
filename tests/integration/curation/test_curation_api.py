@@ -1410,6 +1410,20 @@ class TestEssentialSongsApply(AppTestCase):
     def _essential(self, genre) -> list[str]:
         return [str(s.musicbrainz_recording_id) for s in genre.essential_songs.order_by("genreessentialsong__position")]
 
+    def test_post_after_admin_edit_of_local_genre_then_admin_song_kept(self):
+        genre = self.model_fixture_factory.create_genre("Music of France", wikidata_id="LOCAL:region-france")
+        response = self.api_client.put(
+            reverse("genre-detail", kwargs={"pk": genre.uuid}),
+            {"essentialSongs": [str(self.song_a.uuid)]},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_200_OK, response.content
+
+        response = self._post(self._row("LOCAL:region-france", self.MB_B, 2))
+
+        assert response.status_code == status.HTTP_201_CREATED, response.content
+        assert self._essential(genre) == [self.MB_A, self.MB_B]
+
     def test_post_then_applied_in_position_order_without_lock(self):
         assert self._post(self._row("Q999999991", self.MB_A, 2)).status_code == status.HTTP_201_CREATED
         assert self._post(self._row("Q999999991", self.MB_B, 1)).status_code == status.HTTP_201_CREATED
