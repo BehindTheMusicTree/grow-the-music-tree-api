@@ -53,13 +53,17 @@ class Stack:
         self.db, self.redis, self.api = (f"{self.name}-{role}" for role in ("db", "redis", "api"))
 
     def __enter__(self):
-        sh("docker", "network", "create", self.name)
-        sh(
-            "docker", "run", "-d", "--name", self.db, "--network", self.name, "-e", "POSTGRES_PASSWORD=postgres",
-            "-e", "POSTGRES_DB=gtmt_api", "postgres:16.4",
-        )  # fmt: skip
-        sh("docker", "run", "-d", "--name", self.redis, "--network", self.name, "redis:7.4-alpine")
-        self._wait(lambda: sh("docker", "exec", self.db, "pg_isready", "-h", "127.0.0.1", check=False), "accepting")
+        try:
+            sh("docker", "network", "create", self.name)
+            sh(
+                "docker", "run", "-d", "--name", self.db, "--network", self.name, "-e", "POSTGRES_PASSWORD=postgres",
+                "-e", "POSTGRES_DB=gtmt_api", "postgres:16.4",
+            )  # fmt: skip
+            sh("docker", "run", "-d", "--name", self.redis, "--network", self.name, "redis:7.4-alpine")
+            self._wait(lambda: sh("docker", "exec", self.db, "pg_isready", "-h", "127.0.0.1", check=False), "accepting")
+        except BaseException:
+            self.__exit__()
+            raise
         return self
 
     def __exit__(self, *exc):
