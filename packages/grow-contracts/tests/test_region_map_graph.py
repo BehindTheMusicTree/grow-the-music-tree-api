@@ -530,3 +530,81 @@ def test_odbl_credit_requires_database_license_in_version_two():
     assert _errors(_fixture() | {"sources": _sources([OSM_CREDIT], database_license=None)}) == [
         "sources.geography.databaseLicense must be ODbL-1.0 iff an ODbL-1.0 credit is listed"
     ]
+
+
+def _historical_graph(periods: list[list[int]] | None = None, start: int | None = 1700, end: int | None = 1900) -> dict:
+    world = [_parent("world", "cultural")]
+    region = _region("M", "macro_region", start, end, world)
+    if periods is not None:
+        region["outlinePeriods"] = periods
+    graph = _graph(
+        [region, _region("N", "macro_region", None, None, world)],
+        historicalTileset="1" * 64,
+        historicalAttribution="Cliopatria, CC BY 4.0",
+        minYear=1700,
+        maxYear=1899,
+        buildYear=1899,
+    )
+    return graph
+
+
+@pytest.mark.parametrize(
+    "periods",
+    [None, [[1700, 1900]], [[1700, 1750], [1750, 1800]], [[1710, 1720], [1800, 1850]]],
+    ids=["undrawn", "whole_lifespan", "touching", "gap"],
+)
+def test_outline_periods_inside_the_region_are_accepted(periods):
+    assert _errors(_historical_graph(periods)) == []
+
+
+def test_outline_periods_of_a_region_with_open_bounds_are_unbounded():
+    assert _errors(_historical_graph([[-500, 2100]], start=None, end=None)) == []
+
+
+def test_outline_periods_are_accepted_on_an_undrawn_region():
+    graph = _historical_graph([[1700, 1800]])
+    _region_by_id(graph, "M").update(drawingId=None, bbox=None, centroid=None)
+    assert _errors(graph) == []
+
+
+@pytest.mark.parametrize("field", ["historicalTileset", "historicalAttribution"])
+def test_historical_tileset_and_attribution_go_together(field):
+    graph = _historical_graph()
+    del graph[field]
+    assert _errors(graph) == ["historicalTileset and historicalAttribution must be given together"]
+
+
+def test_outline_periods_require_the_historical_tileset():
+    graph = _historical_graph([[1700, 1800]])
+    del graph["historicalTileset"], graph["historicalAttribution"]
+    assert _errors(graph) == ["M.outlinePeriods: needs historicalTileset"]
+
+
+@pytest.mark.parametrize(
+    ("periods", "messages"),
+    [
+        ([[1750, 1750]], ["[1750, 1750) is empty or reversed"]),
+        ([[1800, 1750]], ["[1800, 1750) is empty or reversed"]),
+        ([[1800, 1850], [1700, 1750]], ["[1700, 1750) starts before [1800, 1850) ends"]),
+        ([[1700, 1800], [1799, 1850]], ["[1799, 1850) starts before [1700, 1800) ends"]),
+        ([[1699, 1750]], ["[1699, 1750) is outside the region's [1700, 1900)"]),
+        ([[1850, 1901]], ["[1850, 1901) is outside the region's [1700, 1900)"]),
+    ],
+    ids=["empty", "reversed", "unordered", "overlapping", "before_start", "after_end"],
+)
+def test_invalid_outline_periods_are_reported(periods, messages):
+    assert _errors(_historical_graph(periods)) == [f"M.outlinePeriods: {message}" for message in messages]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"historicalTileset": "A" * 64}, {"historicalAttribution": ""}],
+    ids=["bad_sha", "empty_attribution"],
+)
+def test_schema_refuses_a_bad_historical_root_field(changes):
+    assert first_error("region_map_graph", _historical_graph() | changes) is not None
+
+
+@pytest.mark.parametrize("periods", [[], [[1700]], [[1700, 1750, 1800]], [["1700", 1750]]])
+def test_schema_refuses_malformed_outline_periods(periods):
+    assert first_error("region_map_graph", _historical_graph(periods)) is not None
