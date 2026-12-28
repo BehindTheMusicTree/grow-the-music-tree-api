@@ -5,7 +5,6 @@ import * as z from 'zod';
 import { zClassificationParent } from './zClassificationParent.js';
 import { zCriteriaAscendant } from './zCriteriaAscendant.js';
 import { zCriteriaMinimum } from './zCriteriaMinimum.js';
-import { zCriteriaRoot } from './zCriteriaRoot.js';
 import { zCriteriaSide } from './zCriteriaSide.js';
 import { zGenreAncestorEdge } from './zGenreAncestorEdge.js';
 import { zGenreLocation } from './zGenreLocation.js';
@@ -16,8 +15,7 @@ import { zNullEnum } from './zNullEnum.js';
 import { zTrackWithoutAlbumPlaylistGenre } from './zTrackWithoutAlbumPlaylistGenre.js';
 
 /**
- * `children` and `ascendants` follow every classification parent of the published genre graph, not only the
- * display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
+ * `children` and `ascendants` follow every classification parent of the published genre graph.
  */
 export const zGenreDetailed = z.object({
     uuid: z.uuid().readonly(),
@@ -25,9 +23,7 @@ export const zGenreDetailed = z.object({
     wikidataId: z.string().readonly().nullable(),
     tmtId: z.string().readonly().nullable(),
     summary: z.string().nullable(),
-    parent: zGenreRelative.nullable(),
     ascendants: z.array(zCriteriaAscendant).readonly(),
-    root: zCriteriaRoot,
     children: z.array(zGenreRelative).readonly(),
     tracksCount: z.int().readonly(),
     side: z.union([

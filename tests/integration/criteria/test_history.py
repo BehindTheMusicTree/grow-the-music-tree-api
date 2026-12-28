@@ -14,8 +14,8 @@ from tests.utils.openapi import assert_response_matches_schema, wire_fixture
 
 class TestCase(GenreTestCase):
     def test_history_returns_entries_newest_first_with_actor_pseudo_and_no_email(self):
-        root = self.model_fixture_factory.create_genre("Electronic")
-        genre = self.model_fixture_factory.create_genre("Techno")
+        root = self.model_fixture_factory.create_genre("Electronic", wikidata_id="Q9778")
+        genre = self.model_fixture_factory.create_genre("Techno", wikidata_id="Q888006")
         Genre.objects.update_instance(genre, parent=root, actor=self.admin)
 
         response = self.api_client.get(path=reverse("genre-detail", kwargs={"pk": genre.uuid}) + "history/")
@@ -29,7 +29,7 @@ class TestCase(GenreTestCase):
         assert set(response.json()[0]) == {"uuid", "action", "actorPseudo", "oldValue", "newValue", "createdOn"}
 
     def test_history_fixture_matches_public_response(self):
-        genre = self.model_fixture_factory.create_genre("Example")
+        genre = self.model_fixture_factory.create_genre("Example", wikidata_id="Q888006")
         HistoryEntry.objects.filter(content_uuid=genre.uuid).update(
             uuid=UUID("00000000-0000-4000-8000-000000000001"),
             created_on=datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC),

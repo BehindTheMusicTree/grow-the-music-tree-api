@@ -152,12 +152,6 @@ def classification_links(child_ids: Iterable[UUID] | None = None) -> Classificat
     return build_links(links[0], [(genre, name, root) for genre, name, root, _ in links[1]])
 
 
-def primary_parents() -> dict[UUID, list[dict]]:
-    """The parents of every genre in the shape of the deprecated field, without reading the closures of the roots."""
-    rows = parent_rows(GenreClassificationParent.objects.all())
-    return build_links(rows.values_list("child_id", "parent_name", "parent_id", "type"), []).primary_parents
-
-
 def classification_ids() -> tuple[list[tuple[UUID, UUID, str]], dict[UUID, UUID]]:
     """Every `(parent, child, type)` edge and the unique root of each genre, by id and in one statement: the genre tree
     serves thousands of both and names neither."""

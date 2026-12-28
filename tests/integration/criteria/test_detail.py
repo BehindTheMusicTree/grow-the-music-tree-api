@@ -5,7 +5,7 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode
 
 from tests.integration.criteria.GenreTestCase import GenreTestCase
 from tests.utils.essential_songs import add_essential_song
-from tests.utils.song_graph import install_graph_from_parents, install_song_graph, link_extra_parents
+from tests.utils.song_graph import declare_parents, install_graph_from_parents, install_song_graph
 
 
 class TestCriteriaDetail(GenreTestCase):
@@ -42,8 +42,7 @@ class TestCriteriaDetail(GenreTestCase):
         assert {child["name"] for child in body["children"]} == {f"Child {index}" for index in range(4)}
         assert len(body["essentialSongs"]) == 4
 
-    def test_detail_lineage_reads_graph_parents_beyond_the_display_tree(self):
-        # Gascony: the folk genre's display parent is Occitan folk, the overview is only a graph parent.
+    def test_detail_lineage_reads_every_graph_parent(self):
         france = self.model_fixture_factory.create_genre("France")
         occitan = self.model_fixture_factory.create_genre("Occitan folk", parent=france)
         overview = self.model_fixture_factory.create_genre("Gascony", parent=france)
@@ -68,7 +67,6 @@ class TestCriteriaDetail(GenreTestCase):
             assert sum("WITH RECURSIVE up" in query["sql"] for query in queries) == 1
         assert [child["name"] for child in chain["children"]] == ["Gascon folk"]
         assert chain["ancestorEdges"] == [{"parentUuid": str(france.uuid), "childUuid": str(overview.uuid)}]
-        assert detail["parent"]["uuid"] == str(occitan.uuid)
         assert [(rel["ascendant"]["name"], rel["degree"]) for rel in detail["ascendants"]] == [
             ("Gascony", 1),
             ("Occitan folk", 1),
@@ -84,16 +82,7 @@ class TestCriteriaDetail(GenreTestCase):
         }
         assert get(france)["ancestorEdges"] == []
 
-    def test_detail_children_include_display_children_unknown_to_the_graph(self):
-        parent = self.model_fixture_factory.create_genre("Parent")
-        install_song_graph({parent: []})
-        self.model_fixture_factory.create_genre("Created since the import", parent=parent)
-
-        response = self.api_client.get(reverse("genre-detail", kwargs={"pk": parent.uuid}))
-
-        assert [child["name"] for child in response.json()["children"]] == ["Created since the import"]
-
-    def test_detail_flags_overviews_on_the_genre_its_parent_and_children(self):
+    def test_detail_flags_overviews_on_the_genre_and_children(self):
         france = self.model_fixture_factory.create_genre("Music of France", tree_name="regional")
         brittany = self.model_fixture_factory.create_genre("Music of Brittany", parent=france, tree_name="regional")
         chanson = self.model_fixture_factory.create_genre("Chanson", parent=france, tree_name="regional")
@@ -103,9 +92,6 @@ class TestCriteriaDetail(GenreTestCase):
             classifications=[(brittany, france)],
             node_overrides={france: {"isOverview": True}, brittany: {"isOverview": True}},
             regional={chanson: france, breton: brittany},
-        )
-        since_import = self.model_fixture_factory.create_genre(
-            "Created since the import", parent=france, tree_name="regional"
         )
 
         def get(genre):
@@ -118,16 +104,13 @@ class TestCriteriaDetail(GenreTestCase):
         assert {child["name"]: child["isOverview"] for child in overview["children"]} == {
             "Music of Brittany": True,
             "Chanson": False,
-            "Created since the import": False,
         }
         with CaptureQueriesContext(connection) as queries:
             genre = get(breton)
         node_table = f'FROM "{GenreGraphNode._meta.db_table}"'
         assert not [query["sql"] for query in queries if node_table in query["sql"]], "graph_node loaded lazily"
         assert genre["isOverview"] is False
-        assert get(since_import)["isOverview"] is False
-        assert genre["parent"] == {"uuid": str(brittany.uuid), "name": "Music of Brittany", "isOverview": True}
-        assert get(chanson)["parent"]["isOverview"] is True
+        assert "parent" not in genre and "root" not in genre
 
     def test_detail_regions_of_own_inherited_global_and_overview_genres(self):
         france = self.model_fixture_factory.create_genre("Music of France", tree_name="regional")
@@ -169,23 +152,6 @@ class TestCriteriaDetail(GenreTestCase):
             ("Music of France", False),
         ]
 
-    def test_detail_lineage_of_a_genre_unknown_to_the_graph_is_its_display_parent(self):
-        parent = self.model_fixture_factory.create_genre("Parent")
-        other = self.model_fixture_factory.create_genre("Other")
-        install_song_graph({parent: [], other: []})
-        created = self.model_fixture_factory.create_genre(
-            "Created since the import", parent=parent, tree_name="regional"
-        )
-
-        detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": created.uuid})).json()
-        other_detail = self.api_client.get(reverse("genre-detail", kwargs={"pk": other.uuid})).json()
-
-        assert [(rel["ascendant"]["name"], rel["degree"]) for rel in detail["ascendants"]] == [("Parent", 1)]
-        assert {(edge["parentUuid"], edge["childUuid"]) for edge in detail["ancestorEdges"]} == {
-            (str(parent.uuid), str(created.uuid)),
-        }
-        assert other_detail["children"] == []
-
     def test_catalogue_pair_includes_primary_descendants(self):
         parent = self.model_fixture_factory.create_genre("Parent")
         child = self.model_fixture_factory.create_genre("Child", parent=parent)
@@ -217,7 +183,7 @@ class TestCriteriaDetail(GenreTestCase):
     def test_catalogue_includes_descendants_from_another_tree(self):
         parent = self.model_fixture_factory.create_genre("Canonical")
         regional = self.model_fixture_factory.create_genre("Regional", tree_name="regional")
-        link_extra_parents(regional, parent)
+        declare_parents(regional, parent)
         self.model_fixture_factory.create_song("Song", genre=regional)
 
         install_graph_from_parents()
@@ -231,7 +197,7 @@ class TestCriteriaDetail(GenreTestCase):
         parent = self.model_fixture_factory.create_genre("Canonical parent")
         child = self.model_fixture_factory.create_genre("Canonical child", parent=parent)
         regional = self.model_fixture_factory.create_genre("Regional child", tree_name="regional")
-        link_extra_parents(regional, child)
+        declare_parents(regional, child)
         regional_child = self.model_fixture_factory.create_genre(
             "Regional grandchild", parent=regional, tree_name="regional"
         )

@@ -33,7 +33,7 @@ This is the least obvious part of the system and worth understanding before touc
 
 `Criteria` is the one real table. `Genre` and `Tag` (`grow/model/criteria/children/genre/Genre.py`, `.../tag/Tag.py`) are `proxy=True` subclasses of `Criteria` — not separate tables — distinguished only by a fixed `CriteriaType` that each one's overridden `save()` forces onto every row it creates (`CriteriaTypePks.GENRE` / `CriteriaTypePks.TAG`). A `Criteria` row's "type" is data, not schema.
 
-Net picture: one self-referential `Criteria` tree (`parent` is the display parent: API readers take parents from the reference genre graph, `grow/genre_graph/parents.py`; the lineage tables were dropped in migration 0193), `type` discriminating Genre vs Tag. Songs attach to a node through their genre membership.
+`Criteria.type` distinguishes genres from tags. Tags still use the self-referential `Criteria` tree. Genre placement comes only from the published reference graph (`grow/genre_graph/parents.py`); on genre rows the shared `parent` stays null and `root` points to the row itself. Songs attach to a graph node through their genre membership.
 
 ## Track model
 

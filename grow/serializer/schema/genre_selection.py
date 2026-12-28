@@ -54,13 +54,10 @@ class GroupedSelectionCountSerializer(serializers.Serializer):
     results = SelectionCountSerializer(many=True)
 
 
-@extend_schema_serializer(deprecate_fields=["display_parent_id", "root_id"])
 class SelectionTreeNodeSerializer(serializers.Serializer):
     uuid = serializers.UUIDField()
     name = serializers.CharField()
     tree_name = serializers.CharField()
-    display_parent_id = serializers.UUIDField(allow_null=True)
-    root_id = serializers.UUIDField(allow_null=True)
     classification_root_id = serializers.UUIDField(allow_null=True)
     scene = serializers.CharField(allow_null=True)
     is_unaccepted_root = serializers.BooleanField()
@@ -74,7 +71,7 @@ class SelectionTreeNodeSerializer(serializers.Serializer):
 class SelectionTreeEdgeSerializer(serializers.Serializer):
     parent_id = serializers.UUIDField()
     child_id = serializers.UUIDField()
-    type = serializers.ChoiceField(choices=ClassificationEdgeType.choices, allow_null=True)
+    type = serializers.ChoiceField(choices=ClassificationEdgeType.choices)
 
 
 class SelectionTreeSerializer(serializers.Serializer):

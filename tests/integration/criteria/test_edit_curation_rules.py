@@ -3,14 +3,20 @@ from django.utils.text import slugify
 from rest_framework import status
 
 from grow.curation.admin_rules import admin_provenance, upsert_admin_rule
+from grow.genre_graph.models import GenreClassificationParent
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from tests.integration.criteria.GenreTestCase import GenreTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 REASON = "grow admin edit by admin"
+
+
+def _published_parents(genre) -> set:
+    return set(GenreClassificationParent.objects.filter(child_id=genre.pk).values_list("parent_id", flat=True))
 
 
 def _rows(list_name: str) -> list[dict]:
@@ -120,14 +126,14 @@ class TestCase(GenreTestCase):
         assert _roots() == []
         assert _edges("classification") == [("Q888002", "Q888001", "assert")]
 
-    def test_make_root_of_app_created_genre_then_root_without_rule(self):
+    def test_make_root_of_app_created_genre_then_400_without_rule(self):
         local = self.model_fixture_factory.create_genre("Local genre", parent=self.rock)
+        install_graph_from_parents()
 
         roots_before = CurationEntry.objects.filter(list_name="global_roots").count()
 
-        assert self._make_root(local).status_code == status.HTTP_200_OK
+        assert self._make_root(local).status_code == status.HTTP_400_BAD_REQUEST
 
-        assert Genre.objects.get(pk=local.pk).parent_id is None
         assert CurationEntry.objects.filter(list_name="global_roots").count() == roots_before
 
     def test_make_root_of_root_then_noop_without_rule(self):
@@ -141,20 +147,22 @@ class TestCase(GenreTestCase):
         huayno = self.model_fixture_factory.create_genre(
             "Huayno", wikidata_id="Q888005", tree_name="regional", parent=region
         )
+        install_graph_from_parents()
 
         response = self._make_root(huayno)
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert Genre.objects.get(pk=huayno.pk).parent_id == region.pk
+        assert region.pk in _published_parents(huayno)
 
     def test_make_root_of_excluded_genre_then_400(self):
         punk = self.model_fixture_factory.create_genre("Pop punk", wikidata_id="Q888003", parent=self.rock)
+        install_graph_from_parents()
         Genre.objects.filter(pk=punk.pk).update(is_excluded=True)
 
         response = self._make_root(punk)
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert Genre.objects.get(pk=punk.pk).parent_id == self.rock.pk
+        assert _edges("classification") == []
 
     def _additions(self) -> dict[str, str]:
         entries = CurationEntry.objects.filter(list_name="genre_additions", key__startswith="LOCAL:")
@@ -344,6 +352,7 @@ class TestCase(GenreTestCase):
 
     def test_side_to_pop_then_pop_side_rule_locked_and_history(self):
         pop_punk = self.model_fixture_factory.create_genre("Pop punk", wikidata_id="Q888003", parent=self.rock)
+        install_graph_from_parents()
 
         response = self._put_genre(pop_punk.uuid, data={"name": "Pop punk", "side": "pop"})
 
@@ -359,6 +368,7 @@ class TestCase(GenreTestCase):
 
     def test_side_back_to_core_then_pop_side_rule_deleted(self):
         pop_punk = self.model_fixture_factory.create_genre("Pop punk", wikidata_id="Q888003", parent=self.rock)
+        install_graph_from_parents()
         self._put_genre(pop_punk.uuid, data={"name": "Pop punk", "side": "pop"})
 
         response = self._put_genre(pop_punk.uuid, data={"name": "Pop punk", "side": "core"})
@@ -370,6 +380,7 @@ class TestCase(GenreTestCase):
     def test_side_to_pop_on_local_grouping_then_rule_with_local_ids(self):
         grouping = self.model_fixture_factory.create_genre("Rock grouping", wikidata_id="LOCAL:rock-888")
         pop = self.model_fixture_factory.create_genre("Pop rock", wikidata_id="LOCAL:pop-rock-888", parent=grouping)
+        install_graph_from_parents()
 
         assert self._put_genre(pop.uuid, data={"name": "Pop rock", "side": "pop"}).status_code == status.HTTP_200_OK
 
@@ -380,6 +391,7 @@ class TestCase(GenreTestCase):
     def test_second_pop_child_then_400_and_rolled_back(self):
         pop_punk = self.model_fixture_factory.create_genre("Pop punk", wikidata_id="Q888003", parent=self.rock)
         soft_rock = self.model_fixture_factory.create_genre("Soft rock", wikidata_id="Q888004", parent=self.rock)
+        install_graph_from_parents()
         self._put_genre(pop_punk.uuid, data={"name": "Pop punk", "side": "pop"})
 
         response = self._put_genre(soft_rock.uuid, data={"name": "Soft rock", "side": "pop"})
@@ -391,6 +403,7 @@ class TestCase(GenreTestCase):
     def test_side_to_pop_off_root_child_then_400(self):
         pop_punk = self.model_fixture_factory.create_genre("Pop punk", wikidata_id="Q888003", parent=self.rock)
         skate_punk = self.model_fixture_factory.create_genre("Skate punk", wikidata_id="Q888004", parent=pop_punk)
+        install_graph_from_parents()
 
         response = self._put_genre(skate_punk.uuid, data={"name": "Skate punk", "side": "pop"})
 
@@ -400,6 +413,7 @@ class TestCase(GenreTestCase):
     def test_side_to_pop_under_mainstream_pop_root_then_400(self):
         mainstream = self.model_fixture_factory.create_genre("Mainstream Pop", wikidata_id="Q888010")
         teen_pop = self.model_fixture_factory.create_genre("Teen pop", wikidata_id="Q888011", parent=mainstream)
+        install_graph_from_parents()
 
         response = self._put_genre(teen_pop.uuid, data={"name": "Teen pop", "side": "pop"})
 
@@ -408,10 +422,114 @@ class TestCase(GenreTestCase):
         assert Genre.objects.get(pk=teen_pop.pk).side != "pop"
         assert _rows("global_genre_pop_side") == []
 
-    def test_side_to_pop_on_app_created_genre_then_locked_without_rule(self):
+    def test_side_to_pop_on_unpublished_genre_then_400_without_rule(self):
         mine = self.model_fixture_factory.create_genre("My pop", parent=self.rock)
 
-        assert self._put_genre(mine.uuid, data={"name": "My pop", "side": "pop"}).status_code == status.HTTP_200_OK
+        response = self._put_genre(mine.uuid, data={"name": "My pop", "side": "pop"})
 
-        assert Genre.objects.get(pk=mine.pk).is_manually_edited
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert Genre.objects.get(pk=mine.pk).side != "pop"
         assert _rows("global_genre_pop_side") == []
+
+    def _published_under_rock(self, **punk_kwargs):
+        techno = self.model_fixture_factory.create_genre("Techno", wikidata_id="Q888003")
+        punk = self.model_fixture_factory.create_genre("Pogo", wikidata_id="Q888006", parent=self.rock, **punk_kwargs)
+        install_graph_from_parents()
+        return punk, techno
+
+    def _reparent(self, genre, parent):
+        return self._put_genre(genre.uuid, data={"name": genre.name, "parent": parent and str(parent.uuid)})
+
+    def test_reparent_to_published_parent_then_noop(self):
+        punk, _ = self._published_under_rock()
+        history = HistoryEntry.objects.count()
+
+        assert self._reparent(punk, self.rock).status_code == status.HTTP_200_OK
+
+        assert _edges("classification") == []
+        assert HistoryEntry.objects.count() == history
+        assert not Genre.objects.get(pk=punk.pk).is_manually_edited
+
+    def test_make_root_of_unplaced_genre_then_accepted_root(self):
+        assert self._reparent(self.punk, None).status_code == status.HTTP_200_OK
+
+        assert _roots() == ["Q888002"]
+
+    def test_reparent_published_genre_then_former_parent_prohibited(self):
+        punk, techno = self._published_under_rock()
+
+        assert self._reparent(punk, techno).status_code == status.HTTP_200_OK
+
+        assert _edges("classification") == [
+            ("Q888006", "Q888001", "prohibit"),
+            ("Q888006", "Q888003", "assert"),
+        ]
+        assert _published_parents(punk) == {self.rock.pk}
+
+        assert self._reparent(punk, self.rock).status_code == status.HTTP_200_OK
+
+        assert _edges("classification") == [("Q888006", "Q888001", "assert")]
+
+    def test_reparent_under_descendant_by_curation_only_then_400(self):
+        assert self._reparent(self.punk, self.rock).status_code == status.HTTP_200_OK
+
+        response = self._reparent(self.rock, self.punk)
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert self.bad_request_result_field_errors[0]["message"] == "Cannot reference a descendant of the object."
+        assert _edges("classification") == [("Q888002", "Q888001", "assert")]
+
+    def test_swap_parent_and_child_in_two_steps_before_import(self):
+        punk, _ = self._published_under_rock()
+
+        assert self._reparent(punk, None).status_code == status.HTTP_200_OK
+        assert self._reparent(self.rock, punk).status_code == status.HTTP_200_OK
+
+        assert _edges("classification") == [("Q888001", "Q888006", "assert")]
+
+    def test_reparent_pop_side_genre_then_400(self):
+        punk, techno = self._published_under_rock()
+        assert self._put_genre(punk.uuid, data={"name": punk.name, "side": "pop"}).status_code == status.HTTP_200_OK
+
+        response = self._reparent(punk, techno)
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "set its side to core first" in self.bad_request_result_field_errors[0]["message"]
+        assert _edges("classification") == []
+
+    def test_reparent_genre_unknown_to_curation_then_400(self):
+        mine = self.model_fixture_factory.create_genre("Mine")
+
+        response = self._reparent(mine, self.rock)
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "unknown to curation" in self.bad_request_result_field_errors[0]["message"]
+
+    def test_regional_reparent_to_published_parent_then_noop(self):
+        region = self.model_fixture_factory.create_genre("Music of Peru", wikidata_id="Q888004", tree_name="regional")
+        huayno = self.model_fixture_factory.create_genre(
+            "Huayno", wikidata_id="Q888005", tree_name="regional", parent=region
+        )
+        install_graph_from_parents()
+        lonely = self.model_fixture_factory.create_genre("Yaravi", wikidata_id="Q888007", tree_name="regional")
+
+        assert self._reparent(huayno, region).status_code == status.HTTP_200_OK
+        assert self._reparent(huayno, None).status_code == status.HTTP_400_BAD_REQUEST
+        assert self._reparent(lonely, None).status_code == status.HTTP_200_OK
+        assert _edges("classification") == []
+        assert not Genre.objects.get(pk=lonely.pk).is_manually_edited
+        assert not Genre.objects.get(pk=huayno.pk).is_manually_edited
+
+    def test_reparent_and_rename_then_parent_changed_recorded_first(self):
+        punk, techno = self._published_under_rock()
+
+        response = self._put_genre(punk.uuid, data={"name": "Pogo punk", "parent": str(techno.uuid)})
+
+        assert response.status_code == status.HTTP_200_OK
+        entries = HistoryEntry.objects.filter(
+            content_uuid=punk.uuid, action__in=[HistoryAction.PARENT_CHANGED, HistoryAction.RENAMED]
+        ).order_by("created_on", "pk")
+        assert [(e.action, e.old_value) for e in entries] == [
+            (HistoryAction.PARENT_CHANGED, "Rock"),
+            (HistoryAction.RENAMED, "Pogo"),
+        ]

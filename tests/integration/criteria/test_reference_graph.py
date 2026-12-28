@@ -730,7 +730,7 @@ def test_genre_without_node_refuses_the_first_import(payload, is_excluded):
     assert not GenreGraphDataset.objects.exists()
     assert set(Genre.objects.values_list("pk", "parent_id", "graph_node_id")) == {
         (orphan.pk, None, None),
-        (child.pk, orphan.pk, None),
+        (child.pk, None, None),
     }
 
 
@@ -926,7 +926,7 @@ def test_merge_unites_locations_and_restore_brings_them_back(payload):
     assert _detail("LOCAL:french-dub")["locations"] == [second]
 
 
-def test_e03_restore_updates_projection_and_keeps_songs(payload):
+def test_e03_restore_updates_names_and_keeps_songs(payload):
     factory = ModelFixtureFactory(None)
     dub = factory.create_genre("Dub")
     song = factory.create_song("Assigned", dub)
@@ -943,7 +943,7 @@ def test_e03_restore_updates_projection_and_keeps_songs(payload):
     updated = import_graph(changed, mapping, original.revision)
     dub.refresh_from_db()
     assert dub.name == "Renamed dub"
-    assert dub.parent_id == Genre.objects.get(graph_node__identity="LOCAL:reggae").pk
+    assert dub.parent_id is None
     restored = restore_reference_graph(revision=original.revision, expected_revision=updated.revision)
     dub.refresh_from_db()
     assert restored.revision != updated.revision
@@ -1399,8 +1399,7 @@ def test_graph_import_preserves_existing_pop_child(payload):
     factory = ModelFixtureFactory(None)
     parent = factory.create_genre("Reggae")
     child = factory.create_genre("Dub", parent=parent)
-    child.side = "pop"
-    child.save()
+    Genre.objects.filter(pk=child.pk).update(side="pop")
     song = factory.create_song("Existing song", child)
     mapping = {node["id"]: None for node in payload["nodes"]}
     mapping.update({"LOCAL:reggae": str(parent.pk), "LOCAL:dub": str(child.pk)})
@@ -1410,8 +1409,8 @@ def test_graph_import_preserves_existing_pop_child(payload):
     move_song_genre(song, child)
     child.refresh_from_db()
     assert child.side == "pop"
-    assert child.parent_id == parent.pk
-    assert child.root_id == parent.pk
+    assert child.parent_id is None
+    assert child.root_id == child.pk
     assert list(select_tracks(Song.objects.all(), node=_node("LOCAL:dub"))) == [song]
 
 

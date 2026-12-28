@@ -5,7 +5,7 @@ import * as z from 'zod';
 import { zTreeNameEnumWritable } from './zTreeNameEnumWritable.js';
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * Serves tags, which keep the deprecated `primary_parents`, the classification parents without their type.
  */
 export const zCriteriaSimpleWritable = z.object({
     parent: z.null(),

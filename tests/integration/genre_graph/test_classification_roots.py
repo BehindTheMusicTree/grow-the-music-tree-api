@@ -142,19 +142,6 @@ def test_merge_on_a_stored_graph_with_two_parents_then_refused():
     assert source.graph_node.is_active
 
 
-@pytest.mark.parametrize("with_display_parent", [True, False])
-def test_display_parent_then_no_effect_on_classification(with_display_parent):
-    factory = ModelFixtureFactory(default_user=None)
-    top = factory.create_genre("Top")
-    child = factory.create_genre("Child", **({"parent": top} if with_display_parent else {}))
-    install_song_graph({top: [], child: []}, classifications=[(child, top)])
-
-    links = classification_links()
-
-    assert links.parents == {child.pk: [parent(top)]}
-    assert links.roots == {top.pk: root(top), child.pk: root(top)}
-
-
 def test_classification_cycle_then_refused():
     left, right = genres("Left", "Right")
 
@@ -187,25 +174,22 @@ def _get(name, *args, **query):
     return response.json()
 
 
-def test_every_genre_output_then_new_fields_next_to_the_deprecated_ones():
+def test_every_genre_output_then_classification_fields_only():
     top, child, displayed = genres("Topgenre", "Childgenre", "Displayedgenre")
     install_song_graph({top: [], child: [], displayed: []}, classifications=[(child, top)])
-    # A display parent the graph does not classify the genre under, as an edited genre can have.
+    # Stale columns, as left by the retired display projection.
     Genre.objects.filter(pk=displayed.pk).update(parent=top)
     Genre.objects.filter(pk=child.pk).update(parent=top, root=top)
     outside = ModelFixtureFactory(default_user=None).create_genre("Outsidegenre")
     expected_parents = [{"uuid": str(top.pk), "name": "Topgenre", "type": "classification"}]
     expected_root = {"uuid": str(top.pk), "name": "Topgenre"}
-    legacy = {"uuid": str(top.pk), "name": "Topgenre"}
 
     rows = {row["uuid"]: row for row in _get("genre-list")["results"]}
     detail = _get("genre-detail", child.pk)
     for item in (rows[str(child.pk)], detail):
         assert item["classificationParents"] == expected_parents
         assert item["classificationRoot"] == expected_root
-        assert item["parent"]["uuid"] == legacy["uuid"]
-    assert detail["root"]["uuid"] == legacy["uuid"]
-    assert rows[str(child.pk)]["primaryParents"] == [legacy]
+        assert {"parent", "root", "primaryParents"}.isdisjoint(item)
     for item in (rows[str(outside.pk)], _get("genre-detail", outside.pk)):
         assert item["classificationParents"] == []
         assert item["classificationRoot"] is None
@@ -213,11 +197,11 @@ def test_every_genre_output_then_new_fields_next_to_the_deprecated_ones():
     hit = _get("genre-search", q="Childgenre")[0]
     assert hit["name"] == "Childgenre"
     assert hit["classificationRoot"] == expected_root
-    assert hit["root"] == legacy
+    assert "root" not in hit
 
     tree = _get("genre-tree")
     node = next(node for node in tree["nodes"] if node["uuid"] == str(child.pk))
     assert node["classificationRootId"] == str(top.pk)
-    assert node["rootId"] == node["displayParentId"] == str(top.pk)
+    assert {"rootId", "displayParentId"}.isdisjoint(node)
     types = {(edge["parentId"], edge["childId"]): edge["type"] for edge in tree["edges"]}
-    assert types == {(str(top.pk), str(child.pk)): "classification", (str(top.pk), str(displayed.pk)): None}
+    assert types == {(str(top.pk), str(child.pk)): "classification"}

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Breaking: remove `parent` and `primaryParents` from `GenreSimple`, `parent` and `root` from `GenreDetailed`, `root` from `GenreSearchResult` (including the `GenreSearchRoot` exports), and the genre list query's `parent` filter. Use `classificationParents` and `classificationRoot` instead. `SelectionTreeNode` drops `displayParentId` and `rootId`; `SelectionTreeEdge.type` is no longer nullable. The genre PUT still takes `parent`, but placement changes only after the next graph publication; `side: pop` is refused on unpublished genres (#896).
+
 - Add the optional `historicalTileset` and `historicalAttribution` to `RegionMapGraph` and the optional `outlinePeriods` (`[start, end)` year pairs) to `RegionMapGraphRegion`.
 - Add the `/v1/reference/` routes (changesets and editions of the reference) with the `ChangesetDetail`, `ChangesetSummary`, `Edition`, `ReferenceError`, `ReferenceChangeset` and `ReferenceEdition` types. The object values of an export keep the fields of their type.
 - Breaking: remove the `playlists`, `manual-playlists`, `genre-playlists` and `tag-playlists` operations and schemas, `criteriaPlaylist`, `genrePlaylistUuid` and the song `playlists` field. `ArtistGenreCount` replaces `genrePlaylist` with `genre` (`null` without a genre) and drops `tracksCount`, `genreOnlyTracksCount` and `genreAndSubgenresTracksCount`.

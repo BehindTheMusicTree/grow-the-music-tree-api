@@ -628,7 +628,7 @@ export type CriteriaScene = 'commercial' | 'underground';
 export type CriteriaSide = 'core' | 'pop';
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * Serves tags, which keep the deprecated `primary_parents`, the classification parents without their type.
  */
 export type CriteriaSimple = {
     readonly uuid: string;
@@ -1050,8 +1050,7 @@ export type GenreCountsByScope = {
 };
 
 /**
- * `children` and `ascendants` follow every classification parent of the published genre graph, not only the
- * display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
+ * `children` and `ascendants` follow every classification parent of the published genre graph.
  */
 export type GenreDetailed = {
     readonly uuid: string;
@@ -1059,15 +1058,7 @@ export type GenreDetailed = {
     readonly wikidataId: string | null;
     readonly tmtId: string | null;
     summary: string | null;
-    /**
-     * @deprecated
-     */
-    readonly parent: GenreRelative | null;
     readonly ascendants: Array<CriteriaAscendant>;
-    /**
-     * @deprecated
-     */
-    root: CriteriaRoot;
     readonly children: Array<GenreRelative>;
     readonly tracksCount: number;
     readonly side: CriteriaSide | NullEnum;
@@ -1275,7 +1266,8 @@ export type GenreSearchClassificationRoot = {
 };
 
 /**
- * Built from `GenreManager.search` rows. `root` tells apart same-named genres and places the hit in the tree.
+ * Built from `GenreManager.search` rows. `classification_root` tells apart same-named genres and places the hit in
+ * the tree.
  */
 export type GenreSearchResult = {
     uuid: string;
@@ -1284,38 +1276,22 @@ export type GenreSearchResult = {
     tmtId: string | null;
     treeName: string;
     isUmbrella: boolean;
-    /**
-     * @deprecated
-     */
-    root: GenreSearchRoot;
     classificationRoot: GenreSearchClassificationRoot | null;
     viewsCount: number;
 };
 
-export type GenreSearchRoot = {
-    uuid: string;
-    name: string;
-};
-
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * The genre's parents and root in the published graph, read once per batch of serialized siblings and shared
+ * through the request context (genre summaries fill the same key).
  */
 export type GenreSimple = {
     readonly uuid: string;
     readonly name: string;
-    /**
-     * @deprecated
-     */
-    parent: CriteriaMinimum | null;
     readonly createdOn: string;
     side: CriteriaSide | BlankEnum | NullEnum;
     wikidataId: string | null;
     summary: string | null;
     treeName: TreeNameEnum;
-    /**
-     * @deprecated
-     */
-    readonly primaryParents: Array<CriteriaMinimum>;
     readonly classificationParents: Array<ClassificationParent>;
     readonly classificationRoot: CriteriaMinimum | null;
     readonly tmtId: string | null;
@@ -2100,21 +2076,13 @@ export type SelectionTree = {
 export type SelectionTreeEdge = {
     parentId: string;
     childId: string;
-    type: ClassificationEdgeTypeEnum | NullEnum;
+    type: ClassificationEdgeTypeEnum;
 };
 
 export type SelectionTreeNode = {
     uuid: string;
     name: string;
     treeName: string;
-    /**
-     * @deprecated
-     */
-    displayParentId: string | null;
-    /**
-     * @deprecated
-     */
-    rootId: string | null;
     classificationRootId: string | null;
     scene: string | null;
     isUnacceptedRoot: boolean;
@@ -4773,24 +4741,17 @@ export type GrowResponsePaginatedGenreSimpleList = {
 };
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * The genre's parents and root in the published graph, read once per batch of serialized siblings and shared
+ * through the request context (genre summaries fill the same key).
  */
 export type GrowResponseGenreSimple = {
     readonly uuid: string;
     readonly name: string;
-    /**
-     * @deprecated
-     */
-    parent: GrowResponseCriteriaMinimum | null;
     readonly createdOn: string;
     side: GrowResponseCriteriaSide | GrowResponseBlankEnum | GrowResponseNullEnum;
     wikidataId: string | null;
     summary: string | null;
     treeName: GrowResponseTreeNameEnum;
-    /**
-     * @deprecated
-     */
-    readonly primaryParents: Array<GrowResponseCriteriaMinimum>;
     readonly classificationParents: Array<GrowResponseClassificationParent>;
     readonly classificationRoot: GrowResponseCriteriaMinimum | null;
     readonly tmtId: string | null;
@@ -4844,8 +4805,7 @@ export type GrowResponseClassificationEdgeTypeEnum = string;
 export type GrowResponseCriteriaScene = string;
 
 /**
- * `children` and `ascendants` follow every classification parent of the published genre graph, not only the
- * display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
+ * `children` and `ascendants` follow every classification parent of the published genre graph.
  */
 export type GrowResponseGenreDetailed = {
     readonly uuid: string;
@@ -4853,15 +4813,7 @@ export type GrowResponseGenreDetailed = {
     readonly wikidataId: string | null;
     readonly tmtId: string | null;
     summary: string | null;
-    /**
-     * @deprecated
-     */
-    readonly parent: GrowResponseGenreRelative | null;
     readonly ascendants: Array<GrowResponseCriteriaAscendant>;
-    /**
-     * @deprecated
-     */
-    root: GrowResponseCriteriaRoot;
     readonly children: Array<GrowResponseGenreRelative>;
     readonly tracksCount: number;
     readonly side: GrowResponseCriteriaSide | GrowResponseNullEnum;
@@ -4886,6 +4838,11 @@ export type GrowResponseGenreDetailed = {
     readonly catalogue: GrowResponseGenreTreeCatalogue;
 };
 
+export type GrowResponseCriteriaAscendant = {
+    ascendant: GrowResponseCriteriaMinimum;
+    degree: number;
+};
+
 /**
  * A genre's parent or child, flagged when it is a regional overview.
  */
@@ -4893,32 +4850,6 @@ export type GrowResponseGenreRelative = {
     readonly uuid: string;
     readonly name: string;
     readonly isOverview: boolean;
-};
-
-export type GrowResponseCriteriaAscendant = {
-    ascendant: GrowResponseCriteriaMinimum;
-    degree: number;
-};
-
-/**
- * Base serializer class for input validation (POST, PUT, etc.).
- *
- * This serializer extends Django REST Framework's Serializer to provide input validation features:
- * - Consistent error handling using AppValidationException
- * - Multipart form data normalization and validation
- * - Duplicate field detection
- * - Unknown field detection
- * - List field handling with [] suffix for multipart requests
- *
- * Note: This serializer is specialized for INPUT validation. Output serializers
- * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
- * from serializers.ModelSerializer.
- */
-export type GrowResponseCriteriaRoot = {
-    readonly uuid: string;
-    readonly name: string;
-    readonly wikidataId: string | null;
-    readonly tmtId: string | null;
 };
 
 /**
@@ -5331,7 +5262,8 @@ export type GrowResponseGenreNameConflictGroup = {
 };
 
 /**
- * Built from `GenreManager.search` rows. `root` tells apart same-named genres and places the hit in the tree.
+ * Built from `GenreManager.search` rows. `classification_root` tells apart same-named genres and places the hit in
+ * the tree.
  */
 export type GrowResponseGenreSearchResult = {
     uuid: string;
@@ -5340,17 +5272,8 @@ export type GrowResponseGenreSearchResult = {
     tmtId: string | null;
     treeName: string;
     isUmbrella: boolean;
-    /**
-     * @deprecated
-     */
-    root: GrowResponseGenreSearchRoot;
     classificationRoot: GrowResponseGenreSearchClassificationRoot | null;
     viewsCount: number;
-};
-
-export type GrowResponseGenreSearchRoot = {
-    uuid: string;
-    name: string;
 };
 
 export type GrowResponseGenreSearchClassificationRoot = {
@@ -5378,14 +5301,6 @@ export type GrowResponseSelectionTreeNode = {
     uuid: string;
     name: string;
     treeName: string;
-    /**
-     * @deprecated
-     */
-    displayParentId: string | null;
-    /**
-     * @deprecated
-     */
-    rootId: string | null;
     classificationRootId: string | null;
     scene: string | null;
     isUnacceptedRoot: boolean;
@@ -5399,7 +5314,7 @@ export type GrowResponseSelectionTreeNode = {
 export type GrowResponseSelectionTreeEdge = {
     parentId: string;
     childId: string;
-    type: GrowResponseClassificationEdgeTypeEnum | GrowResponseNullEnum;
+    type: GrowResponseClassificationEdgeTypeEnum;
 };
 
 export type GrowResponsePaginatedSongDetailedList = {
@@ -6172,7 +6087,7 @@ export type GrowResponsePaginatedCriteriaSimpleList = {
 };
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * Serves tags, which keep the deprecated `primary_parents`, the classification parents without their type.
  */
 export type GrowResponseCriteriaSimple = {
     readonly uuid: string;
@@ -6222,6 +6137,27 @@ export type GrowResponseCriteriaDetailed = {
     readonly essentialSongs: Array<GrowResponseTrackWithoutAlbumPlaylistGenre>;
     readonly createdOn: string;
     updatedOn: string | null;
+};
+
+/**
+ * Base serializer class for input validation (POST, PUT, etc.).
+ *
+ * This serializer extends Django REST Framework's Serializer to provide input validation features:
+ * - Consistent error handling using AppValidationException
+ * - Multipart form data normalization and validation
+ * - Duplicate field detection
+ * - Unknown field detection
+ * - List field handling with [] suffix for multipart requests
+ *
+ * Note: This serializer is specialized for INPUT validation. Output serializers
+ * (read-only, for GET responses) do not need AppInputSerializer and can inherit directly
+ * from serializers.ModelSerializer.
+ */
+export type GrowResponseCriteriaRoot = {
+    readonly uuid: string;
+    readonly name: string;
+    readonly wikidataId: string | null;
+    readonly tmtId: string | null;
 };
 
 /**
@@ -6784,7 +6720,7 @@ export type CriteriaSceneWritable = 'commercial' | 'underground';
 export type CriteriaSideWritable = 'core' | 'pop';
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * Serves tags, which keep the deprecated `primary_parents`, the classification parents without their type.
  */
 export type CriteriaSimpleWritable = {
     parent: null;
@@ -6908,16 +6844,11 @@ export type ForegroundStepStageEnumWritable = 'fetching_rules' | 'ingesting_disc
 export type FullImportRunCreateRequestModeEnumWritable = 'full';
 
 /**
- * `children` and `ascendants` follow every classification parent of the published genre graph, not only the
- * display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
+ * `children` and `ascendants` follow every classification parent of the published genre graph.
  */
 export type GenreDetailedWritable = {
     name: string;
     summary: string | null;
-    /**
-     * @deprecated
-     */
-    root: unknown;
     updatedOn: string | null;
 };
 
@@ -6980,13 +6911,10 @@ export type GenreNameConflictGroupWritable = {
 export type GenreRootRoleEnumWritable = 'global' | 'world';
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * The genre's parents and root in the published graph, read once per batch of serialized siblings and shared
+ * through the request context (genre summaries fill the same key).
  */
 export type GenreSimpleWritable = {
-    /**
-     * @deprecated
-     */
-    parent: null;
     side: CriteriaSideWritable | BlankEnumWritable | NullEnumWritable;
     wikidataId: string | null;
     summary: string | null;
@@ -7808,13 +7736,10 @@ export type GrowResponsePaginatedGenreSimpleListWritable = {
 };
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * The genre's parents and root in the published graph, read once per batch of serialized siblings and shared
+ * through the request context (genre summaries fill the same key).
  */
 export type GrowResponseGenreSimpleWritable = {
-    /**
-     * @deprecated
-     */
-    parent: null;
     side: GrowResponseCriteriaSideWritable | GrowResponseBlankEnumWritable | GrowResponseNullEnumWritable;
     wikidataId: string | null;
     summary: string | null;
@@ -7867,16 +7792,11 @@ export type GrowResponseClassificationEdgeTypeEnumWritable = string;
 export type GrowResponseCriteriaSceneWritable = string;
 
 /**
- * `children` and `ascendants` follow every classification parent of the published genre graph, not only the
- * display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
+ * `children` and `ascendants` follow every classification parent of the published genre graph.
  */
 export type GrowResponseGenreDetailedWritable = {
     name: string;
     summary: string | null;
-    /**
-     * @deprecated
-     */
-    root: unknown;
     updatedOn: string | null;
 };
 
@@ -8277,7 +8197,7 @@ export type GrowResponsePaginatedCriteriaSimpleListWritable = {
 };
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * Serves tags, which keep the deprecated `primary_parents`, the classification parents without their type.
  */
 export type GrowResponseCriteriaSimpleWritable = {
     parent: null;
@@ -9232,7 +9152,6 @@ export type V1GenresListData = {
          * Number of results to return per page.
          */
         page_size?: number;
-        parent?: string;
         /**
          * * `commercial` - Commercial
          * * `underground` - Underground

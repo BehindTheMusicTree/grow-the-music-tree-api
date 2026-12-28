@@ -44,8 +44,7 @@ def install_song_graph(
     an empty list for nodes with no direct songs. Repeated songs model polygenre.
     Every genre without a classification parent is a global root unless listed in ``regional``,
     a mapping of each regional genre to its overview: it adds a classification edge to that overview,
-    which makes a node regional. A genre's ``parent`` is its display parent when the edge to it is declared,
-    so the import keeps the display tree the test built.
+    which makes a node regional.
     """
     node_overrides = node_overrides or {}
     regional = regional or {}
@@ -61,10 +60,7 @@ def install_song_graph(
     def provenance(decision):
         return {"decisionId": decision, "source": "fixture:song-graph", "rationale": "Synthetic test decision."}
 
-    # Compared by primary key: ``genre.parent`` is a Criteria, which never equals a Genre instance.
-    declared = {(child.pk, parent.pk) for child, parent, kind in relations if kind in {"classification", "succession"}}
     classified_parents = {parent.pk for _child, parent, kind in relations if kind == "classification"}
-    assigned = {genre.pk: identity(genre) for genre in assignments}
     nodes = []
     for genre in assignments:
         node = {
@@ -75,8 +71,6 @@ def install_song_graph(
         }
         if genre.is_umbrella and genre.pk in classified_parents:
             node["isUmbrella"] = True
-        if genre.parent_id in assigned and (genre.pk, genre.parent_id) in declared:
-            node["displayParentId"] = assigned[genre.parent_id]
         nodes.append(node)
     non_roots = {child for child, _, kind in relations if kind == "classification"}
     roots = [
@@ -134,20 +128,20 @@ def install_song_graph(
     return dataset
 
 
-_EXTRA_PARENTS: dict[int, dict[int, None]] = {}
+_DECLARED_PARENTS: dict[int, dict[int, None]] = {}
 
 
-def link_extra_parents(child, *parents):
-    """Declare graph parents of ``child`` beyond its display ``parent``; every install until the test ends publishes them."""
-    _EXTRA_PARENTS.setdefault(child.pk, {}).update(dict.fromkeys(parent.pk for parent in parents))
+def declare_parents(child, *parents):
+    """Declare graph parents of ``child``; every install until the test ends publishes them."""
+    _DECLARED_PARENTS.setdefault(child.pk, {}).update(dict.fromkeys(parent.pk for parent in parents))
 
 
-def unlink_extra_parent(child, parent):
-    _EXTRA_PARENTS.get(child.pk, {}).pop(parent.pk, None)
+def undeclare_parent(child, parent):
+    _DECLARED_PARENTS.get(child.pk, {}).pop(parent.pk, None)
 
 
-def reset_extra_parents():
-    _EXTRA_PARENTS.clear()
+def reset_declared_parents():
+    _DECLARED_PARENTS.clear()
 
 
 # Songs created with their genre by ModelFixtureFactory.create_song: the legacy Track.genre column is no longer written.
@@ -175,7 +169,7 @@ def move_song_genre(song: Song, genre: Genre | None, *, actor=None) -> None:
 
 
 def install_graph_from_parents():
-    """Publish a graph mirroring the genres' ``parent``, the ``link_extra_parents`` edges and the recorded song genres.
+    """Publish a graph of the ``declare_parents`` edges and the recorded song genres.
 
     A regional genre with no regional parent joins one extra overview (canonical, so it appears in trees),
     so its links to canonical genres are expression edges, as in the real graph.
@@ -186,11 +180,7 @@ def install_graph_from_parents():
     regional_pks = {genre.pk for genre in genres if genre.tree_name != "global"}
     classifications, expressions, tops = [], [], []
     for genre in genres:
-        parent_pks = [
-            *([genre.parent_id] if genre.parent_id else []),
-            *_EXTRA_PARENTS.get(genre.pk, ()),
-        ]
-        parents = [by_pk[pk] for pk in dict.fromkeys(parent_pks) if pk in by_pk]
+        parents = [by_pk[pk] for pk in _DECLARED_PARENTS.get(genre.pk, ()) if pk in by_pk]
         for parent in parents:
             if genre.pk in regional_pks and parent.pk not in regional_pks:
                 expressions.append((genre, parent, "expression"))

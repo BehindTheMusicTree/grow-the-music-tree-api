@@ -89,7 +89,7 @@ from grow.youtube_regions import viewer_country
 
 # Bump when the search payload shape changes: the tree version token only moves on genre writes, so results cached
 # in the old shape would otherwise be served until the next write or TTL.
-GENRE_SEARCH_PAYLOAD_VERSION = 4
+GENRE_SEARCH_PAYLOAD_VERSION = 5
 
 
 @extend_schema_view(
@@ -145,7 +145,7 @@ class GenreViewSet(HistoryActionMixin, CriteriaViewSet):
     @extend_schema(responses=SelectionTreeSerializer, filters=False)
     @action(detail=False, methods=["get"], url_path="tree", pagination_class=None)
     def tree(self, request):
-        """Published genre tree: one node per genre UUID, with its display parent, and every parent edge."""
+        """Published genre tree: one node per genre UUID, and every parent edge."""
         return genre_tree_response(request, self.get_renderer_context())
 
     @extend_schema(

@@ -5,6 +5,8 @@ from the_music_tree_genre_kit.filtering.set.criteria.CriteriaFilterSet import Cr
 
 
 class GenreFilterSet(CriteriaFilterSet):
+    # Placement comes from the published graph, not from the `parent` column.
+    parent = None
     wikidata_id = CharFilter(field_name="wikidata_id")
     has_name_conflict = StrictBooleanFilter(field_name="has_name_conflict")
     is_unaccepted_root = StrictBooleanFilter(field_name="is_unaccepted_root")
@@ -13,7 +15,7 @@ class GenreFilterSet(CriteriaFilterSet):
 
     class Meta(CriteriaFilterSet.Meta):
         fields = [
-            *CriteriaFilterSet.Meta.fields,
+            *(field for field in CriteriaFilterSet.Meta.fields if field != "parent"),
             "wikidata_id",
             "has_name_conflict",
             "is_unaccepted_root",

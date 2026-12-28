@@ -106,10 +106,6 @@ def _rename(payload):
     Genre.objects.update_instance(_genre("LOCAL:french-dub"), actor=None, name="Renamed french dub")
 
 
-def _reparent(payload):
-    Genre.objects.update_instance(_genre("LOCAL:french-dub"), actor=None, parent=_genre("LOCAL:jamaica"))
-
-
 def _view_count(payload):
     Song.objects.filter(membership_genre__genre_graph_id="LOCAL:french-dub").update(youtube_view_count=250)
 
@@ -120,7 +116,7 @@ def _publication(payload):
     import_graph(payload, revision=reference_dataset().revision)
 
 
-@pytest.mark.parametrize("write", [_rename, _reparent, _view_count, _publication])
+@pytest.mark.parametrize("write", [_rename, _view_count, _publication])
 def test_write_gives_a_new_body_and_etag(songs, payload, write):
     initial = _get()
 
@@ -173,12 +169,11 @@ def test_payload_shape_is_tied_to_its_version(songs):
     tree = genre_tree(reference_dataset().revision)
 
     assert (GENRE_TREE_PAYLOAD_VERSION, list(tree), list(tree["nodes"][0]), list(tree["edges"][0])) == (
-        1,
+        2,
         ["revision", "nodes", "edges"],
         [
             "uuid",
             "tree_name",
-            "root_id",
             "scene",
             "is_unaccepted_root",
             "tmt_id",
@@ -186,7 +181,6 @@ def test_payload_shape_is_tied_to_its_version(songs):
             "is_umbrella",
             "wikidata_id",
             "views_count",
-            "display_parent_id",
             "name",
             "classification_root_id",
         ],

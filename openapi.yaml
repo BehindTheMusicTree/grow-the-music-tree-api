@@ -1434,10 +1434,6 @@ paths:
         schema:
           type: integer
       - in: query
-        name: parent
-        schema:
-          type: string
-      - in: query
         name: scene
         schema:
           type:
@@ -2105,8 +2101,8 @@ paths:
   /v1/genres/tree/:
     get:
       operationId: v1_genres_tree_retrieve
-      description: 'Published genre tree: one node per genre UUID, with its display
-        parent, and every parent edge.'
+      description: 'Published genre tree: one node per genre UUID, and every parent
+        edge.'
       tags:
       - v1
       security:
@@ -5939,8 +5935,8 @@ components:
         * `pop` - Pop
     CriteriaSimple:
       type: object
-      description: Adds the deprecated `primary_parents`, the classification parents
-        without their type.
+      description: Serves tags, which keep the deprecated `primary_parents`, the classification
+        parents without their type.
       properties:
         uuid:
           type: string
@@ -6838,9 +6834,8 @@ components:
       - all
     GenreDetailed:
       type: object
-      description: |-
-        `children` and `ascendants` follow every classification parent of the published genre graph, not only the
-        display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
+      description: '`children` and `ascendants` follow every classification parent
+        of the published genre graph.'
       properties:
         uuid:
           type: string
@@ -6862,21 +6857,11 @@ components:
           type:
           - string
           - 'null'
-        parent:
-          oneOf:
-          - $ref: '#/components/schemas/GenreRelative'
-          - type: 'null'
-          readOnly: true
-          deprecated: true
         ascendants:
           type: array
           items:
             $ref: '#/components/schemas/CriteriaAscendant'
           readOnly: true
-        root:
-          allOf:
-          - $ref: '#/components/schemas/CriteriaRoot'
-          deprecated: true
         children:
           type: array
           items:
@@ -6955,9 +6940,7 @@ components:
       - isOverview
       - locations
       - name
-      - parent
       - regions
-      - root
       - side
       - summary
       - tmtId
@@ -7341,8 +7324,9 @@ components:
       - uuid
     GenreSearchResult:
       type: object
-      description: Built from `GenreManager.search` rows. `root` tells apart same-named
-        genres and places the hit in the tree.
+      description: |-
+        Built from `GenreManager.search` rows. `classification_root` tells apart same-named genres and places the hit in
+        the tree.
       properties:
         uuid:
           type: string
@@ -7361,10 +7345,6 @@ components:
           type: string
         isUmbrella:
           type: boolean
-        root:
-          allOf:
-          - $ref: '#/components/schemas/GenreSearchRoot'
-          deprecated: true
         classificationRoot:
           oneOf:
           - $ref: '#/components/schemas/GenreSearchClassificationRoot'
@@ -7375,27 +7355,16 @@ components:
       - classificationRoot
       - isUmbrella
       - name
-      - root
       - tmtId
       - treeName
       - uuid
       - viewsCount
       - wikidataId
-    GenreSearchRoot:
-      type: object
-      properties:
-        uuid:
-          type: string
-          format: uuid
-        name:
-          type: string
-      required:
-      - name
-      - uuid
     GenreSimple:
       type: object
-      description: Adds the deprecated `primary_parents`, the classification parents
-        without their type.
+      description: |-
+        The genre's parents and root in the published graph, read once per batch of serialized siblings and shared
+        through the request context (genre summaries fill the same key).
       properties:
         uuid:
           type: string
@@ -7404,11 +7373,6 @@ components:
         name:
           type: string
           readOnly: true
-        parent:
-          oneOf:
-          - $ref: '#/components/schemas/CriteriaMinimum'
-          - type: 'null'
-          deprecated: true
         createdOn:
           type: string
           format: date-time
@@ -7429,12 +7393,6 @@ components:
           - 'null'
         treeName:
           $ref: '#/components/schemas/TreeNameEnum'
-        primaryParents:
-          type: array
-          items:
-            $ref: '#/components/schemas/CriteriaMinimum'
-          readOnly: true
-          deprecated: true
         classificationParents:
           type: array
           items:
@@ -7466,8 +7424,6 @@ components:
       - isUmbrella
       - isUnacceptedRoot
       - name
-      - parent
-      - primaryParents
       - scene
       - side
       - summary
@@ -9286,9 +9242,7 @@ components:
           type: string
           format: uuid
         type:
-          oneOf:
-          - $ref: '#/components/schemas/ClassificationEdgeTypeEnum'
-          - $ref: '#/components/schemas/NullEnum'
+          $ref: '#/components/schemas/ClassificationEdgeTypeEnum'
       required:
       - childId
       - parentId
@@ -9303,18 +9257,6 @@ components:
           type: string
         treeName:
           type: string
-        displayParentId:
-          type:
-          - string
-          - 'null'
-          format: uuid
-          deprecated: true
-        rootId:
-          type:
-          - string
-          - 'null'
-          format: uuid
-          deprecated: true
         classificationRootId:
           type:
           - string
@@ -9345,11 +9287,9 @@ components:
           minimum: 0
       required:
       - classificationRootId
-      - displayParentId
       - isUmbrella
       - isUnacceptedRoot
       - name
-      - rootId
       - scene
       - side
       - tmtId

@@ -10,7 +10,7 @@ from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.genre_views.GenreViewWeight import GenreViewWeight
 from grow.model.song.Song import Song
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
-from tests.utils.song_graph import install_graph_from_parents, install_song_graph, link_extra_parents
+from tests.utils.song_graph import declare_parents, install_graph_from_parents, install_song_graph
 
 pytestmark = pytest.mark.django_db
 
@@ -23,7 +23,7 @@ def genres():
     left = factory.create_genre("Left", tree_name="regional", parent=root)
     right = factory.create_genre("Right", tree_name="regional", parent=root)
     shared = factory.create_genre("Shared", tree_name="regional", parent=left)
-    link_extra_parents(shared, right)
+    declare_parents(shared, right)
     unweighted = factory.create_genre("Unweighted leaf", tree_name="regional", parent=right)
     install_graph_from_parents()
     without_node = factory.create_genre("Without node")

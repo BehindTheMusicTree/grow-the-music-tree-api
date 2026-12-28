@@ -9,7 +9,7 @@ import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponseTreeNameEnum } from './zGrowResponseTreeNameEnum.js';
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * Serves tags, which keep the deprecated `primary_parents`, the classification parents without their type.
  */
 export const zGrowResponseCriteriaSimple = z.object({
     uuid: z.uuid().readonly(),

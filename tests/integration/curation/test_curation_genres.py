@@ -18,7 +18,7 @@ from the_music_tree_genre_kit.genre_graph.storage import current_payload
 from grow.authentication.Principal import Principal
 from grow.curation.admin_rules import admin_provenance, upsert_admin_rule
 from grow.curation.rows import WRITE_LOCK_ID
-from grow.genre_graph.models import GenreGraphImport
+from grow.genre_graph.models import GenreClassificationParent, GenreGraphImport
 from grow.genre_graph.service import import_reference_graph, restore_reference_graph
 from grow.genre_music.source_gate import SOURCE_LOCK_KEY
 from grow.model.criteria.children.genre.Genre import Genre
@@ -325,7 +325,7 @@ def test_import_before_and_after_the_node(payload, admin):
 
     genre = Genre.objects.get(genre_graph_id=item_id)
     assert genre.wikidata_id == item_id
-    assert genre.parent_id == _reggae().pk
+    assert GenreClassificationParent.objects.filter(child_id=genre.pk, parent_id=_reggae().pk).exists()
     assert admin.get(reverse("curation-export")).status_code == status.HTTP_200_OK
 
 

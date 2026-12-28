@@ -9,14 +9,7 @@ Resumed 15 November 2026 after PR #492 merged at
 ## Invariant and scope
 
 Each song has zero or one directly attributed semantic genre, with any number of
-provenance decisions for that same genre. Every genre, whether its node has canonical state or not, has zero or one
-canonical parent (the link selected for the displayed tree) and zero or more
-noncanonical parents (other true subgenre links). Both participate in semantic
-inheritance, with paths deduplicated. The contract represents the selected parent
-with `displayParentId`, which must also be a `classification` or
-`regional_membership` relation; the other relations retain the additional parents.
-This choice is independent of the node's `canonicalState`, which controls canonical
-and regional populations. Display selection does not remove semantic relations.
+provenance decisions for that same genre. Genre placement comes from the typed edges and declared roots of the published graph, not from a selected display parent. Semantic inheritance follows the graph's access rules, with paths deduplicated. Older pipeline graph payloads may still carry `displayParentId`; Grow no longer projects it onto genre rows or returns it in the public selection tree.
 The public `song.genre` field remains singular and nullable.
 
 Semantic attributions own membership. `Track.genre_id` must cease to drive Grow's

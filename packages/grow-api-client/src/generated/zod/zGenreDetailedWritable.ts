@@ -3,12 +3,10 @@
 import * as z from 'zod';
 
 /**
- * `children` and `ascendants` follow every classification parent of the published genre graph, not only the
- * display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
+ * `children` and `ascendants` follow every classification parent of the published genre graph.
  */
 export const zGenreDetailedWritable = z.object({
     name: z.string(),
     summary: z.string().nullable(),
-    root: z.unknown(),
     updatedOn: z.iso.datetime({ offset: true }).nullable()
 });

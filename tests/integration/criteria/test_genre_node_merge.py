@@ -12,7 +12,7 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphAttribution, G
 from the_music_tree_genre_kit.genre_graph.storage import GraphRevisionConflict, current_payload
 
 from grow.curation.admin_rules import admin_provenance, upsert_admin_rule
-from grow.genre_graph.models import GenreGraphImport
+from grow.genre_graph.models import GenreClassificationParent, GenreGraphImport
 from grow.genre_graph.service import (
     DATASET_KEY,
     _normalized_graph,
@@ -91,8 +91,9 @@ class TestCase(AppTestCase):
         assert song_genre(Song.objects.get(pk=self.song.pk)) == self.target
         assert Song.objects.get(pk=self.song.pk).membership_genre_id == self.target.pk
         assert GenreGraphAttribution.objects.filter(node=source.graph_node).count() == 0
-        self.child.refresh_from_db()
-        assert self.child.parent.pk == self.target.pk
+        assert list(
+            GenreClassificationParent.objects.filter(child_id=self.child.pk).values_list("parent_id", flat=True)
+        ) == [self.target.pk]
         assert CurationEntry.objects.filter(list_name="genre_merges").count() == 1
         dataset = GenreGraphDataset.objects.get(pk=DATASET_KEY)
         assert dataset.revision != before.revision

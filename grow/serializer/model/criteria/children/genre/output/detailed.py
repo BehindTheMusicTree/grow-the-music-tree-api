@@ -3,7 +3,7 @@ from functools import cached_property
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db.models import OuterRef
 from django.db.models.functions import JSONObject
-from drf_spectacular.utils import extend_schema_field, extend_schema_serializer
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from grow.genre_graph.lineage import genre_children, genre_lineage
@@ -35,16 +35,13 @@ class GenreRegionSerializer(serializers.Serializer):
     is_inherited = serializers.BooleanField(help_text="False when the genre has its own membership of the region.")
 
 
-@extend_schema_serializer(deprecate_fields=["parent", "root"])
 class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializer):
-    """`children` and `ascendants` follow every classification parent of the published genre graph, not only the
-    display `parent`: a regional overview lists the subgenres whose display parent is elsewhere."""
+    """`children` and `ascendants` follow every classification parent of the published genre graph."""
 
     ascendants = serializers.SerializerMethodField()
     ancestor_edges = serializers.SerializerMethodField(
         help_text="Unique direct links in the ancestry, from parent to child. Empty for a root; order is not significant."
     )
-    parent = GenreRelativeSerializer(allow_null=True, read_only=True)
     children = serializers.SerializerMethodField()
     is_overview = serializers.SerializerMethodField()
     locations = serializers.SerializerMethodField(
@@ -62,13 +59,14 @@ class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializ
     def summary(self):
         # The classification of the genre comes with its summary, in one statement.
         summaries, links, genres = summaries_and_links({self.instance.pk})
-        context_links(self.context).update(links)
-        self.context.setdefault(LOADED_CONTEXT_KEY, set()).update(genres)
+        context = self._shared_context()
+        context_links(context).update(links)
+        context.setdefault(LOADED_CONTEXT_KEY, set()).update(genres)
         return summaries[self.instance.pk]
 
     def _links(self, instance) -> ClassificationLinks:
         _ = self.summary
-        return context_links(self.context)
+        return context_links(self._shared_context())
 
     @cached_property
     def lineage(self):
@@ -81,7 +79,7 @@ class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializ
         return (
             super()
             .setup_queryset(queryset, prefix)
-            .select_related(f"{prefix}graph_node", f"{prefix}{ModelFields.PARENT}__graph_node")
+            .select_related(f"{prefix}graph_node")
             .annotate(
                 location_rows=ArraySubquery(
                     locations.values(json=JSONObject(kind="kind", place_id="place_id", sources="sources"))
@@ -91,6 +89,10 @@ class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializ
                 ),
             )
         )
+
+    @classmethod
+    def tree_relations(cls, queryset, _prefix=""):
+        return queryset
 
     @classmethod
     def children_prefetches(cls, _prefix=""):
@@ -134,7 +136,7 @@ class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializ
 
     class Meta(CriteriaDetailedSerializer.Meta):
         fields = [
-            *CriteriaDetailedSerializer.Meta.fields,
+            *(field for field in CriteriaDetailedSerializer.Meta.fields if field not in ("parent", "root")),
             "classification_parents",
             "classification_root",
             "is_overview",

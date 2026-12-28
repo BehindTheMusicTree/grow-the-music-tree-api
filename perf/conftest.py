@@ -11,13 +11,14 @@ from django.db import connection
 from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
+from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
 
 from grow.artist.bulk_import.merge import WRITTEN_MODELS as ARTIST_MERGE_MODELS
 from grow.artist_selection_counts.projection import rebuild as rebuild_artist_selection_counts
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.bulk_import.analyze import tables
 from grow.genre_graph.bulk_import.merge import GRAPH_REVISION_MODELS
-from grow.genre_graph.models import GenreClosure
+from grow.genre_graph.models import ClassificationEdgeType, GenreClassificationParent, GenreClosure
 from grow.genre_selection_counts.projection import rebuild as rebuild_genre_selection_counts
 from grow.model.artist_song.ArtistSongState import ArtistSongState
 from grow.model.criteria.children.genre.Genre import Genre
@@ -105,12 +106,29 @@ def largest_genre() -> Genre:
     return Genre.objects.get(pk=_genres_by_playable_songs()[0][0])
 
 
+def _published_parents(child_ids: list[UUID]) -> dict[UUID, UUID]:
+    """The published classification parent of each global genre among `child_ids` that an admin reparent can restore."""
+    links = GenreClassificationParent.objects.filter(
+        type=ClassificationEdgeType.CLASSIFICATION,
+        child_id__in=child_ids,
+        child__tree_name=CriteriaTreeName.GLOBAL,
+        child__graph_node__is_overview=False,
+        parent__tree_name=CriteriaTreeName.GLOBAL,
+        parent__graph_node__is_overview=False,
+    )
+    return dict(links.values_list("child_id", "parent_id"))
+
+
 def mid_size_genre(*, exclude: Genre) -> Genre:
     ids = [genre_id for genre_id, songs in _genres_by_playable_songs() if songs >= 200 and genre_id != exclude.pk]
     # A pop-side genre can't move under a root that already has a pop child, which would make the move invalid.
     return (
-        Genre.objects.filter(pk__in=ids, parent__isnull=False).exclude(side=CriteriaSide.POP).order_by("_name", "pk")[0]
+        Genre.objects.filter(pk__in=_published_parents(ids)).exclude(side=CriteriaSide.POP).order_by("_name", "pk")[0]
     )
+
+
+def published_parent(genre: Genre) -> Genre:
+    return Genre.objects.get(pk=_published_parents([genre.pk])[genre.pk])
 
 
 def _assert_imports_analyzed() -> None:

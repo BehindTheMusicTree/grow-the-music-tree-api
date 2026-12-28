@@ -61,7 +61,9 @@ not promise the cancellation succeeds: the two other 409 causes above still appl
 
 `PUT {base}{id}/` with `parent: null` (admin only)
 
-Detaches a global genre from its parent so it becomes a root. For a Wikidata-backed genre it deletes the item's curated `classification` asserts (memberships of overviews stay) and records a `global_roots` entry, so the next pipeline import keeps it a root. The genre is locked, `isUnacceptedRoot` is cleared and a `parent_changed` history entry (`newValue` null) is recorded. Returns 400 for regional or excluded genres; a genre that is already a root is a no-op. Giving the root a parent again (`PUT` with a non-null `parent`) deletes the `global_roots` entry and the replaced curated parent edge, upserts a `classification` assert to the new parent and `prohibit`s the parents the reference graph gave other than the new one.
+Records a `global_roots` entry for a global genre known to curation and removes its curated global `classification` asserts (overview memberships stay). The genre is locked, `isUnacceptedRoot` is cleared, and a `parent_changed` history entry (`newValue` null) is recorded. An actual change is refused for regional, excluded or pop-side genres. Repeating the effective placement is a no-op.
+
+A non-null `parent` removes the `global_roots` entry and replaces the curated global classification parent, prohibiting other published global classification parents. In both cases the published tree and classification fields remain unchanged until the next graph import. `parent` is still accepted as input but is no longer returned in genre responses or accepted as a genre list filter.
 
 #### Delete
 

@@ -3,7 +3,7 @@ from rest_framework import status
 
 from grow.model.criteria.children.genre.Genre import Genre
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.song_graph import install_graph_from_parents, link_extra_parents
+from tests.utils.song_graph import declare_parents, install_graph_from_parents
 
 
 class TestCase(AppTestCase):
@@ -79,7 +79,7 @@ class TestCase(AppTestCase):
 
     def test_artist_counts_include_regional_descendants_in_the_scoped_catalogue(self):
         regional = self.factory.create_genre("Regional", tree_name="regional")
-        link_extra_parents(regional, self.rock)
+        declare_parents(regional, self.rock)
         self.song("Regional song", regional)
 
         install_graph_from_parents()
