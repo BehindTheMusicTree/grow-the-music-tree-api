@@ -178,7 +178,7 @@ def rejected(place_id, origin="p131", reason=None):
         ),
         ({"Q1": place(partOf=[part("Q2")]), "Q2": place(partOf=[part("Q1")])}, (), [("parent_cycle", "Q1")]),
         ({"Q1": place(partOf=[part("Q1")])}, (), [("parent_cycle", "Q1")]),
-        ({"Q1": place(root=True, partOf=[part("Q2")]), "Q2": place()}, (), [("root_with_parent", "Q1")]),
+        ({"Q1": place(root=True, partOf=[part("Q2")]), "Q2": place("country")}, (), [("root_with_parent", "Q1")]),
         (
             {"Q1": place(partOf=[part("Q2")], rejectedParents=[rejected("Q2")]), "Q2": place()},
             (),
@@ -263,6 +263,19 @@ def test_accepted_edges():
     }
 
     assert codes(places) == []
+
+
+def test_a_root_may_only_sit_in_regions():
+    places = {
+        "Q1": place("subdivision", root=True, partOf=[part("Q2"), part("Q3")]),
+        "Q2": place("cultural_region"),
+        "Q3": place("macro_region"),
+        "Q4": place("country"),
+    }
+    assert codes(places) == []
+
+    places["Q1"]["partOf"].append(part("Q4"))
+    assert [(p.code, p.details) for p in place_problems(places)] == [("root_with_parent", {"parents": ["Q4"]})]
 
 
 def test_a_retired_place_only_has_its_shape_checked():
