@@ -213,38 +213,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         ):
             CurationEntry.objects.delete_instance(entry, actor=actor)
 
-    def _ensure_pipeline_item(self, genre: Genre, actor: Any) -> str:
-        """The genre's pipeline item id. An app-created genre is adopted as a curated `LOCAL:` grouping node (and,
-        recursively, so are its app-created ancestors), so the edge rules can name it and the next run rebuilds it."""
-        if genre.tree_name != CriteriaTreeName.GLOBAL or genre.is_excluded:
-            raise self._invalid("parent", "A regional or excluded genre can't become a new parent")
-        if self._is_pipeline_item(genre):
-            return genre.wikidata_id
-        # `parent` is the base `Criteria` row: the adoption reads the `Genre` fields.
-        parent_item_id = (
-            self._ensure_pipeline_item(self.get(pk=genre.parent_id), actor) if genre.parent_id is not None else None
-        )
-        item_id = self._mint_local_id(genre.name)
-        upsert_admin_rule(
-            "genre_additions",
-            {
-                "item_id": item_id,
-                "is_overview": False,
-                "label": genre.name,
-                "reason": f"grow admin: app-created genre adopted as a node by {actor.profile.pseudo}",
-            },
-            actor,
-            provenance=admin_provenance(actor, "genre-addition"),
-        )
-        genre.wikidata_id = item_id
-        genre.save(update_fields=["wikidata_id"])
-        self._lock(genre)
-        self._place_global(genre, parent_item_id, actor)
-        HistoryEntry.objects.record(
-            genre, action=HistoryAction.UPDATED, actor=actor, new_value=f"adopted into curation as {item_id}"
-        )
-        return item_id
-
     def _lock_curation_writes(self, actor: Any) -> None:
         """Admin edits upsert curation rules after writing genre rows, and those writes take the source gate by
         trigger: take the gate, then the curation write lock, before them (see `lock_catalogue_sources`)."""
@@ -335,7 +303,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         except ValidationError as e:
             raise invalid("parent", f"Can't record this placement of {item_id}: {'; '.join(e.messages)}") from e
 
-    def _reparent_target(self, instance: Genre, actor: Any) -> str | None:
+    def _reparent_target(self, instance: Genre) -> str | None:
         """The parent item id of an admin reparent (None for a root), or a 400 when no edge can express it."""
         parent_excluded = self.filter(pk=instance.parent_id).values_list("is_excluded", flat=True).first() or False
         if instance.tree_name != CriteriaTreeName.GLOBAL:
@@ -346,7 +314,13 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         elif instance.parent_id is None:
             return None
         else:
-            return self._ensure_pipeline_item(self.get(pk=instance.parent_id), actor)
+            parent = self.get(pk=instance.parent_id)
+            if parent.tree_name != CriteriaTreeName.GLOBAL:
+                message = "A regional or excluded genre can't become a new parent"
+            elif not self._is_pipeline_item(parent):
+                message = "A genre unknown to curation can't become a new parent; it has no item id a rule can name"
+            else:
+                return parent.wikidata_id
         raise self._invalid("parent", message)
 
     def _on_created(self, instance: Genre, *, actor: Any = None) -> None:
@@ -354,20 +328,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         if actor is not None:
             self._lock(instance)
         HistoryEntry.objects.record(instance, action=HistoryAction.CREATED, actor=actor)
-        if actor is not None and not self._is_pipeline_item(instance):
-            self._adopt_created(instance, actor)
-
-    def _adopt_created(self, instance: Genre, actor: Any) -> None:
-        """An admin-created genre has no pipeline item, so the reference graph sync would reject it as unmapped:
-        it becomes a curated `LOCAL:` node (with its app-created ancestors) the next run rebuilds under the same id."""
-        if instance.tree_name != CriteriaTreeName.GLOBAL or instance.is_excluded:
-            raise self._invalid(
-                "tree_name", "Only a global genre can be created here; regional genres come from curation"
-            )
-        if instance.parent_id is None:
-            raise self._invalid("parent", "A genre created without a wikidata id needs a parent")
-        self._lock_curation_writes(actor)
-        self._ensure_pipeline_item(instance, actor)
 
     def _on_parent_changed(
         self, instance: Genre, *, old_parent: Genre | None, old_root: Genre, root_changed: bool, actor: Any = None
@@ -377,7 +337,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         )
         if actor is not None:
             if self._is_pipeline_item(instance):
-                self._place_global(instance, self._reparent_target(instance, actor), actor)
+                self._place_global(instance, self._reparent_target(instance), actor)
             instance.is_unaccepted_root = False
             instance.save(update_fields=["is_unaccepted_root"])
             self._lock(instance)
@@ -481,16 +441,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                 message=f"A root genre named {names} is required.",
                 field_validation_error_code=FieldValidationErrorCode.DEPENDENCY_MISSING,
             )
-
-    @transaction.atomic
-    def create(self, actor: Any = None, **kwargs) -> Genre:
-        # essential_songs is a many-to-many field: it can't be passed to Model(**kwargs)
-        # before the instance has a primary key, so it's set separately after creation.
-        essential_songs = kwargs.pop("essential_songs", None)
-        instance = super().create(actor=actor, **kwargs)
-        if essential_songs is not None:
-            self.set_essential_songs(instance, essential_songs)
-        return instance
 
     def set_essential_songs(self, genre: Genre, songs: list[Any]) -> None:
         """The one writer of a genre's ordered essential songs: positions are 1..n in `songs` order."""

@@ -1,7 +1,8 @@
 from django.urls import reverse
+from django.utils.text import slugify
 from rest_framework import status
-from the_music_tree_genre_kit.criteria.children.genre.CriteriaSource import CriteriaSource
 
+from grow.curation.admin_rules import admin_provenance, upsert_admin_rule
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.GenreEdgeRule import GenreEdgeRule
@@ -155,9 +156,6 @@ class TestCase(GenreTestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert Genre.objects.get(pk=punk.pk).parent_id == self.rock.pk
 
-    def _adopted(self, name: str) -> Genre:
-        return Genre.objects.get(name=name)
-
     def _additions(self) -> dict[str, str]:
         entries = CurationEntry.objects.filter(list_name="genre_additions", key__startswith="LOCAL:")
         return {e.key: e.row["label"] for e in entries if e.key not in self.seeded_locals}
@@ -170,100 +168,53 @@ class TestCase(GenreTestCase):
             if r.item_id.startswith(("Q888", "LOCAL:")) and r.item_id not in self.seeded_locals and r.action == "assert"
         ]
 
-    def test_reparent_under_app_created_genre_then_parent_adopted_as_local_node(self):
-        local = self.model_fixture_factory.create_genre("Local genre")
+    def test_reparent_under_genre_without_item_id_then_400_and_nothing_written(self):
+        mine = self.model_fixture_factory.create_genre("Mine", parent=self.rock)
 
-        response = self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(local.uuid)})
-
-        assert response.status_code == status.HTTP_200_OK
-        local = Genre.objects.get(pk=local.pk)
-        assert local.wikidata_id == "LOCAL:local-genre"
-        assert local.source == CriteriaSource.APP
-        assert local.is_manually_edited
-        assert self._additions() == {"LOCAL:local-genre": "Local genre"}
-        assert self._local_edges() == [("Q888002", "LOCAL:local-genre")]
-        assert HistoryEntry.objects.filter(
-            content_uuid=local.pk, action=HistoryAction.UPDATED, new_value__startswith="adopted"
-        ).exists()
-        assert HistoryEntry.objects.filter(content_uuid=self.punk.pk, action=HistoryAction.PARENT_CHANGED).exists()
-        rules = self.api_client.get(path=reverse("curation-rules"), data={"item_id": "LOCAL:local-genre"}).json()
-        assert {r["listName"]: r["pendingGenreCreation"] for r in rules["results"]}["genre_additions"] is False
-
-    def test_reparent_under_nested_app_created_genres_then_whole_chain_adopted(self):
-        outer = self.model_fixture_factory.create_genre("Outer", parent=self.rock)
-        inner = self.model_fixture_factory.create_genre("Inner", parent=outer)
-
-        response = self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(inner.uuid)})
-
-        assert response.status_code == status.HTTP_200_OK
-        assert self._additions() == {"LOCAL:inner": "Inner", "LOCAL:outer": "Outer"}
-        assert self._local_edges() == [
-            ("LOCAL:inner", "LOCAL:outer"),
-            ("LOCAL:outer", "Q888001"),
-            ("Q888002", "LOCAL:inner"),
-        ]
-
-    def test_reparent_under_app_created_genres_with_same_slug_then_ids_suffixed(self):
-        first = self.model_fixture_factory.create_genre("Fusion")
-        second = self.model_fixture_factory.create_genre("fusion!")
-        other = self.model_fixture_factory.create_genre("Jazz", wikidata_id="Q888006")
-
-        self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(first.uuid)})
-        self._put_genre(other.uuid, data={"name": "Jazz", "parent": str(second.uuid)})
-
-        assert Genre.objects.get(pk=first.pk).wikidata_id == "LOCAL:fusion"
-        assert Genre.objects.get(pk=second.pk).wikidata_id == "LOCAL:fusion-2"
-
-    def test_reparent_under_second_child_of_adopted_genre_then_reuses_id(self):
-        local = self.model_fixture_factory.create_genre("Local genre")
-        other = self.model_fixture_factory.create_genre("Jazz", wikidata_id="Q888006")
-
-        self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(local.uuid)})
-        self._put_genre(other.uuid, data={"name": "Jazz", "parent": str(local.uuid)})
-
-        assert list(self._additions()) == ["LOCAL:local-genre"]
-
-    def test_reparent_under_excluded_app_created_genre_then_400_and_nothing_adopted(self):
-        local = self.model_fixture_factory.create_genre("Local genre")
-        Genre.objects.filter(pk=local.pk).update(is_excluded=True)
-
-        response = self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(local.uuid)})
+        response = self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(mine.uuid)})
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert Genre.objects.get(pk=local.pk).wikidata_id is None
+        assert Genre.objects.get(pk=self.punk.pk).parent_id is None
         assert self._additions() == {}
+        assert self._local_edges() == []
 
-    def test_reparent_under_regional_app_created_genre_then_400(self):
-        local = self.model_fixture_factory.create_genre("Local region", tree_name="regional")
+    def _local_genre(self, name: str, parent: Genre) -> Genre:
+        """A `LOCAL:` genre as the import of a curated creation leaves it."""
+        item_id = f"LOCAL:{slugify(name)}"
+        genre = self.model_fixture_factory.create_genre(name, wikidata_id=item_id, parent=parent)
+        upsert_admin_rule(
+            "genre_additions",
+            {"item_id": item_id, "is_overview": False, "label": name},
+            self.admin,
+            provenance=admin_provenance(self.admin, "genre-addition"),
+        )
+        GenreEdgeRule.objects.upsert("classification", item_id, parent.wikidata_id, action="assert", reason=REASON)
+        return genre
 
-        response = self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(local.uuid)})
-
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert Genre.objects.get(pk=local.pk).wikidata_id is None
-
-    def test_rename_adopted_genre_then_addition_label_updated_and_id_kept(self):
-        local = self.model_fixture_factory.create_genre("Local genre")
-        self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(local.uuid)})
+    def test_rename_local_genre_then_addition_label_updated_and_id_kept(self):
+        local = self._local_genre("Local genre", self.rock)
 
         assert self._put_genre(local.uuid, data={"name": "Renamed"}).status_code == status.HTTP_200_OK
 
         assert Genre.objects.get(pk=local.pk).wikidata_id == "LOCAL:local-genre"
         assert self._additions() == {"LOCAL:local-genre": "Renamed"}
 
-    def test_delete_adopted_genre_then_children_edges_repointed_and_addition_dropped(self):
-        outer = self.model_fixture_factory.create_genre("Outer", parent=self.rock)
-        inner = self.model_fixture_factory.create_genre("Inner", parent=outer)
+    def _outer_inner_punk(self) -> tuple[Genre, Genre]:
+        outer = self._local_genre("Outer", self.rock)
+        inner = self._local_genre("Inner", outer)
         self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(inner.uuid)})
+        return outer, inner
+
+    def test_delete_local_genre_then_children_edges_repointed_and_addition_dropped(self):
+        _, inner = self._outer_inner_punk()
 
         Genre.objects.delete_instance(Genre.objects.get(pk=inner.pk), actor=self.admin)
 
         assert self._additions() == {"LOCAL:outer": "Outer"}
         assert self._local_edges() == [("LOCAL:outer", "Q888001"), ("Q888002", "LOCAL:outer")]
 
-    def test_delete_chained_adopted_genres_then_child_spliced_to_nearest_surviving_ancestor(self):
-        outer = self.model_fixture_factory.create_genre("Outer", parent=self.rock)
-        inner = self.model_fixture_factory.create_genre("Inner", parent=outer)
-        self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(inner.uuid)})
+    def test_delete_chained_local_genres_then_child_spliced_to_nearest_surviving_ancestor(self):
+        outer, inner = self._outer_inner_punk()
 
         Genre.objects.delete_instances(
             [Genre.objects.get(pk=outer.pk), Genre.objects.get(pk=inner.pk)], actor=self.admin
@@ -272,8 +223,14 @@ class TestCase(GenreTestCase):
         assert self._additions() == {}
         assert self._local_edges() == [("Q888002", "Q888001")]
 
-    def test_delete_adopted_root_genre_then_children_become_accepted_roots(self):
-        local = self.model_fixture_factory.create_genre("Local genre")
+    def test_delete_local_root_genre_then_children_become_accepted_roots(self):
+        local = self.model_fixture_factory.create_genre("Local genre", wikidata_id="LOCAL:local-genre")
+        upsert_admin_rule(
+            "genre_additions",
+            {"item_id": "LOCAL:local-genre", "is_overview": False, "label": "Local genre"},
+            self.admin,
+            provenance=admin_provenance(self.admin, "genre-addition"),
+        )
         self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(local.uuid)})
 
         Genre.objects.delete_instance(Genre.objects.get(pk=local.pk), actor=self.admin)
@@ -282,8 +239,8 @@ class TestCase(GenreTestCase):
         assert self._local_edges() == []
         assert _roots() == ["Q888002"]
 
-    def test_export_after_adoption_then_200_and_dangling_local_edge_then_409(self):
-        local = self.model_fixture_factory.create_genre("Local genre")
+    def test_export_with_local_genre_then_200_and_dangling_local_edge_then_409(self):
+        local = self._local_genre("Local genre", self.rock)
         self._put_genre(self.punk.uuid, data={"name": "Punk", "parent": str(local.uuid)})
 
         assert self.api_client.get(path=reverse("curation-export")).status_code == status.HTTP_200_OK
@@ -446,81 +403,3 @@ class TestCase(GenreTestCase):
 
         assert Genre.objects.get(pk=mine.pk).is_manually_edited
         assert _rows("global_genre_pop_side") == []
-
-
-class TestAdminCreatedGenreAdoption(GenreTestCase):
-    def setUp(self):
-        super().setUp()
-        self.rock = self.model_fixture_factory.create_genre("Rock", wikidata_id="Q888001")
-
-    def test_create_under_parent_then_local_node_and_edge(self):
-        response = self._post_genre(data={"name": "Lol Music", "parent": str(self.rock.uuid)})
-
-        assert response.status_code == status.HTTP_201_CREATED
-        created = Genre.objects.get(uuid=response.json()["uuid"])
-        assert created.wikidata_id == "LOCAL:lol-music"
-        assert created.is_manually_edited is True
-        additions = CurationEntry.objects.get(list_name="genre_additions", key="LOCAL:lol-music")
-        assert additions.row["label"] == "Lol Music"
-        edge = GenreEdgeRule.objects.get(relation="classification", item_id="LOCAL:lol-music")
-        assert edge.target_item_id == "Q888001"
-
-    def test_create_under_app_created_parent_then_ancestors_adopted(self):
-        mid = self.model_fixture_factory.create_genre("Mid", parent=self.rock)
-
-        response = self._post_genre(data={"name": "Leaf", "parent": str(mid.uuid)})
-
-        assert response.status_code == status.HTTP_201_CREATED
-        edges = dict(
-            GenreEdgeRule.objects.filter(
-                relation="classification", item_id__in=["LOCAL:mid", "LOCAL:leaf"]
-            ).values_list("item_id", "target_item_id")
-        )
-        assert edges == {"LOCAL:mid": "Q888001", "LOCAL:leaf": "LOCAL:mid"}
-
-    def test_create_at_root_without_wikidata_id_then_400_and_nothing_written(self):
-        response = self._post_genre(data={"name": "Orphan"})
-
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert not Genre.objects.filter(_name="Orphan").exists()
-        assert not CurationEntry.objects.filter(list_name="genre_additions", key="LOCAL:orphan").exists()
-
-    def test_create_region_named_genre_then_minted_outside_reserved_prefix(self):
-        response = self._post_genre(data={"name": "Region X", "parent": str(self.rock.uuid)})
-
-        assert response.status_code == status.HTTP_201_CREATED, response.content
-        assert Genre.objects.get(uuid=response.json()["uuid"]).wikidata_id == "LOCAL:genre-region-x"
-
-    def test_create_genre_named_region_with_slug_taken_then_never_reserved_suffix(self):
-        CurationEntry.objects.create(
-            list_name="genre_additions",
-            key="LOCAL:region",
-            values={"is_overview": False, "label": "X", "decision_id": "d", "decision_source": "s"},
-            reason="r",
-        )
-
-        response = self._post_genre(data={"name": "Region", "parent": str(self.rock.uuid)})
-
-        assert response.status_code == status.HTTP_201_CREATED, response.content
-        assert Genre.objects.get(uuid=response.json()["uuid"]).wikidata_id == "LOCAL:genre-region"
-
-    def test_create_genre_named_like_a_generated_prefix_then_minted_outside_it(self):
-        for name, item_id in (("Identity", "LOCAL:genre-identity"), ("Intersection X", "LOCAL:genre-intersection-x")):
-            response = self._post_genre(data={"name": name, "parent": str(self.rock.uuid)})
-
-            assert response.status_code == status.HTTP_201_CREATED, response.content
-            assert Genre.objects.get(uuid=response.json()["uuid"]).wikidata_id == item_id
-
-    def test_create_with_slug_taken_by_existing_genre_or_seeded_list_then_suffixed(self):
-        self.model_fixture_factory.create_genre("Squatter", wikidata_id="LOCAL:lol-music")
-        CurationEntry.objects.create(
-            list_name="genre_additions",
-            key="LOCAL:lol-music-2",
-            values={"is_overview": False, "label": "X", "decision_id": "d", "decision_source": "s"},
-            reason="r",
-        )
-
-        response = self._post_genre(data={"name": "Lol Music", "parent": str(self.rock.uuid)})
-
-        assert response.status_code == status.HTTP_201_CREATED
-        assert Genre.objects.get(uuid=response.json()["uuid"]).wikidata_id == "LOCAL:lol-music-3"

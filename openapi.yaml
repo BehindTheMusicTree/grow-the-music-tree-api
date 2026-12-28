@@ -1490,32 +1490,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedGenreSimpleList'
           description: ''
-    post:
-      operationId: v1_genres_create
-      tags:
-      - v1
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GenrePost'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/GenrePost'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/GenrePost'
-        required: true
-      security:
-      - googleIdToken: []
-      - apiKey: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GenreDetailed'
-          description: ''
   /v1/genres/{uuid}/:
     get:
       operationId: v1_genres_retrieve
@@ -7259,24 +7233,6 @@ components:
       required:
       - count
       - listName
-    GenrePost:
-      type: object
-      properties:
-        name:
-          type: string
-          maxLength: 256
-        parent:
-          type:
-          - string
-          - 'null'
-          format: uuid
-        essentialSongs:
-          type: array
-          items:
-            type: string
-            format: uuid
-      required:
-      - name
     GenrePut:
       type: object
       description: |-

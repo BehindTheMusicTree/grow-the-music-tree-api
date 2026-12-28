@@ -263,6 +263,7 @@
           ]
         },
         "root": {
+          "description": "Reviewed as having no administrative parent; cultural and macro regions may still contain the place.",
           "type": "boolean"
         },
         "identifiers": {

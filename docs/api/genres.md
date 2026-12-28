@@ -21,12 +21,7 @@ graph identity, a Wikidata QID or a `LOCAL:` key.
 
 A stale `expectedRevision` answers 409, except when the body's graph and retirements equal those of the current revision (a retry of the import that produced it, whatever its `expectedRevision`): that retry answers with the current revisions and writes nothing. Restores and initial imports (`expectedRevision: null`) never take this path.
 
-A genre created in the admin without a `wikidata_id` is adopted as a local node: it gets `wikidata_id`
-`LOCAL:<slug>` (`LOCAL:genre-<slug>` for a name starting with "Region": `LOCAL:region-*` is reserved for generated
-overviews), a `genre_additions` row and a parent edge, so the pipelines recreate the node under the
-same id and this import binds it. Creating a regional or excluded genre, or a root without a parent, answers 400
-(`treeName` and `parent` fields respectively), since neither can be expressed as a `LOCAL:` node. Migration `0154`
-adopts the existing app-created genres the same way; a genre whose chain has no adoptable parent is skipped and logged.
+`POST {base}` answers 405: genres are created through curation (below), never directly.
 
 ## Creating a genre through curation
 
@@ -55,10 +50,6 @@ not promise the cancellation succeeds: the two other 409 causes above still appl
 #### Retrieve
 
 `GET {base}{id}/`
-
-#### Create
-
-`POST {base}`
 
 #### Update
 
@@ -102,7 +93,7 @@ Public. The genre's modification log, newest first:
 `action` is one of `created`, `parent_changed`, `renamed`, `side_changed`, `excluded`,
 `genre_changed`, `updated`, `deleted`, `name_conflict_resolved`, `root_accepted` (the shared
 `HistoryAction` enum: genres never record `genre_changed`, but clients should accept every value).
-`updated` with `newValue` `adopted into curation as <itemId>` marks an app-created genre adopted as
-a curation node. `side_changed` carries `core`/`pop` in `oldValue`/`newValue`. `actorPseudo` is the admin's public pseudo, or `null`
+`updated` with `newValue` `adopted into curation as <itemId>` marks, in older entries, an app-created genre
+adopted as a curation node. `side_changed` carries `core`/`pop` in `oldValue`/`newValue`. `actorPseudo` is the admin's public pseudo, or `null`
 when the pipeline import made the change. No email is ever exposed. Pseudos are set server-side
 with `manage.py set_user_pseudo <email> <pseudo>`.

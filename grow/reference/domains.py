@@ -44,8 +44,8 @@ class Domain:
     object_types: frozenset[str]
     # Whether publishing must hold the catalogue source gate, see `grow.genre_music.source_gate`.
     needs_catalogue_gate: bool
-    # Pure check of the complete candidate content.
-    validate: Callable[[Reference], list[Problem]]
+    # Pure check of the complete candidate content: (candidate, content already validated under the current rules).
+    validate: Callable[[Reference, Reference], list[Problem]]
     # Checks a publication against the stored content it changes: (before, after, touched objects).
     check_stored: Callable[[Reference, Reference, Touched], list[Problem]]
     # Writes the typed projections: (before, after, touched objects).
@@ -57,8 +57,9 @@ def _places_of(reference: Reference) -> Mapping[str, Mapping]:
     return reference.region.get(PLACE, {}) if reference.region else {}
 
 
-def _validate_places(reference: Reference) -> list[Problem]:
-    return [Problem(p.code, PLACE, p.place_id, p.details) for p in places.validate(_places_of(reference))]
+def _validate_places(reference: Reference, validated: Reference) -> list[Problem]:
+    found = places.validate(_places_of(reference), _places_of(validated))
+    return [Problem(p.code, PLACE, p.place_id, p.details) for p in found]
 
 
 def _check_stored_places(before: Reference, after: Reference, touched: Touched) -> list[Problem]:
@@ -80,6 +81,7 @@ PLACES = Domain(
 )
 
 DOMAINS: tuple[Domain, ...] = (PLACES,)
+# Bump a version whenever a shape rule changes: stored values of the same version are not shape-checked again.
 RULES_VERSIONS: dict[EditionKind, str] = {EditionKind.REGION: "places-1"}
 # The credits of the sources behind each kind, in the shape of `region_map`'s credits. Stored on every edition.
 # Credits of facts, not outlines: Wikidata, Natural Earth, OpenStreetMap and Glottolog.

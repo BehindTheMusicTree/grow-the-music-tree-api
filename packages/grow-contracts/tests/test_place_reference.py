@@ -178,7 +178,7 @@ def rejected(place_id, origin="p131", reason=None):
         ),
         ({"Q1": place(partOf=[part("Q2")]), "Q2": place(partOf=[part("Q1")])}, (), [("parent_cycle", "Q1")]),
         ({"Q1": place(partOf=[part("Q1")])}, (), [("parent_cycle", "Q1")]),
-        ({"Q1": place(root=True, partOf=[part("Q2")]), "Q2": place()}, (), [("root_with_parent", "Q1")]),
+        ({"Q1": place(root=True, partOf=[part("Q2")]), "Q2": place("country")}, (), [("root_with_parent", "Q1")]),
         (
             {"Q1": place(partOf=[part("Q2")], rejectedParents=[rejected("Q2")]), "Q2": place()},
             (),
@@ -265,6 +265,19 @@ def test_accepted_edges():
     assert codes(places) == []
 
 
+def test_a_root_may_only_sit_in_regions():
+    places = {
+        "Q1": place("subdivision", root=True, partOf=[part("Q2"), part("Q3")]),
+        "Q2": place("cultural_region"),
+        "Q3": place("macro_region"),
+        "Q4": place("country"),
+    }
+    assert codes(places) == []
+
+    places["Q1"]["partOf"].append(part("Q4"))
+    assert [(p.code, p.details) for p in place_problems(places)] == [("root_with_parent", {"parents": ["Q4"]})]
+
+
 def test_a_retired_place_only_has_its_shape_checked():
     assert codes({"Q1": place(noGeometry=None, periodOf="Q9")}, retired={"Q1"}) == []
     assert codes({"Q1": place(kind="planet")}, retired={"Q1"}) == [("invalid_place", "Q1")]
@@ -292,3 +305,10 @@ def test_document_errors():
     assert error.startswith("schemaVersion: ")
     [error] = place_reference_errors({**FIXTURE, "places": {"Q1": place(noGeometry=None)}})
     assert error == "Q1: outline_missing {}"
+
+
+def test_a_shape_checked_place_keeps_its_links_checked():
+    places = {"Q1": place(kind="planet", partOf=[part("Q9")])}
+
+    assert codes(places) == [("invalid_place", "Q1")]
+    assert [p.code for p in place_problems(places, shape_checked={"Q1"})] == ["unknown_place"]

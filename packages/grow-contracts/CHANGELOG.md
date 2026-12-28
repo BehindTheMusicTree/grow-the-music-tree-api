@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Breaking for a strict consumer: `curation_export` carries the new required lists `identity_periods` (`period_id, label, adjective, kind, definition, start_year, end_year, overview_item_id, source, reason`) and `identity_places` (`period_id, place_id, reason`). Adds `validate_identity_registry` and `GENERATED_ID_PREFIXES`.
+- `place_problems` takes `shape_checked`, the IDs of places whose shape the caller already validated and that it does not check again. The links, cycles and outlines of those places are still checked.
+- `place_problems` accepts a `root` place that sits in a `cultural_region` or a `macro_region`: `root` means no administrative parent. `root_with_parent` lists only the parents of another kind (BehindTheMusicTree/grow-the-music-tree-api#808).
 - Adds the `place_reference` schema (a `places` document of the reference: labels, kinds, dated parents, partitions, outline recipes and geometry exemptions) with `place_problems`, which lists every rule a place breaks, and `place_reference_errors`, which checks the envelope then the rules. The credit texts are `PLACE_REFERENCE_CREDITS`. The schema cannot bound a string-encoded coordinate, so the rules alone refuse an out-of-range one.
 - Adds the `changeset` and `reference_edition` schemas (the exports of the grow reference), with `canonical_bytes`, `digest` and `reference_edition_errors`, which checks an edition's `sha256` against its content.
 - Adds the `source_differences` schema (the differences between the sources and the reference for one object type) and `source_differences_errors`, which checks what the schema cannot.

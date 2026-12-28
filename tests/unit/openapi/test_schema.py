@@ -534,7 +534,6 @@ def test_adaptation_refuses_malformed_discriminator(discriminator):
 @pytest.mark.parametrize(
     ("path", "method", "status", "component"),
     [
-        ("/v1/genres/", "post", "201", "GenreDetailed"),
         ("/v1/genres/{uuid}/", "put", "200", "GenreDetailed"),
         ("/v1/tags/", "post", "201", "CriteriaDetailed"),
         ("/v1/tags/{uuid}/", "put", "200", "CriteriaDetailed"),
