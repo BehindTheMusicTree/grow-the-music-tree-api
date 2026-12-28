@@ -4,7 +4,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 from the_music_tree_grow_contracts.curation_lists import ITEM_ID_COLUMNS
 
-BEFORE = "0239_retire_playlists"
+BEFORE = "0240_guard_genre_view_weight_token"
 AFTER = "0241_drop_genre_not_in_graph_reason"
 
 

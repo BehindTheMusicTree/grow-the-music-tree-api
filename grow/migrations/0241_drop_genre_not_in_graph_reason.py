@@ -7,7 +7,7 @@ def delete_nodeless_genre_alerts(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0239_retire_playlists"),
+        ("grow", "0240_guard_genre_view_weight_token"),
     ]
 
     operations = [
