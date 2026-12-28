@@ -115,14 +115,32 @@ class TestCase(AppTestCase):
             reason=CurationReviewItem.Reason.SYNTHETIC_OVERVIEW_SUPERSEDED
         ).exists()
 
-    def test_merge_overview_essential_songs_without_rule_then_moved(self):
+    def test_merge_overview_essential_songs_set_by_admin_then_appended_to_the_targets(self):
         self._install()
         self._alert(candidateItemIds=[TARGET])
+        mbids = [f"{digit * 8}-{digit * 4}-4{digit * 3}-8{digit * 3}-{digit * 12}" for digit in "765"]
+        first, second, third = (
+            self.model_fixture_factory.create_song(f"Song {mbid}", None, musicbrainz_recording_id=mbid)
+            for mbid in mbids
+        )
+        for genre, songs in ((self.source, [second, third]), (self.target, [first])):
+            response = self.api_client.put(
+                reverse("genre-detail", kwargs={"pk": genre.uuid}),
+                {"essentialSongs": [str(song.uuid) for song in songs]},
+                format="json",
+            )
+            assert response.status_code == status.HTTP_200_OK, response.content
 
         response = self._merge()
 
         assert response.status_code == status.HTTP_200_OK, response.content
-        assert list(self.target.essential_songs.all()) == [self.song]
+        songs = self.target.essential_songs.order_by("genreessentialsong__position")
+        assert list(songs) == [first, second, third]
+        assert not self.source.essential_songs.exists()
+        entries = CurationEntry.objects.filter(list_name="essential_songs")
+        assert [e.key for e in sorted(entries, key=lambda e: int(e.values["position"]))] == [
+            f"{TARGET}\t{mbid}" for mbid in mbids
+        ]
 
     def test_merge_overview_into_non_candidate_then_400_and_no_write(self):
         self._install()
