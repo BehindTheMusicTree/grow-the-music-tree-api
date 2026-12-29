@@ -7,5 +7,6 @@ import * as z from 'zod';
  */
 export const zGrowResponseReferenceEditionValue = z.looseObject({
     status: z.string(),
-    replacedBy: z.string().nullish()
+    replacedBy: z.string().nullish(),
+    retirementReason: z.string().min(1).optional()
 });

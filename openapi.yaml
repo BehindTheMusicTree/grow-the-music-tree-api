@@ -10906,6 +10906,10 @@ components:
           - string
           - 'null'
           description: Present exactly on a retired object.
+        retirementReason:
+          type: string
+          minLength: 1
+          description: Present exactly on a retired object.
     CurationExport:
       title: Curation export
       type: object
@@ -12620,6 +12624,10 @@ components:
           type:
           - string
           - 'null'
+          description: Present exactly on a retired object.
+        retirementReason:
+          type: string
+          minLength: 1
           description: Present exactly on a retired object.
     RegionMap:
       type: object

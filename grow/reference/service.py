@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from django.db import connection, transaction
 
 from grow.genre_music.source_gate import lock_catalogue_sources
-from grow.reference import content, domains
+from grow.reference import content, domains, places
 from grow.reference.content import load_content, load_selected
 from grow.reference.domains import Domain, EditionKind, Problem, Reference, Touched
 from grow.reference.errors import (
@@ -423,7 +423,19 @@ def revert(changeset: Changeset, *, actor) -> Changeset:
         for revision in changeset.revisions.order_by("object_type", "object_id"):
             after = revision.before
             if after is None:
-                after = {**revision.after, "status": "retired", "replacedBy": None}
+                after = {
+                    **revision.after,
+                    "status": "retired",
+                    "replacedBy": None,
+                    "retirementReason": f"Revert of changeset {changeset.uuid}",
+                }
+            elif (
+                revision.object_type == domains.PLACE
+                and after["status"] == places.RETIRED
+                and not after.keys() - places.STORED_ONLY_FIELDS
+            ):
+                # Restoring the redirect must not discard facts published since the stub was created.
+                after = {**revision.after, **after}
             if _same(revision.after, after):
                 continue
             revisions.append(

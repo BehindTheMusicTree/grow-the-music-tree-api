@@ -50,6 +50,7 @@ from grow.model.user.UserProfile import UserProfile
 from grow.reference.models import (
     Changeset,
     GenreEdition,
+    PlaceRedirect,
     ReferenceContent,
     ReferenceOwnership,
     ReferenceState,
@@ -101,6 +102,7 @@ __all__ = [
     "ImportReceipt",
     "ImportRun",
     "PipelineRunRequest",
+    "PlaceRedirect",
     "Play",
     "ReferenceContent",
     "ReferenceOwnership",

@@ -14,14 +14,27 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("path", help="The document, or - to read standard input.")
         parser.add_argument("--dry-run", action="store_true", help="Check and count the differences, write nothing.")
+        parser.add_argument("--decisions", type=Path, help="JSON file with explicit redirects and retirements by ID.")
+        parser.add_argument("--restore", action="append", default=[], help="Restore a redirected ID in the document.")
+        parser.add_argument("--retire-missing", help="Retire missing, unaliased places with this reason (not splits).")
 
     def handle(self, *args, path: str, dry_run: bool, **options) -> None:
         try:
             document = json.loads(sys.stdin.buffer.read() if path == "-" else Path(path).read_bytes())
+            decision_path = options["decisions"]
+            decisions = json.loads(Path(decision_path).read_bytes()) if decision_path is not None else {}
         except (OSError, ValueError) as e:
             raise CommandError(str(e)) from e
+        if not isinstance(decisions, dict):
+            raise CommandError("decisions must be an object keyed by place ID")
         try:
-            report = seed_places(document, dry_run=dry_run)
+            report = seed_places(
+                document,
+                dry_run=dry_run,
+                decisions=decisions,
+                restore=frozenset(options["restore"]),
+                retire_missing=options["retire_missing"],
+            )
         except SeedRefused as e:
             raise CommandError("\n".join(e.errors)) from e
         except ReferenceInvalid as e:
@@ -31,8 +44,10 @@ class Command(BaseCommand):
             raise CommandError(str(e.code)) from e
         for skipped in document["report"]["skipped"]:
             self.stdout.write(f"skipped {skipped['placeId']}: {skipped['code']} {', '.join(skipped['targets'])}")
+        for notice in report.notices:
+            self.stdout.write(notice)
         self.stdout.write(
-            f"{report.created} created, {report.updated} updated, {report.retired} retired, "
+            f"{report.created} created, {report.updated} updated, {report.redirected} redirected, {report.retired} retired, "
             f"{report.unchanged} unchanged"
         )
         if dry_run:

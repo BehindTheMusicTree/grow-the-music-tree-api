@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0245_clear_genre_display_projection"),
+        ("grow", "0246_place_redirect"),
     ]
 
     operations = [
