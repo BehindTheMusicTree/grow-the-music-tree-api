@@ -6,8 +6,10 @@ from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 
+from grow.model.criteria.children.genre.Genre import Genre
 from tests.integration.criteria.GenreTestCase import GenreTestCase
 from tests.utils.essential_songs import add_essential_song
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestCase(GenreTestCase):
@@ -25,7 +27,9 @@ class TestCase(GenreTestCase):
 
     def test_returns_exactly_the_overview_fields_publicly(self):
         root = self.model_fixture_factory.create_genre("Electronic")
-        genre = self.model_fixture_factory.create_genre("EDM", parent=root, side=CriteriaSide.POP, summary="Loud.")
+        genre = self.model_fixture_factory.create_genre("EDM", parent=root, summary="Loud.")
+        install_graph_from_parents()
+        Genre.objects.filter(pk=genre.pk).update(side=CriteriaSide.POP)
         self._add_essential_songs(genre, 1)
         self.api_client.credentials()
 

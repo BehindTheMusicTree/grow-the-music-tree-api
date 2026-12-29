@@ -3,10 +3,10 @@
 import * as z from 'zod';
 
 import { zGenreSearchClassificationRoot } from './zGenreSearchClassificationRoot.js';
-import { zGenreSearchRoot } from './zGenreSearchRoot.js';
 
 /**
- * Built from `GenreManager.search` rows. `root` tells apart same-named genres and places the hit in the tree.
+ * Built from `GenreManager.search` rows. `classification_root` tells apart same-named genres and places the hit in
+ * the tree.
  */
 export const zGenreSearchResult = z.object({
     uuid: z.uuid(),
@@ -15,7 +15,6 @@ export const zGenreSearchResult = z.object({
     tmtId: z.string().nullable(),
     treeName: z.string(),
     isUmbrella: z.boolean(),
-    root: zGenreSearchRoot,
     classificationRoot: zGenreSearchClassificationRoot.nullable(),
     viewsCount: z.int()
 });

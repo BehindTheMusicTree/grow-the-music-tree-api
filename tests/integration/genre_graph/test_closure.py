@@ -24,11 +24,11 @@ from grow.model.song.Song import Song
 from grow.query_expressions import InSubquery
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.song_graph import (
+    declare_parents,
     install_graph_from_parents,
     install_song_graph,
-    link_extra_parents,
     move_song_genre,
-    unlink_extra_parent,
+    undeclare_parent,
 )
 
 
@@ -39,9 +39,9 @@ def tree():
     other_root = factory.create_genre("Other regional parent", tree_name="regional")
     canonical = factory.create_genre("Canonical child", parent=root)
     regional = factory.create_genre("Regional child", tree_name="regional")
-    link_extra_parents(regional, root)
+    declare_parents(regional, root)
     diamond = factory.create_genre("Diamond", tree_name="regional", parent=regional)
-    link_extra_parents(diamond, other_root)
+    declare_parents(diamond, other_root)
     secondary = factory.create_genre("Secondary only")
     install_graph_from_parents()
     kept = factory.create_genre("Kept without node")
@@ -127,7 +127,7 @@ def test_graph_republication_reprojects_closures(tree):
         "ancestor_id", flat=True
     )
     assert other_root.pk in set(ancestors)
-    unlink_extra_parent(diamond, other_root)
+    undeclare_parent(diamond, other_root)
     token = GenreTreeVersion.current_closure_token()
     install_graph_from_parents()
 
@@ -146,7 +146,7 @@ def test_classification_parents_are_projected_sorted_by_name(tree):
 def test_graph_republication_reloads_closures(tree):
     other_root, diamond = tree["other_root"], tree["diamond"]
     before = genre_selections()
-    unlink_extra_parent(diamond, other_root)
+    undeclare_parent(diamond, other_root)
     token = GenreTreeVersion.current_token()
     install_graph_from_parents()
 

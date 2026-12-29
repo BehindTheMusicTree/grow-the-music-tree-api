@@ -5,7 +5,7 @@ import * as z from 'zod';
 import { zGrowResponseTreeNameEnumWritable } from './zGrowResponseTreeNameEnumWritable.js';
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * Serves tags, which keep the deprecated `primary_parents`, the classification parents without their type.
  */
 export const zGrowResponseCriteriaSimpleWritable = z.object({
     parent: z.null(),

@@ -14,7 +14,6 @@ export const zV1GenresListQuery = z.object({
     name: z.string().optional(),
     page: z.int().optional(),
     page_size: z.int().optional(),
-    parent: z.string().optional(),
     scene: z.enum(['commercial', 'underground']).optional(),
     updated_on: z.iso.datetime({ offset: true }).optional(),
     updated_on_gt: z.iso.datetime({ offset: true }).optional(),

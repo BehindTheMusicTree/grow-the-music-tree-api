@@ -3,13 +3,9 @@
 import * as z from 'zod';
 
 import { zClassificationEdgeTypeEnum } from './zClassificationEdgeTypeEnum.js';
-import { zNullEnum } from './zNullEnum.js';
 
 export const zSelectionTreeEdge = z.object({
     parentId: z.uuid(),
     childId: z.uuid(),
-    type: z.union([
-        zClassificationEdgeTypeEnum,
-        zNullEnum
-    ])
+    type: zClassificationEdgeTypeEnum
 });

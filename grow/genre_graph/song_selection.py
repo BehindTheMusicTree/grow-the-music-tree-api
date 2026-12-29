@@ -233,8 +233,6 @@ def genre_tree(revision):
             "uuid",
             "_name",
             "tree_name",
-            "parent_id",
-            "root_id",
             "scene",
             "is_unaccepted_root",
             "tmt_id",
@@ -246,18 +244,13 @@ def genre_tree(revision):
     )
     nodes = {row["uuid"]: row for row in rows}
     classified, roots = classification_ids()
-    edges: dict[tuple, str | None] = {
+    edges = {
         (parent, child): edge_type for parent, child, edge_type in classified if parent in nodes and child in nodes
     }
     for row in nodes.values():
-        parent = row.pop("parent_id")
-        row["display_parent_id"] = parent if parent in nodes else None
         row["name"] = row.pop("_name")
         root = roots.get(row["uuid"])
         row["classification_root_id"] = root if root in nodes else None
-        # An edge of the display tree alone has no type: the published graph does not classify the genre under it.
-        if row["display_parent_id"] is not None:
-            edges.setdefault((parent, row["uuid"]), None)
     return {
         "revision": revision,
         "nodes": list(nodes.values()),

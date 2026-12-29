@@ -4,7 +4,6 @@
     {
       "uuid": "00000000-0000-4000-8000-000000000002",
       "treeName": "global",
-      "rootId": "00000000-0000-4000-8000-000000000003",
       "scene": null,
       "isUnacceptedRoot": false,
       "tmtId": "tmtg_0000000001",
@@ -12,14 +11,12 @@
       "isUmbrella": false,
       "wikidataId": "LOCAL:00000000-0000-4000-8000-000000000002",
       "viewsCount": 0,
-      "displayParentId": "00000000-0000-4000-8000-000000000003",
       "name": "Child",
       "classificationRootId": "00000000-0000-4000-8000-000000000003"
     },
     {
       "uuid": "00000000-0000-4000-8000-000000000003",
       "treeName": "global",
-      "rootId": "00000000-0000-4000-8000-000000000003",
       "scene": null,
       "isUnacceptedRoot": false,
       "tmtId": "tmtg_0000000002",
@@ -27,7 +24,6 @@
       "isUmbrella": false,
       "wikidataId": "LOCAL:00000000-0000-4000-8000-000000000003",
       "viewsCount": 0,
-      "displayParentId": null,
       "name": "Root",
       "classificationRootId": "00000000-0000-4000-8000-000000000003"
     }

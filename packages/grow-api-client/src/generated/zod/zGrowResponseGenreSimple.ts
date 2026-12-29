@@ -11,12 +11,12 @@ import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponseTreeNameEnum } from './zGrowResponseTreeNameEnum.js';
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * The genre's parents and root in the published graph, read once per batch of serialized siblings and shared
+ * through the request context (genre summaries fill the same key).
  */
 export const zGrowResponseGenreSimple = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    parent: zGrowResponseCriteriaMinimum.nullable(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     side: z.union([
         zGrowResponseCriteriaSide,
@@ -26,7 +26,6 @@ export const zGrowResponseGenreSimple = z.object({
     wikidataId: z.string().max(255).nullable(),
     summary: z.string().nullable(),
     treeName: zGrowResponseTreeNameEnum,
-    primaryParents: z.array(zGrowResponseCriteriaMinimum).readonly(),
     classificationParents: z.array(zGrowResponseClassificationParent).readonly(),
     classificationRoot: zGrowResponseCriteriaMinimum.nullable(),
     tmtId: z.string().readonly().nullable(),

@@ -224,13 +224,9 @@ def test_genre_tree_keeps_one_node_per_genre_and_every_parent_edge(songs):
     body, nodes = _tree_nodes()
     ids = {UUID(uuid) for uuid in nodes}
     assert len(ids) == len(body["nodes"])
-    display_parent = dict(Genre.objects.filter(pk__in=ids).values_list("pk", "parent_id"))
-    for uuid, node in nodes.items():
-        parent = display_parent[UUID(uuid)]
-        assert node["displayParentId"] == (str(parent) if parent in ids else None)
+    assert all({"displayParentId", "rootId"}.isdisjoint(node) for node in nodes.values())
     classification = GenreClassificationParent.objects.filter(parent_id__in=ids, child_id__in=ids)
     expected = {(str(parent), str(child)) for parent, child in classification.values_list("parent_id", "child_id")}
-    expected |= {(str(parent), str(child)) for child, parent in display_parent.items() if parent in ids}
     assert {(edge["parentId"], edge["childId"]) for edge in body["edges"]} == expected
     french_dub = _genre("LOCAL:french-dub")
     incoming = {(edge["parentId"], edge["childId"]) for edge in body["edges"] if edge["childId"] == str(french_dub.pk)}

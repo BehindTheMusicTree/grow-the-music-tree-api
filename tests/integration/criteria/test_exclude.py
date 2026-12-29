@@ -4,6 +4,7 @@ from the_music_tree_api_kit.exception.validation.FieldValidationErrorCode import
 from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from tests.integration.criteria.GenreTestCase import GenreTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestCase(GenreTestCase):
@@ -20,6 +21,7 @@ class TestCase(GenreTestCase):
 
     def test_exclude_sole_mainstream_pop_root_then_400_bad_request(self):
         root = self.model_fixture_factory.create_genre("Mainstream Pop")
+        install_graph_from_parents()
 
         response = self._post_genre_exclude(root.uuid)
 

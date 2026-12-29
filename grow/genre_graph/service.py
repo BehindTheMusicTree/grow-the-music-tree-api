@@ -330,25 +330,6 @@ def _kit_retirements(decisions: dict) -> dict:
     return {identity: {"target": d["target"], "provenance": d["provenance"]} for identity, d in decisions.items()}
 
 
-def _project_display_tree(graph, bindings: dict) -> dict:
-    """Map each bound genre pk to its (parent pk, root pk) from the graph's display parents."""
-    projected = {}
-    for identity, pk in bindings.items():
-        parent = graph.node(identity).get("displayParentId")
-        root = parent
-        visited = {identity}
-        while root is not None:
-            if root in visited:
-                raise GraphValidationError("Display-parent projection contains a cycle")
-            visited.add(root)
-            next_parent = graph.node(root).get("displayParentId")
-            if next_parent is None:
-                break
-            root = next_parent
-        projected[pk] = (bindings[parent] if parent else None, bindings[root] if root else pk)
-    return projected
-
-
 def _drop_cardinality_alerts() -> None:
     """Cardinality is refused before publication: what a previous revision reported is obsolete."""
     CurationReviewItem.objects.filter(reason=CurationReviewItem.Reason.CLASSIFICATION_CARDINALITY).delete()
@@ -496,7 +477,6 @@ def _publish_revision(
         # Bind first so distinct concepts can use the same display label.
         # An adopted legacy row is bound for the first time here, so a rename hands it the id like a new row.
         unbound = {pk for pk in bindings.values() if pk not in genres or genres[pk].genre_graph_id is None}
-        projection = []
         bound = []
         for identity, pk in bindings.items():
             if pk in genres:
@@ -533,8 +513,8 @@ def _publish_revision(
                 genre.root = genre
                 genre.save()
             else:
-                # The complete semantic graph was validated above; legacy per-node saves
-                # would validate a temporary display projection while bindings are rebuilt.
+                # The complete semantic graph was validated above; per-node saves would validate it again
+                # while bindings are rebuilt.
                 if (genre._name, genre.tree_name) != (name, tree_name):
                     genre._name = name
                     genre.tree_name = tree_name
@@ -546,13 +526,6 @@ def _publish_revision(
         Genre.objects.bulk_update(labels, ["_name", "tree_name"], batch_size=250)
         Genre.objects.bulk_update(umbrellas, ["is_umbrella"], batch_size=250)
         assign_tmt_ids(bindings=bindings, unbound=unbound, genres=genres, retirements=retirements)
-        for pk, (parent_id, root_id) in _project_display_tree(graph, bindings).items():
-            genre = genres[pk]
-            if (genre.parent_id, genre.root_id) != (parent_id, root_id):
-                genre.parent_id = parent_id
-                genre.root_id = root_id
-                projection.append(genre)
-        Genre.objects.bulk_update(projection, ["parent", "root"], batch_size=250)
         project_classification_parents(payload)
         project_genre_locations(graph)
         project_genre_closures(DATASET_KEY)

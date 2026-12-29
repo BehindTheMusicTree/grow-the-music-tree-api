@@ -13,6 +13,16 @@ from grow.serializer.model.criteria.output.minimum import CriteriaMinimumSeriali
 _KitCriteriaSimpleSerializer = build_criteria_simple_serializer(Criteria)
 
 
+def join_genre(queryset, prefix=""):
+    """Join the `Genre` subtype of the serialized rows, when they are base criteria."""
+    model = queryset.model
+    for name in filter(None, prefix.split("__")):
+        model = model._meta.get_field(name).related_model
+    if any(field.name == "genre" for field in model._meta.get_fields()):
+        return queryset.select_related(f"{prefix}genre")
+    return queryset
+
+
 class GraphClassificationMixin(serializers.Serializer):
     """The genre's parents and root in the published graph, read once per batch of serialized siblings and shared
     through the request context (genre summaries fill the same key)."""
@@ -40,12 +50,17 @@ class GraphClassificationMixin(serializers.Serializer):
         parent = instance.parent
         return [{"uuid": parent.pk, "name": parent.name}] if parent is not None else []
 
-    def _links(self, instance) -> ClassificationLinks:
+    def _shared_context(self) -> dict:
+        # DRF hands out a new dict on each read of `context` when the serializer was built without one.
         root = self.root
         if not hasattr(root, "_context"):
             root._context = {}
-        links = context_links(root._context)
-        loaded = root._context.setdefault(LOADED_CONTEXT_KEY, set())
+        return root._context
+
+    def _links(self, instance) -> ClassificationLinks:
+        context = self._shared_context()
+        links = context_links(context)
+        loaded = context.setdefault(LOADED_CONTEXT_KEY, set())
         if instance.pk not in loaded:
             batch = {pk for pk in self._sibling_pks(instance) if pk not in loaded}
             links.update(classification_links(batch))
@@ -75,10 +90,12 @@ class GraphClassificationMixin(serializers.Serializer):
         return {item.pk for item in items if item is not None} | {instance.pk}
 
 
-class GraphPrimaryParentsMixin(GraphClassificationMixin):
-    """Adds the deprecated `primary_parents`, the classification parents without their type."""
+@extend_schema_serializer(deprecate_fields=["primary_parents"])
+class CriteriaSimpleSerializer(GraphClassificationMixin, _KitCriteriaSimpleSerializer):  # type: ignore[valid-type,misc]
+    """Serves tags, which keep the deprecated `primary_parents`, the classification parents without their type."""
 
     primary_parents = serializers.SerializerMethodField()
+    tmt_id = serializers.CharField(read_only=True, allow_null=True)
 
     @extend_schema_field(CriteriaMinimumSerializer(many=True))
     def get_primary_parents(self, instance):
@@ -86,21 +103,10 @@ class GraphPrimaryParentsMixin(GraphClassificationMixin):
             return self._tag_parents(instance)
         return self._links(instance).primary_parents.get(instance.pk, [])
 
-
-@extend_schema_serializer(deprecate_fields=["primary_parents"])
-class CriteriaSimpleSerializer(GraphPrimaryParentsMixin, _KitCriteriaSimpleSerializer):  # type: ignore[valid-type,misc]
-    tmt_id = serializers.CharField(read_only=True, allow_null=True)
-
     @classmethod
     def setup_queryset(cls, queryset, prefix=""):
         # The kit also prefetches the legacy parent links, which this serializer no longer reads.
-        queryset = queryset.select_related(f"{prefix}parent")
-        model = queryset.model
-        for name in filter(None, prefix.split("__")):
-            model = model._meta.get_field(name).related_model
-        if any(field.name == "genre" for field in model._meta.get_fields()):
-            return queryset.select_related(f"{prefix}genre")
-        return queryset
+        return join_genre(queryset.select_related(f"{prefix}parent"), prefix)
 
     class Meta(_KitCriteriaSimpleSerializer.Meta):  # type: ignore[name-defined]
         fields = [

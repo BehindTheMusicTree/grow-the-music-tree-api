@@ -2,11 +2,11 @@ from django.urls import reverse
 from rest_framework import status
 
 from tests.integration.criteria.GenreTestCase import GenreTestCase
-from tests.utils.song_graph import install_song_graph, link_extra_parents
+from tests.utils.song_graph import declare_parents, install_song_graph
 
 
 class TestCase(GenreTestCase):
-    def test_list_primary_parents_are_the_graph_parents(self):
+    def test_list_classification_parents_are_the_graph_parents(self):
         france = self.model_fixture_factory.create_genre("France")
         occitan = self.model_fixture_factory.create_genre("Occitan folk", parent=france)
         overview = self.model_fixture_factory.create_genre("Gascony", parent=france)
@@ -21,12 +21,12 @@ class TestCase(GenreTestCase):
 
         assert response.status_code == status.HTTP_200_OK
         rows = {row["name"]: row for row in response.json()["results"]}
-        assert sorted(parent["name"] for parent in rows["Gascon folk"]["primaryParents"]) == [
+        assert sorted(parent["name"] for parent in rows["Gascon folk"]["classificationParents"]) == [
             "Gascony",
             "Occitan folk",
         ]
-        assert rows["France"]["primaryParents"] == []
-        assert all("secondaryParents" not in row for row in rows.values())
+        assert rows["France"]["classificationParents"] == []
+        assert all({"parent", "primaryParents", "secondaryParents"}.isdisjoint(row) for row in rows.values())
         assert all(row["hasNameConflict"] is False for row in rows.values())
 
     def test_name_conflicts_serialize_parents_of_grouped_genres(self):
@@ -43,7 +43,9 @@ class TestCase(GenreTestCase):
         (group,) = response.json()
         assert group["name"] == "Folk"
         assert {genre["name"] for genre in group["genres"]} == {"Folk", "Folk (Q1)"}
-        assert all([parent["name"] for parent in genre["primaryParents"]] == ["France"] for genre in group["genres"])
+        assert all(
+            [parent["name"] for parent in genre["classificationParents"]] == ["France"] for genre in group["genres"]
+        )
 
     def test_tag_primary_parent_is_its_tree_parent(self):
         energy = self.model_fixture_factory.create_tag("Energy")

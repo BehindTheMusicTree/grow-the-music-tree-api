@@ -356,24 +356,18 @@ def find_umbrella_leaf_error(list_name: str, key: str) -> str | None:
 
     from grow.genre_graph.service import DATASET_KEY
     from grow.model.criteria.children.genre.Genre import Genre
-    from grow.model.criteria.Criteria import Criteria
 
     genre = Genre.objects.filter(tree_name=CriteriaTreeName.GLOBAL, wikidata_id=key).first()
     if genre is None:
         return None
-    children = Criteria.objects.filter(parent=genre)
-    if genre.graph_node_id is None:
-        has_children = children.exists()
-    else:
-        # An admin-created sub-genre has no graph node, so only its legacy link says it exists.
-        has_children = (
-            children.filter(graph_node__isnull=True).exists()
-            or GenreGraphAccess.objects.filter(
-                dataset_id=DATASET_KEY, ancestor_id=genre.graph_node_id, scope=GraphScope.EXTENDED
-            )
-            .exclude(descendant_id=genre.graph_node_id)
-            .exists()
+    has_children = (
+        genre.graph_node_id is not None
+        and GenreGraphAccess.objects.filter(
+            dataset_id=DATASET_KEY, ancestor_id=genre.graph_node_id, scope=GraphScope.EXTENDED
         )
+        .exclude(descendant_id=genre.graph_node_id)
+        .exists()
+    )
     return None if has_children else f"{genre.name} has no sub-genre, so it can't be an umbrella"
 
 

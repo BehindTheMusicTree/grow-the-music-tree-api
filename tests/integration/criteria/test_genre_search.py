@@ -9,6 +9,7 @@ from rest_framework import status
 from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 
+from grow.genre_graph.models import GenreClassificationRoot
 from grow.genre_graph.tmt_ids import mint_tmt_id
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
@@ -18,6 +19,7 @@ from grow.search.trigram import fold_query
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 from tests.utils.restore_kit_seeded_data import restore_kit_seeded_data, snapshot_kit_seeded_data
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestGenreSearch(TransactionTestCase):
@@ -63,7 +65,6 @@ class TestGenreSearch(TransactionTestCase):
             "tmt_id": mint_tmt_id("Q3071"),
             "tree_name": CriteriaTreeName.GLOBAL,
             "is_umbrella": False,
-            "root": {"uuid": str(rock.uuid), "name": "Rock"},
             "classification_root": None,
             "views_count": 0,
         }
@@ -109,8 +110,12 @@ class TestGenreSearch(TransactionTestCase):
     def test_unaccepted_root_subtree_excluded(self):
         root = self.genre("Drill root", is_unaccepted_root=True)
         self.genre("Drill", parent=root)
+        declared = self.genre("Drill accepted root", is_unaccepted_root=True)
+        self.genre("Drill accepted", parent=declared)
+        install_graph_from_parents()
+        GenreClassificationRoot.objects.filter(genre_id=root.pk).delete()
 
-        assert self.names("drill") == []
+        assert sorted(self.names("drill")) == ["Drill accepted", "Drill accepted root"]
 
     def test_limit(self):
         for i in range(5):

@@ -11,12 +11,12 @@ import { zNullEnum } from './zNullEnum.js';
 import { zTreeNameEnum } from './zTreeNameEnum.js';
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * The genre's parents and root in the published graph, read once per batch of serialized siblings and shared
+ * through the request context (genre summaries fill the same key).
  */
 export const zGenreSimple = z.object({
     uuid: z.uuid().readonly(),
     name: z.string().readonly(),
-    parent: zCriteriaMinimum.nullable(),
     createdOn: z.iso.datetime({ offset: true }).readonly(),
     side: z.union([
         zCriteriaSide,
@@ -26,7 +26,6 @@ export const zGenreSimple = z.object({
     wikidataId: z.string().max(255).nullable(),
     summary: z.string().nullable(),
     treeName: zTreeNameEnum,
-    primaryParents: z.array(zCriteriaMinimum).readonly(),
     classificationParents: z.array(zClassificationParent).readonly(),
     classificationRoot: zCriteriaMinimum.nullable(),
     tmtId: z.string().readonly().nullable(),

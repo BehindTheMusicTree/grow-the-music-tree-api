@@ -8,6 +8,7 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 
 from grow.curation.admin_rules import upsert_admin_rule
 from grow.curation.place_anchoring import load_place_graph
+from grow.genre_graph.models import GenreClassificationParent
 from grow.genre_graph.service import DATASET_KEY, song_genre
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
@@ -97,8 +98,9 @@ class TestCase(AppTestCase):
 
         assert response.status_code == status.HTTP_200_OK, response.content
         self.target.refresh_from_db()
-        self.child.refresh_from_db()
-        assert self.child.parent_id == self.target.pk
+        assert list(
+            GenreClassificationParent.objects.filter(child_id=self.child.pk).values_list("parent_id", flat=True)
+        ) == [self.target.pk]
         assert song_genre(self.song) == self.target
         assert list(self.target.essential_songs.all()) == [self.song]
         assert not self.source.essential_songs.exists()

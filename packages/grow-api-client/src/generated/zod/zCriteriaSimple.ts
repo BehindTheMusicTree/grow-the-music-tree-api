@@ -9,7 +9,7 @@ import { zNullEnum } from './zNullEnum.js';
 import { zTreeNameEnum } from './zTreeNameEnum.js';
 
 /**
- * Adds the deprecated `primary_parents`, the classification parents without their type.
+ * Serves tags, which keep the deprecated `primary_parents`, the classification parents without their type.
  */
 export const zCriteriaSimple = z.object({
     uuid: z.uuid().readonly(),

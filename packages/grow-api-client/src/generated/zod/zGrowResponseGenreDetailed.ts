@@ -5,7 +5,6 @@ import * as z from 'zod';
 import { zGrowResponseClassificationParent } from './zGrowResponseClassificationParent.js';
 import { zGrowResponseCriteriaAscendant } from './zGrowResponseCriteriaAscendant.js';
 import { zGrowResponseCriteriaMinimum } from './zGrowResponseCriteriaMinimum.js';
-import { zGrowResponseCriteriaRoot } from './zGrowResponseCriteriaRoot.js';
 import { zGrowResponseCriteriaSide } from './zGrowResponseCriteriaSide.js';
 import { zGrowResponseGenreAncestorEdge } from './zGrowResponseGenreAncestorEdge.js';
 import { zGrowResponseGenreLocation } from './zGrowResponseGenreLocation.js';
@@ -16,8 +15,7 @@ import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponseTrackWithoutAlbumPlaylistGenre } from './zGrowResponseTrackWithoutAlbumPlaylistGenre.js';
 
 /**
- * `children` and `ascendants` follow every classification parent of the published genre graph, not only the
- * display `parent`: a regional overview lists the subgenres whose display parent is elsewhere.
+ * `children` and `ascendants` follow every classification parent of the published genre graph.
  */
 export const zGrowResponseGenreDetailed = z.object({
     uuid: z.uuid().readonly(),
@@ -25,9 +23,7 @@ export const zGrowResponseGenreDetailed = z.object({
     wikidataId: z.string().readonly().nullable(),
     tmtId: z.string().readonly().nullable(),
     summary: z.string().nullable(),
-    parent: zGrowResponseGenreRelative.nullable(),
     ascendants: z.array(zGrowResponseCriteriaAscendant).readonly(),
-    root: zGrowResponseCriteriaRoot,
     children: z.array(zGrowResponseGenreRelative).readonly(),
     tracksCount: z.int().readonly(),
     side: z.union([

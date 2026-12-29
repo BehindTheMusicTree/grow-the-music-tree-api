@@ -1,14 +1,19 @@
 from the_music_tree_genre_kit.criteria.CriteriaSide import CriteriaSide
 
+from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.serializer.model.criteria.output.simple import CriteriaSimpleSerializer
 from tests.utils.AppTestCase import AppTestCase
+from tests.utils.song_graph import install_graph_from_parents
 
 
 class TestCase(AppTestCase):
     def test_serializes_side_from_base_criteria_instance(self):
         root = self.model_fixture_factory.create_genre("Electronic")
-        child = self.model_fixture_factory.create_genre("Pop Electronic", parent=root, side=CriteriaSide.POP)
+        child = self.model_fixture_factory.create_genre("Pop Electronic", parent=root)
+        install_graph_from_parents()
+        Genre.objects.filter(pk=child.pk).update(side=CriteriaSide.POP)
+        child.refresh_from_db()
         base_instance = Criteria.objects.get(uuid=child.uuid)
 
         data = CriteriaSimpleSerializer(base_instance).data

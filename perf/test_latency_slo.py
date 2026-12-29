@@ -11,7 +11,9 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework import status
 
+from grow.curation.placement import Placements
 from grow.genre_graph.closure import clear_closure_cache
+from grow.genre_graph.models import GenreClassificationParent
 from grow.genre_graph.service import song_genre
 from grow.genre_graph.song_selection import UUID_MIDPOINT, select_genre_songs
 from grow.genre_music.summary import _catalogue_projection
@@ -22,7 +24,7 @@ from grow.model.criteria.children.tag.Tag import Tag
 from grow.model.genre_catalogue.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
 from grow.youtube_regions import attemptable, with_region_status
-from perf.conftest import assert_within_slo, largest_genre, mid_size_genre
+from perf.conftest import assert_within_slo, largest_genre, mid_size_genre, published_parent
 from tests.utils.AppApiClient import AppApiClient
 from tests.utils.query_budget import QueryCounts
 from tests.utils.song_graph import move_song_genre
@@ -339,7 +341,7 @@ def test_genre_reparent_median_latency_within_slo(perf_record):
     client = AppApiClient()
     target = largest_genre()
     moved = mid_size_genre(exclude=target)
-    original_parent = moved.parent
+    original_parent = published_parent(moved)
     url = reverse("genre-detail", kwargs={"pk": moved.uuid})
 
     timings = []
@@ -349,7 +351,8 @@ def test_genre_reparent_median_latency_within_slo(perf_record):
             response = client.put(url, {"parent": str(parent.uuid)})
             timings.append((time.perf_counter() - start) * 1000)
             assert response.status_code == status.HTTP_200_OK, response.content[:500]
-    assert Genre.objects.get(pk=moved.pk).parent_id == original_parent.pk
+    placement = Placements().get([moved.wikidata_id])[moved.wikidata_id]
+    assert placement.parents == {original_parent.wikidata_id}
 
     p50 = statistics.median(timings)
     print(f"\ngenre reparent ({moved.name})".ljust(39) + f"p50={p50:8.1f}ms  max={max(timings):8.1f}ms")
@@ -550,9 +553,11 @@ def test_criteria_detail_latency(name, mode, perf_record):
     else:
         genres = Genre.objects.all()
         if name == "leaf":
-            criteria = genres.filter(
-                children__isnull=True, pk__in=GenreCatalogueCount.objects.filter(tracks_count__gt=0).values("genre_id")
-            ).order_by("_name", "tree_name")[0]
+            criteria = (
+                genres.filter(pk__in=GenreCatalogueCount.objects.filter(tracks_count__gt=0).values("genre_id"))
+                .exclude(pk__in=GenreClassificationParent.objects.values("parent_id"))
+                .order_by("_name", "tree_name")[0]
+            )
         elif name == "empty":
             criteria = genres.exclude(
                 pk__in=GenreCatalogueCount.objects.filter(tracks_count__gt=0, genre_id__isnull=False).values("genre_id")

@@ -52,14 +52,18 @@ class CriteriaDetailedSerializer(
 
     @classmethod
     def setup_queryset(cls, queryset, prefix=""):
-        queryset = queryset.select_related(
-            f"{prefix}{ModelFields.PARENT}",
-            f"{prefix}{ModelFields.ROOT}",
-            f"{prefix}{ModelFields.ROOT}__{ModelFields.GENRE_CHILD}",
-        )
+        queryset = cls.tree_relations(queryset, prefix)
         return queryset.prefetch_related(
             *cls.children_prefetches(prefix),
             essential_song_rows_prefetch(f"{prefix}{ModelFields.GENRE_CHILD}"),
+        )
+
+    @classmethod
+    def tree_relations(cls, queryset, prefix=""):
+        return queryset.select_related(
+            f"{prefix}{ModelFields.PARENT}",
+            f"{prefix}{ModelFields.ROOT}",
+            f"{prefix}{ModelFields.ROOT}__{ModelFields.GENRE_CHILD}",
         )
 
     @classmethod

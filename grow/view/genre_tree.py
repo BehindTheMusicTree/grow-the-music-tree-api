@@ -16,7 +16,7 @@ from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 
 # Bump when the payload's keys, order or the way a value is computed change: the token only moves on database writes,
 # so clients would otherwise keep getting 304 for the old representation.
-GENRE_TREE_PAYLOAD_VERSION = 1
+GENRE_TREE_PAYLOAD_VERSION = 2
 # One entry, replaced in place: the stored ETag tells which tree it holds, so memory does not grow with the write rate.
 _CACHE_KEY = f"genre-tree:v{GENRE_TREE_PAYLOAD_VERSION}"
 _TTL_SECONDS = 24 * 3600

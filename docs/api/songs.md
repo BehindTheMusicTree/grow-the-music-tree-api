@@ -96,11 +96,9 @@ Regional genres only accept `all` among the legacy values. Contract 4 scopes wor
 #### Genre selection
 
 Use `GET /v1/genres/tree/` for the published tree. Its `nodes` and `edges` use genre UUIDs.
-Each `edges` entry has a `type`: `classification`, `succession`, or `null` for a display-only edge. For graph
-navigation, ignore edges with `type: null`; display edges do not define song coverage. Each node has a
-`classificationRootId`: the UUID of its unique declared root (including itself if declared), or `null` if there
-is no unique root or that root is not in the response. `displayParentId` and `rootId` still describe the legacy
-display hierarchy and are deprecated. `revision` identifies the published graph, not a cursor.
+Each `edges` entry has a `type`: `classification` or `succession`. Each node has a `classificationRootId`:
+the UUID of its unique declared root (including itself if declared), or `null` if there is no unique root or
+that root is not in the response. `revision` identifies the published graph, not a cursor.
 Each node also carries the genre's stored `side` (`core`, `pop` or `null`), `isUmbrella`, `wikidataId` (an item ID or
 a `LOCAL:` identity, `null` when absent) and `viewsCount`: the genre's global weight, the summed YouTube views of its
 playable songs, descendants included, unfiltered by artist, country or scope.

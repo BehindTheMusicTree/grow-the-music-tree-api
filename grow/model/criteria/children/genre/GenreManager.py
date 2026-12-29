@@ -45,6 +45,7 @@ from grow.curation.rows import (
     lock_writes,
 )
 from grow.curation.rule_set import MERGE_LIST, global_parent_map, known_kinds
+from grow.genre_graph.models import CLASSIFICATION_SCOPE, GenreClosure
 from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.genre_music.views import bulk_genre_views_count, genre_views_count
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
@@ -84,7 +85,12 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
     model: Genre
 
     def _is_required_root(self, instance: Genre) -> bool:
-        return instance.parent_id is None and instance.name in REQUIRED_ROOT_GENRE_NAMES
+        from grow.genre_graph.models import GenreClassificationRoot
+
+        return (
+            instance.name in REQUIRED_ROOT_GENRE_NAMES
+            and GenreClassificationRoot.objects.filter(genre_id=instance.pk).exists()
+        )
 
     def _lock(self, instance: Genre) -> None:
         instance.is_manually_edited = True
@@ -306,51 +312,106 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         except ValidationError as e:
             raise invalid("parent", f"Can't record this placement of {item_id}: {'; '.join(e.messages)}") from e
 
-    def _reparent_target(self, instance: Genre) -> str | None:
+    def _reparent_target(self, instance: Genre, parent: Genre | None) -> str | None:
         """The parent item id of an admin reparent (None for a root), or a 400 when no edge can express it."""
-        parent_excluded = self.filter(pk=instance.parent_id).values_list("is_excluded", flat=True).first() or False
-        if instance.tree_name != CriteriaTreeName.GLOBAL:
-            # The new parent may be a regional overview or a regional genre, which grow can't tell apart.
-            message = "Regional genres can't be reparented here; edit the regional curation lists instead"
-        elif instance.is_excluded or parent_excluded:
+        parent_excluded = parent is not None and parent.is_excluded
+        if instance.is_excluded or parent_excluded:
             message = "An excluded genre can't be reparented or be a new parent; the pipeline prunes it"
-        elif instance.parent_id is None:
+        elif parent is None:
             return None
+        elif parent.tree_name != CriteriaTreeName.GLOBAL:
+            message = "A regional or excluded genre can't become a new parent"
+        elif not self._is_pipeline_item(parent):
+            message = "A genre unknown to curation can't become a new parent; it has no item id a rule can name"
         else:
-            parent = self.get(pk=instance.parent_id)
-            if parent.tree_name != CriteriaTreeName.GLOBAL:
-                message = "A regional or excluded genre can't become a new parent"
-            elif not self._is_pipeline_item(parent):
-                message = "A genre unknown to curation can't become a new parent; it has no item id a rule can name"
-            else:
-                return parent.wikidata_id
+            return parent.wikidata_id
         raise self._invalid("parent", message)
+
+    def _requested_parent(self, instance: Genre, parent: Any) -> Genre | None:
+        if parent is None:
+            return None
+        if parent.pk == instance.pk:
+            raise AppValidationException(
+                field_name="parent",
+                message="A criteria cannot be its own parent",
+                field_validation_error_code=FieldValidationErrorCode.SELF_REFERENCE,
+            )
+        genre = self.filter(pk=parent.pk).first()
+        if genre is None:
+            raise self._invalid("parent", "A parent must have the same type")
+        return genre
+
+    def _reparent(self, instance: Genre, parent: Any, *, side: str | None, actor: Any) -> None:
+        """Writes the new parent into the curation; the published graph follows at the next import."""
+        from grow.curation.placement import Placements
+
+        parent = self._requested_parent(instance, parent)
+        if instance.tree_name != CriteriaTreeName.GLOBAL:
+            published = self._published_parent_ids(instance)
+            if (parent is None and not published) or (parent is not None and parent.pk in published):
+                return
+            # The new parent may be a regional overview or a regional genre, which grow can't tell apart.
+            raise self._invalid(
+                "parent", "Regional genres can't be reparented here; edit the regional curation lists instead"
+            )
+        if actor is None:
+            raise ValueError("Reparenting a genre writes curation rules, which need an actor")
+        placements = Placements()
+        item_id = instance.wikidata_id
+        current = placements.get([item_id])[item_id] if item_id else None
+        if current is not None:
+            if parent is None and current.is_root:
+                return
+            if parent is not None and parent.wikidata_id and placements.resolve(parent.wikidata_id) in current.parents:
+                return
+        parent_item_id = self._reparent_target(instance, parent)
+        if parent_item_id is not None:
+            if item_id and placements.is_placed_under(parent_item_id, item_id):
+                raise AppValidationException(
+                    field_name="parent",
+                    message="Cannot reference a descendant of the object.",
+                    field_validation_error_code=FieldValidationErrorCode.ANCESTOR_REFERENCE,
+                )
+            if self._is_required_root(instance):
+                self._raise_required_roots_missing([instance.name])
+        if side == CriteriaSide.POP:
+            raise self._invalid("parent", "A pop-side genre can't be reparented; set its side to core first")
+        if current is None:
+            raise self._invalid(
+                "parent", "A genre unknown to curation can't be reparented; it has no item id a rule can name"
+            )
+        old_names = self._item_names(current.parents)
+        self._place_global(instance, parent_item_id, actor)
+        instance.is_unaccepted_root = False
+        instance.save(update_fields=["is_unaccepted_root"])
+        self._lock(instance)
+        HistoryEntry.objects.record(
+            instance,
+            action=HistoryAction.PARENT_CHANGED,
+            actor=actor,
+            old_value=old_names,
+            new_value=parent.name if parent else None,
+        )
+
+    @staticmethod
+    def _published_parent_ids(instance: Genre) -> set[UUID]:
+        from grow.genre_graph.models import GenreClassificationParent
+
+        return set(GenreClassificationParent.objects.filter(child_id=instance.pk).values_list("parent_id", flat=True))
+
+    def _item_names(self, item_ids: frozenset[str]) -> str | None:
+        """The names of the genres these items stand for; an item no import has created yet keeps its id."""
+        names = {}
+        rows = self.filter(Q(genre_graph_id__in=item_ids) | Q(wikidata_id__in=item_ids))
+        for graph_id, wikidata_id, name in rows.values_list("genre_graph_id", "wikidata_id", Fields.NAME_INTERNAL):
+            names[graph_id if graph_id in item_ids else wikidata_id] = name
+        return ", ".join(sorted(names.get(item_id, item_id) for item_id in item_ids)) or None
 
     def _on_created(self, instance: Genre, *, actor: Any = None) -> None:
         super()._on_created(instance, actor=actor)
         if actor is not None:
             self._lock(instance)
         HistoryEntry.objects.record(instance, action=HistoryAction.CREATED, actor=actor)
-
-    def _on_parent_changed(
-        self, instance: Genre, *, old_parent: Genre | None, old_root: Genre, root_changed: bool, actor: Any = None
-    ) -> None:
-        super()._on_parent_changed(
-            instance, old_parent=old_parent, old_root=old_root, root_changed=root_changed, actor=actor
-        )
-        if actor is not None:
-            if self._is_pipeline_item(instance):
-                self._place_global(instance, self._reparent_target(instance), actor)
-            instance.is_unaccepted_root = False
-            instance.save(update_fields=["is_unaccepted_root"])
-            self._lock(instance)
-        HistoryEntry.objects.record(
-            instance,
-            action=HistoryAction.PARENT_CHANGED,
-            actor=actor,
-            old_value=old_parent.name if old_parent else None,
-            new_value=instance.parent.name if instance.parent else None,
-        )
 
     def _on_renamed(self, instance: Genre, *, old_name: str, actor: Any = None) -> None:
         if actor is not None:
@@ -421,10 +482,14 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
     def _write_pop_side_rule(self, instance: Genre, actor: Any) -> None:
         """Unlike the wikidata lists, the pop-side list applies to the gold tree, so `LOCAL:` grouping nodes count."""
-        root_item_id = self.filter(pk=instance.root.pk).values_list("wikidata_id", flat=True).first()
+        from grow.genre_graph.parents import classification_links
+
+        root = classification_links([instance.pk]).roots.get(instance.pk)
+        root_item_id = root and self.filter(pk=root["uuid"]).values_list("wikidata_id", flat=True).first()
         if instance.tree_name != CriteriaTreeName.GLOBAL or instance.wikidata_id is None or root_item_id is None:
             return
         if instance.side == CriteriaSide.POP:
+            self._refuse_pending_move(instance.wikidata_id, root_item_id)
             row = {"root_item_id": root_item_id, "pop_child_item_id": instance.wikidata_id}
             upsert_admin_rule(POP_SIDE_LIST, row, actor)
             return
@@ -434,16 +499,37 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         for entry in entries:
             CurationEntry.objects.delete_instance(entry, actor=actor)
 
+    def _refuse_pending_move(self, item_id: str, root_item_id: str) -> None:
+        """A pop-side rule must match the tree the next import builds, not only the published one."""
+        from grow.curation.placement import Placements
+
+        placements = Placements()
+        placed = placements.get([item_id, root_item_id])
+        if placed[item_id].parents != {placements.resolve(root_item_id)} or placed[root_item_id].parents:
+            raise self._invalid(
+                "side", 'side="pop" needs the pending reparent of this genre or of its root to be published first'
+            )
+
     def assert_required_roots_present(self) -> None:
-        existing_root_names = set(self.filter(parent__isnull=True, is_excluded=False).values_list("_name", flat=True))
+        from grow.genre_graph.models import GenreClassificationRoot
+
+        existing_root_names = set(
+            self.filter(pk__in=GenreClassificationRoot.objects.values("genre_id"), is_excluded=False).values_list(
+                "_name", flat=True
+            )
+        )
         missing_root_names = sorted(REQUIRED_ROOT_GENRE_NAMES - existing_root_names)
         if missing_root_names:
-            names = ", ".join(f'"{name}"' for name in missing_root_names)
-            raise AppValidationException(
-                field_name="name",
-                message=f"A root genre named {names} is required.",
-                field_validation_error_code=FieldValidationErrorCode.DEPENDENCY_MISSING,
-            )
+            self._raise_required_roots_missing(missing_root_names)
+
+    @staticmethod
+    def _raise_required_roots_missing(missing_root_names: list[str]) -> None:
+        names = ", ".join(f'"{name}"' for name in missing_root_names)
+        raise AppValidationException(
+            field_name="name",
+            message=f"A root genre named {names} is required.",
+            field_validation_error_code=FieldValidationErrorCode.DEPENDENCY_MISSING,
+        )
 
     def set_essential_songs(self, genre: Genre, songs: list[Any]) -> None:
         """The one writer of a genre's ordered essential songs: positions are 1..n in `songs` order."""
@@ -642,6 +728,12 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             HistoryEntry.objects.record(genre, action=HistoryAction.ROOT_ACCEPTED, actor=actor)
 
     @transaction.atomic
+    def create(self, actor: Any = None, **kwargs) -> Genre:
+        if "parent" in kwargs:
+            raise TypeError("A genre's parent comes from the reference graph, not from the row")
+        return super().create(actor=actor, **kwargs)
+
+    @transaction.atomic
     def update_instance(self, instance: Genre, actor: Any = None, **kwargs) -> Genre:
         lock_catalogue_sources(using=self.db)
         self._lock_curation_writes(actor)
@@ -656,6 +748,10 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         if actor is not None and essential_songs_changed:
             self._write_essential_songs_rules(instance, kwargs["essential_songs"], actor)
         essential_songs = kwargs.pop("essential_songs", None)
+        # Placed before the rename, so the history lists the parent change first.
+        if "parent" in kwargs:
+            side = kwargs.get("side", instance.side)
+            self._reparent(instance, kwargs.pop("parent"), side=side, actor=actor)
         updated = super().update_instance(instance, actor=actor, **kwargs)
         if essential_songs is not None:
             self.set_essential_songs(updated, essential_songs)
@@ -729,13 +825,33 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             .filter(active | legacy, item_id__in=item_ids)
         )
 
+    def _hidden_genre_ids(self) -> QuerySet:
+        """The genres reaching no declared root that are, or sit under, an unaccepted root."""
+        from grow.genre_graph.parents import root_closures
+
+        unaccepted = self.filter(is_unaccepted_root=True).values("pk")
+        under = GenreClosure.objects.filter(scope=CLASSIFICATION_SCOPE, ancestor_id__in=unaccepted)
+        candidates = self.filter(Q(pk__in=unaccepted) | Q(pk__in=under.values("descendant_id")))
+        declared_root = root_closures().filter(descendant_id=OuterRef("pk"))
+        return (
+            candidates.alias(_reaches_declared_root=Exists(declared_root))
+            .filter(_reaches_declared_root=False)
+            .values("pk")
+        )
+
+    @staticmethod
+    def _classification_children_count(genre: Genre) -> int:
+        from grow.genre_graph.models import GenreClassificationParent
+
+        return GenreClassificationParent.objects.filter(parent_id=genre.pk).count()
+
     def region_lexicon(self, item_ids: set[str], merged_overviews: dict[str, str]) -> list[dict[str, Any]]:
         """The map's resolved genres for client-side search, excluding genres under an unaccepted root. A generated
         overview merged since the map was published also serves its target under its own id."""
         merged = {source: target for source, target in merged_overviews.items() if source in item_ids}
         rows = list(
             self.region_map_genres(item_ids | set(merged.values()))
-            .exclude(root__genre__is_unaccepted_root=True)
+            .exclude(pk__in=self._hidden_genre_ids())
             .values(
                 "uuid",
                 "item_id",
@@ -796,7 +912,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         return {
             "songs": self._attributed_songs_count(source),
             "essential_songs": source.essential_songs.count(),
-            "children": self.filter(parent=source).count(),
+            "children": self._classification_children_count(source),
             "moved_rows": [{"list_name": name, "count": count} for name, count in sorted(moved.items())],
             "blocking_rows": blocking,
         }
@@ -850,7 +966,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
             folded_query = fold_query(cursor, query)
             queryset = (
                 self.filter(folded_name__trigram_word_similar=folded_query)
-                .exclude(root__genre__is_unaccepted_root=True)
+                .exclude(pk__in=self._hidden_genre_ids())
                 .exclude(genre_graph_id__isnull=False, graph_node__is_active=False)
             )
             if tree_name is not None:
@@ -863,8 +979,6 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
                     "tree_name",
                     "is_umbrella",
                     name=F(Fields.NAME_INTERNAL),
-                    root_uuid=F("root__uuid"),
-                    root_name=F(f"root__{Fields.NAME_INTERNAL}"),
                     views_count=genre_views_count(),
                     rank=match_rank("folded_name", folded_query),
                     score=TrigramWordSimilarity(folded_query, "folded_name"),

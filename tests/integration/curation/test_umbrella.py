@@ -7,7 +7,7 @@ from grow.genre_graph.service import song_genre
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.song.SongCurationManager import SongCurationManager
 from tests.utils.AppTestCase import AppTestCase
-from tests.utils.song_graph import install_song_graph
+from tests.utils.song_graph import install_graph_from_parents, install_song_graph
 
 MB_ID = "11111111-1111-4111-8111-111111111111"
 
@@ -64,6 +64,7 @@ class TestCase(AppTestCase):
     def test_umbrella_entry_for_genre_with_child_then_created(self):
         techno = self._genre("Techno", "Q9")
         self._genre("Detroit techno", "Q10", parent=techno)
+        install_graph_from_parents()
 
         assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q9")) == "created"
 
@@ -85,12 +86,13 @@ class TestCase(AppTestCase):
         techno.refresh_from_db()
         assert techno.is_umbrella is True
 
-    def test_umbrella_entry_for_graph_genre_with_child_lacking_a_node_then_created(self):
+    def test_umbrella_entry_for_graph_genre_with_child_lacking_a_node_then_invalid_row(self):
         techno = self._genre("Techno", "Q9")
         install_song_graph({techno: []})
         self._genre("Detroit techno", "Q10", parent=techno)
 
-        assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q9")) == "created"
+        with self.assertRaises(InvalidRow):
+            CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q9"))
 
     def test_umbrella_entry_for_unknown_genre_then_created(self):
         assert CurationEntry.objects.upsert("umbrella_stylistic_genres", self._umbrella_row("Q404")) == "created"
