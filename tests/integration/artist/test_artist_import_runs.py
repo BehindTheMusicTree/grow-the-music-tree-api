@@ -30,8 +30,10 @@ from grow.model.artist_link.ArtistLink import ArtistLink
 from grow.model.artist_membership.ArtistMembership import ArtistMembership
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.import_run.ImportRun import ImportRun
+from grow.model.song_order.SongOrder import SongOrder
 from grow.model.song_search.SongSearch import SongSearch
 from grow.model.song_search.SongSearchState import SongSearchState
+from grow.song_order.rebuild import rebuild_song_order
 from grow.song_search.rebuild import rebuild_song_search
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.staging import ensure_staging_partitions
@@ -279,6 +281,8 @@ class TestImportRunMerge(AppTestCase):
         song.artists.add(Artist.objects.get(musicbrainz_artist_id=BAND))
         rebuild_artist_song()
         assert ArtistSong.objects.get().album_year == 1979
+        rebuild_song_order()
+        assert SongOrder.objects.get(song_id=song.pk).album_year == 1979
 
         changed = {**ARTIST["release_groups"][0], "first_release_year": 1980}
         steps = {
@@ -288,6 +292,7 @@ class TestImportRunMerge(AppTestCase):
 
         assert steps["upsert_artist_song_albums"] == 1
         assert ArtistSong.objects.get().album_year == 1980
+        assert SongOrder.objects.get(song_id=song.pk).album_year == 1980
         assert ArtistSong.objects.drift() == {"missing": 0, "orphaned": 0, "stale": 0}
 
     def test_rename_with_unbuilt_projection_skips_the_row_by_row_step_and_builds_in_bulk(self):
