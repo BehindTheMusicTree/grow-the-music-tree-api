@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- The artist import accepts and validates `places` (every MusicBrainz and Wikidata place of an artist, `the-music-tree-grow-contracts`). The places are not stored yet (#837); parts without the key still import.
 - The `identity_languages` geohistory curation list associates ISO 639-3 languages with identity periods without inferring any places. The export requires the new list, including when empty; older strict consumers must update together with Grow.
 
 - New `identity_periods` and `identity_places` geohistory curation lists: the cultural identity registry (periods of an identity with their adjective, and the places each is established in), exported by `GET /v1/curation/export/` and editable through `curation/<list>/entries/`. Every write checks the whole registry (ids, one kind per identity, no overlapping periods, known periods); creating or editing also checks that a place exists on the region map during the period and that an adopted overview is known; an adopted overview addition cannot be removed, renamed or turned into a genre, and a Wikidata remap that would invalidate the registry goes to review. The `LOCAL:identity-` and `LOCAL:intersection-` id prefixes are now reserved for generated nodes, like `LOCAL:region-`.

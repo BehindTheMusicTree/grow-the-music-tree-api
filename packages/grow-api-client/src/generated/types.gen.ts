@@ -2636,6 +2636,27 @@ export type ArtistImportRow = {
         license: string;
         license_url: string | null;
     };
+    places: Array<{
+        relationship: 'birth' | 'formation' | 'begin' | 'base';
+        source: 'musicbrainz';
+        name: string;
+        musicbrainz_area_id: ArtistImportRowMbid;
+        kind: string | null;
+        wikidata_id: string | null;
+        longitude: number | null;
+        latitude: number | null;
+        region_id: string | null;
+    } | {
+        relationship: 'birth' | 'formation' | 'work';
+        source: 'wikidata';
+        name: string | null;
+        musicbrainz_area_id: null;
+        kind: string | null;
+        wikidata_id: string;
+        longitude: number | null;
+        latitude: number | null;
+        region_id: string | null;
+    }>;
 };
 
 export type ArtistImportRowMbid = string;
@@ -3635,6 +3656,27 @@ export type ArtistUploadRow = {
         license: string;
         license_url?: string | null;
     };
+    places?: Array<{
+        relationship: 'birth' | 'formation' | 'begin' | 'base';
+        source: 'musicbrainz';
+        name: string;
+        musicbrainz_area_id: ArtistImportRowMbid;
+        kind: string | null;
+        wikidata_id: string | null;
+        longitude: number | null;
+        latitude: number | null;
+        region_id: string | null;
+    } | {
+        relationship: 'birth' | 'formation' | 'work';
+        source: 'wikidata';
+        name: string | null;
+        musicbrainz_area_id: null;
+        kind: string | null;
+        wikidata_id: string;
+        longitude: number | null;
+        latitude: number | null;
+        region_id: string | null;
+    }>;
 };
 
 /**
