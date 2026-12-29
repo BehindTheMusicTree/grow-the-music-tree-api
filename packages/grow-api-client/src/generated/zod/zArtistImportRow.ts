@@ -71,5 +71,35 @@ export const zArtistImportRow = z.object({
         author: z.string().min(1).nullable(),
         license: z.string().min(1),
         license_url: z.string().max(2048).regex(/^https?:\/\//).nullable()
-    }).nullable()
+    }).nullable(),
+    places: z.array(z.union([z.object({
+            relationship: z.enum([
+                'birth',
+                'formation',
+                'begin',
+                'base'
+            ]),
+            source: z.literal('musicbrainz'),
+            name: z.string().min(1),
+            musicbrainz_area_id: zArtistImportRowMbid,
+            kind: z.string().min(1).nullable(),
+            wikidata_id: z.string().regex(/^Q[1-9][0-9]*$/).nullable(),
+            longitude: z.number().gte(-180).lte(180).nullable(),
+            latitude: z.number().gte(-90).lte(90).nullable(),
+            region_id: z.string().min(1).max(64).nullable()
+        }), z.object({
+            relationship: z.enum([
+                'birth',
+                'formation',
+                'work'
+            ]),
+            source: z.literal('wikidata'),
+            name: z.string().min(1).nullable(),
+            musicbrainz_area_id: z.null(),
+            kind: z.string().min(1).nullable(),
+            wikidata_id: z.string().regex(/^Q[1-9][0-9]*$/),
+            longitude: z.number().gte(-180).lte(180).nullable(),
+            latitude: z.number().gte(-90).lte(90).nullable(),
+            region_id: z.string().min(1).max(64).nullable()
+        })]))
 });

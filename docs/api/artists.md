@@ -103,7 +103,7 @@ their MBID):
 
 1. `POST {base}import-runs/` → `{runId}`
 2. `PUT {base}import-runs/<runId>/parts/<n>/` per gzip NDJSON part, one artist per line:
-   `{musicbrainz_artist_id, name, type, country, begin_year, end_year, ended, origin: {name, kind (nullable), source, wikidata_id, longitude, latitude, region_id} | null (optional), members: [{musicbrainz_artist_id, begin_year, end_year, ended, roles}], links: [{kind, url}], release_groups: [{musicbrainz_release_group_id, title, primary_type, secondary_types, first_release_year}]}`
+   `{musicbrainz_artist_id, name, type, country, begin_year, end_year, ended, origin: {name, kind (nullable), source, wikidata_id, longitude, latitude, region_id} | null (optional), places: [{relationship, source, name, musicbrainz_area_id, kind, wikidata_id, longitude, latitude, region_id}] (optional, validated and not stored yet), members: [{musicbrainz_artist_id, begin_year, end_year, ended, roles}], links: [{kind, url}], release_groups: [{musicbrainz_release_group_id, title, primary_type, secondary_types, first_release_year}]}`
 3. `POST {base}import-runs/<runId>/commit/` → `{taskId}`
 4. `GET {base}import/<taskId>/status/`: polling also re-enqueues a merge lost to a worker restart (it stays `pending` until the re-run finishes)
 

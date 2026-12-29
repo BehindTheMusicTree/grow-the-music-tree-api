@@ -63,6 +63,30 @@ SAMPLE = {
         "latitude": 48.85,
         "region_id": "FR",
     },
+    "places": [
+        {
+            "relationship": "birth",
+            "source": "musicbrainz",
+            "name": "Paris",
+            "musicbrainz_area_id": OTHER_MBID,
+            "kind": "city",
+            "wikidata_id": "Q90",
+            "longitude": 2.35,
+            "latitude": 48.85,
+            "region_id": "FR",
+        },
+        {
+            "relationship": "work",
+            "source": "wikidata",
+            "name": None,
+            "musicbrainz_area_id": None,
+            "kind": None,
+            "wikidata_id": "Q84",
+            "longitude": None,
+            "latitude": None,
+            "region_id": None,
+        },
+    ],
 }
 
 
@@ -127,12 +151,33 @@ VIOLATIONS = {
     "origin longitude out of range": _mutated(("origin", "longitude"), 181),
     "origin latitude out of range": _mutated(("origin", "latitude"), -91),
     "origin region id too long": _mutated(("origin", "region_id"), "x" * 65),
+    "place unknown source": _mutated(("places", 0, "source"), "discogs"),
+    "musicbrainz place with a wikidata relationship": _mutated(("places", 0, "relationship"), "work"),
+    "wikidata place with a musicbrainz relationship": _mutated(("places", 1, "relationship"), "base"),
+    "musicbrainz place without area": _mutated(("places", 0, "musicbrainz_area_id"), None),
+    "wikidata place with an area": _mutated(("places", 1, "musicbrainz_area_id"), OTHER_MBID),
+    "wikidata place without item": _mutated(("places", 1, "wikidata_id"), None),
+    "musicbrainz place without name": _mutated(("places", 0, "name"), None),
+    "place bad qid": _mutated(("places", 1, "wikidata_id"), "Q0"),
+    "place longitude out of range": _mutated(("places", 0, "longitude"), 181),
+    "place latitude out of range": _mutated(("places", 0, "latitude"), -91),
+    "place region id too long": _mutated(("places", 0, "region_id"), "x" * 65),
+    "places not a list": _mutated(("places",), None),
 }
 
 
 def test_sample_is_accepted_by_schema_and_import():
     assert _valid_for_schema(SAMPLE)
     assert _accepted_by_row(SAMPLE)
+
+
+def test_a_place_with_a_longitude_and_no_latitude_is_rejected_by_the_import():
+    # The schema cannot express that the two coordinates go together.
+    assert not _accepted_by_row(_mutated(("places", 0, "latitude"), None))
+
+
+def test_a_line_without_places_is_accepted_by_the_import():
+    assert _accepted_by_row({key: value for key, value in SAMPLE.items() if key != "places"})
 
 
 def test_sample_covers_every_schema_property():

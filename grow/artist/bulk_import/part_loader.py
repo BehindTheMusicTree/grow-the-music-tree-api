@@ -14,6 +14,11 @@ from grow.model.artist_link.ArtistLink import ArtistLink
 
 TYPES = set(Artist.Type.values)
 ORIGIN_SOURCES = set(Artist.OriginSource.values)
+# Places are not stored yet (only validated), so their values have no model enum to mirror.
+PLACE_RELATIONSHIPS = {
+    "musicbrainz": {"birth", "formation", "begin", "base"},
+    "wikidata": {"birth", "formation", "work"},
+}
 WIKIDATA_ID = re.compile(r"Q[1-9][0-9]*")
 COUNTRY = re.compile(r"[A-Z]{2}")
 LINK_KINDS = set(ArtistLink.Kind.values)
@@ -52,29 +57,50 @@ def _is_number_in(value: Any, low: float, high: float) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool) and low <= value <= high
 
 
-def _validate_origin(line_number: int, origin: Any) -> None:
-    _require(isinstance(origin, dict), line_number, "origin must be an object")
-    _require(_is_text(origin.get("name")), line_number, "origin name must be a non-empty string")
-    kind = origin.get("kind")
-    _require(kind is None or _is_text(kind), line_number, "origin kind must be null or a non-empty string")
-    _require(origin.get("source") in ORIGIN_SOURCES, line_number, "unknown origin source")
-    wikidata_id = origin.get("wikidata_id")
-    _require(
-        wikidata_id is None or (isinstance(wikidata_id, str) and WIKIDATA_ID.fullmatch(wikidata_id) is not None),
-        line_number,
-        "origin wikidata_id must be a QID",
-    )
-    longitude, latitude = origin.get("longitude"), origin.get("latitude")
+def _is_qid(value: Any) -> bool:
+    return isinstance(value, str) and WIKIDATA_ID.fullmatch(value) is not None
+
+
+def _validate_location(line_number: int, location: dict, label: str) -> None:
+    """The checks `origin` and every entry of `places` share."""
+    kind = location.get("kind")
+    _require(kind is None or _is_text(kind), line_number, f"{label} kind must be null or a non-empty string")
+    wikidata_id = location.get("wikidata_id")
+    _require(wikidata_id is None or _is_qid(wikidata_id), line_number, f"{label} wikidata_id must be a QID")
+    longitude, latitude = location.get("longitude"), location.get("latitude")
     _require(
         (longitude is None) == (latitude is None)
         and (longitude is None or (_is_number_in(longitude, -180, 180) and _is_number_in(latitude, -90, 90))),
         line_number,
-        "origin longitude and latitude must be set together and in range",
+        f"{label} longitude and latitude must be set together and in range",
     )
-    region_id = origin.get("region_id")
+    region_id = location.get("region_id")
     _require(
-        region_id is None or _is_text(region_id, 64), line_number, "origin region_id must be a string of at most 64"
+        region_id is None or _is_text(region_id, 64), line_number, f"{label} region_id must be a string of at most 64"
     )
+
+
+def _validate_origin(line_number: int, origin: Any) -> None:
+    _require(isinstance(origin, dict), line_number, "origin must be an object")
+    _require(_is_text(origin.get("name")), line_number, "origin name must be a non-empty string")
+    _require(origin.get("source") in ORIGIN_SOURCES, line_number, "unknown origin source")
+    _validate_location(line_number, origin, "origin")
+
+
+def _validate_place(line_number: int, place: Any) -> None:
+    _require(isinstance(place, dict), line_number, "place must be an object")
+    source = place.get("source")
+    _require(source in PLACE_RELATIONSHIPS, line_number, "unknown place source")
+    _require(place.get("relationship") in PLACE_RELATIONSHIPS[source], line_number, "unknown place relationship")
+    name, area_id = place.get("name"), place.get("musicbrainz_area_id")
+    if source == "musicbrainz":
+        _require(_is_text(name), line_number, "place name must be a non-empty string")
+        _require(_is_mbid(area_id), line_number, "place musicbrainz_area_id must be a UUID")
+    else:
+        _require(name is None or _is_text(name), line_number, "place name must be null or a non-empty string")
+        _require(area_id is None, line_number, "a wikidata place has no musicbrainz_area_id")
+        _require(_is_qid(place.get("wikidata_id")), line_number, "place wikidata_id must be a QID")
+    _validate_location(line_number, place, "place")
 
 
 def _row(line_number: int, line: bytes) -> tuple:
@@ -119,6 +145,11 @@ def _row(line_number: int, line: bytes) -> tuple:
     origin = artist.get("origin")
     if origin is not None:
         _validate_origin(line_number, origin)
+    # Parts exported before places existed have no `places` key.
+    places = artist.get("places", [])
+    _require(isinstance(places, list), line_number, "places must be a list")
+    for place in places:
+        _validate_place(line_number, place)
     for key in ("members", "links", "release_groups"):
         _require(
             isinstance(artist.get(key), list) and all(isinstance(item, dict) for item in artist[key]),

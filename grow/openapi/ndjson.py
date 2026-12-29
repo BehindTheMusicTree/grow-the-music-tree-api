@@ -79,6 +79,8 @@ def artist_upload_row(producer_row: dict[str, Any]) -> dict[str, Any]:
     properties["origin"]["required"] = ["name", "source"]
     properties["origin"].pop("additionalProperties")
     properties["origin"]["properties"]["musicbrainz_area_id"] = {}
+    for place in properties["places"]["items"]["oneOf"]:
+        place.pop("additionalProperties")
     image = properties["image"]["oneOf"][1]
     image["required"] = ["url", "page_url", "license"]
     image.pop("additionalProperties")
