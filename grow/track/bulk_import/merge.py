@@ -35,8 +35,10 @@ from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.song.Song import Song
+from grow.model.song_order.SongOrder import SongOrder
 from grow.model.song_search.SongSearch import SongSearch
 from grow.search.cache import invalidate_search_cache
+from grow.song_order import projection as song_order_projection
 from grow.song_search import projection
 from grow.song_search.rebuild import queue_song_search_build
 from grow.track.bulk_import.assignment_publication import assignment_write_transaction, publish_assignments
@@ -287,6 +289,7 @@ STEPS = [
         artist_song_projection.delete_removed_links("SELECT track_id FROM changed_song WHERE artist_changed"),
     ),
     ("upsert_artist_song", artist_song_projection.upsert("SELECT track_id FROM changed_song")),
+    ("upsert_song_order", song_order_projection.upsert("SELECT track_id FROM changed_song")),
 ]
 
 MATERIALIZE_SONG_GENRES = f"""UPDATE grow_song y SET genre_id = sg.uuid
@@ -319,6 +322,7 @@ AFTER_STALE_STEPS = [
     ),
     ("delete_song_search", projection.delete("SELECT track_id FROM stale")),
     ("delete_artist_song", artist_song_projection.delete_songs("SELECT track_id FROM stale")),
+    ("delete_song_order", song_order_projection.delete("SELECT track_id FROM stale")),
     (
         "delete_stale_attribution_evidence",
         """DELETE FROM the_music_tree_genre_kit_genregraphattributionevidence
@@ -373,6 +377,7 @@ WRITTEN_MODELS = (
     HistoryEntry,
     SongSearch,
     ArtistSong,
+    SongOrder,
     GenreGraphEvidence,
     GenreGraphAttributionEvidence,
     GenreGraphAttribution,
@@ -450,6 +455,7 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         with report_step("lock_search_projection"):
             live = projection.lock_if_live(cursor)
             artist_song_live = artist_song_projection.lock_if_live(cursor)
+            song_order_live = song_order_projection.lock_if_live(cursor)
         timings = run_steps(cursor, [("song_import", SONG_IMPORT)], params)
         with report_step("validate_staging"):
             cursor.execute("SELECT EXISTS (SELECT 1 FROM song_import)")
@@ -466,6 +472,8 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
                 for step in steps
                 if step[0] not in {"delete_artist_song_links", "upsert_artist_song", "delete_artist_song"}
             ]
+        if not song_order_live:
+            steps = [step for step in steps if step[0] not in {"upsert_song_order", "delete_song_order"}]
         cut = [label for label, _ in steps].index(PUBLISH_AFTER) + 1
         started = perf_counter()
         with report_step("capture_selection_counts"):

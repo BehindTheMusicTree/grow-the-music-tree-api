@@ -9,6 +9,7 @@ from grow.bulk_import.analyze import analyze_steps, tables
 from grow.genre_selection_counts import sql_v1 as selection_sql
 from grow.model.criteria.children.tag.Tag import Tag
 from grow.model.criteria.Criteria import Criteria
+from grow.song_order import projection as song_order_projection
 from grow.song_search import projection
 from grow.track.bulk_import import merge as song_merge
 
@@ -26,6 +27,7 @@ def test_merge_analyzes_every_table_it_writes(module):
     # projection interpolates its table names, which the regex can't see.
     written.add(projection.TABLE)
     written.add(artist_song_projection.TABLE)
+    written.add(song_order_projection.TABLE)
     if module is song_merge:
         written.update((selection_sql.BASE, selection_sql.ADJUSTMENT, selection_sql.STATE))
     assert written <= analyzed, f"add the models of {sorted(written - analyzed)} to WRITTEN_MODELS"

@@ -33,8 +33,10 @@ from grow.model.history.HistoryAction import HistoryAction
 from grow.model.history.HistoryEntry import HistoryEntry
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.song.Song import Song
+from grow.model.song_order.SongOrder import SongOrder
 from grow.model.song_search.SongSearch import SongSearch
 from grow.model.song_search.SongSearchState import SongSearchState
+from grow.song_order.rebuild import rebuild_song_order
 from grow.song_search.rebuild import rebuild_song_search
 from grow.track.bulk_import.merge import _merge
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
@@ -789,12 +791,14 @@ class TestImportRunMerge(AppTestCase):
     def test_delta_run_upserts_without_deleting_unlisted_tracks(self):
         rock = self.model_fixture_factory.create_genre("Rock")
         self.model_fixture_factory.create_song(title="Unlisted", genre=rock, youtube_video_id="stalevideo1")
+        rebuild_song_order()
 
         self._sync([SONG], mode="delta")
         result = self._sync([{**SONG, "title": "Renamed"}], mode="delta")
 
         assert result == {"imported": 1, "skipped": 0, "stepTimings": ANY}
         assert sorted(Song.objects.values_list("title", flat=True)) == ["Renamed", "Unlisted"]
+        assert sorted(SongOrder.objects.values_list("title", flat=True)) == ["Renamed", "Unlisted"]
 
     def test_delta_run_deletes_only_listed_unlocked_tracks(self):
         rock = self.model_fixture_factory.create_genre("Rock")
@@ -809,9 +813,11 @@ class TestImportRunMerge(AppTestCase):
         Song.objects.filter(musicbrainz_recording_id=OTHER_MBID).update(is_manually_edited=True)
         self.model_fixture_factory.create_song(title="Unlisted", genre=rock, youtube_video_id="stalevideo1")
 
+        rebuild_song_order()
         self._sync([], mode="delta", deleted=(MBID, OTHER_MBID))
 
         assert sorted(Song.objects.values_list("title", flat=True)) == ["Other", "Third", "Unlisted"]
+        assert sorted(SongOrder.objects.values_list("title", flat=True)) == ["Other", "Third", "Unlisted"]
 
     def test_delta_run_with_nothing_to_do_succeeds(self):
         self.model_fixture_factory.create_song(title="Kept", genre=None)

@@ -42,6 +42,8 @@ from grow.model.region_map.RegionMapPlace import RegionMapPlace
 from grow.model.region_map.RegionMapSnapshot import RegionMapSnapshot
 from grow.model.song.Song import Song
 from grow.model.song.SongGenreUndo import SongGenreUndo
+from grow.model.song_order.SongOrder import SongOrder
+from grow.model.song_order.SongOrderState import SongOrderState
 from grow.model.song_search.SongSearch import SongSearch
 from grow.model.song_search.SongSearchState import SongSearchState
 from grow.model.user.UserProfile import UserProfile
@@ -115,6 +117,8 @@ __all__ = [
     "SongAssignmentStaging",
     "SongGenreUndo",
     "SongImportStaging",
+    "SongOrder",
+    "SongOrderState",
     "SongSearch",
     "SongSearchState",
     "SourceDifference",
