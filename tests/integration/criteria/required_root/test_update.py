@@ -31,7 +31,10 @@ class TestCase(GenreTestCase):
 
     def test_update_unrelated_field_on_mainstream_pop_root_then_200_ok(self):
         root = self.model_fixture_factory.create_genre("Mainstream Pop")
-        track = self.model_fixture_factory.create_song("Strobe", genre=root)
+        track = self.model_fixture_factory.create_song(
+            "Strobe", genre=root, musicbrainz_recording_id="11111111-1111-4111-8111-111111111111"
+        )
+        install_graph_from_parents()
 
         response = self._put_genre(root.uuid, data={"essentialSongs": [str(track.uuid)]})
 

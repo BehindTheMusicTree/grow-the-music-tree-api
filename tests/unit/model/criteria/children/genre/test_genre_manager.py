@@ -26,6 +26,7 @@ class TestCase(AppTestCase):
     def test_assert_required_roots_present_requires_root_placement(self):
         root = self.model_fixture_factory.create_genre("Electronic")
         self.model_fixture_factory.create_genre("Mainstream Pop", parent=root)
+        install_graph_from_parents()
 
         with pytest.raises(AppValidationException):
             Genre.objects.assert_required_roots_present()
@@ -69,6 +70,7 @@ class TestCase(AppTestCase):
 
     def test_update_instance_on_required_root_unrelated_field_succeeds(self):
         root = self.model_fixture_factory.create_genre("Mainstream Pop")
+        install_graph_from_parents()
 
         updated = Genre.objects.update_instance(root, summary="A short blurb.")
 
