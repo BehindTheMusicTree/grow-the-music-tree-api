@@ -31,6 +31,8 @@
   "genre_disambiguation": [],
   "genre_disambiguation_context": [],
   "song_genre": [],
+  "song_origins": [],
+  "combined_genre_targets": [],
   "recording_youtube_video": [],
   "essential_songs": [],
   "summary_overrides": [],

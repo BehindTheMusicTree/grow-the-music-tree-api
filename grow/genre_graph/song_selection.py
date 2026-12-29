@@ -175,8 +175,8 @@ def exact_song_counts(songs, country) -> dict[int | None, tuple[int, int]]:
 
 
 # The closure join runs in the database (#845): the Python loop over every access row cost ~0.3 s per global read.
-# A genre's scope follows its own node state (global: restricted, otherwise extended), and the access row includes
-# the node itself, so every genre also counts its own exact bucket.
+# Every genre rolls up its extended scope, the default of its song list, and the access row includes the node itself,
+# so every genre also counts its own exact bucket.
 ROLLUP_QUERY = f"""
 WITH exact AS (
     SELECT node_id, catalogue, playable
@@ -189,8 +189,7 @@ WITH exact AS (
     FROM exact
     JOIN {GenreGraphAccess._meta.db_table} access
         ON access.dataset_id = %(dataset)s AND access.descendant_id = exact.node_id
-    JOIN {GenreGraphNode._meta.db_table} ancestor ON ancestor.id = access.ancestor_id
-    WHERE access.scope = CASE WHEN ancestor.state = 'global' THEN %(restricted)s ELSE %(extended)s END
+    WHERE access.scope = %(extended)s
     GROUP BY access.ancestor_id
 )
 SELECT genre.{Genre._meta.pk.column}, coalesce(totals.catalogue, 0), coalesce(totals.playable, 0)
@@ -214,7 +213,6 @@ def grouped_rollup(exact_counts):
                 "catalogue": [catalogue for _, catalogue, _ in buckets],
                 "playable": [playable for _, _, playable in buckets],
                 "dataset": DATASET_KEY,
-                "restricted": GraphScope.RESTRICTED.value,
                 "extended": GraphScope.EXTENDED.value,
             },
         )

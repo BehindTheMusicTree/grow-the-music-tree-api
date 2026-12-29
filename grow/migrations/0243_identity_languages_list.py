@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('grow', '0243_clear_genre_display_projection'),
+        ('grow', '0242_identity_registry_lists'),
     ]
 
     operations = [

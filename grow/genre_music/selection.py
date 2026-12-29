@@ -16,11 +16,7 @@ def parse_subgenres(value, coverage, tree_name):
             raise ValidationError({"subgenres": "Subgenre scope requires inclusive coverage."})
         return None
     try:
-        scope = (
-            SubgenreScope(value)
-            if value is not None
-            else (SubgenreScope.GLOBAL if tree_name == "global" else SubgenreScope.ALL)
-        )
+        scope = SubgenreScope(value) if value is not None else SubgenreScope.ALL
     except ValueError:
         raise ValidationError({"subgenres": "Invalid subgenre scope."}) from None
     if tree_name == "regional" and scope != SubgenreScope.ALL:

@@ -356,8 +356,9 @@ def _size(node, scope, include_descendants):
         ({"coverage": "genre_and_subgenres", "subgenres": "all"}, set(ASSIGNMENTS)),
         ({"coverage": "genre_only"}, set()),
         ({"coverage": "genre_and_subgenres", "subgenres": "regional"}, {"french dub", "french reggae"}),
-        # No scope: sized for the tree the genre is in (a CASE on its node's state).
-        ({"coverage": "genre_and_subgenres"}, {"dub"}),
+        ({"coverage": "genre_and_subgenres"}, set(ASSIGNMENTS)),
+        # Sized for the tree the genre is in (a CASE on its node's state): regional genres refuse this scope.
+        ({"coverage": "genre_and_subgenres", "subgenres": "global"}, {"dub"}),
     ],
 )
 def test_small_selection_pages_through_an_id_array(songs, params, expected):
@@ -400,7 +401,7 @@ def test_selection_path_follows_the_catalogue_size(songs, size, expects_array, p
     assert sized.values_list("size", flat=True).get() == size
     params = {"coverage": "genre_and_subgenres", **({"playable": playable} if playable else {})}
     titles, statements = _song_list(reggae, **params)
-    assert titles == {"dub"}
+    assert titles == set(ASSIGNMENTS)
     sql = _page_sql(statements)
     # The array marker alone decides the path: the array SQL also holds other IN (SELECT ...) subqueries.
     assert ("= ANY(ARRAY(SELECT" in sql) is expects_array

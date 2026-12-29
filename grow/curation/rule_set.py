@@ -13,6 +13,7 @@ from the_music_tree_genre_graph import scene_split_error
 from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
 from the_music_tree_grow_contracts.curation_lists import (
     ADDITION_LISTS,
+    COMBINED_ID_PREFIX,
     CURATION_LISTS,
     DECISION_ID_COLUMN,
     EXCLUSIVE_LISTS,
@@ -29,7 +30,13 @@ from the_music_tree_grow_contracts.curation_lists import (
 from grow.curation.edges import Action, Relation
 from grow.curation.identity import Resolution, chain_operations, resolve_pairs
 from grow.curation.identity_registry import find_identity_registry_violation
-from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX, ROOTS, is_declared_local_item, placed_items
+from grow.curation.local_genres import (
+    GENERATED_OVERVIEW_PREFIX,
+    PIPELINE_ID_PREFIXES,
+    ROOTS,
+    is_declared_local_item,
+    placed_items,
+)
 from grow.curation.rows import (
     KEY_SEPARATOR,
     POP_SIDE_LIST,
@@ -61,6 +68,7 @@ TREE_REFERENCE_LISTS = frozenset(
         "genre_disambiguation",
         "genre_disambiguation_context",
         "song_genre",
+        "combined_genre_targets",
         "umbrella_stylistic_genres",
         "essential_songs",
         "summary_overrides",
@@ -76,7 +84,7 @@ TREE_REFERENCE_LISTS = frozenset(
 """Lists a pruned genre breaks: the pipelines Silver or Gold stage fails the run on it, or the rule contradicts the
 pruning (a merge rewrites the pruning lists too, an addition reintroduces the genre)."""
 
-_REFERENCE_VALUE_COLUMNS = ("genre_item_id", "replacement_item_id")
+_REFERENCE_VALUE_COLUMNS = ("genre_item_id", "replacement_item_id", "target_item_id")
 """Value columns of `TREE_REFERENCE_LISTS` naming a genre, on top of the items in their keys."""
 _REFERENCE_FIELDS = ("list_name", "key", *(f"values__{column}" for column in _REFERENCE_VALUE_COLUMNS))
 
@@ -117,6 +125,7 @@ def known_kinds(entries: models.QuerySet, items: Iterable[str]) -> dict[str, str
         elif list_name == "regional_anchorings":
             kinds[values["overview_item_id"]] = "overview"
     kinds.update(dict.fromkeys((i for i in items if i.startswith(GENERATED_ID_PREFIXES)), "overview"))
+    kinds.update(dict.fromkeys((i for i in items if i.startswith(COMBINED_ID_PREFIX)), "genre"))
     return kinds
 
 
@@ -525,13 +534,13 @@ def _find_undeclared_graph_locals(rows: list[GraphRow], kinds: dict[str, str], a
         )
         for item in sorted(used - kinds.keys())
     ]
-    # A merged generated overview is Gold's own node, which no list declares.
+    # A merged generated node is Gold's own, which no list declares.
     merged_generated = {
         source
         for n, k, v in rows
         if n == MERGE_LIST
         for source in [k.split(KEY_SEPARATOR)[0]]
-        if source.startswith(GENERATED_ID_PREFIXES)
+        if source.startswith(PIPELINE_ID_PREFIXES)
     }
     # A merge or a root names global nodes, which genre_additions declares like any other local item.
     for list_name, usage in ((MERGE_LIST, "a genre merge"), ("global_roots", "the global roots")):

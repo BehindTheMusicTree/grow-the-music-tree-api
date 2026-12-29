@@ -7,7 +7,7 @@ class Migration(migrations.Migration):
     `type_id = 0` is `CriteriaTypePks.GENRE`; tags keep their tree.
     """
 
-    dependencies = [("grow", "0242_identity_registry_lists")]
+    dependencies = [("grow", "0244_song_origins_combined_genre_targets_lists")]
 
     operations = [
         migrations.RunSQL(

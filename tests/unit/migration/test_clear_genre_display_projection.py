@@ -1,4 +1,4 @@
-"""`0243_clear_genre_display_projection`."""
+"""`0245_clear_genre_display_projection`."""
 
 import pytest
 from django.db import connection
@@ -22,20 +22,20 @@ def _row_versions() -> list[tuple]:
 
 
 def test_genres_cleared_tags_kept_and_second_run_writes_nothing():
-    _migrate("0242_identity_registry_lists")
+    _migrate("0244_song_origins_combined_genre_targets_lists")
     factory = ModelFixtureFactory(default_user=None)
     top, child = factory.create_genre("Top"), factory.create_genre("Child")
     tag_parent = factory.create_tag("Mood")
     tag = factory.create_tag("Calm", parent=tag_parent)
     Genre.objects.filter(pk=child.pk).update(parent=top, root=top)
 
-    _migrate("0243_clear_genre_display_projection")
+    _migrate("0245_clear_genre_display_projection")
 
     assert list(Genre.objects.filter(pk=child.pk).values_list("parent_id", "root_id")) == [(None, child.pk)]
     assert list(Tag.objects.filter(pk=tag.pk).values_list("parent_id", "root_id")) == [(tag_parent.pk, tag_parent.pk)]
     versions = _row_versions()
 
-    _migrate("0242_identity_registry_lists")
-    _migrate("0243_clear_genre_display_projection")
+    _migrate("0244_song_origins_combined_genre_targets_lists")
+    _migrate("0245_clear_genre_display_projection")
 
     assert _row_versions() == versions

@@ -131,8 +131,7 @@ class GenreDetailedSerializer(GraphClassificationMixin, CriteriaDetailedSerializ
 
     @extend_schema_field(serializers.IntegerField())
     def get_tracks_count(self, instance):
-        scopes = self.summary["catalogue"]["genre_and_subgenres_tracks_count"]
-        return scopes.get("global", scopes["all"])
+        return self.summary["catalogue"]["genre_and_subgenres_tracks_count"]["all"]
 
     class Meta(CriteriaDetailedSerializer.Meta):
         fields = [
