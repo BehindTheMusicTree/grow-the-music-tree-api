@@ -86,6 +86,9 @@ def seed_places(
                 transaction.set_rollback(True)
             else:
                 edition = service.publish(changeset, actor=None).region
+        elif not dry_run:
+            # The projection can lag the current edition: just migrated, or after a rollback and roll-forward.
+            places.project_redirects(current)
     return SeedReport(**counts, edition=edition, notices=tuple(sorted(notices)))
 
 

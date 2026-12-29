@@ -115,7 +115,7 @@ def test_an_already_retired_cited_place_does_not_block_another_batch(importer):
     assert publish_import(batch({"Q104285": stored(relabelled)})) == service.PublishedEditions(2, None)
 
 
-@pytest.mark.parametrize("rules_version,expected", [("places-1", {"Q142"}), ("places-2", set(FIXTURE))])
+@pytest.mark.parametrize("rules_version,expected", [("places-2", {"Q142"}), ("places-3", set(FIXTURE))])
 def test_only_changed_places_are_shape_checked_under_the_same_rules(importer, monkeypatch, rules_version, expected):
     publish_import(batch(fixture_batch()))
     monkeypatch.setattr(domains, "RULES_VERSIONS", {domains.EditionKind.REGION: rules_version})

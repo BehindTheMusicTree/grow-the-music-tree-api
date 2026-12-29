@@ -75,6 +75,16 @@ def test_only_the_differences_are_published_and_a_missing_place_returns(importer
     assert "replacedBy" not in current_places()[UNCITED]
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_seed_without_differences_rebuilds_the_redirects(importer, dry_run):
+    seed_places(document(), dry_run=False)
+    seed_places(document(rename_and_drop), dry_run=False, retire_missing="Withdrawn from the source")
+    PlaceRedirect.objects.all().delete()
+
+    assert seed_places(document(rename_and_drop), dry_run=dry_run).edition is None
+    assert list(PlaceRedirect.objects.values_list("old_id", flat=True)) == ([] if dry_run else [UNCITED])
+
+
 def test_an_invalid_document_is_refused(importer):
     with pytest.raises(SeedRefused):
         seed_places(document(lambda d: d["places"]["Q142"].update(label=" ")), dry_run=False)
