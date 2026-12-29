@@ -2,8 +2,11 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import cache
 from itertools import pairwise
 from typing import Literal, NotRequired, TypedDict
+
+import pycountry
 
 ADDITION_LABEL_COLUMN = "label"
 GLOBAL_ROOTS_LIST = "global_roots"
@@ -62,6 +65,8 @@ QID_ENTITY_LISTS = frozenset({"entity_additions"})
 """Entity lists whose `entity_id` is always a QID: a Glottocode already comes from Glottolog."""
 IDENTITY_PERIODS_LIST = "identity_periods"
 IDENTITY_PLACES_LIST = "identity_places"
+IDENTITY_LANGUAGES_LIST = "identity_languages"
+LANGUAGE_CODE_PATTERN = r"[a-z]{3}"
 IDENTITY_KINDS = ("linguistic", "ethnocultural", "religious")
 _IDENTITY_TOKEN = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
 IDENTITY_PERIOD_ID_PATTERN = rf"identity:{_IDENTITY_TOKEN}@{_IDENTITY_TOKEN}"
@@ -180,6 +185,28 @@ def validate_identity_registry(periods: Iterable[Mapping[str, str | None]], plac
     unknown = sorted({period_id for period_id, _ in places} - set(public_ids.values()))
     if unknown:
         raise ValueError(f"Identity places name unknown periods: {', '.join(unknown)}")
+
+
+@cache
+def language_codes() -> frozenset[str]:
+    """ISO 639-3 codes for individual languages and macrolanguages, not special values."""
+    return frozenset(language.alpha_3 for language in pycountry.languages if language.scope != "S")
+
+
+def validate_identity_languages(period_ids: Iterable[str], pairs: Iterable[tuple[str, str]]) -> None:
+    """Validate the period references and ISO 639-3 codes of (period_id, language_code) pairs."""
+    known_periods, known_codes = set(period_ids), language_codes()
+    unknown_periods: set[str] = set()
+    unknown_codes: set[str] = set()
+    for period_id, code in pairs:
+        if period_id not in known_periods:
+            unknown_periods.add(period_id)
+        if code not in known_codes:
+            unknown_codes.add(code)
+    if unknown_periods:
+        raise ValueError(f"Identity languages name unknown periods: {', '.join(sorted(unknown_periods))}")
+    if unknown_codes:
+        raise ValueError(f"Identity languages name unknown ISO 639-3 codes: {', '.join(sorted(unknown_codes))}")
 
 
 def is_optional_column(column: str, list_name: str) -> bool:
@@ -585,6 +612,12 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("period_id", "place_id"),
         ("period_id", "place_id", "reason"),
         "Places a cultural identity period is established in, one row per place.",
+    ),
+    IDENTITY_LANGUAGES_LIST: CurationList(
+        "geohistory",
+        ("period_id", "language_code"),
+        ("period_id", "language_code", "reason"),
+        "Reviewed ISO 639-3 languages associated with a cultural identity period. No inheritance or place inference.",
     ),
     "tradition_link_overrides": CurationList(
         "geohistory",

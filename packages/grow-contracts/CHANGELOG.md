@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Breaking for a strict consumer: `curation_export` requires `identity_languages` (`period_id, language_code, reason`). `validate_identity_languages` checks period references and ISO 639-3 codes against the pinned `pycountry` inventory, excluding special values.
+
 - Breaking for a strict consumer: `curation_export` carries the new required lists `identity_periods` (`period_id, label, adjective, kind, definition, start_year, end_year, overview_item_id, source, reason`) and `identity_places` (`period_id, place_id, reason`). Adds `validate_identity_registry` and `GENERATED_ID_PREFIXES`.
 - `region_map_graph` (version 2) accepts optional `historicalTileset` and `historicalAttribution` (given together) and optional `outlinePeriods` on regions, the `[start, end)` years with a historical outline; `region_map_graph_errors` checks them. A strict consumer that rejects unknown fields must be updated before a graph carries them.
 - `place_problems` takes `shape_checked`, the IDs of places whose shape the caller already validated and that it does not check again. The links, cycles and outlines of those places are still checked.
