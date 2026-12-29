@@ -13,8 +13,9 @@ def lock_catalogue_sources(*, using: str = "default") -> None:
     A reference publication (`grow.reference.service.publish`) extends it: its changeset row (`FOR UPDATE`, taken only
     by `grow/reference/`), then this gate if a touched domain needs it, then the `ReferenceState` row, then the locks
     its projections take, in the order above. Never take this gate while holding `ReferenceState`: a region publication
-    goes without it, so that it does not wait for a titles merge. Any change of `ReferenceOwnership` must lock
-    `ReferenceState`.
+    goes without it, so that it does not wait for a titles merge. The place redirect projection takes the curation
+    write lock only when its rows change, and curation writers must not take `ReferenceState` in reverse order.
+    Any change of `ReferenceOwnership` must lock `ReferenceState`.
 
     The seed (`grow.reference.seed`) takes `ReferenceState` before its own new changeset, which is safe only while its
     `places` domain does not need this gate.

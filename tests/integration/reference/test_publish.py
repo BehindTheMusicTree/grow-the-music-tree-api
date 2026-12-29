@@ -64,7 +64,9 @@ def test_genre_change_creates_no_region_edition(seeded, actor):
 
 
 def test_retiring_a_cited_place_is_refused_and_writes_nothing(seeded, actor):
-    changeset = draft(actor, {(PLACE, "Q1"): {**Q1, "status": "retired", "replacedBy": None}})
+    changeset = draft(
+        actor, {(PLACE, "Q1"): {**Q1, "status": "retired", "replacedBy": None, "retirementReason": "withdrawn"}}
+    )
 
     assert_refused_by_preview_and_publish(
         changeset, actor, [fakes.Problem("place_cited_by_genre", PLACE, "Q1", {"genres": ["g1"]})]
@@ -73,7 +75,7 @@ def test_retiring_a_cited_place_is_refused_and_writes_nothing(seeded, actor):
 
 def test_retiring_a_place_with_its_genre_corrected(seeded, actor):
     changes = {
-        (PLACE, "Q1"): {**Q1, "status": "retired", "replacedBy": "Q2"},
+        (PLACE, "Q1"): {**Q1, "status": "retired", "replacedBy": "Q2", "retirementReason": "merged"},
         (GENRE, "g1"): {**G1, "places": ["Q2"]},
     }
 
@@ -104,7 +106,7 @@ def test_other_objects_are_checked_again_then_published(seeded, actor):
 
 def test_other_objects_invalid_against_the_new_edition(seeded, actor):
     stale = draft(actor, {(GENRE, "g1"): {**G1, "places": ["Q2"]}})
-    publish(actor, {(PLACE, "Q2"): {**Q2, "status": "retired", "replacedBy": None}})
+    publish(actor, {(PLACE, "Q2"): {**Q2, "status": "retired", "replacedBy": None, "retirementReason": "withdrawn"}})
 
     assert_refused_by_preview_and_publish(
         stale, actor, [fakes.Problem("place_cited_by_genre", PLACE, "Q2", {"genres": ["g1"]})]
@@ -131,7 +133,12 @@ def test_revert_of_a_creation_retires_the_object(seeded, actor):
     published = service.publish(service.revert(created, actor=actor), actor=actor)
 
     places = service.load_content(RegionEdition.objects.get(number=published.region))[PLACE]
-    assert places["Q3"] == {"status": "retired", "replacedBy": None, "end": None}
+    assert places["Q3"] == {
+        "status": "retired",
+        "replacedBy": None,
+        "retirementReason": f"Revert of changeset {created.uuid}",
+        "end": None,
+    }
     assert Revision.objects.get(changeset=created).before is None
     assert Revision.objects.filter(changeset=created, before__isnull=True).exists()
 
@@ -221,6 +228,11 @@ def test_manual_change_needs_a_seeded_reference(db, fake_domains, actor):
         ({(PLACE, "Q1"): {"end": 1920}}, "invalid_value"),
         ({(PLACE, "Q1"): {"status": "retired"}}, "invalid_value"),
         ({(PLACE, "Q1"): {"status": "active", "replacedBy": None}}, "invalid_value"),
+        ({(PLACE, "Q1"): {**Q1, "retirementReason": "withdrawn"}}, "invalid_value"),
+        ({(PLACE, "Q1"): {"status": "retired", "replacedBy": None}}, "invalid_value"),
+        ({(PLACE, "Q1"): {"status": "retired", "replacedBy": None, "retirementReason": "  "}}, "invalid_value"),
+        ({(PLACE, "Q1"): {"status": "retired", "replacedBy": None, "retirementReason": 4}}, "invalid_value"),
+        ({(PLACE, "Q1"): {"status": "retired", "replacedBy": 4, "retirementReason": "withdrawn"}}, "invalid_value"),
         ({(PLACE, "Q1"): {"status": "active", "lat": 1.5}}, "invalid_value"),
     ],
 )
@@ -283,5 +295,5 @@ def test_production_registry_holds_the_places(db, actor):
         draft(actor, {("fake_place", "Q1"): Q1})
     assert error.value.code == "unknown_object_type"
     assert domains.DOMAINS == (domains.PLACES,)
-    assert domains.RULES_VERSIONS == {domains.EditionKind.REGION: "places-1"}
+    assert domains.RULES_VERSIONS == {domains.EditionKind.REGION: "places-2"}
     assert set(domains.LICENSES) == {domains.EditionKind.REGION}

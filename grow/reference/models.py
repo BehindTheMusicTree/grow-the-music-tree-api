@@ -130,6 +130,17 @@ class ReferenceState(models.Model):
         ]
 
 
+class PlaceRedirect(models.Model):
+    """The latest region edition's retirements, with redirect chains already flattened."""
+
+    old_id = models.CharField(max_length=255, primary_key=True)
+    place_id = models.CharField(max_length=255, null=True)
+    reason = models.TextField()
+
+    class Meta:
+        db_table = "grow_reference_place_redirect"
+
+
 class ReferenceOwnership(models.Model):
     """Who writes a domain: the pipeline imports, or grow's own changesets. Never both."""
 

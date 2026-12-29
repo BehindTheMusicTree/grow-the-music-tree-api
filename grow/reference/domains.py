@@ -63,8 +63,9 @@ def _validate_places(reference: Reference, validated: Reference) -> list[Problem
 
 
 def _check_stored_places(before: Reference, after: Reference, touched: Touched) -> list[Problem]:
-    retiring = {object_id for object_type, object_id in touched if object_type == PLACE}
-    found = places.cited_retirements(_places_of(before), _places_of(after), retiring)
+    previous, current = _places_of(before), _places_of(after)
+    changed_ids = {object_id for object_type, object_id in touched if object_type == PLACE}
+    found = places.lost_facts(previous, current, changed_ids) + places.cited_retirements(previous, current)
     return [Problem(p.code, PLACE, p.place_id, p.details) for p in found]
 
 
@@ -76,13 +77,13 @@ PLACES = Domain(
     needs_catalogue_gate=False,
     validate=_validate_places,
     check_stored=_check_stored_places,
-    project=lambda before, after, touched: None,
+    project=lambda before, after, touched: places.project_redirects(_places_of(after)),
     count_songs=lambda before, after, touched: 0,
 )
 
 DOMAINS: tuple[Domain, ...] = (PLACES,)
 # Bump a version whenever a shape rule changes: stored values of the same version are not shape-checked again.
-RULES_VERSIONS: dict[EditionKind, str] = {EditionKind.REGION: "places-1"}
+RULES_VERSIONS: dict[EditionKind, str] = {EditionKind.REGION: "places-2"}
 # The credits of the sources behind each kind, in the shape of `region_map`'s credits. Stored on every edition.
 # Credits of facts, not outlines: Wikidata, Natural Earth, OpenStreetMap and Glottolog.
 LICENSES: dict[EditionKind, list[dict]] = {EditionKind.REGION: list(PLACE_REFERENCE_CREDITS)}

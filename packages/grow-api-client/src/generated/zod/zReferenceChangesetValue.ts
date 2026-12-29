@@ -7,5 +7,6 @@ import * as z from 'zod';
  */
 export const zReferenceChangesetValue = z.looseObject({
     status: z.enum(['active', 'retired']),
-    replacedBy: z.string().nullish()
+    replacedBy: z.string().nullish(),
+    retirementReason: z.string().min(1).optional()
 });

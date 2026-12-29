@@ -6,6 +6,7 @@ import psycopg
 import pytest
 from django.db import IntegrityError, connection
 
+from grow.curation.rows import WRITE_LOCK_ID
 from grow.genre_music.source_gate import SOURCE_LOCK_KEY
 from grow.reference import domains, seed, service
 from grow.reference.errors import EditionConflict, ReferenceRefused
@@ -13,6 +14,7 @@ from grow.reference.models import RegionEdition
 from tests.integration.criteria.catalogue.test_catalogue_projection_concurrency import in_connection
 from tests.integration.reference import fakes
 from tests.integration.reference.fakes import PLACE, Q1, Q2
+from tests.integration.reference.test_seed import document
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -152,10 +154,25 @@ def test_a_seed_waits_for_the_state_lock_before_reading_the_current_places(refer
 
     with other_session() as holder, other_session() as observer, ThreadPoolExecutor(max_workers=1) as pool:
         holder.execute("SELECT 1 FROM grow_reference_state FOR UPDATE")
-        document = {"places": {}, "credits": [], "runId": "r"}
-        future = pool.submit(in_connection, lambda: seed.seed_places(document, dry_run=False))
+        empty_document = {"places": {}, "credits": [], "runId": "r"}
+        future = pool.submit(in_connection, lambda: seed.seed_places(empty_document, dry_run=False))
         wait_for_blocked(observer, 1)
         assert calls == []
         holder.commit()
         assert future.result(timeout=5).edition is None
     assert len(calls) == 1
+
+
+def test_unchanged_redirects_do_not_wait_for_the_curation_lock(importer):
+    value = document()
+    decisions = {"Q1": {"replacedBy": "Q142", "reason": "merged"}}
+    seed.seed_places(value, dry_run=False, decisions=decisions)
+    value["places"]["Q142"]["label"] = "France (renamed)"
+
+    with other_session() as holder, ThreadPoolExecutor(max_workers=1) as pool:
+        holder.execute("SELECT pg_advisory_xact_lock(%s)", [WRITE_LOCK_ID])
+        future = pool.submit(in_connection, lambda: seed.seed_places(value, dry_run=False))
+        try:
+            assert future.result(timeout=5).edition == 2
+        finally:
+            holder.rollback()

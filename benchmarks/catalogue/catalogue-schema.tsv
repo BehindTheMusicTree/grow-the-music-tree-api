@@ -371,6 +371,9 @@ grow_reference_content|body|bytea|NO
 grow_reference_content|size|bigint|NO
 grow_reference_ownership|domain|character varying|NO
 grow_reference_ownership|owner|character varying|NO
+grow_reference_place_redirect|old_id|character varying|NO
+grow_reference_place_redirect|place_id|character varying|YES
+grow_reference_place_redirect|reason|text|NO
 grow_reference_revision|id|bigint|NO
 grow_reference_revision|object_type|character varying|NO
 grow_reference_revision|object_id|character varying|NO
