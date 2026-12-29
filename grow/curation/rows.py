@@ -13,6 +13,8 @@ from the_music_tree_grow_contracts.curation_lists import (
     ADDITION_LISTS,
     BOOL_COLUMNS,
     COLUMN_CHOICES,
+    COMBINED_GENRE_TARGETS_LIST,
+    COMBINED_ID_PREFIX,
     CURATION_LISTS,
     EDGE_COLUMNS,
     ENTITY_ID_COLUMNS,
@@ -40,6 +42,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     QID_PATTERN,
     REGION_PARENT_LIST,
     SHA256_PATTERN,
+    SONG_ORIGINS_LIST,
     TRADITION_ID_COLUMNS,
     is_optional_column,
     language_codes,
@@ -182,6 +185,8 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         and len({parsed[c] for c in curation_list.key}) == 1
     ):
         errors[curation_list.key[-1]] = "Must differ from " + curation_list.key[0]
+    if not errors and list_name == COMBINED_GENRE_TARGETS_LIST and parsed["target_item_id"] == parsed["item_id"]:
+        errors["target_item_id"] = "Must differ from item_id"
     if not errors and list_name == LOCATION_ALIASES_LIST and parsed["alias_qid"] == parsed["canonical_qid"]:
         errors["canonical_qid"] = "Must differ from alias_qid"
     if not errors and list_name == ISO_3166_QIDS_LIST:
@@ -566,22 +571,30 @@ PLACE_ANCHORINGS_LIST = "place_anchorings"
 FROZEN_LISTS = {"regional_anchorings": "Frozen: use place_anchorings (#910)"}
 
 
-def find_place_anchor_errors(entries: models.QuerySet, list_name: str, parsed: ParsedRow) -> dict[str, str]:
-    """Why a `place_anchorings` row is refused: no region map yet, an unknown place, or an overview as the item."""
-    if list_name != PLACE_ANCHORINGS_LIST:
+def find_place_errors(entries: models.QuerySet, list_name: str, parsed: ParsedRow) -> dict[str, str]:
+    """Why a row placing something on the region map is refused: no region map yet, an unknown place, or an overview
+    where a genre is expected."""
+    if list_name not in (PLACE_ANCHORINGS_LIST, SONG_ORIGINS_LIST, COMBINED_GENRE_TARGETS_LIST):
         return {}
     from grow.curation.place_anchoring import load_place_graph
     from grow.curation.rule_set import known_kinds
 
+    row = to_row(list_name, parsed.key, parsed.values, parsed.reason)
+    # A song with no origin names no place.
+    if not row["place_id"]:
+        return {}
     loaded = load_place_graph()
     if loaded is None:
         return {"place_id": "No region map imported yet"}
-    item_id, place_id = parsed.key.split(KEY_SEPARATOR)
-    if place_id not in loaded.graph:
-        return {"place_id": f"Unknown place {place_id}"}
-    if known_kinds(entries, [item_id]).get(item_id) == "overview":
-        return {"item_id": f"{item_id} is an overview: anchor a genre on a place"}
-    return {}
+    if row["place_id"] not in loaded.graph:
+        return {"place_id": f"Unknown place {row['place_id']}"}
+    genres = {column: row[column] for column in ("item_id", "target_item_id") if row.get(column)}
+    kinds = known_kinds(entries, genres.values())
+    return {
+        column: f"{item} is an overview: name a genre"
+        for column, item in genres.items()
+        if kinds.get(item) == "overview"
+    }
 
 
 MANUAL_OVERVIEW_ERROR = (
@@ -600,6 +613,8 @@ def find_manual_overview_errors(entries: models.QuerySet, list_name: str, parsed
         return {
             "item_id": f"Only an existing Wikidata item can be reclassified as an overview. {MANUAL_OVERVIEW_ERROR}"
         }
+    if stored is None and parsed.key.startswith(COMBINED_ID_PREFIX):
+        return {"item_id": f"{COMBINED_ID_PREFIX}* ids are reserved for the combined genres Gold generates"}
     if parsed.values.get("is_overview"):
         return {} if stored is not None and stored.values.get("is_overview") else {"is_overview": MANUAL_OVERVIEW_ERROR}
     if stored is None and parsed.key.startswith(GENERATED_ID_PREFIXES):
@@ -623,9 +638,9 @@ def check_upsert(
         raise InvalidRow({"row": FROZEN_LISTS[list_name]})
     parsed = parse_row(list_name, row)
     lock_writes(entries, projects_names=list_name == "label_overrides")
-    anchor_errors = find_place_anchor_errors(entries, list_name, parsed)
-    if anchor_errors:
-        raise InvalidRow(anchor_errors)
+    place_errors = find_place_errors(entries, list_name, parsed)
+    if place_errors:
+        raise InvalidRow(place_errors)
     overview_errors = find_manual_overview_errors(entries, list_name, parsed) if check_edges else {}
     if overview_errors:
         raise InvalidRow(overview_errors)
@@ -678,9 +693,9 @@ def check_edit(entries: models.QuerySet, list_name: str, row: dict[str, Any], ex
         raise RowConflict(f"An entry with this key already exists in {list_name}")
     if list_name in FROZEN_LISTS:
         raise RowConflict(FROZEN_LISTS[list_name])
-    anchor_errors = find_place_anchor_errors(entries, list_name, parsed)
-    if anchor_errors:
-        raise InvalidRow(anchor_errors)
+    place_errors = find_place_errors(entries, list_name, parsed)
+    if place_errors:
+        raise InvalidRow(place_errors)
     if list_name == LOCATION_ALIASES_LIST:
         _check_location_alias_edit(entries.exclude(pk=exclude_pk), parsed)
     conflict = find_exclusivity_conflict(entries, list_name, parsed.key, exclude_pk)

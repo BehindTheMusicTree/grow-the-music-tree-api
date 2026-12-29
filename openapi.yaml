@@ -6304,6 +6304,8 @@ components:
       - genre_disambiguation
       - genre_disambiguation_context
       - song_genre
+      - song_origins
+      - combined_genre_targets
       - recording_youtube_video
       - essential_songs
       - summary_overrides
@@ -6360,6 +6362,8 @@ components:
         * `genre_disambiguation` - genre_disambiguation
         * `genre_disambiguation_context` - genre_disambiguation_context
         * `song_genre` - song_genre
+        * `song_origins` - song_origins
+        * `combined_genre_targets` - combined_genre_targets
         * `recording_youtube_video` - recording_youtube_video
         * `essential_songs` - essential_songs
         * `summary_overrides` - summary_overrides
@@ -11504,6 +11508,56 @@ components:
             - decision_source
             - reason
             additionalProperties: false
+        song_origins:
+          type: array
+          items:
+            type: object
+            properties:
+              musicbrainz_recording_id:
+                type: string
+                minLength: 1
+              place_id:
+                type: string
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)?$
+              decision_id:
+                type: string
+                minLength: 1
+              decision_source:
+                type: string
+                minLength: 1
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - musicbrainz_recording_id
+            - place_id
+            - decision_id
+            - decision_source
+            - reason
+            additionalProperties: false
+        combined_genre_targets:
+          type: array
+          items:
+            type: object
+            properties:
+              item_id:
+                type: string
+                pattern: ^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$
+              place_id:
+                type: string
+                pattern: ^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$
+              target_item_id:
+                type: string
+                pattern: ^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)?$
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - item_id
+            - place_id
+            - target_item_id
+            - reason
+            additionalProperties: false
         recording_youtube_video:
           type: array
           items:
@@ -12210,6 +12264,8 @@ components:
       - genre_disambiguation
       - genre_disambiguation_context
       - song_genre
+      - song_origins
+      - combined_genre_targets
       - recording_youtube_video
       - essential_songs
       - summary_overrides

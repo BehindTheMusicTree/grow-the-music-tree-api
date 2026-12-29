@@ -138,6 +138,15 @@ def test_bootstrap_import_then_success_with_both_revisions(payload):
     assert not GenreGraphImportPayload.objects.exists()
 
 
+def test_graph_body_over_20_mb_then_accepted(payload):
+    # JSON allows trailing whitespace: the size of the body is what is under test.
+    data = json.dumps(body(payload)) + " " * (21 * 1024 * 1024)
+
+    response = client("pipeline").post(runs_url(), data, content_type="application/json")
+
+    assert response.status_code == status.HTTP_202_ACCEPTED, response.content
+
+
 def test_two_lineage_parents_then_import_fails_without_publication(payload):
     payload["relations"].append(
         {

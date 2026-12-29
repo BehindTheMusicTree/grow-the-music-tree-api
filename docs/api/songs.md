@@ -89,7 +89,8 @@ With inclusive coverage, contract 4 supports `restricted` (direct songs plus res
 by extended coverage). The exact `coverage=genre_only` selects only directly assigned songs and rejects `subgenres`.
 
 For existing clients, `global` aliases `restricted`, `all` aliases `extended`, and `regional` selects
-`expressions` plus direct songs. The default is `global` for global genres and `all` for regional genres.
+`expressions` plus direct songs. The default is `all`, so a global genre's list includes the songs of its
+expressions unless `global` or `restricted` is asked for.
 Regional genres only accept `all` among the legacy values. Contract 4 scopes work for either tree.
 
 #### Genre selection

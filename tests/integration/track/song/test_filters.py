@@ -8,6 +8,7 @@ from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.track.YoutubeUnplayableReason import YoutubeUnplayableReason
 
+from grow.genre_selection_counts.projection import rebuild as rebuild_genre_selection_counts
 from tests.utils.AppTestCase import AppTestCase
 from tests.utils.song_graph import install_graph_from_parents, install_song_graph
 
@@ -424,13 +425,19 @@ class TestCase(AppTestCase):
         )
         genre = str(self.rock.uuid)
         direct = str(self.matching_track.uuid)
-        assert self._list_uuids(genre=genre) == {direct}
+        assert self._list_uuids(genre=genre) == {direct, str(regional_song.uuid)}
+        assert self._list_uuids(genre=genre, subgenres="global") == {direct}
         assert self._list_uuids(genre=genre, subgenres="regional") == {direct, str(regional_song.uuid)}
         assert self._list_uuids(genre=genre, subgenres="all") == {direct, str(regional_song.uuid)}
         assert self._list_uuids(genre=genre, subgenres="restricted") == {direct}
         assert self._list_uuids(genre=genre, subgenres="expressions") == {str(regional_song.uuid)}
         assert self._list_uuids(genre=genre, subgenres="extended") == {direct, str(regional_song.uuid)}
         assert self._list_uuids(genre=str(regional.uuid)) == {str(regional_song.uuid)}
+        rebuild_genre_selection_counts()
+        rows = self.api_client.get(reverse("genre-grouped-selection-counts")).json()["results"]
+        counts = {row["genreId"]: row["catalogueCount"] for row in rows}
+        # The grouped counts follow the default scope of the song list.
+        assert counts[genre] == len(self._list_uuids(genre=genre)) == 2
         for params in (
             {"subgenres": "all"},
             {"genre": genre, "coverage": "genre_only", "subgenres": "all"},

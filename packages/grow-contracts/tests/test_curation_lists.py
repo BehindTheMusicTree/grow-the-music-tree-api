@@ -88,6 +88,40 @@ def test_iso_3166_qids_columns_and_schema() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("list_name", "key", "columns", "optional", "row"),
+    [
+        (
+            "song_origins",
+            ("musicbrainz_recording_id",),
+            ("musicbrainz_recording_id", "place_id", "decision_id", "decision_source", "reason"),
+            "place_id",
+            {
+                "musicbrainz_recording_id": "11111111-1111-4111-8111-111111111111",
+                "place_id": "Q142",
+                "decision_id": "d1",
+                "decision_source": "gold",
+                "reason": "x",
+            },
+        ),
+        (
+            "combined_genre_targets",
+            ("item_id", "place_id"),
+            ("item_id", "place_id", "target_item_id", "reason"),
+            "target_item_id",
+            {"item_id": "Q11399", "place_id": "Q142", "target_item_id": "Q8341", "reason": "x"},
+        ),
+    ],
+)
+def test_combined_genre_lists_columns_and_schema(
+    list_name: str, key: tuple[str, ...], columns: tuple[str, ...], optional: str, row: dict[str, str]
+) -> None:
+    spec = CURATION_LISTS[list_name]
+    assert (spec.source, spec.key, spec.columns) == ("gold", key, columns)
+    validator = Draft202012Validator(build_curation_export_schema()["properties"][list_name])
+    validator.validate([row, {**row, optional: ""}])
+
+
 def test_genre_retirement_wave_approvals_schema() -> None:
     spec = CURATION_LISTS["genre_retirement_wave_approvals"]
     assert spec.source == "gold"

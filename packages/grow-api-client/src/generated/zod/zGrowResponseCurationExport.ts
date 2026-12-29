@@ -144,6 +144,19 @@ export const zGrowResponseCurationExport = z.object({
         decision_source: z.string().min(1),
         reason: z.string().min(1)
     })),
+    song_origins: z.array(z.object({
+        musicbrainz_recording_id: z.string().min(1),
+        place_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)?$/),
+        decision_id: z.string().min(1),
+        decision_source: z.string().min(1),
+        reason: z.string().min(1)
+    })),
+    combined_genre_targets: z.array(z.object({
+        item_id: z.string().regex(/^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)$/),
+        place_id: z.string().regex(/^(?:[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?)$/),
+        target_item_id: z.string().regex(/^(?:Q[0-9]+|LOCAL:[a-z0-9-]+)?$/),
+        reason: z.string().min(1)
+    })),
     recording_youtube_video: z.array(z.object({
         musicbrainz_recording_id: z.string().min(1),
         youtube_video_id: z.string(),

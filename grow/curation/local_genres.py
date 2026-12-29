@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from the_music_tree_grow_contracts.curation_lists import GENERATED_ID_PREFIXES
+from the_music_tree_grow_contracts.curation_lists import COMBINED_ID_PREFIX, GENERATED_ID_PREFIXES
 
 if TYPE_CHECKING:
     from grow.curation.rule_set import Violation
@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 GENERATED_OVERVIEW_PREFIX = "LOCAL:region-"
 ADDITIONS = "genre_additions"
 ROOTS = "global_roots"
+PIPELINE_ID_PREFIXES = (*GENERATED_ID_PREFIXES, COMBINED_ID_PREFIX)
+"""Ids of the nodes Gold generates, overviews and combined genres: no curator declares or holds them."""
 
 EntryKeys = dict[str, set[str]]
 
@@ -30,7 +32,7 @@ class HeldGenre:
 
 def is_declared_local_item(item_id: str) -> bool:
     """A `LOCAL:` id a curator owns, not a generated node."""
-    return item_id.startswith("LOCAL:") and not item_id.startswith(GENERATED_ID_PREFIXES)
+    return item_id.startswith("LOCAL:") and not item_id.startswith(PIPELINE_ID_PREFIXES)
 
 
 def held_local_genres(item_ids: Iterable[str] | None = None) -> dict[str, HeldGenre]:
@@ -38,7 +40,7 @@ def held_local_genres(item_ids: Iterable[str] | None = None) -> dict[str, HeldGe
     from grow.model.criteria.children.genre.Genre import Genre
 
     genres = Genre.objects.filter(wikidata_id__startswith="LOCAL:").exclude(graph_node__is_overview=True)
-    for prefix in GENERATED_ID_PREFIXES:
+    for prefix in PIPELINE_ID_PREFIXES:
         genres = genres.exclude(wikidata_id__startswith=prefix)
     if item_ids is not None:
         genres = genres.filter(wikidata_id__in=set(item_ids))

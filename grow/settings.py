@@ -122,8 +122,8 @@ USE_TZ = True
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# The pipeline's songs import body outgrew Django's 2.5 MiB default (~2.8 MB at 11k songs).
-DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
+# The pipeline posts the reference graph as one JSON body: about 22 MB once it carries the combined genres.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024 * 1024
 
 
 APP_VERSION = resolve_app_version(BASE_DIR)

@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- New `gold` curation lists for combined genres (a genre at a place), exported by `GET /v1/curation/export/` and editable through `curation/<list>/entries/`: `song_origins` (the place a song comes from, one row per song, empty for no origin) and `combined_genre_targets` (the genre the songs of a genre from a place get, empty to force a generated one). Places are checked against the region map and overviews are refused; a genre excluded from the tree cannot be named. The `LOCAL:combined-` id prefix is reserved for the combined genres Gold generates. The export requires both lists, including when empty; strict consumers must update together with Grow. Migration `0244` (#1082).
 - The artist import accepts and validates `places` (every MusicBrainz and Wikidata place of an artist, `the-music-tree-grow-contracts`). The places are not stored yet (#837); parts without the key still import.
 - The `identity_languages` geohistory curation list associates ISO 639-3 languages with identity periods without inferring any places. The export requires the new list, including when empty; older strict consumers must update together with Grow.
 
@@ -26,6 +27,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Reference engine `grow/reference/`: a changeset publishes the complete, immutable region and genre editions in one transaction, with per-object conflict detection, revert, and a per-domain owner (`pipeline` or `grow`); tables of migration `0235`, protected by triggers. No public behavior changes (#1026).
 - Curation entry responses expose `pendingGenreCreation`, true for a declared genre no import has created yet, so a client offers its cancellation only then (#1001).
 - Genre responses expose typed `classificationParents` and the unique `classificationRoot`; search also exposes this root. The genre tree (`genres/tree/`) adds `edges[].type` and `nodes[].classificationRootId`; Existing display hierarchy fields remain available but are deprecated. Migrations `0229`–`0230` backfill the projections from the published graph (#895).
+
+### Changed
+
+- A global genre's song list, grouped selection counts, `tracksCount` and link suggestions default to `subgenres=all` (the extended selection) instead of `global`, so they include the songs of its expressions. Explicit `subgenres` values keep their meaning (#1082).
+- The request body limit rises from 20 MB to 64 MB, for the reference graph import carrying the combined genres (#1082).
 
 ### Breaking
 
