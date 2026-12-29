@@ -252,6 +252,17 @@ class TestSongSearch(AppTestCase):
 
         assert self.titles("cydonia") == ["Cydonia", "Knights of Cydonia", *(["Cydonia"] * 6)]
 
+    def test_obscure_title_prefixes_do_not_push_out_a_popular_word_match(self):
+        for _ in range(5):
+            self.song("Cydonia", youtube_video_id=None)
+        for _ in range(8):
+            self.song("Cydonian Sky", recording_count=8)
+        self.song("Knights of Cydonia", "Muse", recording_count=200, youtube_view_count=10**9)
+        self.assign_genres()
+        rebuild_song_search()
+
+        assert self.titles("cydonia")[0] == "Knights of Cydonia"
+
     def test_popularity_can_outweigh_both_title_bonuses(self):
         self.song("Numb Remix", genre=None, youtube_video_id=None)
         self.song("Numb", genre=None, youtube_video_id=None)

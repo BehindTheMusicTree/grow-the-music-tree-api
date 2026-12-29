@@ -54,7 +54,7 @@ Anything else returns 400. Not paginated.
 at 2000, plus a title bonus:
 
 - 700 for a title equal to the query;
-- 350 for a title starting with the query;
+- 200 for a title starting with the query;
 - none for any other match.
 
 A much more popular song can therefore come before an obscure one with an exact title. Ties go to the higher title
