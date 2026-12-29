@@ -10413,6 +10413,7 @@ components:
       - release_groups
       - image
       - origin
+      - places
       properties:
         origin:
           type:
@@ -10619,6 +10620,141 @@ components:
                 - 'null'
                 pattern: ^https?://
                 maxLength: 2048
+        places:
+          type: array
+          items:
+            oneOf:
+            - type: object
+              additionalProperties: false
+              required:
+              - relationship
+              - source
+              - name
+              - musicbrainz_area_id
+              - kind
+              - wikidata_id
+              - longitude
+              - latitude
+              - region_id
+              properties:
+                relationship:
+                  enum:
+                  - birth
+                  - formation
+                  - begin
+                  - base
+                source:
+                  const: musicbrainz
+                name:
+                  type: string
+                  minLength: 1
+                musicbrainz_area_id:
+                  $ref: '#/components/schemas/ArtistImportRow_mbid'
+                kind:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 1
+                wikidata_id:
+                  type:
+                  - string
+                  - 'null'
+                  pattern: ^Q[1-9][0-9]*$
+                longitude:
+                  type:
+                  - number
+                  - 'null'
+                  minimum: -180
+                  maximum: 180
+                latitude:
+                  type:
+                  - number
+                  - 'null'
+                  minimum: -90
+                  maximum: 90
+                region_id:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 1
+                  maxLength: 64
+              if:
+                properties:
+                  longitude:
+                    type: 'null'
+              then:
+                properties:
+                  latitude:
+                    type: 'null'
+              else:
+                properties:
+                  latitude:
+                    type: number
+            - type: object
+              additionalProperties: false
+              required:
+              - relationship
+              - source
+              - name
+              - musicbrainz_area_id
+              - kind
+              - wikidata_id
+              - longitude
+              - latitude
+              - region_id
+              properties:
+                relationship:
+                  enum:
+                  - birth
+                  - formation
+                  - work
+                source:
+                  const: wikidata
+                name:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 1
+                musicbrainz_area_id:
+                  type: 'null'
+                kind:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 1
+                wikidata_id:
+                  type: string
+                  pattern: ^Q[1-9][0-9]*$
+                longitude:
+                  type:
+                  - number
+                  - 'null'
+                  minimum: -180
+                  maximum: 180
+                latitude:
+                  type:
+                  - number
+                  - 'null'
+                  minimum: -90
+                  maximum: 90
+                region_id:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 1
+                  maxLength: 64
+              if:
+                properties:
+                  longitude:
+                    type: 'null'
+              then:
+                properties:
+                  latitude:
+                    type: 'null'
+              else:
+                properties:
+                  latitude:
+                    type: number
     ArtistImportRow_mbid:
       type: string
       pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
@@ -14083,6 +14219,139 @@ components:
                 - 'null'
                 pattern: ^https?://
                 maxLength: 2048
+        places:
+          type: array
+          items:
+            oneOf:
+            - type: object
+              required:
+              - relationship
+              - source
+              - name
+              - musicbrainz_area_id
+              - kind
+              - wikidata_id
+              - longitude
+              - latitude
+              - region_id
+              properties:
+                relationship:
+                  enum:
+                  - birth
+                  - formation
+                  - begin
+                  - base
+                source:
+                  const: musicbrainz
+                name:
+                  type: string
+                  minLength: 1
+                musicbrainz_area_id:
+                  $ref: '#/components/schemas/ArtistImportRow_mbid'
+                kind:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 1
+                wikidata_id:
+                  type:
+                  - string
+                  - 'null'
+                  pattern: ^Q[1-9][0-9]*$
+                longitude:
+                  type:
+                  - number
+                  - 'null'
+                  minimum: -180
+                  maximum: 180
+                latitude:
+                  type:
+                  - number
+                  - 'null'
+                  minimum: -90
+                  maximum: 90
+                region_id:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 1
+                  maxLength: 64
+              if:
+                properties:
+                  longitude:
+                    type: 'null'
+              then:
+                properties:
+                  latitude:
+                    type: 'null'
+              else:
+                properties:
+                  latitude:
+                    type: number
+            - type: object
+              required:
+              - relationship
+              - source
+              - name
+              - musicbrainz_area_id
+              - kind
+              - wikidata_id
+              - longitude
+              - latitude
+              - region_id
+              properties:
+                relationship:
+                  enum:
+                  - birth
+                  - formation
+                  - work
+                source:
+                  const: wikidata
+                name:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 1
+                musicbrainz_area_id:
+                  type: 'null'
+                kind:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 1
+                wikidata_id:
+                  type: string
+                  pattern: ^Q[1-9][0-9]*$
+                longitude:
+                  type:
+                  - number
+                  - 'null'
+                  minimum: -180
+                  maximum: 180
+                latitude:
+                  type:
+                  - number
+                  - 'null'
+                  minimum: -90
+                  maximum: 90
+                region_id:
+                  type:
+                  - string
+                  - 'null'
+                  minLength: 1
+                  maxLength: 64
+              if:
+                properties:
+                  longitude:
+                    type: 'null'
+              then:
+                properties:
+                  latitude:
+                    type: 'null'
+              else:
+                properties:
+                  latitude:
+                    type: number
     LegacyRegionMap:
       type: object
       additionalProperties: true

@@ -50,14 +50,19 @@ Anything else returns 400. Not paginated.
 ]
 ```
 
-`genre` is null for a genreless song. Results come best match first:
+`genre` is null for a genreless song. Results come highest score first. The score is the song's static rank, capped
+at 2000, plus a title bonus:
 
-1. A title equal to the query.
-2. A title starting with the query.
-3. Any other match.
+- 700 for a title equal to the query;
+- 350 for a title starting with the query;
+- none for any other match.
 
-Within each tier, songs are ordered by a static rank. Having a genre weighs most, then a playable video, then
+A much more popular song can therefore come before an obscure one with an exact title. Ties go to the higher title
+bonus, then to the higher uncapped rank. In the static rank, having a genre weighs most, then a playable video, then
 popularity: MusicBrainz recording count and YouTube views, each on a capped log scale (`grow/song_search/rank.py`).
+
+A possessive `'s` or `’s` is dropped from the words to match, so `muse's` needs no separate word starting with `s`.
+The exact and prefix title bonuses still compare the query as typed.
 
 Responses are cached per query until the next song, artist or genre write. Throttled to 120 requests per minute per
 client.

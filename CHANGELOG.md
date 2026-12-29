@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- The artist import accepts and validates `places` (every MusicBrainz and Wikidata place of an artist, `the-music-tree-grow-contracts`). The places are not stored yet (#837); parts without the key still import.
 - The `identity_languages` geohistory curation list associates ISO 639-3 languages with identity periods without inferring any places. The export requires the new list, including when empty; older strict consumers must update together with Grow.
 
 - New `identity_periods` and `identity_places` geohistory curation lists: the cultural identity registry (periods of an identity with their adjective, and the places each is established in), exported by `GET /v1/curation/export/` and editable through `curation/<list>/entries/`. Every write checks the whole registry (ids, one kind per identity, no overlapping periods, known periods); creating or editing also checks that a place exists on the region map during the period and that an adopted overview is known; an adopted overview addition cannot be removed, renamed or turned into a genre, and a Wikidata remap that would invalidate the registry goes to review. The `LOCAL:identity-` and `LOCAL:intersection-` id prefixes are now reserved for generated nodes, like `LOCAL:region-`.
@@ -100,6 +101,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Song search lets popular matches outrank obscure exact titles and no longer requires a separate word starting with `s` for possessives such as `Muse's` (#1073, #1074). A common word or title start is looked up among the 5,000 best ranked songs first, so it no longer scans the best ranked part of the projection, and a title start with low-ranked songs only (`sonata`, `symphony no`) is sorted from its title range instead of timing out.
 - Essential songs an admin sets with `PUT /v1/genres/{uuid}/` on a `LOCAL:` genre now write their `essential_songs` curation entries, like on a Wikidata one (BehindTheMusicTree/grow-the-music-tree-api#946): without them, a later curation write on the genre or the replacement of a generated overview silently dropped the songs. Such a request now answers 400 when a song has no MusicBrainz id, and deleting a curated `LOCAL:` genre deletes its entries. A generated overview replaced by an unchanged legacy resolution transfers its essential songs to the replacement, after the target's existing songs; removing an overview does not transfer them.
 - Drafting or editing a reference changeset reads only the objects it changes from its base editions, not their whole content, which cut the memory of a draft on 45,000 places (#1060). `benchmarks/reference_memory/` measures the memory of place changesets in capped containers.
 - A song write that changes no genre view no longer invalidates the genre search, region map and genre summary caches (#1055).
