@@ -831,15 +831,25 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         from grow.genre_graph.parents import root_closures
 
         unaccepted = self.filter(is_unaccepted_root=True).values("pk")
+        under = GenreClosure.objects.filter(scope=CLASSIFICATION_SCOPE, ancestor_id__in=unaccepted)
+        return (
+            self.filter(Q(pk__in=unaccepted) | Q(pk__in=under.values("descendant_id")))
+            .exclude(pk__in=root_closures().values("descendant_id"))
+            .values("pk")
+        )
+
+    def _exclude_hidden_genres(self, queryset: QuerySet) -> QuerySet:
+        """Apply hidden-root checks to search matches instead of scanning the genre table in a nested query."""
+        from grow.genre_graph.parents import root_closures
+
+        unaccepted = self.filter(is_unaccepted_root=True).values("pk")
         under = GenreClosure.objects.filter(
             scope=CLASSIFICATION_SCOPE, ancestor_id__in=unaccepted, descendant_id=OuterRef("pk")
         )
         declared_root = root_closures().filter(descendant_id=OuterRef("pk"))
-        return (
-            self.alias(_under_unaccepted_root=Exists(under), _reaches_declared_root=Exists(declared_root))
-            .filter(Q(is_unaccepted_root=True) | Q(_under_unaccepted_root=True), _reaches_declared_root=False)
-            .values("pk")
-        )
+        return queryset.alias(
+            _under_unaccepted_root=Exists(under), _reaches_declared_root=Exists(declared_root)
+        ).exclude(Q(_reaches_declared_root=False) & (Q(is_unaccepted_root=True) | Q(_under_unaccepted_root=True)))
 
     @staticmethod
     def _classification_children_count(genre: Genre) -> int:
@@ -966,10 +976,10 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
         with transaction.atomic(savepoint=False), connection.cursor() as cursor:
             folded_query = fold_query(cursor, query)
-            queryset = (
-                self.filter(folded_name__trigram_word_similar=folded_query)
-                .exclude(pk__in=self._hidden_genre_ids())
-                .exclude(genre_graph_id__isnull=False, graph_node__is_active=False)
+            queryset = self._exclude_hidden_genres(
+                self.filter(folded_name__trigram_word_similar=folded_query).exclude(
+                    genre_graph_id__isnull=False, graph_node__is_active=False
+                )
             )
             if tree_name is not None:
                 queryset = queryset.filter(tree_name=tree_name)
