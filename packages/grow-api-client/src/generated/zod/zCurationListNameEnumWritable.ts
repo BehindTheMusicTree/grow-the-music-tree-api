@@ -54,6 +54,7 @@ import * as z from 'zod';
  * * `genre_origins` - genre_origins
  * * `identity_periods` - identity_periods
  * * `identity_places` - identity_places
+ * * `identity_languages` - identity_languages
  * * `tradition_link_overrides` - tradition_link_overrides
  * * `genre_edges` - genre_edges
  */
@@ -109,6 +110,7 @@ export const zCurationListNameEnumWritable = z.enum([
     'genre_origins',
     'identity_periods',
     'identity_places',
+    'identity_languages',
     'tradition_link_overrides',
     'genre_edges'
 ]);

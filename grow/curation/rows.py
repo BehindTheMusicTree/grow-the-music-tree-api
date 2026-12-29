@@ -24,6 +24,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     GRAPH_ITEM_ID_PATTERN,
     GRAPH_LISTS,
     GRAPH_PAIR_LISTS,
+    IDENTITY_LANGUAGES_LIST,
     IDENTITY_PERIODS_LIST,
     INT_COLUMNS,
     ISO_3166_CODE_PATTERN,
@@ -32,6 +33,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     ITEM_ID_PATTERN,
     ITEM_PAIR_LISTS,
     KEY_MAX_LENGTH,
+    LANGUAGE_CODE_PATTERN,
     LOCATION_ALIASES_LIST,
     PRUNING_LISTS,
     QID_ENTITY_LISTS,
@@ -40,6 +42,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     SHA256_PATTERN,
     TRADITION_ID_COLUMNS,
     is_optional_column,
+    language_codes,
     qid_columns,
     validate_iso_3166_decision,
     validate_location_aliases,
@@ -142,6 +145,13 @@ def parse_row(list_name: str, row: dict[str, Any]) -> ParsedRow:
         if list_name == ISO_3166_QIDS_LIST and column == "code" and not re.fullmatch(ISO_3166_CODE_PATTERN, value):
             errors[column] = "Must be an ISO 3166-1 alpha-2 or ISO 3166-2 code (FR, IT-TO)"
             continue
+        if list_name == IDENTITY_LANGUAGES_LIST and column == "language_code":
+            if not re.fullmatch(LANGUAGE_CODE_PATTERN, value):
+                errors[column] = "Must be a lowercase ISO 639-3 code (wol)"
+                continue
+            if value not in language_codes():
+                errors[column] = f"Unknown ISO 639-3 code {value}"
+                continue
         if list_name == GENRE_RETIREMENT_WAVE_APPROVALS_LIST and column == "fingerprint":
             if not re.fullmatch(SHA256_PATTERN, value):
                 errors[column] = "Must be a lowercase SHA-256 hex digest (64 characters)"

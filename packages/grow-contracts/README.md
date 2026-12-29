@@ -2,7 +2,7 @@
 
 Contracts of the documents exchanged with
 [`grow-the-music-tree-api`](https://github.com/BehindTheMusicTree/grow-the-music-tree-api), which owns them: it
-validates the imports and produces the export. Requires Python 3.12 or newer and jsonschema; Django is not required.
+validates the imports and produces the export. Requires Python 3.12 or newer, jsonschema and pycountry; Django is not required.
 
 ```python
 from the_music_tree_grow_contracts import SCHEMA_NAMES, first_error, load_schema, validator
@@ -62,6 +62,11 @@ uv run python -m the_music_tree_grow_contracts.generate
 `curation_export` always includes `genre_retirement_wave_approvals` (`fingerprint,reason`): Gold releases a held genre retirement wave only when its fingerprint is listed here, the pattern being `SHA256_PATTERN` (64 lowercase hex). `curation_export` always includes `iso_3166_qids` (`code,decision,wikidata_id,reason`), even when empty; `curation_lists.validate_iso_3166_decision` checks a row's `map`/`unmapped` rule.
 Use `curation_lists.validate_location_aliases` on the sequence of QID pairs before indexing it by alias: the
 JSON Schema checks individual fields, not uniqueness of alias QIDs or disjointness of aliases and targets.
+`curation_export` always includes `identity_languages` (`period_id,language_code,reason`), even when empty. The JSON
+Schema checks only the shape of `language_code`: use `curation_lists.validate_identity_languages` to refuse unknown
+periods, codes outside the ISO 639-3 inventory of the pinned `pycountry`, and its special codes (`mis`, `mul`, `und`,
+`zxx`). Before bumping that pin, check that every
+stored code is still in `language_codes()`: a removed code makes the export answer 409.
 
 ## Staging prereleases
 

@@ -19,9 +19,11 @@ from the_music_tree_grow_contracts.curation_lists import (
     GENRE_RETIREMENT_WAVE_APPROVALS_LIST,
     GRAPH_ITEM_ID_PATTERN,
     GRAPH_LISTS,
+    IDENTITY_LANGUAGES_LIST,
     ISO_3166_CODE_PATTERN,
     ISO_3166_QIDS_LIST,
     ITEM_ID_PATTERN,
+    LANGUAGE_CODE_PATTERN,
     QID_ENTITY_LISTS,
     SHA256_PATTERN,
 )
@@ -58,6 +60,8 @@ def _non_empty() -> dict[str, Any]:
 def _column_pattern(list_name: str, column: str, kind: str) -> str | None:
     if list_name == ISO_3166_QIDS_LIST and column == "code":
         return ISO_3166_CODE_PATTERN + r"(?![\s\S])"
+    if list_name == IDENTITY_LANGUAGES_LIST and column == "language_code":
+        return LANGUAGE_CODE_PATTERN + r"(?![\s\S])"
     if list_name == GENRE_RETIREMENT_WAVE_APPROVALS_LIST and column == "fingerprint":
         return SHA256_PATTERN + r"(?![\s\S])"
     if kind == "item_id":

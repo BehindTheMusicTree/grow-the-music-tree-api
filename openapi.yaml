@@ -6325,6 +6325,7 @@ components:
       - genre_origins
       - identity_periods
       - identity_places
+      - identity_languages
       - tradition_link_overrides
       - genre_edges
       type: string
@@ -6380,6 +6381,7 @@ components:
         * `genre_origins` - genre_origins
         * `identity_periods` - identity_periods
         * `identity_places` - identity_places
+        * `identity_languages` - identity_languages
         * `tradition_link_overrides` - tradition_link_overrides
         * `genre_edges` - genre_edges
     CurationListRule:
@@ -11897,6 +11899,25 @@ components:
             - place_id
             - reason
             additionalProperties: false
+        identity_languages:
+          type: array
+          items:
+            type: object
+            properties:
+              period_id:
+                type: string
+                minLength: 1
+              language_code:
+                type: string
+                pattern: ^(?:[a-z]{3}(?![\s\S]))$
+              reason:
+                type: string
+                minLength: 1
+            required:
+            - period_id
+            - language_code
+            - reason
+            additionalProperties: false
         tradition_link_overrides:
           type: array
           items:
@@ -12018,6 +12039,7 @@ components:
       - genre_origins
       - identity_periods
       - identity_places
+      - identity_languages
       - tradition_link_overrides
       - edges
       - exported_on
