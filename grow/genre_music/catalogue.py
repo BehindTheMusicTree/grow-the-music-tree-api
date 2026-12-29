@@ -12,8 +12,7 @@ class GenreScopedCounts:
 
     @property
     def default_count(self):
-        values = self.genre_and_subgenres_tracks_count
-        return values.get("global", values["all"])
+        return self.genre_and_subgenres_tracks_count["all"]
 
 
 def catalogue_counts(

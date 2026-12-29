@@ -87,5 +87,5 @@ class TestCase(AppTestCase):
 
         assert response.status_code == status.HTTP_200_OK
         row = next(row for row in response.json() if row["genre"] == str(self.rock.uuid))
-        assert row["songsCount"] == 0
+        assert row["songsCount"] == 1
         assert row["catalogue"]["genreAndSubgenresTracksCount"] == {"global": 0, "regional": 1, "all": 1}

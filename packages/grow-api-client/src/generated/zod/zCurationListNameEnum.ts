@@ -29,6 +29,8 @@ import * as z from 'zod';
  * * `genre_disambiguation` - genre_disambiguation
  * * `genre_disambiguation_context` - genre_disambiguation_context
  * * `song_genre` - song_genre
+ * * `song_origins` - song_origins
+ * * `combined_genre_targets` - combined_genre_targets
  * * `recording_youtube_video` - recording_youtube_video
  * * `essential_songs` - essential_songs
  * * `summary_overrides` - summary_overrides
@@ -85,6 +87,8 @@ export const zCurationListNameEnum = z.enum([
     'genre_disambiguation',
     'genre_disambiguation_context',
     'song_genre',
+    'song_origins',
+    'combined_genre_targets',
     'recording_youtube_video',
     'essential_songs',
     'summary_overrides',

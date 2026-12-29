@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add the `song_origins` and `combined_genre_targets` curation lists and require them in the curation export.
+
 - Add `places` (every MusicBrainz and Wikidata place of an artist) to the artist import row types `ArtistImportRow` and `ArtistUploadRow`.
 
 - Add the `identity_languages` curation list and require it in the curation export.

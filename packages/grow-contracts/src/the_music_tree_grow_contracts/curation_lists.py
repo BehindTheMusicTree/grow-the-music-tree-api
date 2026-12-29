@@ -37,7 +37,10 @@ ITEM_ID_COLUMNS = frozenset(
 GRAPH_ITEM_ID_PATTERN = r"Q[1-9][0-9]*|LOCAL:[a-z0-9]+(?:-[a-z0-9]+)*"
 """The regional graph contract's item id (genre-kit `genre_graph.schema.json`): stricter than `ITEM_ID_PATTERN`."""
 GENERATED_ID_PREFIXES = ("LOCAL:region-", "LOCAL:identity-", "LOCAL:intersection-")
-"""Id prefixes of the nodes the pipeline generates: no curator may create them."""
+"""Id prefixes of the overviews the pipeline generates: no curator may create them."""
+COMBINED_ID_PREFIX = "LOCAL:combined-"
+"""Id prefix of the combined genres the pipeline generates (a genre at a place): no curator may create them. Not in
+`GENERATED_ID_PREFIXES`, which means "overview"."""
 ENTITY_ID_PATTERN = r"[a-z]{4}[0-9]{4}|Q[0-9]+(@-?[1-9][0-9]*)?"
 """A Glottocode, the QID of a Wikidata-only cultural entity, or one dated period of a split QID (`Q33946@1918`)."""
 
@@ -66,6 +69,8 @@ QID_ENTITY_LISTS = frozenset({"entity_additions"})
 IDENTITY_PERIODS_LIST = "identity_periods"
 IDENTITY_PLACES_LIST = "identity_places"
 IDENTITY_LANGUAGES_LIST = "identity_languages"
+SONG_ORIGINS_LIST = "song_origins"
+COMBINED_GENRE_TARGETS_LIST = "combined_genre_targets"
 LANGUAGE_CODE_PATTERN = r"[a-z]{3}"
 IDENTITY_KINDS = ("linguistic", "ethnocultural", "religious")
 _IDENTITY_TOKEN = r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
@@ -115,6 +120,8 @@ SHA256_PATTERN = r"[0-9a-f]{64}"
 LIST_OPTIONAL_COLUMNS: dict[str, frozenset[str]] = {
     ISO_3166_QIDS_LIST: frozenset({"wikidata_id"}),
     IDENTITY_PERIODS_LIST: frozenset({"overview_item_id"}),
+    SONG_ORIGINS_LIST: frozenset({"place_id"}),
+    COMBINED_GENRE_TARGETS_LIST: frozenset({"target_item_id"}),
 }
 LIST_QID_COLUMNS: dict[str, frozenset[str]] = {ISO_3166_QIDS_LIST: frozenset({"wikidata_id"})}
 
@@ -426,6 +433,20 @@ CURATION_LISTS: dict[str, CurationList] = {
         ("musicbrainz_recording_id",),
         ("musicbrainz_recording_id", "genre_item_id", *PROVENANCE_COLUMNS),
         "Genre an admin assigned to a song, overriding its MusicBrainz tags.",
+    ),
+    SONG_ORIGINS_LIST: CurationList(
+        "gold",
+        ("musicbrainz_recording_id",),
+        ("musicbrainz_recording_id", "place_id", *PROVENANCE_COLUMNS),
+        "Place a song comes from, overriding the place found in its tags or its artist. An empty `place_id` means "
+        "the song has no origin.",
+    ),
+    COMBINED_GENRE_TARGETS_LIST: CurationList(
+        "gold",
+        ("item_id", "place_id"),
+        ("item_id", "place_id", "target_item_id", "reason"),
+        "Genre the songs of `item_id` from `place_id` get, replacing the automatic choice. An empty `target_item_id` "
+        "forces a generated combined genre.",
     ),
     "recording_youtube_video": CurationList(
         "musicbrainz",

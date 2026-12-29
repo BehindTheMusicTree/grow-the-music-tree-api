@@ -22,7 +22,6 @@ from the_music_tree_genre_kit.criteria.Fields import Fields
 from the_music_tree_grow_contracts.curation_lists import (
     ADDITION_LISTS,
     EXCLUDED_GENRE_LISTS,
-    GENERATED_ID_PREFIXES,
     GENRE_ALIAS_LIST,
     GLOBAL_ROOTS_LIST,
     ITEM_ID_COLUMNS,
@@ -36,7 +35,7 @@ from grow.curation.edges import (
     find_edge_rules,
     global_parents,
 )
-from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX
+from grow.curation.local_genres import GENERATED_OVERVIEW_PREFIX, PIPELINE_ID_PREFIXES
 from grow.curation.rows import (
     EDGES_FILE,
     KEY_SEPARATOR,
@@ -113,7 +112,7 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         )
         slug = slug.strip("-") or "genre"
         # The generated prefixes are reserved; the bare word would reach one through its numeric suffix.
-        if any(f"LOCAL:{slug}-".startswith(prefix) for prefix in GENERATED_ID_PREFIXES):
+        if any(f"LOCAL:{slug}-".startswith(prefix) for prefix in PIPELINE_ID_PREFIXES):
             slug = f"genre-{slug}"
         taken = set(
             CurationEntry.objects.filter(list_name__in=(*ADDITION_LISTS, GLOBAL_ROOTS_LIST)).values_list(

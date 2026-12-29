@@ -27,7 +27,7 @@ from the_music_tree_genre_kit.genre_graph.storage import (
     replace_track_attributions,
     replace_validated_graph,
 )
-from the_music_tree_grow_contracts.curation_lists import COLUMN_CHOICES, QID_PATTERN
+from the_music_tree_grow_contracts.curation_lists import COLUMN_CHOICES, COMBINED_ID_PREFIX, QID_PATTERN
 
 from grow.bulk_import.progress import report_step
 from grow.curation.essential_songs import apply_essential_songs
@@ -420,12 +420,15 @@ def overview_label_state() -> tuple[list[dict], dict[str, str]] | None:
 
 
 def _live_local_names(nodes: list[dict], curated: dict[str, str]) -> dict[str, str]:
-    """Names the uncurated `LOCAL:` non-overview genres show now. Renaming one writes no label override, so its payload
-    name stays stale until the next import."""
+    """Names the uncurated `LOCAL:` non-overview genres show now, combined genres excepted: Gold names those.
+    Renaming one writes no label override, so its payload name stays stale until the next import."""
     identities = [
         node["id"]
         for node in nodes
-        if node["id"].startswith("LOCAL:") and not node["isOverview"] and node["id"] not in curated
+        if node["id"].startswith("LOCAL:")
+        and not node["id"].startswith(COMBINED_ID_PREFIX)
+        and not node["isOverview"]
+        and node["id"] not in curated
     ]
     return dict(Genre.objects.filter(genre_graph_id__in=identities).values_list("genre_graph_id", "_name"))
 
