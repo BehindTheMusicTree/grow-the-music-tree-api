@@ -832,9 +832,11 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
 
         unaccepted = self.filter(is_unaccepted_root=True).values("pk")
         under = GenreClosure.objects.filter(scope=CLASSIFICATION_SCOPE, ancestor_id__in=unaccepted)
+        candidates = self.filter(Q(pk__in=unaccepted) | Q(pk__in=under.values("descendant_id")))
+        declared_root = root_closures().filter(descendant_id=OuterRef("pk"))
         return (
-            self.filter(Q(pk__in=unaccepted) | Q(pk__in=under.values("descendant_id")))
-            .exclude(pk__in=root_closures().values("descendant_id"))
+            candidates.alias(_reaches_declared_root=Exists(declared_root))
+            .filter(_reaches_declared_root=False)
             .values("pk")
         )
 
