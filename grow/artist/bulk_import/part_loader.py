@@ -90,8 +90,13 @@ def _validate_origin(line_number: int, origin: Any) -> None:
 def _validate_place(line_number: int, place: Any) -> None:
     _require(isinstance(place, dict), line_number, "place must be an object")
     source = place.get("source")
-    _require(source in PLACE_RELATIONSHIPS, line_number, "unknown place source")
-    _require(place.get("relationship") in PLACE_RELATIONSHIPS[source], line_number, "unknown place relationship")
+    _require(isinstance(source, str) and source in PLACE_RELATIONSHIPS, line_number, "unknown place source")
+    relationship = place.get("relationship")
+    _require(
+        isinstance(relationship, str) and relationship in PLACE_RELATIONSHIPS[source],
+        line_number,
+        "unknown place relationship",
+    )
     name, area_id = place.get("name"), place.get("musicbrainz_area_id")
     if source == "musicbrainz":
         _require(_is_text(name), line_number, "place name must be a non-empty string")

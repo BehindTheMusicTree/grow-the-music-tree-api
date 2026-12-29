@@ -392,6 +392,27 @@
                 "minLength": 1,
                 "maxLength": 64
               }
+            },
+            "if": {
+              "properties": {
+                "longitude": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "latitude": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "latitude": {
+                  "type": "number"
+                }
+              }
             }
           },
           {
@@ -463,6 +484,27 @@
                 ],
                 "minLength": 1,
                 "maxLength": 64
+              }
+            },
+            "if": {
+              "properties": {
+                "longitude": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "latitude": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "latitude": {
+                  "type": "number"
+                }
               }
             }
           }

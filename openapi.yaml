@@ -10738,6 +10738,18 @@ components:
                   - 'null'
                   minLength: 1
                   maxLength: 64
+              if:
+                properties:
+                  longitude:
+                    type: 'null'
+              then:
+                properties:
+                  latitude:
+                    type: 'null'
+              else:
+                properties:
+                  latitude:
+                    type: number
             - type: object
               additionalProperties: false
               required:
@@ -10791,6 +10803,18 @@ components:
                   - 'null'
                   minLength: 1
                   maxLength: 64
+              if:
+                properties:
+                  longitude:
+                    type: 'null'
+              then:
+                properties:
+                  latitude:
+                    type: 'null'
+              else:
+                properties:
+                  latitude:
+                    type: number
     ArtistImportRow_mbid:
       type: string
       pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
@@ -14312,6 +14336,18 @@ components:
                   - 'null'
                   minLength: 1
                   maxLength: 64
+              if:
+                properties:
+                  longitude:
+                    type: 'null'
+              then:
+                properties:
+                  latitude:
+                    type: 'null'
+              else:
+                properties:
+                  latitude:
+                    type: number
             - type: object
               required:
               - relationship
@@ -14364,6 +14400,18 @@ components:
                   - 'null'
                   minLength: 1
                   maxLength: 64
+              if:
+                properties:
+                  longitude:
+                    type: 'null'
+              then:
+                properties:
+                  latitude:
+                    type: 'null'
+              else:
+                properties:
+                  latitude:
+                    type: number
     LegacyRegionMap:
       type: object
       additionalProperties: true

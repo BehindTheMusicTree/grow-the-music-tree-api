@@ -163,17 +163,17 @@ VIOLATIONS = {
     "place latitude out of range": _mutated(("places", 0, "latitude"), -91),
     "place region id too long": _mutated(("places", 0, "region_id"), "x" * 65),
     "places not a list": _mutated(("places",), None),
+    "place source not a string": _mutated(("places", 0, "source"), []),
+    "place relationship not a string": _mutated(("places", 0, "relationship"), {}),
+    "place longitude without latitude": _mutated(("places", 0, "latitude"), None),
+    "place latitude without longitude": _mutated(("places", 0, "longitude"), None),
+    "wikidata place latitude without longitude": _mutated(("places", 1, "latitude"), 1.0),
 }
 
 
 def test_sample_is_accepted_by_schema_and_import():
     assert _valid_for_schema(SAMPLE)
     assert _accepted_by_row(SAMPLE)
-
-
-def test_a_place_with_a_longitude_and_no_latitude_is_rejected_by_the_import():
-    # The schema cannot express that the two coordinates go together.
-    assert not _accepted_by_row(_mutated(("places", 0, "latitude"), None))
 
 
 def test_a_line_without_places_is_accepted_by_the_import():
