@@ -30,7 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
-- A global genre's song list, grouped selection counts, `tracksCount` and link suggestions default to `subgenres=all` (the extended selection) instead of `global`, so they include the songs of its expressions. Explicit `subgenres` values keep their meaning (#1082).
+- A global genre's song list, grouped selection counts, `tracksCount`, link suggestions and artist `songsCount` default to `subgenres=all` (the extended selection) instead of `global`, so they include the songs of its expressions. Explicit `subgenres` values keep their meaning (#1082).
 - The request body limit rises from 20 MB to 64 MB, for the reference graph import carrying the combined genres (#1082).
 
 ### Breaking
