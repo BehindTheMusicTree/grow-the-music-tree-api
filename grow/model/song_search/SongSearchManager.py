@@ -25,7 +25,7 @@ STATEMENT_TIMEOUT_MS = 3000
 # Cap the advantage of popularity across tiers, not within a tier. A strong exact title can then
 # beat even the best possible prefix without reading the prefix's (potentially huge) result set.
 RANK_CAP = 2000
-TIER_BONUSES = (700, 350, 0)
+TIER_BONUSES = (700, 200, 0)
 _POSSESSIVE = re.compile(r"(?<=\w)['\u2019]s\b", re.IGNORECASE)
 WORD_MATCH = "document @@ to_tsquery('simple', %(tsquery)s)"
 TITLE_PREFIX_MATCH = 'title_key COLLATE "C" LIKE %(prefix)s'
