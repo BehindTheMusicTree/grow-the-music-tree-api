@@ -831,10 +831,13 @@ class GenreManager(AbstractGenreManager, CriteriaManager):
         from grow.genre_graph.parents import root_closures
 
         unaccepted = self.filter(is_unaccepted_root=True).values("pk")
-        under = GenreClosure.objects.filter(scope=CLASSIFICATION_SCOPE, ancestor_id__in=unaccepted)
+        under = GenreClosure.objects.filter(
+            scope=CLASSIFICATION_SCOPE, ancestor_id__in=unaccepted, descendant_id=OuterRef("pk")
+        )
+        declared_root = root_closures().filter(descendant_id=OuterRef("pk"))
         return (
-            self.filter(Q(pk__in=unaccepted) | Q(pk__in=under.values("descendant_id")))
-            .exclude(pk__in=root_closures().values("descendant_id"))
+            self.alias(_under_unaccepted_root=Exists(under), _reaches_declared_root=Exists(declared_root))
+            .filter(Q(is_unaccepted_root=True) | Q(_under_unaccepted_root=True), _reaches_declared_root=False)
             .values("pk")
         )
 
