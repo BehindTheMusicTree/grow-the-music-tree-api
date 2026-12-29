@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Breaking for a strict consumer: `artist` requires `places`, every known place of the artist, one entry per claim: `relationship` (`birth`, `formation`, `begin`, `base` from MusicBrainz; `birth`, `formation`, `work` from Wikidata), `source` (`musicbrainz` or `wikidata`), `name`, `musicbrainz_area_id`, `kind`, `wikidata_id`, `longitude`, `latitude`, `region_id`. `origin` is unchanged.
+
 - Breaking for a strict consumer: `curation_export` requires `identity_languages` (`period_id, language_code, reason`). `validate_identity_languages` checks period references and ISO 639-3 codes against the pinned `pycountry` inventory, excluding special values.
 
 - Breaking for a strict consumer: `curation_export` carries the new required lists `identity_periods` (`period_id, label, adjective, kind, definition, start_year, end_year, overview_item_id, source, reason`) and `identity_places` (`period_id, place_id, reason`). Adds `validate_identity_registry` and `GENERATED_ID_PREFIXES`.

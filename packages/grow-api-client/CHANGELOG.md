@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add `places` (every MusicBrainz and Wikidata place of an artist) to the artist import row types `ArtistImportRow` and `ArtistUploadRow`.
+
 - Add the `identity_languages` curation list and require it in the curation export.
 
 - Add the optional `historicalTileset` and `historicalAttribution` to `RegionMapGraph` and the optional `outlinePeriods` (`[start, end)` year pairs) to `RegionMapGraphRegion`.
