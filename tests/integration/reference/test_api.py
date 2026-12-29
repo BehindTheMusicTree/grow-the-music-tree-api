@@ -105,7 +105,7 @@ def test_create_preview_publish_then_read_the_editions(api, pipeline):
 
 
 def test_an_invalid_publication_writes_nothing(api):
-    changeset = create(api, change({**Q1, "status": "retired", "replacedBy": None}))
+    changeset = create(api, change({**Q1, "status": "retired", "replacedBy": None, "retirementReason": "withdrawn"}))
 
     problems = [{"code": "place_cited_by_genre", "objectType": PLACE, "objectId": "Q1", "details": {"genres": ["g1"]}}]
     assert_refused(publish(api, changeset), 400, "reference_invalid", problems=problems)
@@ -278,7 +278,7 @@ def test_unknown_resources_are_not_found(api):
 
 
 def test_edition_export_matches_the_contract(api, pipeline):
-    accents = {**Q1, "status": "retired", "replacedBy": "Q2", "name": "Évry 東京"}
+    accents = {**Q1, "status": "retired", "replacedBy": "Q2", "retirementReason": "fusionné", "name": "Évry 東京"}
     publish(api, create(api, change(accents), change({**G1, "places": ["Q2"]}, GENRE, "g1")))
 
     for path, number, region in (("regions", 13, None), ("genres", 59, 13)):

@@ -2681,6 +2681,10 @@ export type ReferenceChangesetValue = {
      * Present exactly on a retired object.
      */
     replacedBy?: string | null;
+    /**
+     * Present exactly on a retired object.
+     */
+    retirementReason?: string;
     [key: string]: unknown;
 };
 
@@ -3125,6 +3129,10 @@ export type ReferenceEditionValue = {
      * Present exactly on a retired object.
      */
     replacedBy?: string | null;
+    /**
+     * Present exactly on a retired object.
+     */
+    retirementReason?: string;
     [key: string]: unknown;
 };
 
@@ -6055,6 +6063,10 @@ export type GrowResponseReferenceChangesetValue = {
      * Present exactly on a retired object.
      */
     replacedBy?: string | null;
+    /**
+     * Present exactly on a retired object.
+     */
+    retirementReason?: string;
     [key: string]: unknown;
 };
 
@@ -6172,6 +6184,10 @@ export type GrowResponseReferenceEditionValue = {
      * Present exactly on a retired object.
      */
     replacedBy?: string | null;
+    /**
+     * Present exactly on a retired object.
+     */
+    retirementReason?: string;
     [key: string]: unknown;
 };
 

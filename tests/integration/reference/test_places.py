@@ -12,8 +12,9 @@ from the_music_tree_grow_contracts.vectors import load_place_reference_fixture
 
 from grow.genre_graph.models import GenreLocation
 from grow.reference import domains, service
+from grow.reference import places as place_rules
 from grow.reference.errors import ReferenceInvalid, ReferenceRefused
-from grow.reference.models import Changeset, RegionEdition
+from grow.reference.models import Changeset, PlaceRedirect, ReferenceOwnership, RegionEdition
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
 pytestmark = pytest.mark.django_db
@@ -25,9 +26,8 @@ FIXTURE = load_place_reference_fixture()["places"]
 
 
 def stored(value: dict, status: str = "active") -> dict:
-    # The engine stores `replacedBy` on retired values only.
     if status == "retired":
-        return {**value, "status": status, "replacedBy": None}
+        return {**value, **place_rules.retirement(None, "withdrawn")}
     return {**value, "status": status}
 
 
@@ -136,3 +136,94 @@ def test_a_bad_changed_value_is_still_refused(importer):
     changes = batch({"Q142": stored({**FIXTURE["Q142"], "label": " "})})
 
     assert refuse(changes) == [("invalid_place", PLACE, "Q142")]
+
+
+@pytest.mark.parametrize(
+    "targets,code,object_id",
+    [
+        ({"Q1": "Q3", "Q2": "Q1"}, "redirect_target_missing", "Q1"),
+        ({"Q1": "Q1"}, "redirect_cycle", "Q1"),
+        ({"Q3": "Q2", "Q2": "Q1", "Q1": "Q2"}, "redirect_cycle", "Q1"),
+    ],
+)
+def test_invalid_redirects_are_refused(importer, targets, code, object_id):
+    assert refuse(batch({old_id: place_rules.retirement(target, "merged") for old_id, target in targets.items()})) == [
+        (code, PLACE, object_id)
+    ]
+    assert not PlaceRedirect.objects.exists()
+
+
+def test_a_reference_to_a_stub_reports_retired_place(importer):
+    values = fixture_batch()
+    values["Q46"] = place_rules.retirement("Q142", "merged")
+    assert ("retired_place", PLACE, "Q142") in refuse(batch(values))
+
+
+def test_retiring_a_published_place_keeps_its_facts(importer):
+    publish_import(batch(fixture_batch()))
+    assert refuse(batch({UNCITED: place_rules.retirement(None, "withdrawn")})) == [("invalid_place", PLACE, UNCITED)]
+
+
+def test_redirect_chains_are_flattened_and_keep_each_source_reason(importer):
+    publish_import(
+        batch(
+            {
+                **fixture_batch(),
+                "Q1": place_rules.retirement("Q2", "first"),
+                "Q2": place_rules.retirement(UNCITED, "second"),
+            }
+        )
+    )
+    assert list(PlaceRedirect.objects.order_by("old_id").values_list("old_id", "place_id", "reason")) == [
+        ("Q1", UNCITED, "first"),
+        ("Q2", UNCITED, "second"),
+    ]
+
+    publish_import(batch({UNCITED: stored(FIXTURE[UNCITED], "retired")}))
+    assert set(PlaceRedirect.objects.values_list("old_id", "place_id")) == {("Q1", None), ("Q2", None), (UNCITED, None)}
+
+
+def test_a_cited_place_can_redirect_but_must_keep_resolving(importer):
+    publish_import(batch(fixture_batch()))
+    genre = ModelFixtureFactory(None).create_genre("Cited genre")
+    GenreLocation.objects.create(genre=genre, kind="origin", place_id=UNCITED, sources=[])
+
+    publish_import(batch({UNCITED: {**FIXTURE[UNCITED], **place_rules.retirement("Q104285", "merged")}}))
+    assert PlaceRedirect.objects.get(old_id=UNCITED).place_id == "Q104285"
+    assert refuse(batch({"Q104285": stored(FIXTURE["Q104285"], "retired")})) == [
+        ("place_cited_by_genre", PLACE, UNCITED)
+    ]
+    assert PlaceRedirect.objects.get(old_id=UNCITED).place_id == "Q104285"
+
+
+def test_reverting_a_redirect_removes_it_from_the_projection(importer, actor):
+    publish_import(batch(fixture_batch()))
+    ReferenceOwnership.objects.filter(domain="places").update(owner=ReferenceOwnership.Owner.GROW)
+    changeset = service.create_changeset(
+        author=actor,
+        reason="merge",
+        changes=batch({UNCITED: {**FIXTURE[UNCITED], **place_rules.retirement("Q104285", "merged")}}),
+    )
+
+    service.publish(changeset, actor=actor)
+    assert PlaceRedirect.objects.get(old_id=UNCITED).place_id == "Q104285"
+    service.publish(service.revert(changeset, actor=actor), actor=actor)
+    assert not PlaceRedirect.objects.filter(old_id=UNCITED).exists()
+
+
+def test_reverting_a_restored_stub_keeps_its_published_facts(importer, actor):
+    stub = place_rules.retirement("Q104285", "merged")
+    publish_import(batch({**fixture_batch(), UNCITED: stub}))
+    ReferenceOwnership.objects.filter(domain="places").update(owner=ReferenceOwnership.Owner.GROW)
+    changeset = service.create_changeset(
+        author=actor,
+        reason="restore",
+        changes=batch({UNCITED: stored(FIXTURE[UNCITED])}),
+    )
+    service.publish(changeset, actor=actor)
+
+    inverse = service.revert(changeset, actor=actor)
+    editions = service.publish(inverse, actor=actor)
+    edition = RegionEdition.objects.get(pk=editions.region)
+    assert service.load_content(edition)[PLACE][UNCITED] == {**FIXTURE[UNCITED], **stub}
+    assert PlaceRedirect.objects.get(old_id=UNCITED).place_id == "Q104285"

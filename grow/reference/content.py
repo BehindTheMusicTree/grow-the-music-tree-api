@@ -52,10 +52,14 @@ def _check_json(value) -> None:
 
 
 def check_value(value) -> None:
-    """Check what the engine owns in an object value: its JSON types, `status` and `replacedBy`."""
+    """Check the JSON types and retirement metadata the engine owns in an object value."""
     if not isinstance(value, dict) or value.get("status") not in STATUSES:
         raise ReferenceRefused(ReferenceCode.INVALID_VALUE)
-    if ("replacedBy" in value) != (value["status"] == "retired"):
+    retired = value["status"] == "retired"
+    if retired != ("replacedBy" in value) or retired != ("retirementReason" in value):
+        raise ReferenceRefused(ReferenceCode.INVALID_VALUE)
+    reason = value.get("retirementReason")
+    if retired and (not isinstance(reason, str) or not reason.strip()):
         raise ReferenceRefused(ReferenceCode.INVALID_VALUE)
     if not isinstance(value.get("replacedBy"), str | None):
         raise ReferenceRefused(ReferenceCode.INVALID_VALUE)

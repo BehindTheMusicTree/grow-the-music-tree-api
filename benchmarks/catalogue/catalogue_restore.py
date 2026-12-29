@@ -55,6 +55,7 @@ EMPTY = frozenset(
         "grow_reference_changeset",
         "grow_reference_content",
         "grow_reference_ownership",
+        "grow_reference_place_redirect",
         "grow_reference_revision",
         "grow_reference_state",
         "grow_region_edition",

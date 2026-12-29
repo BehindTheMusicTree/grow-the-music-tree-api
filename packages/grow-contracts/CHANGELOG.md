@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Documents `retirementReason` on retired values in the `changeset` and `reference_edition` schemas. The schemas still accept older exports without this field.
+
 - Breaking for a strict consumer: `curation_export` requires `song_origins` (`musicbrainz_recording_id, place_id, decision_id, decision_source, reason`, `place_id` may be empty) and `combined_genre_targets` (`item_id, place_id, target_item_id, reason`, `target_item_id` may be empty). Adds `COMBINED_ID_PREFIX`, the reserved id prefix of the combined genres, which is not in `GENERATED_ID_PREFIXES` (overviews only).
 
 - Breaking for a strict consumer: `artist` requires `places`, every known place of the artist, one entry per claim: `relationship` (`birth`, `formation`, `begin`, `base` from MusicBrainz; `birth`, `formation`, `work` from Wikidata), `source` (`musicbrainz` or `wikidata`), `name`, `musicbrainz_area_id`, `kind`, `wikidata_id`, `longitude`, `latitude`, `region_id`. `origin` is unchanged.
