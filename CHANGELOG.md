@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- Migration `0253` drops the unused `grow_song_order` and `grow_song_order_state` tables, which nothing reads or writes anymore (#996). Before rolling back to an image that still writes them, reverse it with the current image; it recreates the tables empty.
 - The artist import holds the catalogue write lock through its merge so album-year updates and concurrent song edits cannot leave stale artist sort keys (#996). Admin and curation writes that need the lock wait and may return 503 if they time out.
 - `GET /v1/library/songs/selection/` accepts only `ordering=title`, and only with `artist`: `-title`, `albumYear`, `-albumYear`, `title` without an artist and a blank `artist=` answer 400, because ordering a whole large genre exceeds the statement timeout (#1095, #996). The endpoint is not in a stable release yet; users of the `next` client see the narrower `ordering` type. `GET /v1/library/songs/` keeps its four orderings.
 - **Breaking for a strict consumer:** a `place_reference` place requires `periodOutlines` (its dated historical outlines), and a `ne_units` recipe replaces `unions` with `members` and `adminUnits`; `the-music-tree-grow-contracts` also adds the `region_outlines` schema, `drawing_fingerprints` and an optional region `outline` state. Region places are checked again under `places-3` (BehindTheMusicTree/the-music-tree-pipelines#884).
