@@ -11,6 +11,7 @@ from grow.bulk_import.BulkImportRun import BulkImportRun
 from grow.bulk_import.lifecycle import execute_merge
 from grow.bulk_import.progress import report_step
 from grow.bulk_import.run_steps import run_steps
+from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.album.Album import Album
 from grow.model.artist.Artist import Artist
 from grow.model.artist_alias.ArtistAlias import ArtistAlias
@@ -392,6 +393,8 @@ def merge_artist_import_run(
 def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], bool]:
     delta = BulkImportRun.objects.get(pk=run_id).mode == BulkImportRun.Mode.DELTA
     with transaction.atomic(), connection.cursor() as cursor:
+        # Serialize album-year projection writes with concurrent song updates.
+        lock_catalogue_sources()
         with report_step("prepare_tables"):
             cursor.execute(f"DROP TABLE IF EXISTS {TEMP_TABLES}")
         with report_step("validate_staging"):

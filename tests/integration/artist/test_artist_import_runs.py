@@ -272,6 +272,12 @@ class TestImportRunMerge(AppTestCase):
         assert SongSearch.objects.drift() == {"missing": 0, "orphaned": 0, "stale": 0}
         assert [s.pk for s in SongSearch.objects.search("the pink money", 8)] == [song.pk]
 
+    def test_artist_import_takes_catalogue_source_gate(self):
+        with mock.patch("grow.artist.bulk_import.merge.lock_catalogue_sources") as lock_sources:
+            self._sync([ARTIST, PERSON])
+
+        lock_sources.assert_called_once_with()
+
     def test_album_year_change_rederives_the_artist_song_sort_key(self):
         self._sync([ARTIST, PERSON])
         album = Album.objects.get(musicbrainz_release_group_id=RELEASE_GROUP)
