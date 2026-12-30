@@ -63,7 +63,8 @@ BAD_SHAPES = {
     "coordinates.latitude": {"coordinates": {"latitude": 48.8, "longitude": "2"}},
     "labelEligible": {"labelEligible": "yes"},
     "root": {"root": None},
-    "identifiers.iso": {"identifiers": {"naturalEarth": [], "iso": [""]}},
+    "identifiers.iso": {"identifiers": {"naturalEarth": [], "iso": [""], "wikidata": []}},
+    "identifiers.wikidata": {"identifiers": {"naturalEarth": [], "iso": [], "wikidata": ["Q1@1900"]}},
     "partOf.placeId": {"partOf": [part("Paris")]},
     "succeededBy": {"succeededBy": ["Q1\n"]},
     "periodOf": {"periodOf": "Q0"},
@@ -244,7 +245,11 @@ def rejected(place_id, origin="p131", reason=None):
         ),
         ({"Q1": place(noGeometry=None)}, (), [("outline_missing", "Q1")]),
         (
-            {"Q1": place(noGeometry=None, endYear=1900, identifiers={"naturalEarth": ["AAA"], "iso": []})},
+            {
+                "Q1": place(
+                    noGeometry=None, endYear=1900, identifiers={"naturalEarth": ["AAA"], "iso": [], "wikidata": []}
+                )
+            },
             (),
             [("outline_missing", "Q1")],
         ),
@@ -291,7 +296,7 @@ def test_every_problem_is_returned_in_order():
         "country",
         root=True,
         partOf=[part("Q9")],
-        identifiers={"naturalEarth": ["AAA"], "iso": []},
+        identifiers={"naturalEarth": ["AAA"], "iso": [], "wikidata": []},
     )
 
     assert [(p.code, p.place_id, p.details) for p in place_problems({"Q1": value})] == [

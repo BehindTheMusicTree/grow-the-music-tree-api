@@ -14,7 +14,11 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("path", help="The document, or - to read standard input.")
         parser.add_argument("--dry-run", action="store_true", help="Check and count the differences, write nothing.")
-        parser.add_argument("--decisions", type=Path, help="JSON file with explicit redirects and retirements by ID.")
+        parser.add_argument(
+            "--decisions",
+            type=Path,
+            help="JSON file of redirects and retirements by ID; a redirect names its operation, rename or merge.",
+        )
         parser.add_argument("--restore", action="append", default=[], help="Restore a redirected ID in the document.")
         parser.add_argument("--retire-missing", help="Retire missing, unaliased places with this reason (not splits).")
 

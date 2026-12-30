@@ -272,7 +272,8 @@
           "additionalProperties": false,
           "required": [
             "naturalEarth",
-            "iso"
+            "iso",
+            "wikidata"
           ],
           "properties": {
             "naturalEarth": {
@@ -288,6 +289,15 @@
               "items": {
                 "type": "string",
                 "pattern": "\\S"
+              },
+              "uniqueItems": true
+            },
+            "wikidata": {
+              "description": "Wikidata items the place refers to; a reference, not its identity.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?:Q[1-9][0-9]*)(?![\\s\\S])"
               },
               "uniqueItems": true
             }

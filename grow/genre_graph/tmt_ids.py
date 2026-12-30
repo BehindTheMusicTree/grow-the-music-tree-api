@@ -5,7 +5,6 @@ A genre is minted an id from its graph identity, then keeps it when the identity
 environments agree on an id only when they bind the genre under the same history, since curation is not shared.
 """
 
-import hashlib
 import re
 from collections import defaultdict
 from uuid import UUID
@@ -13,29 +12,21 @@ from uuid import UUID
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.Criteria import Criteria
 from grow.model.criteria.GenreTmtIdRedirect import GenreTmtIdRedirect
+from grow.tmt_ids import fresh, mint
 
 TMT_ID_PREFIX = "tmtg_"
 TMT_ID_PATTERN = re.compile(r"tmtg_[0-9a-hjkmnp-tv-z]{10}")
-# Crockford base32, lowercased: 50 bits in 10 characters.
-_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
-_BITS = 50
 _NAMESPACE = "the-music-tree/genre/"
 LOCAL_PREFIX = "LOCAL:"
 WIKIDATA_PREFIX = "Q"
 
 
 def mint_tmt_id(identity: str, attempt: int = 0) -> str:
-    seed = f"{_NAMESPACE}{identity}" if attempt == 0 else f"{_NAMESPACE}{identity}#{attempt}"
-    value = int.from_bytes(hashlib.sha256(seed.encode()).digest(), "big") >> (256 - _BITS)
-    return TMT_ID_PREFIX + "".join(_ALPHABET[(value >> shift) & 31] for shift in range(_BITS - 5, -1, -5))
+    return mint(TMT_ID_PREFIX, _NAMESPACE, identity, attempt)
 
 
 def _fresh_tmt_id(identity: str, taken: set[str]) -> str:
-    attempt = 0
-    while (candidate := mint_tmt_id(identity, attempt)) in taken:
-        attempt += 1
-    taken.add(candidate)
-    return candidate
+    return fresh(TMT_ID_PREFIX, _NAMESPACE, identity, taken)
 
 
 def _carries_id(source_identity: str, target_identity: str, target_unbound: bool, sources_to_target: list[str]) -> bool:

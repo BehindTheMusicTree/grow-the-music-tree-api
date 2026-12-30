@@ -227,7 +227,9 @@ _PLACE = _object(
         "coordinates": _nullable(_object({"latitude": _coordinate(90), "longitude": _coordinate(180)})),
         "labelEligible": _nullable(_bool),
         "root": _bool,
-        "identifiers": _object({"naturalEarth": _list(_text), "iso": _list(_text)}),
+        "identifiers": _object(
+            {"naturalEarth": _list(_text), "iso": _list(_text), "wikidata": _list(_matches(re.compile(_QID)))}
+        ),
         "partOf": _list(
             _object({"placeId": _place_id, "startYear": _nullable(_year), "endYear": _nullable(_year)}), _part_key
         ),

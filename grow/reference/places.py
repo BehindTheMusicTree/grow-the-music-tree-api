@@ -15,12 +15,13 @@ from grow.curation.rows import lock_writes
 from grow.genre_graph.models import GenreLocation
 from grow.genre_graph.projection_rows import sync_projection
 from grow.model.curation.CurationEntry import CurationEntry
+from grow.reference import place_tmt_ids
 from grow.reference.models import PlaceRedirect
 
 ACTIVE = "active"
 RETIRED = "retired"
 # Stored only: the contract's rules know nothing of the publication status.
-STORED_ONLY_FIELDS = ("status", "replacedBy", "retirementReason")
+STORED_ONLY_FIELDS = ("status", "replacedBy", "retirementReason", "tmtId")
 
 
 def retirement(target: str | None, reason: str) -> dict:
@@ -58,7 +59,7 @@ def validate(values: Mapping[str, Mapping], validated: Mapping[str, Mapping]) ->
         for problem in place_problems(places, retired, shape_checked=unchanged)
     )
     _, redirect_problems = _resolve_retirements(values)
-    return sorted([*problems, *redirect_problems], key=lambda p: (p.place_id, p.code))
+    return sorted([*problems, *redirect_problems, *place_tmt_ids.problems(values)], key=lambda p: (p.place_id, p.code))
 
 
 def _resolve_retirements(values: Mapping[str, Mapping]) -> tuple[dict[str, str | None], list[PlaceProblem]]:
