@@ -22,11 +22,14 @@ class ArtistSongUnavailable(APIException):
 
 
 class ArtistSongManager(models.Manager["ArtistSong"]):
-    def require_ready(self) -> None:
+    def is_ready(self) -> bool:
         with connection.cursor() as cursor:
             cursor.execute(f"SELECT coalesce((SELECT ready FROM {STATE_TABLE} WHERE id = 1), false)")
-            if not cursor.fetchone()[0]:
-                raise ArtistSongUnavailable
+            return bool(cursor.fetchone()[0])
+
+    def require_ready(self) -> None:
+        if not self.is_ready():
+            raise ArtistSongUnavailable
 
     def refresh_songs(self, song_ids: Iterable[uuid.UUID]) -> None:
         """Re-derives the given songs' rows after an ORM write; credits and songs that no longer exist lose theirs."""

@@ -9,6 +9,7 @@ from django.urls import reverse
 from rest_framework import status
 from the_music_tree_genre_kit.criteria.type.CriteriaType import CriteriaType
 
+from grow.artist_song.rebuild import rebuild_artist_song
 from grow.genre_graph.closure import clear_closure_cache
 from grow.genre_music.summary import _catalogue_projection
 from grow.genre_music.summary_inputs import clear_summary_inputs_cache
@@ -141,6 +142,35 @@ def test_query_count_is_constant_and_within_budget(endpoint):
 
     assert (few_rows, many_rows) == (many_rows, many_rows), f"{endpoint} issues queries per row"
     assert many_rows == BUDGETS[endpoint], f"{endpoint}: {many_rows} queries, budget {BUDGETS[endpoint]}"
+
+
+NUMBERED_ARTIST_SONGS_BUDGETS = {"title": 4, "playableFirst": 4}
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("variant", NUMBERED_ARTIST_SONGS_BUDGETS)
+def test_numbered_artist_songs_query_count_is_constant_and_within_budget(variant):
+    extra = {"playableFirst": "true"} if variant == "playableFirst" else {}
+
+    def count() -> int:
+        rebuild_artist_song()
+        params = {"artist": str(Artist.objects.get(_name="Band").uuid), "ordering": "title", "page": 1, **extra}
+        client = AppApiClient()
+        client.get(reverse("song-list"), params)  # the first request creates the client's user
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(reverse("song-list"), params)
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["results"]
+        return QueryCounts.from_queries(queries.captured_queries).assert_protocol(
+            snapshot=True, vendor=connection.vendor
+        )
+
+    _seed_artist_genre_counts(0, 2)
+    few_rows = count()
+    _seed_artist_genre_counts(2, 12)
+    many_rows = count()
+
+    assert (few_rows, many_rows) == (NUMBERED_ARTIST_SONGS_BUDGETS[variant],) * 2
 
 
 GENRE_DETAIL_BUDGET = 11
