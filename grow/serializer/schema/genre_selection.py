@@ -24,7 +24,7 @@ class GroupedSelectionQuery(serializers.Serializer):
 class SelectionSongsQuery(SelectionScopeQuery):
     playable = serializers.BooleanField(required=False)
     playable_first = serializers.BooleanField(required=False)
-    ordering = serializers.ChoiceField(choices=["title", "-title", "albumYear", "-albumYear"], required=False)
+    ordering = serializers.ChoiceField(choices=["title"], required=False, help_text="Requires `artist`.")
     cursor = serializers.CharField(required=False)
     page_size = serializers.IntegerField(min_value=1, required=False)
     with_total = serializers.BooleanField(required=False)
