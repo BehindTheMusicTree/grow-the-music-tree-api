@@ -61,6 +61,7 @@ from grow.view.region_map import (
     RegionMapAttachableView,
     RegionMapGenresView,
     RegionMapIndexView,
+    RegionMapResolveView,
     RegionMapViewSet,
 )
 from grow.view.source_difference import SourceDifferencesView
@@ -225,6 +226,7 @@ urlpatterns += [
         RegionMapAttachableView.as_view(),
         name="region-map-attachable",
     ),
+    path(f"{settings.API_ROOT_BASE}regions/map/resolve/", RegionMapResolveView.as_view(), name="region-map-resolve"),
     path(f"{settings.API_ROOT_BASE}pipeline/runs/", PipelineRunsView.as_view(), name="pipeline-runs"),
     path(
         f"{settings.API_ROOT_BASE}pipeline/runs/latest/", PipelineRunLatestView.as_view(), name="pipeline-runs-latest"

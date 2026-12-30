@@ -82,6 +82,7 @@ from grow.model.genre_tree_version.GenreTreeVersion import GenreTreeVersion
 from grow.model.song.Song import Song
 from grow.model.song.SongCurationManager import SongCurationManager
 from grow.model.user.UserProfile import UserProfile
+from grow.reference.models import PlaceRedirect
 from tests.integration.criteria.catalogue.test_catalogue_projection_concurrency import in_connection
 from tests.utils.curation_export import record_export, record_graph_export
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
@@ -1754,6 +1755,18 @@ def test_overview_replacement_accepts_an_unrelated_edit_after_the_export(payload
     assert GenreGraphImport.objects.get(pk=updated.revision).retirements == {
         SOURCE: _overview_replacement(SOURCE, TARGET)
     }
+
+
+def test_overview_replacement_accepts_a_place_redirect_published_after_the_export(payload):
+    def before():
+        CurationEntry.objects.create(list_name="genre_origins", key=f"{TARGET}\tQ1", values={}, reason="test")
+
+    case = _replacement_case(payload, before)
+    PlaceRedirect.objects.create(old_id="Q1", place_id="Q142", reason="merged upstream")
+
+    updated = _replace(case)
+
+    assert updated.revision != case.original.revision
 
 
 def _referenced_by_source():

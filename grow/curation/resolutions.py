@@ -3,12 +3,13 @@ from typing import Any
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
-from the_music_tree_grow_contracts.curation_lists import IDENTITY_PERIODS_LIST
+from django.db import models, transaction
+from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS, IDENTITY_PERIODS_LIST
 
 from grow.curation.edges import edge_field, edge_rules
 from grow.curation.identity_registry import find_identity_registry_write_error
-from grow.curation.origin_places import report_origin_places
+from grow.curation.place_alerts import refresh_place_alerts
+from grow.curation.place_ids import KEY_SEPARATOR, PLACE_LISTS, place_of, resolve_places
 from grow.curation.rows import InvalidRow, RowConflict, check_edit, lock_writes
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationReviewItem import CurationReviewItem
@@ -64,6 +65,40 @@ def _remap_edges(remaps: list[dict[str, Any]], review: list[dict[str, Any]]) -> 
     return remapped
 
 
+def _to_stored_keys(entries: models.QuerySet, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each item about a curated place, repeated for every stored key the export showed under the key it names: the
+    export names places by their current ID. Among several such rows, only those holding the named value match."""
+    names = {i["list"] for i in items if not _is_edge_item(i)} & set(PLACE_LISTS)
+    stored: dict[str, list[str]] = {}
+    rows: dict[tuple[str, str], dict[str, Any]] = {}
+    for name in names:
+        if "place_id" in CURATION_LISTS[name].key:
+            listed = list(entries.filter(list_name=name).order_by("key"))
+            stored[name] = [entry.key for entry in listed]
+            rows |= {(name, entry.key): entry.row for entry in listed}
+    if not stored:
+        return items
+    resolved = resolve_places(place_of(key) for keys in stored.values() for key in keys)
+    matching: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for name, keys in stored.items():
+        for key in keys:
+            owner, place_id = key.split(KEY_SEPARATOR)
+            matching[name, f"{owner}{KEY_SEPARATOR}{resolved[place_id].effective(place_id)}"].append(key)
+    expanded = []
+    for item in items:
+        if _is_edge_item(item):
+            expanded.append(item)
+            continue
+        keys = matching.get((item["list"], item["key"]), [])
+        if item["key"] in stored.get(item["list"], ()) and item["key"] not in keys:
+            keys = [*keys, item["key"]]
+        # A remap has no `item_id`: it is matched on its `from` value when applied.
+        if len(keys) > 1 and "item_id" in item and item["column"] != "place_id":
+            keys = [key for key in keys if rows[item["list"], key].get(item["column"]) == item["item_id"]]
+        expanded += [{**item, "key": key} for key in keys or [item["key"]]]
+    return expanded
+
+
 @transaction.atomic
 def apply_wikidata_resolutions(remaps: list[dict[str, Any]], review: list[dict[str, Any]]) -> dict[str, int]:
     """Rewrites each entry's redirected item ids (history actor null: the pipeline), then replaces the review items
@@ -73,7 +108,8 @@ def apply_wikidata_resolutions(remaps: list[dict[str, Any]], review: list[dict[s
     lock_writes(entries, projects_names=any(r.get("list") == "label_overrides" for r in remaps))
     review = list(review)
     edge_remaps = [r for r in remaps if _is_edge_item(r)]
-    remaps = [r for r in remaps if not _is_edge_item(r)]
+    remaps = _to_stored_keys(entries, [r for r in remaps if not _is_edge_item(r)])
+    review = _to_stored_keys(entries, review)
     by_entry: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for remap in remaps:
         by_entry[remap["list"], remap["key"]].append(remap)
@@ -116,11 +152,12 @@ def apply_wikidata_resolutions(remaps: list[dict[str, Any]], review: list[dict[s
             *CurationReviewItem.GRAPH_REASONS,
             *CurationReviewItem.PLACE_ANCHOR_REASONS,
             *CurationReviewItem.ORIGIN_PLACE_REASONS,
+            *CurationReviewItem.PLACE_CONFLICT_REASONS,
         )
     ).delete()
     review_items = [item for item in map(_review_item, review) if item is not None]
     CurationReviewItem.objects.bulk_create(review_items)
-    report_origin_places()
+    refresh_place_alerts()
     return {"remapped_count": remapped, "review_count": len(review_items)}
 
 

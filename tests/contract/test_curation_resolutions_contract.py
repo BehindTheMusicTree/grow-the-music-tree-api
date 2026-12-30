@@ -14,5 +14,6 @@ def test_schema_reasons_match_the_wikidata_resolution_review_reasons():
         *CurationReviewItem.GRAPH_REASONS,
         *CurationReviewItem.PLACE_ANCHOR_REASONS,
         *CurationReviewItem.ORIGIN_PLACE_REASONS,
+        *CurationReviewItem.PLACE_CONFLICT_REASONS,
     }
     assert schema_reasons == {str(reason) for reason in CurationReviewItem.Reason if reason not in other_reports}

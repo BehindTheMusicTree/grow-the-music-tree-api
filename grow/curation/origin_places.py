@@ -5,6 +5,7 @@ from collections.abc import Iterable
 
 from django.db import models
 
+from grow.curation.place_ids import PlaceResolution, PlaceStatus, find_duplicate_place, place_of, resolve_places
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationReviewItem import CurationReviewItem
 from grow.model.region_map.RegionMapPlace import RegionMapPlace
@@ -18,9 +19,21 @@ UNVERIFIED = "unverified"
 PLACE_CHECKS = (KNOWN, PENDING_ADDITION, UNVERIFIED)
 
 
-def _resolve(identifiers: Iterable[str]) -> dict[str, str]:
-    """Current place of each identifier the imported table knows."""
-    return dict(RegionMapPlace.objects.filter(identifier__in=list(identifiers)).values_list("identifier", "place_id"))
+def _accepted(resolved: dict[str, PlaceResolution]) -> set[str]:
+    """The IDs the imported table accepts, themselves or through what they resolve to. A retired ID stays accepted
+    while the table lists it as its own place: a candidate city leaves the places document when nothing cites it, and
+    citing it again brings it back on the next run."""
+    identifiers = set(resolved) | {r.place_id for r in resolved.values() if r.place_id}
+    table = dict(RegionMapPlace.objects.filter(identifier__in=identifiers).values_list("identifier", "place_id"))
+    return {
+        place_id
+        for place_id, resolution in resolved.items()
+        if (
+            table.get(place_id) == place_id
+            if resolution.status == PlaceStatus.RETIRED
+            else place_id in table or resolution.place_id in table
+        )
+    }
 
 
 def _pending_additions(identifiers: Iterable[str]) -> set[str]:
@@ -35,9 +48,10 @@ def origin_place_check(place_id: str) -> str | None:
     """How `place_id` was verified, or None when it is refused."""
     if not RegionMapPlace.objects.exists():
         return UNVERIFIED
-    if RegionMapPlace.objects.filter(identifier=place_id).exists():
+    resolved = resolve_places([place_id])
+    if place_id in _accepted(resolved):
         return KNOWN
-    if _pending_additions([place_id]):
+    if _pending_additions([place_id, resolved[place_id].effective(place_id)]):
         return PENDING_ADDITION
     return None
 
@@ -47,13 +61,15 @@ def find_origin_place_errors(entries: models.QuerySet, list_name: str, key: str,
     of other lists pass."""
     if list_name != LIST_NAME:
         return {}
-    item_id, place_id = key.split(KEY_SEPARATOR)
+    place_id = place_of(key)
     if origin_place_check(place_id) is None:
         return {"place_id": f"Unknown origin place {place_id}. Check the code or add the place first."}
+    # A row whose key stays the same keeps being editable, even once a redirect made it a duplicate.
+    if exclude_pk is not None and entries.filter(pk=exclude_pk, key=key).exists():
+        return {}
+    item_id = key.split(KEY_SEPARATOR, maxsplit=1)[0]
     others = entries.filter(list_name=LIST_NAME, key__startswith=f"{item_id}{KEY_SEPARATOR}").exclude(pk=exclude_pk)
-    other_places = [other.split(KEY_SEPARATOR)[1] for other in others.values_list("key", flat=True)]
-    resolved = _resolve([place_id, *other_places])
-    if place_id in resolved and any(resolved.get(other) == resolved[place_id] for other in other_places):
+    if find_duplicate_place(others.values_list("key", flat=True), place_id):
         return {"place_id": "This genre already has an origin at this place."}
     return {}
 
@@ -64,8 +80,9 @@ def report_origin_places() -> None:
     if not RegionMapPlace.objects.exists():
         return
     keys = list(CurationEntry.objects.filter(list_name=LIST_NAME).order_by("key").values_list("key", flat=True))
-    places = {key.split(KEY_SEPARATOR)[1] for key in keys}
-    accepted = _resolve(places).keys() | _pending_additions(places)
+    resolved = resolve_places(map(place_of, keys))
+    pending = _pending_additions(set(resolved) | {r.effective(p) for p, r in resolved.items()})
+    accepted = _accepted(resolved) | {p for p, r in resolved.items() if {p, r.effective(p)} & pending}
     CurationReviewItem.objects.bulk_create(
         [
             CurationReviewItem(
@@ -74,7 +91,12 @@ def report_origin_places() -> None:
                 column="item_id",
                 item_id=item_id,
                 reason=CurationReviewItem.Reason.UNKNOWN_ORIGIN_PLACE,
-                evidence={"placeId": place_id},
+                evidence={
+                    "placeId": place_id,
+                    "placeStatus": PlaceStatus.RETIRED
+                    if resolved[place_id].status == PlaceStatus.RETIRED
+                    else PlaceStatus.UNKNOWN,
+                },
             )
             for key in keys
             for item_id, place_id in [key.split(KEY_SEPARATOR)]
