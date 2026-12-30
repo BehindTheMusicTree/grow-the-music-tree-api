@@ -863,6 +863,7 @@ class _ReviewItemSerializer(_CurationItemSerializer):
                 *CurationReviewItem.GENRE_ALIAS_REASONS,
                 *CurationReviewItem.GRAPH_REASONS,
                 *CurationReviewItem.ORIGIN_PLACE_REASONS,
+                *CurationReviewItem.PLACE_CONFLICT_REASONS,
             )
         ]
         + [(REDIRECT_SELF_EDGE_REASON, "Redirect Self Edge")]

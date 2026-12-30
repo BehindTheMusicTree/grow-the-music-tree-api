@@ -10,7 +10,6 @@ import * as z from 'zod';
  * * `unreached_genre` - Unreached Genre
  * * `redundant_place_anchor` - Redundant Place Anchor
  * * `unknown_place_anchor` - Unknown Place Anchor
- * * `place_redirect_conflict` - Place Redirect Conflict
  * * `redirect_self_edge` - Redirect Self Edge
  */
 export const zReviewItemReasonEnum = z.enum([
@@ -21,6 +20,5 @@ export const zReviewItemReasonEnum = z.enum([
     'unreached_genre',
     'redundant_place_anchor',
     'unknown_place_anchor',
-    'place_redirect_conflict',
     'redirect_self_edge'
 ]);

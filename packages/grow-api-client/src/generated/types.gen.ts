@@ -2570,10 +2570,9 @@ export type ReviewItem = {
  * * `unreached_genre` - Unreached Genre
  * * `redundant_place_anchor` - Redundant Place Anchor
  * * `unknown_place_anchor` - Unknown Place Anchor
- * * `place_redirect_conflict` - Place Redirect Conflict
  * * `redirect_self_edge` - Redirect Self Edge
  */
-export type ReviewItemReasonEnum = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre' | 'redundant_place_anchor' | 'unknown_place_anchor' | 'place_redirect_conflict' | 'redirect_self_edge';
+export type ReviewItemReasonEnum = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre' | 'redundant_place_anchor' | 'unknown_place_anchor' | 'redirect_self_edge';
 
 export type WikidataItem = {
     id: string;
@@ -7623,10 +7622,9 @@ export type YoutubeUnplayableReasonWritable = 'not_found' | 'not_embeddable' | '
  * * `unreached_genre` - Unreached Genre
  * * `redundant_place_anchor` - Redundant Place Anchor
  * * `unknown_place_anchor` - Unknown Place Anchor
- * * `place_redirect_conflict` - Place Redirect Conflict
  * * `redirect_self_edge` - Redirect Self Edge
  */
-export type ReviewItemReasonEnumWritable = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre' | 'redundant_place_anchor' | 'unknown_place_anchor' | 'place_redirect_conflict' | 'redirect_self_edge';
+export type ReviewItemReasonEnumWritable = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre' | 'redundant_place_anchor' | 'unknown_place_anchor' | 'redirect_self_edge';
 
 export type ArtistImportRowMbidWritable = string;
 

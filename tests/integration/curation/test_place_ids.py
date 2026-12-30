@@ -214,6 +214,27 @@ class TestCuratedPlaces(PlaceIdTestCase):
         assert alert.evidence == {"placeId": OLD, "keptKey": f"{GENRE}\t{COUNTRY}"}
         assert self._export("combined_genre_targets") == [_target(COUNTRY, "Q31")]
 
+    def test_a_review_item_on_the_current_id_skips_the_row_holding_another_value(self):
+        self._sync(OLD, COUNTRY)
+        self._write("combined_genre_targets", _target(OLD, "Q30"))
+        self._write("combined_genre_targets", _target(COUNTRY, "Q31"))
+        _redirect(OLD, COUNTRY)
+        self._sync(COUNTRY)
+        item = {
+            "list": "combined_genre_targets",
+            "key": f"{GENRE}\t{COUNTRY}",
+            "column": "target_item_id",
+            "item_id": "Q31",
+            "reason": "missing",
+        }
+
+        response = self.api_client.post(
+            path=reverse("curation-wikidata-resolutions"), data={"remaps": [], "review": [item]}, format="json"
+        )
+
+        assert response.status_code == status.HTTP_200_OK, response.json()
+        assert [alert.key for alert in self._alerts(CurationReviewItem.Reason.MISSING)] == [item["key"]]
+
     def test_retired_and_unknown_places_are_told_apart(self):
         self._sync(COUNTRY, RETIRED, table={COUNTRY: COUNTRY, RETIRED: RETIRED})
         self._write("place_anchorings", _anchoring(RETIRED))
