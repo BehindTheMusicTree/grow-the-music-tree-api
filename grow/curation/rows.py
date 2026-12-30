@@ -570,7 +570,8 @@ def find_place_errors(entries: models.QuerySet, list_name: str, parsed: ParsedRo
     where a genre is expected."""
     if list_name not in (PLACE_ANCHORINGS_LIST, SONG_ORIGINS_LIST, COMBINED_GENRE_TARGETS_LIST):
         return {}
-    from grow.curation.place_anchoring import load_place_graph
+    from grow.curation.place_graph import load_place_graph
+    from grow.curation.place_ids import resolve_places, unresolved_error
     from grow.curation.rule_set import known_kinds
 
     row = to_row(list_name, parsed.key, parsed.values, parsed.reason)
@@ -580,8 +581,10 @@ def find_place_errors(entries: models.QuerySet, list_name: str, parsed: ParsedRo
     loaded = load_place_graph()
     if loaded is None:
         return {"place_id": "No region map imported yet"}
-    if row["place_id"] not in loaded.graph:
-        return {"place_id": f"Unknown place {row['place_id']}"}
+    place_id = row["place_id"]
+    resolution = resolve_places([place_id])[place_id]
+    if resolution.effective(place_id) not in loaded.graph:
+        return {"place_id": unresolved_error(place_id, resolution)}
     genres = {column: row[column] for column in ("item_id", "target_item_id") if row.get(column)}
     kinds = known_kinds(entries, genres.values())
     return {

@@ -15,8 +15,7 @@ from the_music_tree_grow_contracts import (
 from grow.bulk_import.analyze import analyze
 from grow.bulk_import.lifecycle import execute_merge
 from grow.bulk_import.progress import report_step
-from grow.curation.origin_places import report_origin_places
-from grow.curation.place_anchoring import load_place_graph, report_place_anchors
+from grow.curation.place_alerts import refresh_place_alerts
 from grow.curation.rows import lock_writes
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
@@ -238,8 +237,9 @@ def _merge(run_id: int, record: bool) -> dict[str, Any]:
         _replace_overview_alerts(documents.alerts)
         # Before the unchanged return: the places can change while the index does not.
         _replace_places(documents.places)
-        report_origin_places()
         if unchanged:
+            # The accepted places resolve curated anchors too.
+            refresh_place_alerts()
             return {"imported": 0, "skipped": count}
         files = [(hashes[path], _staged_body(run_id, path)) for path in stored_paths]
         RegionMapFile.objects.bulk_create(
@@ -249,5 +249,5 @@ def _merge(run_id: int, record: bool) -> dict[str, Any]:
         RegionMapSnapshot.objects.all().delete()
         RegionMapSnapshot.objects.create(checksum=checksum, import_run=run)
         RegionMapFile.objects.exclude(sha256__in=[sha for sha, _ in files]).delete()
-        report_place_anchors(load_place_graph())
+        refresh_place_alerts()
     return {"imported": count, "skipped": 0}

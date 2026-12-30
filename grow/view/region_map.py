@@ -12,6 +12,7 @@ from rest_framework import viewsets
 from grow.authentication.ApiKeyAuthentication import ApiKeyAuthentication
 from grow.authentication.GoogleIdTokenAuthentication import GoogleIdTokenAuthentication
 from grow.bulk_import.BulkImportRun import BulkImportRun
+from grow.curation.place_ids import PLACE_ID_MAX_LENGTH, PlaceStatus, resolve_places
 from grow.curation.rule_set import merge_keys, merged_overviews_from_keys
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.curation.CurationEntry import CurationEntry
@@ -105,6 +106,24 @@ class RegionMapIndexView(View):
             if response.status_code != 404:
                 return response
         return JsonResponse({"detail": "No region map snapshot has been imported yet."}, status=404)
+
+
+class RegionMapResolveView(View):
+    """The current ID of a place, so a client can follow an old link. Public. The ID is a query parameter because
+    `ne:` IDs are free text. The retirement reason is internal curation text and is not exposed."""
+
+    def get(self, request: HttpRequest) -> JsonResponse:
+        place_id = request.GET.get("id", "")
+        headers = {"Cache-Control": "no-cache"}
+        if not place_id or len(place_id) > PLACE_ID_MAX_LENGTH or "\x00" in place_id:
+            detail = f"`id` is required, at most {PLACE_ID_MAX_LENGTH} characters."
+            return JsonResponse({"detail": detail}, status=400, headers=headers)
+        resolution = resolve_places([place_id])[place_id]
+        if resolution.status == PlaceStatus.UNKNOWN:
+            return JsonResponse({"detail": "Unknown place."}, status=404, headers=headers)
+        return JsonResponse(
+            {"id": place_id, "status": resolution.status, "placeId": resolution.place_id}, headers=headers
+        )
 
 
 LEXICON_TTL_SECONDS = 3600

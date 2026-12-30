@@ -122,7 +122,11 @@ class TestUnknownOriginAlerts(TestCase):
 
         self._sync({PLACE: PLACE})
         (alert,) = self._alerts()
-        assert (alert.key, alert.item_id, alert.evidence) == (f"{GENRE}\t{ALIAS}", GENRE, {"placeId": ALIAS})
+        assert (alert.key, alert.item_id, alert.evidence) == (
+            f"{GENRE}\t{ALIAS}",
+            GENRE,
+            {"placeId": ALIAS, "placeStatus": "unknown"},
+        )
 
         self._sync(PLACES)
         assert not self._alerts()

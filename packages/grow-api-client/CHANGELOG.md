@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add the required `placeResolution` (`{status, placeId, reason}` or null) to curation entries (`CurationEntry`, `CurationListRule`, `CurationWrittenEntry`), the public `GET /v1/regions/map/resolve/?id=` operation with the `PlaceResolution` types, and the `place_redirect_conflict` review reason. Responses from earlier servers lack `placeResolution`.
 - Breaking: remove `parent` and `primaryParents` from `GenreSimple`, `parent` and `root` from `GenreDetailed`, `root` from `GenreSearchResult` (including the `GenreSearchRoot` exports), and the genre list query's `parent` filter. Use `classificationParents` and `classificationRoot` instead. `SelectionTreeNode` drops `displayParentId` and `rootId`; `SelectionTreeEdge.type` is no longer nullable. The genre PUT still takes `parent`, but placement changes only after the next graph publication; `side: pop` is refused on unpublished genres (#896).
 - Add the `song_origins` and `combined_genre_targets` curation lists and require them in the curation export.
 - Add `places` (every MusicBrainz and Wikidata place of an artist) to the artist import row types `ArtistImportRow` and `ArtistUploadRow`.

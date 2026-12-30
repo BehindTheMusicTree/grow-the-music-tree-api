@@ -2,6 +2,8 @@
 
 import * as z from 'zod';
 
+import { zGrowResponsePlaceResolution } from './zGrowResponsePlaceResolution.js';
+
 /**
  * A curation entry or an edge rule: `row` keeps the list's snake_case columns (the camelCase renderer skips it).
  */
@@ -10,5 +12,6 @@ export const zGrowResponseCurationEntry = z.object({
     row: z.record(z.string(), z.unknown()),
     createdOn: z.iso.datetime({ offset: true }),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
-    pendingGenreCreation: z.boolean()
+    pendingGenreCreation: z.boolean(),
+    placeResolution: zGrowResponsePlaceResolution.nullable()
 });
