@@ -93,8 +93,16 @@ Public typeahead over artist names and MusicBrainz aliases, accent- and case-ins
 characters and `limit` defaults to 10 (max 25); otherwise 400. Special-purpose artists are excluded. Not paginated.
 
 `{uuid, name, disambiguation, type, country, beginYear, endYear, matchedAlias, recordingCount}` per artist, best match
-first: exact name, then prefix, then similarity, then `recordingCount`. `matchedAlias` is set only when an alias matched
-better than the name. Throttled to 120 requests per minute per client.
+first:
+
+1. exact name;
+2. name starting with `q` as a whole word (followed by a space or ASCII punctuation up to `/`);
+3. name starting with `q` otherwise;
+4. name or alias similar to `q`, the closest first.
+
+Artists of equal match are ordered by `recordingCount`. `matchedAlias` is set only for a similar match where an alias
+matched better than the name, so it is null for every name starting with `q`. A query too broad to answer within 3 s
+returns 503 `query_timeout`. Throttled to 120 requests per minute per client.
 
 #### Import
 

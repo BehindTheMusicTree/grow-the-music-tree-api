@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Improved
+
+- Artist search (`artists/search/`) no longer reads every fuzzy match on a cold cache (#1097): names starting with the query are read by popularity through a new index (migration `0250`), and similar names and aliases only when these are fewer than `limit`. A name starting with the query as a whole word now ranks before one starting with it as part of a word, whatever its aliases, and `matchedAlias` is null for names starting with the query. A query over the 3 s budget returns 503 `query_timeout`.
+
 ### Added
 
 - Curated place IDs follow redirects when read (#970): `place_anchorings`, `genre_origins`, `song_origins`, `combined_genre_targets` and `identity_places` keep their stored ID, while checks, alerts, the curation export and the graph import comparison use the current one. Curation entry responses gain `placeResolution`, and the new public `GET /v1/regions/map/resolve/?id=` returns the current ID of a place. Writes naming a retired or unknown place, or a place another row of the same genre or identity already resolves to, are refused; two `combined_genre_targets` rows resolving to one place raise the `place_redirect_conflict` review item. Migration `0248` only changes choices.
