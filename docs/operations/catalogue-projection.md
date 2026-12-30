@@ -44,6 +44,8 @@ The song import takes the gate before reading its staging snapshot and holds it
 until its merge commits, so manager-mediated edits cannot invalidate the snapshot's
 membership and legacy deltas. This also makes those edits wait for the merge;
 representative wait times and import overhead still need measurement.
+The artist import takes the same gate before its first row lock so its `ArtistSong`
+album-year updates cannot race with a song refresh.
 The admin YouTube edit also takes the gate, after its YouTube lookup, because it
 can set the manual-edit flag the import reads without any other source write.
 The trigger gate does not cover Song-only updates to fields other than the
