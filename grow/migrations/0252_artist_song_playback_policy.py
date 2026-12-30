@@ -2,7 +2,7 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [("grow", "0250_artist_search_name_index")]
+    dependencies = [("grow", "0251_retire_song_order_writers")]
 
     operations = [
         migrations.AddField(

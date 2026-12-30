@@ -19,10 +19,8 @@ from grow.model.artist_link.ArtistLink import ArtistLink
 from grow.model.artist_membership.ArtistMembership import ArtistMembership
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.import_run.ImportRun import ImportRun
-from grow.model.song_order.SongOrder import SongOrder
 from grow.model.song_search.SongSearch import SongSearch
 from grow.search.cache import invalidate_search_cache
-from grow.song_order import projection as song_order_projection
 from grow.song_search import projection
 from grow.song_search.rebuild import queue_song_search_build
 
@@ -180,10 +178,6 @@ RESOLVE_STEPS = [
     (
         "upsert_artist_song_albums",
         artist_song_projection.upsert(artist_song_projection.songs_of_albums("SELECT uuid FROM changed_album")),
-    ),
-    (
-        "upsert_song_order_albums",
-        song_order_projection.upsert(song_order_projection.songs_of_albums("SELECT uuid FROM changed_album")),
     ),
     (
         "insert_albums",
@@ -360,7 +354,6 @@ WRITTEN_MODELS = (
     Album.album_artists.through,
     SongSearch,
     ArtistSong,
-    SongOrder,
 )
 
 
@@ -400,7 +393,7 @@ def merge_artist_import_run(
 def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], bool]:
     delta = BulkImportRun.objects.get(pk=run_id).mode == BulkImportRun.Mode.DELTA
     with transaction.atomic(), connection.cursor() as cursor:
-        # Album-year updates and concurrent song writes must see each other's committed keys.
+        # Serialize album-year projection writes with concurrent song updates.
         lock_catalogue_sources()
         with report_step("prepare_tables"):
             cursor.execute(f"DROP TABLE IF EXISTS {TEMP_TABLES}")
@@ -412,7 +405,6 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
         with report_step("lock_search_projection"):
             live = projection.lock_if_live(cursor)
             artist_song_live = artist_song_projection.lock_if_live(cursor)
-            song_order_live = song_order_projection.lock_if_live(cursor)
         steps = [
             *EXPANDED_STEPS,
             *RESOLVE_STEPS,
@@ -424,8 +416,6 @@ def _merge(run_id: int, params: dict, record: bool) -> tuple[dict[str, Any], boo
             steps = [step for step in steps if step[0] != "upsert_song_search"]
         if not artist_song_live:
             steps = [step for step in steps if step[0] != "upsert_artist_song_albums"]
-        if not song_order_live:
-            steps = [step for step in steps if step[0] != "upsert_song_order_albums"]
         timings = run_steps(cursor, steps, params)
         with report_step("final_count_and_tables"):
             cursor.execute("SELECT count(*) FROM run_artist")
