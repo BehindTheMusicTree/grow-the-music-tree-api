@@ -465,6 +465,6 @@ def test_a_place_published_before_wikidata_can_be_retired(importer, monkeypatch)
     assert current_places()[UNCITED]["identifiers"]["wikidata"] == [UNCITED]
 
 
-@pytest.mark.parametrize("place_id,wikidata", [("Q1", ["Q1"]), ("Q1@1900", []), ("ne:old-id", [])])
+@pytest.mark.parametrize("place_id,wikidata", [("Q1", ["Q1"]), ("Q1@1900", ["Q1"]), ("ne:old-id", [])])
 def test_wikidata_of_an_old_place_comes_from_a_bare_item_key(place_id, wikidata):
     assert seed._with_wikidata(place_id, {"identifiers": {}}) == {"identifiers": {"wikidata": wikidata}}

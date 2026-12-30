@@ -440,6 +440,9 @@ def revert(changeset: Changeset, *, actor) -> Changeset:
             ):
                 # Restoring the redirect must not discard facts published since the stub was created.
                 after = {**revision.after, **after}
+            if revision.object_type == domains.PLACE and "tmtId" in revision.after and "tmtId" not in after:
+                # A published ID stays on its place, even one restored from before it had any.
+                after = {**after, "tmtId": revision.after["tmtId"]}
             if revision.object_type == domains.PLACE and (source := renamed.get(revision.object_id)):
                 # The ID goes back to the place it came from, which this one now redirects to.
                 after = {key: value for key, value in after.items() if key != "tmtId"}

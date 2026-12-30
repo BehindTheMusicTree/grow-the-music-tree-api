@@ -101,11 +101,12 @@ def seed_places(
 
 
 def _with_wikidata(place_id: str, value: dict) -> dict:
-    """`value`, itself unless its facts predate `identifiers.wikidata`: a bare QID key then names the item."""
+    """`value`, itself unless its facts predate `identifiers.wikidata`: the key then names the item, if it has one."""
     identifiers = value.get("identifiers")
     if identifiers is None or "wikidata" in identifiers:
         return value
-    wikidata = [place_id] if re.fullmatch(r"Q[1-9][0-9]*", place_id) else []
+    item = place_id.partition("@")[0]
+    wikidata = [item] if re.fullmatch(r"Q[1-9][0-9]*", item) else []
     return {**value, "identifiers": {**identifiers, "wikidata": wikidata}}
 
 

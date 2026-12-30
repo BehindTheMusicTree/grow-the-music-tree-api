@@ -281,3 +281,17 @@ def test_reverting_a_rename_gives_the_id_back(importer, actor):
     values = service.load_content(RegionEdition.objects.get(pk=redone.region))[PLACE]
     assert (values["Q999999"]["status"], values["Q999999"]["tmtId"]) == ("active", original["tmtId"])
     assert (values[UNCITED]["replacedBy"], values[UNCITED].get("tmtId")) == ("Q999999", None)
+
+
+def test_reverting_the_restore_of_a_place_retired_without_an_id_keeps_the_new_one(importer, actor):
+    retired = {**stored(UNCITED), **place_rules.retirement("Q104285", "merged")}
+    del retired["tmtId"]
+    publish_import(batch({**fixture_batch(), UNCITED: retired}))
+    ReferenceOwnership.objects.filter(domain="places").update(owner=ReferenceOwnership.Owner.GROW)
+    changeset = service.create_changeset(author=actor, reason="restore", changes=batch({UNCITED: stored(UNCITED)}))
+    service.publish(changeset, actor=actor)
+
+    editions = service.publish(service.revert(changeset, actor=actor), actor=actor)
+
+    values = service.load_content(RegionEdition.objects.get(pk=editions.region))[PLACE]
+    assert values[UNCITED] == {**retired, "tmtId": stored(UNCITED)["tmtId"]}
