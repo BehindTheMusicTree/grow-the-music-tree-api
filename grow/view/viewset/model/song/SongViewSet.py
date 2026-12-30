@@ -12,13 +12,14 @@ from rest_framework.utils.urls import replace_query_param
 from the_music_tree_api_kit.serializer.SerializerType import SerializerType
 from the_music_tree_api_kit.view.pagination.PaginatedResponseFields import PaginatedResponseFields
 from the_music_tree_genre_graph import GraphValidationError
+from the_music_tree_genre_kit.criteria.selection.coverage import parse_coverage
 from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import graph_read_transaction
 
 from grow.artist_song import page as artist_song_page
 from grow.filtering.set.song.Fields import Fields
 from grow.filtering.set.song.SongFilterSet import SelectionSongFilterSet, SongFilterSet
-from grow.genre_graph.selection import require_reference_graph
+from grow.genre_graph.selection import large_selection_filter, require_reference_graph
 from grow.genre_graph.service import DATASET_KEY
 from grow.genre_graph.snapshot import graph_snapshot
 from grow.genre_graph.song_selection import parse_genre, selection_total
@@ -43,10 +44,12 @@ from grow.serializer.schema.genre_selection import (
     SelectionSongsQuery,
 )
 from grow.serializer.schema.song import SongAssignGenreResultSerializer
+from grow.song_order import page as song_order_page
 from grow.track.bulk_import.merge import merge_song_import_run
 from grow.track.bulk_import.part_loader import load_part
 from grow.track.bulk_import.SongAssignmentStaging import SongAssignmentStaging
 from grow.track.bulk_import.SongImportStaging import SongImportStaging
+from grow.view.pagination.keyset import SORT_KEY
 from grow.view.pagination.OptionalTotalPagination import (
     CURSOR_PARAM,
     OptionalTotalPagination,
@@ -177,6 +180,7 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
                     self.paginator.precomputed_total = self._selection_total(request, filters)
                 if wants_playable_first(request):
                     self.paginator.playable_part = lambda: self._playable_part(request)
+                self.paginator.page_reader = self._ordered_page_reader(request, filters)
                 page = self.paginate_queryset(songs)
                 data = SelectionSongSerializer(page, many=True, context=self.get_serializer_context()).data
                 response = self.get_paginated_response(data)
@@ -186,6 +190,48 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         except GenreGraphDataset.DoesNotExist:
             require_reference_graph()
             raise
+
+    def _ordered_page_reader(self, request, filters: SelectionSongFilterSet):
+        """Reads an ordered page of a large genre from the sort-key index, which sorting its songs cannot do in time.
+
+        ``None`` leaves the page to the filterset's queryset.
+        """
+        cleaned = filters.form.cleaned_data
+        ordering = cleaned["ordering"]
+        if not ordering or "artist" in request.query_params or wants_playable_first(request):
+            return None
+        genre = parse_genre(cleaned["genre"])
+        if genre is None or not song_order_page.ready():
+            return None
+        restrict = large_selection_filter(
+            genre_id=genre,
+            coverage=parse_coverage(request.query_params.get("coverage")),
+            subgenres=request.query_params.get("subgenres"),
+        )
+        if restrict is None:
+            return None
+        anchor = cleaned[Fields.FROM]
+
+        def read(cursor: SongCursor | None, limit: int) -> list[Song]:
+            inclusive = cursor is None and anchor is not None
+            if inclusive:
+                cursor = SongCursor(ordering, filters.anchor_key, anchor)
+            found = song_order_page.page(
+                restrict,
+                ordering,
+                cursor,
+                limit,
+                inclusive=inclusive,
+                playable=cleaned["playable"],
+                country=viewer_country(request),
+            )
+            queryset = self.get_queryset().filter(pk__in=[song_id for song_id, _ in found])
+            songs = {song.pk: song for song in SelectionSongSerializer.setup_queryset(queryset)}
+            for song_id, key in found:
+                setattr(songs[song_id], SORT_KEY, key)
+            return [songs[song_id] for song_id, _ in found]
+
+        return read
 
     def _playable_part(self, request):
         filters = SelectionSongFilterSet(

@@ -69,6 +69,9 @@ class OptionalTotalPagination(AppPagination):
     # A view that reads the playable part of `playable_first` from its own queryset sets it before paginating. It is
     # only called when the page starts in that part.
     playable_part: Callable[[], QuerySet] | None = None
+    # A view that reads cursor pages from its own index sets it before paginating: up to `limit` rows after the cursor,
+    # with SORT_KEY set, instead of slicing the queryset.
+    page_reader: Callable[[SongCursor | None, int], list] | None = None
 
     def paginate_queryset(self, queryset, request, view=None):
         self._cursor_mode = wants_cursor(request)
@@ -107,6 +110,8 @@ class OptionalTotalPagination(AppPagination):
         if playable_first:
             parts = [False] if cursor and cursor.playable is False else [True, False]
         rows: list = []
+        if self.page_reader:
+            rows, parts = self.page_reader(cursor, self._size + 1), []
         for part in parts:
             source = self.playable_part() if part and self.playable_part else queryset
             rows_of_part = source if part is None else source.filter(**{PLAYABLE_KEY: part})

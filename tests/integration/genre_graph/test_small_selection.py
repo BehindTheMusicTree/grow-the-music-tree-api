@@ -24,7 +24,10 @@ from grow.genre_selection_counts.reader import GenreSelectionCountsUnavailable
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.genre_catalogue.GenreCatalogueCount import GenreCatalogueCount
 from grow.model.song.Song import Song
+from grow.model.song_order.SongOrder import SongOrder
 from grow.serializer.schema.genre_selection import SelectionSongSerializer
+from grow.song_order.rebuild import rebuild_song_order
+from grow.view.throttle.SongsListThrottle import SongsListThrottle
 from grow.youtube_regions import attemptable, with_region_status
 from tests.integration.criteria.test_reference_graph import (
     assignment_revision,
@@ -1163,3 +1166,98 @@ def test_intersection_overview_songs_count_from_both_the_country_and_the_identit
 
     assert sorted(titles(country)) == ["intersection", "unrelated"]
     assert titles(identity) == titles(intersection) == ["intersection"]
+
+
+ORDERED = ("title", "-title", "albumYear", "-albumYear")
+
+
+def _ordered_setup(songs, monkeypatch):
+    """Four reggae songs A<B<C<D by id, A and B of 2000, C and D undated, with tied and over-long titles."""
+    # The walks read far more pages than an anonymous client may.
+    monkeypatch.setattr(SongsListThrottle, "allow_request", lambda *_: True)
+    extra = ModelFixtureFactory(None).create_song("extra", None)
+    dataset = reference_dataset()
+    write_song_attributions(
+        song_id=extra.pk,
+        attributions={"LOCAL:dub": [PROVENANCE]},
+        expected_revision=dataset.revision,
+        expected_membership_revision=dataset.membership_revision,
+        expected_assignment_revision=assignment_revision(extra.pk),
+    )
+    ordered = sorted([songs["dub"], songs["french dub"], songs["french reggae"], extra], key=lambda song: song.pk)
+    for song, title, year in zip(ordered, ("same", "same", "é" * 1500, "a"), (2000, 2000, None, None), strict=True):
+        Song.objects.filter(pk=song.pk).update(title=title, first_release_year=year)
+    Song.objects.filter(pk=ordered[3].pk).update(youtube_video_id=None)
+    rebuild_genre_selection_counts()
+    return [str(song.pk) for song in ordered]
+
+
+def _large(monkeypatch):
+    monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
+    selection._fits_id_array.cache_clear()
+
+
+def _ids(pages):
+    return [song_id for ids, _ in pages for song_id in ids]
+
+
+def _order_statements(queries):
+    return [q["sql"] for q in queries if 'FROM "grow_song_order"' in q["sql"] and "ORDER BY" in q["sql"]]
+
+
+@pytest.mark.parametrize("playable", [None, "true", "false"])
+@pytest.mark.parametrize("ordering", ORDERED)
+def test_ordered_large_selection_reads_the_sort_key_index(songs, monkeypatch, ordering, playable):
+    a, b, c, d = _ordered_setup(songs, monkeypatch)
+    rebuild_song_order()
+    client = APIClient()
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "ordering": ordering, "page_size": 1}
+    if playable:
+        params["playable"] = playable
+    small = _ids(_walk(client, params, {}))
+    anchored = {anchor: _ids(_walk(client, {**params, "from": anchor}, {})) for anchor in small}
+    years = {"albumYear": [a, b, c, d], "-albumYear": [b, a, d, c]}
+    if ordering in years:
+        kept = {None: [a, b, c, d], "true": [a, b, c], "false": [d]}[playable]
+        assert small == [song_id for song_id in years[ordering] if song_id in kept]
+
+    _large(monkeypatch)
+    with CaptureQueriesContext(connection) as queries:
+        assert _ids(_walk(client, params, {})) == small
+    assert _order_statements(queries)
+    for anchor, expected in anchored.items():
+        assert _ids(_walk(client, {**params, "from": anchor}, {})) == expected, anchor
+        total = client.get(reverse("song-selection"), {**params, "from": anchor, "with_total": "true"}).json()
+        assert total["overallTotal"] == len(expected)
+    assert client.get(reverse("song-selection"), {**params, "with_total": "true"}).json()["overallTotal"] == len(small)
+
+
+@pytest.mark.parametrize("state", ["never built", "rows not visible"])
+def test_ordered_large_selection_keeps_its_queryset_until_the_index_is_ready(songs, monkeypatch, state):
+    _ordered_setup(songs, monkeypatch)
+    if state == "rows not visible":
+        rebuild_song_order()
+        SongOrder.objects.all().delete()
+    _large(monkeypatch)
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "ordering": "title"}
+    with CaptureQueriesContext(connection) as queries:
+        response = APIClient().get(reverse("song-selection"), params)
+    assert len(response.json()["results"]) == 4
+    assert not _order_statements(queries)
+
+
+@pytest.mark.parametrize("ordering", ORDERED)
+def test_ordered_page_walks_the_index_without_sorting_the_catalogue(songs, monkeypatch, ordering):
+    _ordered_setup(songs, monkeypatch)
+    rebuild_song_order()
+    _large(monkeypatch)
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "ordering": ordering, "playable": "true"}
+    with CaptureQueriesContext(connection) as queries:
+        APIClient().get(reverse("song-selection"), params)
+    with transaction.atomic(), connection.cursor() as cursor:
+        for setting in ("enable_seqscan", "enable_bitmapscan", "enable_sort"):
+            cursor.execute(f"SET LOCAL {setting} = off")
+        cursor.execute(f"EXPLAIN {_order_statements(queries)[0]}")
+        plan = "\n".join(row[0] for row in cursor.fetchall())
+    index = "title" if ordering.endswith("title") else "year"
+    assert f"using grow_song_order_{index}_idx" in plan

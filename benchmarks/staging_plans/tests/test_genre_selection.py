@@ -49,6 +49,35 @@ class SelectionStatementTest(unittest.TestCase):
 ANCHOR = UUID("80000000-0000-0000-0000-000000000000")
 
 
+class OrderedRouteTest(unittest.TestCase):
+    def test_reads_are_the_reader_statements(self):
+        dated, undated = tool.ordered_reads(21354, "-albumYear", "true", None, "FR")
+        self.assertIn('FROM "grow_song_order"', dated)
+        self.assertIn("LIMIT 101", dated)
+        self.assertIn('"grow_song_order"."album_year" IS NULL', undated)
+        (title,) = tool.ordered_reads(21354, "title", "none", ("it's", ANCHOR), "")
+        self.assertIn("(grow_song_order.title, grow_song_order.song_id) > ('it''s',", title)
+        self.assertIn("UNION ALL", title)
+
+    def test_rows_are_read_from_csv(self):
+        output = _completed('json_build_array\n"[""80000000-0000-0000-0000-000000000000"", ""a, b""]"\n')
+        self.assertEqual(tool.json_rows(output), [(ANCHOR, "a, b")])
+
+    def test_first_and_next_pages_are_measured(self):
+        rows = "json_build_array\n" + f'"[""{ANCHOR}"", ""a""]"\n' * tool.PAGE_LIMIT
+
+        def run(vps, sql):
+            return _completed("Execution Time: 1.0 ms\n" if "EXPLAIN" in sql else rows)
+
+        with (
+            mock.patch.object(tool.Vps, "run", run),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            tool.main(["--route", "ordered", "--nodes", "1", "--orderings", "title", "--parts", "none", "--runs", "1"])
+        self.assertIn("| 1 | title | all | next | hydration | 1 |", out.getvalue())
+
+
 class RouteStatementTest(unittest.TestCase):
     def _page(self, path: str, anchor: UUID | None = None) -> str:
         return tool.route_statement(21354, path, "page", anchor, "true", "")

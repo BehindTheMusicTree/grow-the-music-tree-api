@@ -1,11 +1,7 @@
 from django.db import models
 from django.db.models.lookups import GreaterThan, LessThanOrEqual
 
-from grow.song_order.keys import TITLE_INDEX_MAX_BYTES
-
-
-def _title_bytes() -> models.Func:
-    return models.Func("title", function="OCTET_LENGTH", output_field=models.IntegerField())
+from grow.song_order.keys import TITLE_INDEX_MAX_BYTES, title_bytes
 
 
 class SongOrder(models.Model):
@@ -23,13 +19,13 @@ class SongOrder(models.Model):
         indexes = [
             models.Index(
                 fields=["title", "song"],
-                condition=models.Q(LessThanOrEqual(_title_bytes(), TITLE_INDEX_MAX_BYTES)),
+                condition=models.Q(LessThanOrEqual(title_bytes(), TITLE_INDEX_MAX_BYTES)),
                 name="grow_song_order_title_idx",
             ),
             # Keep long titles accessible without making the indexed key larger or changing its collation.
             models.Index(
                 fields=["song"],
-                condition=models.Q(GreaterThan(_title_bytes(), TITLE_INDEX_MAX_BYTES)),
+                condition=models.Q(GreaterThan(title_bytes(), TITLE_INDEX_MAX_BYTES)),
                 name="grow_song_order_long_title_idx",
             ),
             models.Index(fields=["album_year", "song"], name="grow_song_order_year_idx"),

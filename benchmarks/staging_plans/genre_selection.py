@@ -24,23 +24,34 @@ from it on (playable ones, or all of them on ``attribution``), and ``--country "
 timings are PostgreSQL execution times
 with JIT disabled, as in the API. A page measures the primary query, not the anchor lookup or serializer prefetches.
 
+``--route ordered`` measures a page ordered by title or album year, read from ``grow_song_order``: the reader's own
+statements and the hydration of the page's songs (its album join, not the separate prefetches), for the first page and
+the one after its 100th song::
+
+    PYTHONPATH=. uv run python -m benchmarks.staging_plans.genre_selection --route ordered \
+        --nodes 21354 [--orderings title,-title,albumYear,-albumYear] [--parts none,true] [--country FR]
+
 Statements are built with the API's own code from an in-memory genre graph node, so no local database is needed.
 ``GROW_VPS_READ`` overrides the path of ``vps-read.sh``.
 """
 
 import argparse
+import csv
+import json
 import os
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from uuid import UUID
 
 ENV = "staging"
 DEFAULT_DB = "gtmt-api"
 DEFAULT_NODES = (23659, 24416, 21379, 18938, 18422, 22764, 18990, 21000, 19665)
-ROUTES = ("list", "selection")
+ROUTES = ("list", "selection", "ordered")
+ORDERINGS = ("title", "-title", "albumYear", "-albumYear")
 PATHS = ("semi", "array")
 SELECTION_PATHS = (*PATHS, "playable", "probe", "genre", "attribution")
 STATEMENTS = ("page", "predecessors", "successors", "count")
@@ -328,6 +339,85 @@ def scalar_size(output: subprocess.CompletedProcess[str], node_id: int) -> int:
     return int(lines[1])
 
 
+def ordered_reads(node_id: int, ordering: str, part: str, after: tuple[object, UUID] | None, country: str) -> list[str]:
+    """The reader's statements for one page of the ``extended`` selection, after the row ``after`` (key, song id).
+
+    Each is limited to a whole page: a later one only runs while the page is short, and then asks for fewer rows.
+    """
+    setup_django()
+    from the_music_tree_genre_kit.genre_graph.models import GenreGraphNode, GraphScope
+
+    from grow.genre_graph.selection import _probe
+    from grow.song_order import page as song_order_page
+    from grow.view.pagination.song_cursor import SongCursor
+
+    node = GenreGraphNode(id=node_id, dataset_id="grow", is_active=True)
+    reads = song_order_page.reads(
+        partial(_probe, node=node, parts=((GraphScope.EXTENDED, True),)),
+        ordering,
+        None if after is None else SongCursor(ordering, *after),
+        inclusive=False,
+        playable=None if part == "none" else part == "true",
+        country=country or None,
+    )
+    return [render_sql(*read(PAGE_LIMIT).query.sql_with_params()) for read in reads]
+
+
+def rows_statement(sql: str) -> str:
+    """A read's rows as one JSON value each, so that the output's CSV keeps a title apart from its song id."""
+    return f"SELECT json_build_array(song_id, sort_key) FROM ({sql}) AS page(song_id, sort_key)"
+
+
+def json_rows(output: subprocess.CompletedProcess[str]) -> list[tuple[UUID, object]]:
+    lines = output.stdout.splitlines()
+    if output.returncode != 0 or not lines or lines[0] not in ("json_build_array", "(no rows)"):
+        raise RuntimeError(f"no page rows: {output.stdout[-300:]!r} {output.stderr.strip()[-300:]}")
+    rows = [json.loads(value) for (value,) in csv.reader(lines[1:])]
+    return [(UUID(song_id), key) for song_id, key in rows]
+
+
+def hydration_statement(song_ids: list[UUID]) -> str:
+    setup_django()
+    from grow.model.song.Song import Song
+    from grow.serializer.schema.genre_selection import SelectionSongSerializer
+
+    songs = SelectionSongSerializer.setup_queryset(Song.objects.filter(pk__in=song_ids))
+    return render_sql(*songs.query.sql_with_params())
+
+
+def measure_ordered(args: argparse.Namespace, vps: Vps) -> None:
+    def explain(sql: str) -> str:
+        timings = [
+            explain_ms(vps.run(f"SET LOCAL jit = off; EXPLAIN (ANALYZE, BUFFERS) {sql}")) for _ in range(args.runs)
+        ]
+        return " / ".join(_format_ms(timing) for timing in timings)
+
+    print(f"`ordered` route, `extended` scope, country {args.country or 'unknown'}; execution time in ms (JIT off).\n")
+    print("| node | ordering | part | page | statement | runs |")
+    print("| --- | --- | --- | --- | --- | --- |")
+    for node_id in args.nodes:
+        for ordering in args.orderings:
+            for part in args.parts:
+                after = None
+                for label in ("first", "next"):
+                    print(f"measuring node {node_id} {ordering} {part} {label}", file=sys.stderr)
+                    cells = f"| {node_id} | {ordering} | {PART_LABELS[part]} | {label}"
+                    rows: list[tuple[UUID, object]] = []
+                    for index, sql in enumerate(ordered_reads(node_id, ordering, part, after, args.country), 1):
+                        print(f"{cells} | read {index} | {explain(sql)} |", flush=True)
+                        rows += json_rows(vps.run(rows_statement(sql)))
+                        if len(rows) >= PAGE_LIMIT:
+                            break
+                    page = rows[: PAGE_LIMIT - 1]
+                    if not page:
+                        break
+                    print(f"{cells} | hydration | {explain(hydration_statement([song for song, _ in page]))} |")
+                    if len(rows) < PAGE_LIMIT:
+                        break
+                    song_id, key = page[-1]
+                    after = (key, song_id)
+
+
 def _csv(options: tuple[str, ...]):
     def parse(text: str) -> tuple[str, ...]:
         values = tuple(text.split(","))
@@ -354,6 +444,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--paths", type=_csv(SELECTION_PATHS), help="semi, array, probe, playable (selection only)")
     parser.add_argument("--anchors", type=_anchors, help="selection: none or a `from` song uuid")
     parser.add_argument("--statements", type=_csv(STATEMENTS), help="selection: page, predecessors, count")
+    parser.add_argument("--orderings", type=_csv(ORDERINGS), help="ordered: title, -title, albumYear, -albumYear")
     parser.add_argument("--parts", type=_csv(PARTS), default=PARTS, help="none (all), true, false")
     parser.add_argument("--runs", type=int, default=2, help="EXPLAIN runs per cell (first run may be cold)")
     parser.add_argument("--country", default="FR", help='country of the playable part, "" (selection) if unknown')
@@ -362,7 +453,13 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.runs < 1:
         parser.error("--runs must be at least 1")
-    if args.route == "list":
+    if args.route != "ordered" and args.orderings:
+        parser.error("--orderings needs --route ordered")
+    if args.route == "ordered":
+        if args.paths or args.anchors or args.statements:
+            parser.error("--paths, --anchors and --statements do not apply to --route ordered")
+        args.orderings = args.orderings or ORDERINGS
+    elif args.route == "list":
         if args.anchors or args.statements:
             parser.error("--anchors and --statements need --route selection")
         if args.paths and set(args.paths) - set(PATHS):
@@ -427,6 +524,9 @@ def measure_selection(args: argparse.Namespace, vps: Vps) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     vps = Vps(db=args.db, budget=args.budget)
+    if args.route == "ordered":
+        measure_ordered(args, vps)
+        return 0
     if args.route == "selection":
         measure_selection(args, vps)
         return 0

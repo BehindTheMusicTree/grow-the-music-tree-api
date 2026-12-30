@@ -186,14 +186,15 @@ class SongFilterSet(PrivateUniqueResourceFilterSet):
             return queryset
         return self._at_or_after(queryset, anchor_uuid, bool(ordering and ordering[0] == "-"), keyed=not by_pk)
 
-    @staticmethod
-    def _at_or_after(queryset: QuerySet[Song], anchor_uuid, descending: bool, *, keyed: bool) -> QuerySet[Song]:
+    def _at_or_after(self, queryset: QuerySet[Song], anchor_uuid, descending: bool, *, keyed: bool) -> QuerySet[Song]:
         """`from`: the rows at or after the anchor in the active ordering (sort key nulls last, then pk), anchor
         included; 404 if the anchor isn't among the filtered rows."""
         # One query: an exists() check then a fetch could 500 if the anchor vanished in between.
         values = list(queryset.filter(pk=anchor_uuid).values_list(SORT_KEY, flat=True)[:1])
         if not values:
             raise NotFound(f"Song {anchor_uuid} is not in this list.")
+        # For a reader that seeks in its own index instead of this queryset.
+        self.anchor_key = values[0]
         return seek(queryset, values[0], anchor_uuid, descending=descending, inclusive=True, keyed=keyed)
 
 

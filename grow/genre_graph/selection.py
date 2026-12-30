@@ -1,6 +1,7 @@
 import operator
 import time
-from functools import lru_cache, reduce
+from collections.abc import Callable
+from functools import lru_cache, partial, reduce
 from uuid import UUID
 
 from django.contrib.postgres.expressions import ArraySubquery
@@ -300,6 +301,25 @@ def selected_genre_attributions(*, genre_id, coverage: CriteriaCoverage, subgenr
     return GenreGraphAttribution.objects.filter(
         _InIdArray(F("node_id"), ArraySubquery(_selected_nodes(node, tuple(parts)))), dataset_id=DATASET_KEY
     )
+
+
+def large_selection_filter(
+    *, genre_id, coverage: CriteriaCoverage, subgenres=None
+) -> Callable[[QuerySet], QuerySet] | None:
+    """For a reader walking its own index: keeps the rows of a genre selection, row by row.
+
+    ``None`` when the selection is small enough for ``select_songs`` to fetch its ids first. Rows are keyed by song id.
+    """
+    dataset = require_reference_graph()
+    resolved = _resolved_genre(
+        Genre.objects.select_related("graph_node"), genre_id=genre_id, coverage=coverage, subgenres=subgenres
+    )
+    if resolved is None:
+        return None
+    _, node, parts = resolved
+    if _fits_id_array(node, tuple(parts), dataset.revision, dataset.membership_revision):
+        return None
+    return partial(_probe, node=node, parts=tuple(parts))
 
 
 def select_songs(
