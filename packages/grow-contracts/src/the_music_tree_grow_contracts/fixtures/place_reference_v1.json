@@ -54,7 +54,8 @@
         ]
       },
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q1142": {
       "label": "Alsace",
@@ -88,7 +89,8 @@
         "placeId": "Q22010895"
       },
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q12544": {
       "label": "Byzantine Empire",
@@ -123,7 +125,8 @@
         "definition": "An ended state.",
         "issue": null
       },
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q12602": {
       "label": "Val d'Aran",
@@ -153,7 +156,8 @@
         ]
       },
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q142": {
       "label": "France",
@@ -192,7 +196,8 @@
       },
       "recipe": null,
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q1518229": {
       "label": "Mewar",
@@ -216,7 +221,8 @@
       "noGeometry": {
         "reason": "No outline source yet.",
         "issue": 1287
-      }
+      },
+      "periodOutlines": []
     },
     "Q18097": {
       "label": "Korea",
@@ -245,7 +251,8 @@
         "snapshot": "2026-01-01"
       },
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q18677875": {
       "label": "Normandy",
@@ -281,7 +288,8 @@
         ]
       },
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q192180": {
       "label": "Latvian SSR",
@@ -318,7 +326,8 @@
         "key": "Q192180"
       },
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q2000001": {
       "label": "Strasbourg quarter",
@@ -345,7 +354,8 @@
       "partition": null,
       "recipe": null,
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q211": {
       "label": "Latvia",
@@ -382,7 +392,8 @@
         "definition": "Latvia keeps its own polygon.",
         "issue": 954
       },
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q22010895": {
       "label": "région Alsace",
@@ -413,14 +424,16 @@
         "complete": true,
         "definition": "",
         "issue": null,
+        "members": [],
+        "adminUnits": [],
         "units": [
           "admin:iso_3166_2:FR-67",
           "admin:iso_3166_2:FR-68"
-        ],
-        "unions": []
+        ]
       },
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q3757": {
       "label": "Java",
@@ -456,7 +469,8 @@
         ]
       },
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q46": {
       "label": "Europe",
@@ -481,16 +495,33 @@
         "complete": true,
         "definition": "",
         "issue": null,
-        "units": [
-          "unit:iso_a3:FRA"
-        ],
-        "unions": [
+        "members": [
           "Q142",
           "Q211"
+        ],
+        "adminUnits": [],
+        "units": [
+          "unit:iso_a3:FRA"
         ]
       },
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": [
+        {
+          "name": "Europe",
+          "fromYear": -500,
+          "toYear": 476,
+          "definition": "Fixture period.",
+          "masks": [
+            {
+              "operation": "subtract",
+              "name": "Anatolia",
+              "fromYear": -500,
+              "toYear": -1
+            }
+          ]
+        }
+      ]
     },
     "Q6602": {
       "label": "Strasbourg",
@@ -530,7 +561,8 @@
       "partition": null,
       "recipe": null,
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     },
     "Q884@1910": {
       "label": "Korea under Japanese rule",
@@ -561,7 +593,8 @@
         "minLatitude": "33.0"
       },
       "ownOutline": null,
-      "noGeometry": null
+      "noGeometry": null,
+      "periodOutlines": []
     }
   }
 }

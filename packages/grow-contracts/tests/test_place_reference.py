@@ -73,6 +73,9 @@ BAD_SHAPES = {
     "recipe.shapes": {"recipe": {**RECIPE, "shapes": "a"}},
     "ownOutline.reason": {"ownOutline": {"reason": "why", "definition": "", "issue": None}},
     "noGeometry.issue": {"noGeometry": {"reason": "None yet.", "issue": None}},
+    "periodOutlines.definition": {
+        "periodOutlines": [{"name": "A", "fromYear": 1, "toYear": 2, "definition": " ", "masks": []}]
+    },
     "extra": {"extra": 1},
 }
 
@@ -98,7 +101,7 @@ def test_schema_and_rules_refuse_the_same_shape(field):
 @pytest.mark.parametrize(
     ("source", "selection", "field"),
     [
-        ("ne_units", {"units": [], "unions": []}, "recipe.units"),
+        ("ne_units", {"members": [], "adminUnits": [], "units": []}, "recipe.units"),
         ("osm", {"relations": []}, "recipe.relations"),
         ("cod_ab", {"units": []}, "recipe.units"),
         ("geoboundaries", {"shapes": []}, "recipe.shapes"),
@@ -312,3 +315,31 @@ def test_a_shape_checked_place_keeps_its_links_checked():
 
     assert codes(places) == [("invalid_place", "Q1")]
     assert [p.code for p in place_problems(places, shape_checked={"Q1"})] == ["unknown_place"]
+
+
+def period(start, end, *masks):
+    return {"name": "Frankish Realm", "fromYear": start, "toYear": end, "definition": "Why.", "masks": list(masks)}
+
+
+def mask(operation="subtract", start=1, end=9):
+    return {"operation": operation, "name": "Brittany", "fromYear": start, "toYear": end}
+
+
+def test_periods_that_share_a_year_are_refused():
+    assert codes({"Q1": place(periodOutlines=[period(1, 5), period(5, 9)])}) == [("period_outlines_overlap", "Q1")]
+    assert codes({"Q1": place(periodOutlines=[period(1, 5), period(6, 6)])}) == []
+
+
+@pytest.mark.parametrize(
+    ("periods", "field"),
+    [
+        ([period(5, 1)], "periodOutlines.toYear"),
+        ([period(1, 5, mask(start=9, end=1))], "periodOutlines.masks.toYear"),
+        ([period(6, 9), period(1, 5)], "periodOutlines"),
+        ([period(1, 5, mask(), mask())], "periodOutlines.masks"),
+    ],
+)
+def test_malformed_period_outlines_are_refused(periods, field):
+    [problem] = place_problems({"Q1": place(periodOutlines=periods)})
+
+    assert (problem.code, problem.details) == ("invalid_place", {"field": field})

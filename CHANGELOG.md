@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **Breaking for a strict consumer:** a `place_reference` place requires `periodOutlines` (its dated historical outlines), and a `ne_units` recipe replaces `unions` with `members` and `adminUnits`; `the-music-tree-grow-contracts` also adds the `region_outlines` schema, `drawing_fingerprints` and an optional region `outline` state. Region places are checked again under `places-3` (BehindTheMusicTree/the-music-tree-pipelines#884).
 - Region reference publications track place redirects and retirements with a reason. `seed_region_reference` no longer silently retires places missing from a document: it requires an unambiguous region-map alias or an explicit decision, and never chooses a period for a split QID. A retired value sent to `/v1/reference/changesets/` now requires `retirementReason` (#970).
 - A global genre's song list, grouped selection counts, `tracksCount`, link suggestions and artist `songsCount` default to `subgenres=all` (the extended selection) instead of `global`, so they include the songs of its expressions. Explicit `subgenres` values keep their meaning (#1082).
 - The request body limit rises from 20 MB to 64 MB, for the reference graph import carrying the combined genres (#1082).
