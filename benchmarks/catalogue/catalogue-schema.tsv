@@ -438,13 +438,6 @@ grow_song_import_staging|youtube_view_count|bigint|YES
 grow_song_import_staging|genre_wikidata_id|text|YES
 grow_song_import_staging|recording_count|integer|YES
 grow_song_import_staging|youtube_region_restriction|jsonb|YES
-grow_song_order|song_id|uuid|NO
-grow_song_order|title|text|NO
-grow_song_order|album_year|smallint|YES
-grow_song_order_state|id|bigint|NO
-grow_song_order_state|ready|boolean|NO
-grow_song_order_state|rebuilt_on|timestamp with time zone|YES
-grow_song_order_state|fingerprint|character varying|YES
 grow_song_search|track_id|uuid|NO
 grow_song_search|document|tsvector|NO
 grow_song_search|title_key|text|NO
