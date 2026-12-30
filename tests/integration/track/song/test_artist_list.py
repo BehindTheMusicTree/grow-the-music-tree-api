@@ -382,6 +382,7 @@ class TestCase(AppTestCase):
             {"page": 1},
             {"page": "last"},
             {"page": 99},
+            {"page": 10**20},
             {"page": 1, "withTotal": "false"},
             {"page": 2, "withTotal": "false"},
         )
@@ -407,7 +408,8 @@ class TestCase(AppTestCase):
 
     @staticmethod
     def _reads_projection(sql):
-        return any('FROM "grow_artist_song"' in query for query in sql)
+        """Whether no statement sorts or counts songs: a refused projection is still named in the SQL that checks it."""
+        return not [query for query in sql if 'FROM "grow_song"' in query and ("COUNT(" in query or "LIMIT" in query)]
 
     def test_numbered_artist_page_reads_the_projection_without_sorting_songs(self):
         artist, songs = self._artist_with_policies()
@@ -415,8 +417,8 @@ class TestCase(AppTestCase):
             for ordering in ("title", "-albumYear"):
                 sql = self._sql_of_numbered_page(artist, {**extra, "ordering": ordering})
 
+                assert any('FROM "grow_artist_song"' in query for query in sql), extra
                 assert self._reads_projection(sql), extra
-                assert not [q for q in sql if 'FROM "grow_song"' in q and ("COUNT(" in q or "LIMIT" in q)], extra
 
     def test_stale_projection_only_serves_pages_without_playability(self):
         artist, _ = self._artist_with_policies()

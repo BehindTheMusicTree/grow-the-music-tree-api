@@ -17,7 +17,6 @@ from the_music_tree_genre_kit.genre_graph.models import GenreGraphDataset
 from the_music_tree_genre_kit.genre_graph.storage import graph_read_transaction
 
 from grow.artist_song import page as artist_song_page
-from grow.artist_song.rebuild import is_current
 from grow.filtering.set.song.Fields import Fields
 from grow.filtering.set.song.SongFilterSet import SelectionSongFilterSet, SongFilterSet
 from grow.genre_graph.selection import require_reference_graph
@@ -290,23 +289,17 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         # The generic list rejects the pair, even with a blank `from`.
         if "from" in params and playable_first:
             return None
-        if playable is None and not playable_first:
-            if not ArtistSong.objects.is_ready():
-                return None
-        # An outdated table has no usable playback policy until it is rebuilt.
-        elif not is_current():
-            return None
-        # A rebuild swaps the table, which is then empty to this request's older snapshot: the generic list serves it.
-        # Otherwise this first read locks the table, so no swap can happen until the request ends.
-        if not ArtistSong.objects.filter(artist_id=artist_id).exists():
-            return None
+        playback = playable is not None or playable_first
+        # The first statement on the table locks it, so no rebuild can swap it until the request ends.
         start = None
         if from_id:
+            if not artist_song_page.is_served(artist_id, playback=playback):
+                return None
             start = artist_song_page.anchor(artist_id, ordering, from_id)
             if start is None:
                 raise NotFound(f"Song {from_id} is not in this list.")
         try:
-            return artist_song_page.numbered(
+            rows = artist_song_page.numbered(
                 artist_id,
                 ordering,
                 country=viewer_country(self.request),
@@ -316,6 +309,13 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
             )
         except LookupError as error:
             raise NotFound(f"Song {from_id} is not in this list.") from error
+        return artist_song_page.NumberedSongIds.read(
+            artist_id,
+            rows,
+            self.paginator.numbered_window(self.request),
+            with_total=wants_total(self.request) is not False,
+            playback=playback,
+        )
 
     def _serialize_songs(self, queryset, song_ids):
         """The listed songs of `queryset`, serialized in the order of `song_ids`."""

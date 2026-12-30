@@ -6,8 +6,11 @@ the artist's size or the page's depth, because the sort keys live in the table a
 
 import uuid
 
-from django.db.models import BooleanField, ExpressionWrapper, F, Q, QuerySet
+from django.contrib.postgres.expressions import ArraySubquery
+from django.db.models import BooleanField, Count, Exists, ExpressionWrapper, F, IntegerField, Q, QuerySet, Subquery
+from django.db.models.functions import Coalesce
 
+from grow.artist_song.rebuild import ready_state
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.view.pagination.song_cursor import ARTIST_DEFAULT_ORDERING, SongCursor
 from grow.youtube_regions import RegionBlocked
@@ -85,7 +88,9 @@ def numbered(
         if not rows.filter(song_id=start.song_id).exists():
             raise LookupError(start.song_id)
         if ordering == TITLE:
-            rows = _title_rows(rows, start, True)
+            # Not `_title_rows`: its raw SQL names the table, which `NumberedSongIds` aliases in a subquery. The first
+            # bound alone gives the index its range.
+            rows = rows.filter(Q(title__gte=start.key), Q(title__gt=start.key) | Q(song_id__gte=start.song_id))
         elif start.key is None:
             rows = _undated_rows(rows, start, True)
         else:
@@ -95,6 +100,47 @@ def numbered(
                 | Q(album_year__isnull=True)
             )
     return rows.order_by(*order).values_list("song_id", flat=True)
+
+
+def is_served(artist_id: uuid.UUID, *, playback: bool) -> bool:
+    """Whether numbered pages of the artist can be read here. An outdated table has no usable playback policy until it
+    is rebuilt, and a rebuild swaps the table, which is then empty to a request whose snapshot is older."""
+    return ready_state(current=playback).filter(Exists(ArtistSong.objects.filter(artist_id=artist_id))).exists()
+
+
+class NumberedSongIds:
+    """
+    The song ids of `numbered` rows as the object list of a paginator: the requested `window` and the total are read
+    with the projection's state in one statement, instead of one round trip each.
+    """
+
+    def __init__(self, rows: QuerySet, total: int | None, window: slice, song_ids: list[uuid.UUID]):
+        self._rows = rows
+        self._total = total
+        self._window = window
+        self._song_ids = song_ids
+
+    @classmethod
+    def read(
+        cls, artist_id: uuid.UUID, rows: QuerySet, window: slice, *, with_total: bool, playback: bool
+    ) -> NumberedSongIds | None:
+        """None when `is_served` is false; Postgres then runs none of the subqueries on an unusable projection."""
+        states = ready_state(current=playback).filter(Exists(ArtistSong.objects.filter(artist_id=artist_id)))
+        values = {"song_ids": ArraySubquery(rows[window])}
+        if with_total:
+            total = rows.order_by().values("artist_id").annotate(total=Count("*")).values("total")
+            values["total"] = Coalesce(Subquery(total, output_field=IntegerField()), 0)
+        found = states.values(**values).first()
+        return cls(rows, found.get("total"), window, found["song_ids"]) if found else None
+
+    def count(self) -> int:
+        return self._rows.count() if self._total is None else self._total
+
+    def __getitem__(self, page: slice) -> list[uuid.UUID]:
+        if self._window.start <= page.start and page.stop <= self._window.stop:
+            return self._song_ids[page.start - self._window.start : page.stop - self._window.start]
+        # The last page, whose position is only known once the total is.
+        return list(self._rows[page])
 
 
 def count(artist_id: uuid.UUID, ordering: str, start: SongCursor | None) -> int:

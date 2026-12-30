@@ -2,6 +2,7 @@ import logging
 
 from django.conf import settings
 from django.db import connection, transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 from django_q.tasks import async_task
 
@@ -80,14 +81,19 @@ def current_fingerprint(cursor) -> str:
     return fingerprint(cursor, columns=COLUMNS, projection=PROJECTION, functions=FUNCTIONS)
 
 
+def ready_state(*, current: bool) -> QuerySet[ArtistSongState]:
+    """The state row if the projection is built and, with `current`, if its definition is the deployed one."""
+    # No `load()`: song list requests call this, and a read must not create the row.
+    states = ArtistSongState.objects.filter(pk=1, ready=True)
+    if not current:
+        return states
+    with connection.cursor() as cursor:
+        return states.filter(fingerprint=current_fingerprint(cursor))
+
+
 def is_current() -> bool:
     """Whether the projection is built and its stored fingerprint matches the deployed definition."""
-    # No `load()`: song list requests call this, and a read must not create the row.
-    state = ArtistSongState.objects.filter(pk=1).first()
-    if state is None or not state.ready:
-        return False
-    with connection.cursor() as cursor:
-        return state.fingerprint == current_fingerprint(cursor)
+    return ready_state(current=True).exists()
 
 
 def stamp_current() -> str:

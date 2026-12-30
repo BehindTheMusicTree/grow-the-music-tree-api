@@ -54,6 +54,9 @@ def next_cursor_link(request: Request, cursor: str) -> str:
     return replace_query_param(url, CURSOR_PARAM, cursor)
 
 
+_MAX_WINDOW_START = 2**31
+
+
 class _NoLastPage:
     @property
     def num_pages(self) -> int:
@@ -85,6 +88,17 @@ class OptionalTotalPagination(AppPagination):
         rows = list(queryset[start : start + self._size + 1])
         self._has_next = len(rows) > self._size
         return rows[: self._size]
+
+    def numbered_window(self, request) -> slice:
+        """The rows `paginate_queryset` slices for this numbered page; empty for the last page, whose position depends on
+        the total, and for a page no list reaches, whose offset could overflow a bigint."""
+        size = self.get_page_size(request)
+        if request.query_params.get(self.page_query_param) in self.last_page_strings:
+            return slice(0, 0)
+        start = (self.get_page_number(request, _NoLastPage()) - 1) * size
+        if start > _MAX_WINDOW_START:
+            return slice(0, 0)
+        return slice(start, start + size + (wants_total(request) is False))
 
     def _paginate_keyset(self, queryset, request):
         """`queryset` must be ordered by `ordering` (SORT_KEY annotated) or, without it, by pk.

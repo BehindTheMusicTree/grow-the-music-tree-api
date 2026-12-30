@@ -144,7 +144,7 @@ def test_query_count_is_constant_and_within_budget(endpoint):
     assert many_rows == BUDGETS[endpoint], f"{endpoint}: {many_rows} queries, budget {BUDGETS[endpoint]}"
 
 
-NUMBERED_ARTIST_SONGS_BUDGETS = {"title": 7, "playableFirst": 7}
+NUMBERED_ARTIST_SONGS_BUDGETS = {"title": 4, "playableFirst": 4}
 
 
 @pytest.mark.django_db(transaction=True)
