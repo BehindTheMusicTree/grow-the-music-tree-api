@@ -26,7 +26,7 @@ def generate(total: int, path: str) -> None:
     for index in range(total - len(places)):
         place = copy.deepcopy(templates[index % len(templates)])
         place["label"] = f"{place['label']} {index}"
-        # External identifiers are unique across places.
+        # The synthetic places do not refer to external sources.
         place["identifiers"] = {name: [] for name in place["identifiers"]}
         # A district needs a city above it. Europe has no dates, so every other lifetime overlaps it.
         parent = "Q6602" if place["kind"] == "district" else "Q46"

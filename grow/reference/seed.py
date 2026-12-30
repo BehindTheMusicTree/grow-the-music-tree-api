@@ -6,7 +6,7 @@ stale, which the conflict check does not see. It cannot deadlock, since the chan
 and the `places` domain does not take the catalogue gate.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 
@@ -15,7 +15,7 @@ from django.db.models import F
 from the_music_tree_grow_contracts import place_reference_errors
 
 from grow.model.region_map.RegionMapPlace import RegionMapPlace
-from grow.reference import content, domains, places, service
+from grow.reference import content, domains, place_tmt_ids, places, service
 from grow.reference.domains import PLACE, EditionKind
 from grow.reference.errors import ReferenceInvalid
 from grow.reference.models import Changeset, ReferenceState
@@ -92,7 +92,10 @@ def seed_places(
     return SeedReport(**counts, edition=edition, notices=tuple(sorted(notices)))
 
 
-def _decisions(raw: object) -> dict[str, tuple[str | None, str]]:
+OPERATIONS = ("rename", "merge")
+
+
+def _decisions(raw: object) -> dict[str, tuple[str | None, str, str | None]]:
     if raw is None:
         return {}
     if not isinstance(raw, dict):
@@ -103,14 +106,18 @@ def _decisions(raw: object) -> dict[str, tuple[str | None, str]]:
         if (
             not isinstance(place_id, str)
             or not isinstance(value, dict)
-            or value.keys() != {"replacedBy", "reason"}
+            or value.keys() - {"operation"} != {"replacedBy", "reason"}
             or not isinstance(value["replacedBy"], str | None)
             or not isinstance(value["reason"], str)
             or not value["reason"].strip()
         ):
             errors.append(f"{place_id}: expected replacedBy (place ID or null) and a non-blank reason")
+        elif value["replacedBy"] is None and "operation" in value:
+            errors.append(f"{place_id}: operation is only for a replaced place")
+        elif value["replacedBy"] is not None and value.get("operation") not in OPERATIONS:
+            errors.append(f"{place_id}: expected operation, one of {', '.join(OPERATIONS)}")
         else:
-            decisions[place_id] = (value["replacedBy"], value["reason"])
+            decisions[place_id] = (value["replacedBy"], value["reason"], value.get("operation"))
     if errors:
         raise SeedRefused(sorted(errors))
     return decisions
@@ -121,7 +128,7 @@ def _differences(
     seeded: dict,
     *,
     aliases: dict[str, str],
-    explicit: dict[str, tuple[str | None, str]],
+    explicit: dict[str, tuple[str | None, str, str | None]],
     restore: AbstractSet[str],
     retire_missing: str | None,
 ) -> tuple[dict, dict[str, int], list[str]]:
@@ -141,12 +148,20 @@ def _differences(
             errors.append(f"{place_id}: redirect_is_published_place")
             continue
         value = {**facts, "status": places.ACTIVE}
-        if stored is not None and content.canonical_bytes(stored) == content.canonical_bytes(value):
+        if stored is not None and "tmtId" in stored:
+            value["tmtId"] = stored["tmtId"]
+        if (
+            stored is not None
+            and "tmtId" in value
+            and content.canonical_bytes(stored) == content.canonical_bytes(value)
+        ):
             counts["unchanged"] += 1
         else:
             counts["created" if stored is None else "updated"] += 1
-            changes[PLACE, place_id] = value
+            changes[place_id] = value
 
+    # Replaced IDs: source -> (target, reason, operation); the operation of an alias is decided below.
+    replaced: dict[str, tuple[str | None, str, str | None]] = {}
     for place_id in (current.keys() | explicit.keys() | aliases.keys()) - seeded.keys():
         stored = current.get(place_id, {})
         alias = aliases.get(place_id)
@@ -165,21 +180,59 @@ def _differences(
                     notices.append(f"{place_id}: ignoring region map alias for a place split into periods")
                 continue
             if alias is not None and alias in seeded:
-                decision = (alias, "accepted identifier in the region map")
+                decision = (alias, "accepted identifier in the region map", None)
             elif not stored:
                 continue
             elif retire_missing is not None:
-                decision = (None, retire_missing)
+                decision = (None, retire_missing, None)
             else:
                 errors.append(f"{place_id}: missing_place, redirect or retire it")
                 continue
-        target, reason = decision
+        replaced[place_id] = decision
+
+    renames = _renames(current, seeded, replaced, errors)
+    for place_id, (target, reason, _operation) in replaced.items():
+        stored = current.get(place_id, {})
         value = {**stored, **places.retirement(target, reason)}
+        if place_id in renames:
+            del value["tmtId"]
         if value == stored:
             counts["unchanged"] += 1
         else:
-            changes[PLACE, place_id] = value
+            changes[place_id] = value
             counts["redirected" if target is not None else "retired"] += 1
     if errors:
         raise SeedRefused(sorted(errors))
-    return changes, counts, notices
+    place_tmt_ids.assign(current, changes, renames)
+    return {(PLACE, place_id): value for place_id, value in changes.items()}, counts, notices
+
+
+def _renames(
+    current: dict, seeded: dict, replaced: dict[str, tuple[str | None, str, str | None]], errors: list[str]
+) -> dict[str, str]:
+    """The sources whose `tmtId` moves to their target, the rules of each operation checked into `errors`."""
+    # The sources handing a region over to each target: a place never published holds no ID.
+    sources = Counter(target for source, (target, _, _) in replaced.items() if "tmtId" in current.get(source, {}))
+    renames = {}
+    for source, (target, _reason, operation) in replaced.items():
+        stored = current.get(source, {})
+        if target is None or operation == "merge":
+            continue
+        if operation is None:
+            # An alias renames only a place that is new and replaces a single one.
+            if "tmtId" in stored and target not in current and sources[target] == 1:
+                renames[source] = target
+            continue
+        if "tmtId" not in stored:
+            # Replaying an applied rename changes nothing.
+            if not (stored.get("status") == places.RETIRED and stored.get("replacedBy") == target):
+                errors.append(f"{source}: rename_without_tmt_id")
+        elif target not in seeded:
+            errors.append(f"{source}: rename_target_not_in_document")
+        elif "tmtId" in current.get(target, {}):
+            errors.append(f"{source}: rename_target_has_tmt_id")
+        else:
+            renames[source] = target
+    shared = {target for target, count in Counter(renames.values()).items() if count > 1}
+    errors.extend(f"{source}: rename_target_shared" for source, target in renames.items() if target in shared)
+    return renames

@@ -15,6 +15,7 @@ from grow.reference import domains, service
 from grow.reference import places as place_rules
 from grow.reference.errors import ReferenceInvalid, ReferenceRefused
 from grow.reference.models import Changeset, PlaceRedirect, ReferenceOwnership, RegionEdition
+from grow.tmt_ids import mint
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
 pytestmark = pytest.mark.django_db
@@ -25,7 +26,9 @@ UNCITED = "Q3757"
 FIXTURE = load_place_reference_fixture()["places"]
 
 
-def stored(value: dict, status: str = "active") -> dict:
+def stored(place_id: str, status: str = "active", **changes) -> dict:
+    """The stored value of a fixture place, with the `tmtId` the seed gives it."""
+    value = {**FIXTURE[place_id], **changes, "tmtId": mint("tmtp_", "the-music-tree/place/", place_id)}
     if status == "retired":
         return {**value, **place_rules.retirement(None, "withdrawn")}
     return {**value, "status": status}
@@ -36,7 +39,7 @@ def batch(places: dict) -> dict:
 
 
 def fixture_batch() -> dict:
-    return {place_id: stored(value) for place_id, value in FIXTURE.items()}
+    return {place_id: stored(place_id) for place_id in FIXTURE}
 
 
 def publish_import(changes: dict):
@@ -62,8 +65,9 @@ def test_the_fixture_publishes_as_the_first_region_edition(importer):
 
 def test_a_manual_change_to_places_is_refused(importer, actor):
     publish_import(batch(fixture_batch()))
-    renamed = {**FIXTURE["Q142"], "label": "France (renamed)"}
-    changeset = service.create_changeset(author=actor, reason="manual", changes={(PLACE, "Q142"): stored(renamed)})
+    changeset = service.create_changeset(
+        author=actor, reason="manual", changes={(PLACE, "Q142"): stored("Q142", label="France (renamed)")}
+    )
     with pytest.raises(ReferenceRefused) as error:
         service.publish(changeset, actor=actor)
     assert error.value.code == "domain_not_owned"
@@ -77,7 +81,7 @@ def test_a_manual_change_to_places_is_refused(importer, actor):
         # A partOf naming a place absent from the batch.
         (lambda places: places.pop("Q46"), ("unknown_place", PLACE, "Q142")),
         # A place still linked to an active parent that is being retired.
-        (lambda places: places.update(Q6602=stored(FIXTURE["Q6602"], "retired")), ("retired_place", PLACE, "Q2000001")),
+        (lambda places: places.update(Q6602=stored("Q6602", "retired")), ("retired_place", PLACE, "Q2000001")),
         # A drawn place with neither a partition, a recipe, Natural Earth nor an exemption.
         (lambda places: places["Q1518229"].update(noGeometry=None), ("outline_missing", PLACE, "Q1518229")),
     ],
@@ -94,28 +98,26 @@ def test_retiring_a_place_a_genre_cites_is_refused(importer):
     genre = ModelFixtureFactory(None).create_genre("Cited genre")
     GenreLocation.objects.create(genre=genre, kind="origin", place_id=UNCITED, sources=[])
 
-    changes = batch({UNCITED: stored(FIXTURE[UNCITED], status="retired")})
+    changes = batch({UNCITED: stored(UNCITED, "retired")})
     assert refuse(changes) == [("place_cited_by_genre", PLACE, UNCITED)]
 
 
 def test_retiring_an_uncited_place_is_accepted(importer):
     publish_import(batch(fixture_batch()))
-    assert publish_import(batch({UNCITED: stored(FIXTURE[UNCITED], status="retired")})) == service.PublishedEditions(
-        2, None
-    )
+    assert publish_import(batch({UNCITED: stored(UNCITED, "retired")})) == service.PublishedEditions(2, None)
 
 
 def test_an_already_retired_cited_place_does_not_block_another_batch(importer):
-    publish_import(batch({**fixture_batch(), UNCITED: stored(FIXTURE[UNCITED], status="retired")}))
+    publish_import(batch({**fixture_batch(), UNCITED: stored(UNCITED, "retired")}))
     genre = ModelFixtureFactory(None).create_genre("Cited genre")
     GenreLocation.objects.create(genre=genre, kind="origin", place_id=UNCITED, sources=[])
 
-    relabelled = copy.deepcopy(FIXTURE["Q104285"])
-    relabelled["label"] = "Occitania (renamed)"
-    assert publish_import(batch({"Q104285": stored(relabelled)})) == service.PublishedEditions(2, None)
+    assert publish_import(
+        batch({"Q104285": stored("Q104285", label="Occitania (renamed)")})
+    ) == service.PublishedEditions(2, None)
 
 
-@pytest.mark.parametrize("rules_version,expected", [("places-3", {"Q142"}), ("places-4", set(FIXTURE))])
+@pytest.mark.parametrize("rules_version,expected", [("places-4", {"Q142"}), ("places-5", set(FIXTURE))])
 def test_only_changed_places_are_shape_checked_under_the_same_rules(importer, monkeypatch, rules_version, expected):
     publish_import(batch(fixture_batch()))
     monkeypatch.setattr(domains, "RULES_VERSIONS", {domains.EditionKind.REGION: rules_version})
@@ -125,7 +127,7 @@ def test_only_changed_places_are_shape_checked_under_the_same_rules(importer, mo
         place_reference, "_shape_error", lambda place_id, value: checked.add(place_id) or shape_error(place_id, value)
     )
 
-    publish_import(batch({"Q142": stored({**FIXTURE["Q142"], "label": "France (renamed)"})}))
+    publish_import(batch({"Q142": stored("Q142", label="France (renamed)")}))
 
     assert checked == expected
 
@@ -133,7 +135,7 @@ def test_only_changed_places_are_shape_checked_under_the_same_rules(importer, mo
 def test_a_bad_changed_value_is_still_refused(importer):
     publish_import(batch(fixture_batch()))
 
-    changes = batch({"Q142": stored({**FIXTURE["Q142"], "label": " "})})
+    changes = batch({"Q142": stored("Q142", label=" ")})
 
     assert refuse(changes) == [("invalid_place", PLACE, "Q142")]
 
@@ -161,7 +163,9 @@ def test_a_reference_to_a_stub_reports_retired_place(importer):
 
 def test_retiring_a_published_place_keeps_its_facts(importer):
     publish_import(batch(fixture_batch()))
-    assert refuse(batch({UNCITED: place_rules.retirement(None, "withdrawn")})) == [("invalid_place", PLACE, UNCITED)]
+    assert refuse(
+        batch({UNCITED: {**place_rules.retirement(None, "withdrawn"), "tmtId": stored(UNCITED)["tmtId"]}})
+    ) == [("invalid_place", PLACE, UNCITED)]
 
 
 def test_redirect_chains_are_flattened_and_keep_each_source_reason(importer):
@@ -179,7 +183,7 @@ def test_redirect_chains_are_flattened_and_keep_each_source_reason(importer):
         ("Q2", UNCITED, "second"),
     ]
 
-    publish_import(batch({UNCITED: stored(FIXTURE[UNCITED], "retired")}))
+    publish_import(batch({UNCITED: stored(UNCITED, "retired")}))
     assert set(PlaceRedirect.objects.values_list("old_id", "place_id")) == {("Q1", None), ("Q2", None), (UNCITED, None)}
 
 
@@ -188,11 +192,9 @@ def test_a_cited_place_can_redirect_but_must_keep_resolving(importer):
     genre = ModelFixtureFactory(None).create_genre("Cited genre")
     GenreLocation.objects.create(genre=genre, kind="origin", place_id=UNCITED, sources=[])
 
-    publish_import(batch({UNCITED: {**FIXTURE[UNCITED], **place_rules.retirement("Q104285", "merged")}}))
+    publish_import(batch({UNCITED: {**stored(UNCITED), **place_rules.retirement("Q104285", "merged")}}))
     assert PlaceRedirect.objects.get(old_id=UNCITED).place_id == "Q104285"
-    assert refuse(batch({"Q104285": stored(FIXTURE["Q104285"], "retired")})) == [
-        ("place_cited_by_genre", PLACE, UNCITED)
-    ]
+    assert refuse(batch({"Q104285": stored("Q104285", "retired")})) == [("place_cited_by_genre", PLACE, UNCITED)]
     assert PlaceRedirect.objects.get(old_id=UNCITED).place_id == "Q104285"
 
 
@@ -202,7 +204,7 @@ def test_reverting_a_redirect_removes_it_from_the_projection(importer, actor):
     changeset = service.create_changeset(
         author=actor,
         reason="merge",
-        changes=batch({UNCITED: {**FIXTURE[UNCITED], **place_rules.retirement("Q104285", "merged")}}),
+        changes=batch({UNCITED: {**stored(UNCITED), **place_rules.retirement("Q104285", "merged")}}),
     )
 
     service.publish(changeset, actor=actor)
@@ -218,12 +220,37 @@ def test_reverting_a_restored_stub_keeps_its_published_facts(importer, actor):
     changeset = service.create_changeset(
         author=actor,
         reason="restore",
-        changes=batch({UNCITED: stored(FIXTURE[UNCITED])}),
+        changes=batch({UNCITED: stored(UNCITED)}),
     )
     service.publish(changeset, actor=actor)
 
     inverse = service.revert(changeset, actor=actor)
     editions = service.publish(inverse, actor=actor)
     edition = RegionEdition.objects.get(pk=editions.region)
-    assert service.load_content(edition)[PLACE][UNCITED] == {**FIXTURE[UNCITED], **stub}
+    assert service.load_content(edition)[PLACE][UNCITED] == {**stored(UNCITED), **stub}
     assert PlaceRedirect.objects.get(old_id=UNCITED).place_id == "Q104285"
+
+
+@pytest.mark.parametrize(
+    "change,code",
+    [
+        ({"tmtId": "tmtp_0000000000"}, "tmt_id_changed"),
+        ({"tmtId": "nope"}, "invalid_tmt_id"),
+        ({"tmtId": []}, "invalid_tmt_id"),
+        ({"tmtId": mint("tmtp_", "the-music-tree/place/", "Q46")}, "duplicate_tmt_id"),
+    ],
+)
+def test_a_published_tmt_id_cannot_be_changed(importer, change, code):
+    publish_import(batch(fixture_batch()))
+
+    problems = refuse(batch({"Q142": {**stored("Q142"), **change}}))
+
+    assert code in [problem[0] for problem in problems]
+
+
+def test_a_change_without_the_tmt_id_is_refused(importer):
+    publish_import(batch(fixture_batch()))
+    value = stored("Q142")
+    del value["tmtId"]
+
+    assert ("tmt_id_changed", PLACE, "Q142") in refuse(batch({"Q142": value}))

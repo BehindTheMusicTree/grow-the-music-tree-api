@@ -36,7 +36,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q104285"
+        ]
       },
       "partOf": [],
       "succeededBy": [],
@@ -67,7 +70,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q1142"
+        ]
       },
       "partOf": [
         {
@@ -102,7 +108,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q12544"
+        ]
       },
       "partOf": [],
       "succeededBy": [],
@@ -138,7 +147,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q12602"
+        ]
       },
       "partOf": [],
       "succeededBy": [],
@@ -173,6 +185,9 @@
         ],
         "iso": [
           "FR"
+        ],
+        "wikidata": [
+          "Q142"
         ]
       },
       "partOf": [
@@ -209,7 +224,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q1518229"
+        ]
       },
       "partOf": [],
       "succeededBy": [],
@@ -234,7 +252,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q18097"
+        ]
       },
       "partOf": [],
       "succeededBy": [],
@@ -264,7 +285,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q18677875"
+        ]
       },
       "partOf": [
         {
@@ -301,7 +325,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q192180"
+        ]
       },
       "partOf": [
         {
@@ -339,7 +366,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q2000001"
+        ]
       },
       "partOf": [
         {
@@ -371,6 +401,9 @@
         ],
         "iso": [
           "LV"
+        ],
+        "wikidata": [
+          "Q211"
         ]
       },
       "partOf": [
@@ -405,7 +438,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q22010895"
+        ]
       },
       "partOf": [
         {
@@ -445,7 +481,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q3757"
+        ]
       },
       "partOf": [],
       "succeededBy": [],
@@ -482,7 +521,10 @@
       "root": true,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q46"
+        ]
       },
       "partOf": [],
       "succeededBy": [],
@@ -536,7 +578,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q6602"
+        ]
       },
       "partOf": [
         {
@@ -574,7 +619,10 @@
       "root": false,
       "identifiers": {
         "naturalEarth": [],
-        "iso": []
+        "iso": [],
+        "wikidata": [
+          "Q884"
+        ]
       },
       "partOf": [],
       "succeededBy": [],

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Breaking: `identifiers` of a `place_reference` place requires `wikidata`, the sorted Wikidata items it refers to (possibly empty). They are references: two places may share one.
 - Breaking: a `place_reference` place requires `periodOutlines`, its dated historical outlines (`name`, `fromYear`, `toYear` inclusive, `definition`, `masks`), and a `ne_units` recipe replaces `unions` with `members` (child places) and adds `adminUnits` (Natural Earth `ne_id` of parts that are not places). `place_problems` reports `period_outlines_overlap`.
 - Adds the `region_outlines` schema (the outlines delivered with a region map import) with `region_outlines_errors`, and `drawing_fingerprints`, which tells whether what draws a place (its recipe or its period outlines) changed between two editions. Region map regions accept an optional `outline` (`ready`, `pending`, `stale`).
 - Documents `retirementReason` on retired values in the `changeset` and `reference_edition` schemas. The schemas still accept older exports without this field.

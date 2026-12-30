@@ -182,6 +182,14 @@ Each reference genre has a `tmtId` (`tmtg_` + 10 Crockford characters, e.g. `tmt
 
 The guarantee has limits. The pipelines emit retirements only for generated overviews (`gold/overview_retirements.py`), so a Wikidata redirect of an ordinary genre is not carried until they do. Migration 0197 mints ids from the current graph and records only the retirements already on file; past history is not replayed. An identity retired without a target keeps its id on the inactive row, so that key does not resolve while it is retired; the identity reclaims it if it returns. An id handed over to another item stays with that item, so when the original identity returns it mints a new attempt.
 
+### Stable place id (`tmtId`)
+
+Each place of the reference has a `tmtId` (`tmtp_` + 10 Crockford characters), its permanent identity: the place key (`Q142`, `Q33946@1918`, `ne:…`) is built from sources and can change. The pipeline does not send it; the seed mints it from the first key of the place and stores it in the edition. Changing a name, a date, a source reference (`identifiers`) or an outline keeps it, and two periods of one Wikidata item have two ids.
+
+When the key of a place is replaced, the `--decisions` entry names the `operation`: `rename` (same region, new key) hands the id over to the new key; `merge` (two regions become one) leaves it on the old key, which redirects. A region map alias renames when the target is new and replaces only that place, and merges otherwise. `--restore` of a merged place keeps its id; of a renamed one, mints a new id. A manual changeset must send the `tmtId` of the places it changes.
+
+Staging and production agree on an id only when they rename places under the same history. Once an edition holds ids, an image that predates them cannot publish on it: fix forward.
+
 ### Genre alias targets
 
 `genre_alias` rows use `musicbrainz_genre_name`, `target_item_id` (Wikidata QID or `LOCAL:` id), `wikidata_genre_name` (last label recorded when selecting a target) and `reason`. To select a target, an admin or curator queries `GET /v1/curation/genre-alias-targets/?q=`; it returns `{publishedOn, curationExportedOn, results: [{id, label, tree}]}` from the most recently published Gold match catalogue. The endpoint returns 503 before the first publication. An older client writing a label must supply an exact label with a single eligible result.
