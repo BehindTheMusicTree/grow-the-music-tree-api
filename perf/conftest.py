@@ -15,12 +15,12 @@ from the_music_tree_genre_kit.criteria.CriteriaTreeName import CriteriaTreeName
 
 from grow.artist.bulk_import.merge import WRITTEN_MODELS as ARTIST_MERGE_MODELS
 from grow.artist_selection_counts.projection import rebuild as rebuild_artist_selection_counts
+from grow.artist_song.rebuild import is_current as artist_song_is_current
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.bulk_import.analyze import tables
 from grow.genre_graph.bulk_import.merge import GRAPH_REVISION_MODELS
 from grow.genre_graph.models import ClassificationEdgeType, GenreClassificationParent, GenreClosure
 from grow.genre_selection_counts.projection import rebuild as rebuild_genre_selection_counts
-from grow.model.artist_song.ArtistSongState import ArtistSongState
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.song.Song import Song
 from grow.model.song_search.SongSearchState import SongSearchState
@@ -165,7 +165,7 @@ def django_db_setup(django_db_setup, django_db_blocker):
             rows = rebuild_song_search()
             label = f"song search rebuild ({rows} songs)"
             print(f"\nimport {label:<38} {(time.perf_counter() - start) * 1000:8.0f}ms")
-        if not ArtistSongState.load().ready:
+        if not artist_song_is_current():
             start = time.perf_counter()
             rows = rebuild_artist_song()
             label = f"artist song rebuild ({rows} rows)"

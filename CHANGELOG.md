@@ -36,7 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
-- Migration `0252` drops the unused `grow_song_order` and `grow_song_order_state` tables, which nothing reads or writes anymore (#996). Before rolling back to an image that still writes them, reverse it with the current image; it recreates the tables empty.
+- Migration `0253` drops the unused `grow_song_order` and `grow_song_order_state` tables, which nothing reads or writes anymore (#996). Before rolling back to an image that still writes them, reverse it with the current image; it recreates the tables empty.
 - The artist import holds the catalogue write lock through its merge so album-year updates and concurrent song edits cannot leave stale artist sort keys (#996). Admin and curation writes that need the lock wait and may return 503 if they time out.
 - `GET /v1/library/songs/selection/` accepts only `ordering=title`, and only with `artist`: `-title`, `albumYear`, `-albumYear`, `title` without an artist and a blank `artist=` answer 400, because ordering a whole large genre exceeds the statement timeout (#1095, #996). The endpoint is not in a stable release yet; users of the `next` client see the narrower `ordering` type. `GET /v1/library/songs/` keeps its four orderings.
 - **Breaking for a strict consumer:** a `place_reference` place requires `periodOutlines` (its dated historical outlines), and a `ne_units` recipe replaces `unions` with `members` and `adminUnits`; `the-music-tree-grow-contracts` also adds the `region_outlines` schema, `drawing_fingerprints` and an optional region `outline` state. Region places are checked again under `places-3` (BehindTheMusicTree/the-music-tree-pipelines#884).
@@ -118,6 +118,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Numbered artist song pages ordered by title or album year are read from the artist index, including `playable` and `playable_first`, so large artists no longer time out (#777). Migration `0252` adds a nullable column; run `manage.py rebuild_artist_song --if-stale` after deploying, outside the import window (imports and catalogue writes wait for it). Until then pages filtered by playability keep the previous query.
 - Song search no longer times out with 503 `query_timeout` on a cold cache for queries such as `Billy jean` (#1089). The best ranked matches are read from two small partial indexes (migration `0249`, built concurrently) instead of fetching the 5,000 best ranked songs, and the full word read is skipped when it cannot change the results. Results are unchanged.
 - Song search: the title prefix bonus is lower (200 instead of 350), so obscure titles starting with the query no longer push a very popular song matching by word, such as 'Knights of Cydonia' for 'cydonia', out of the default results (#1038).
 - Song search lets popular matches outrank obscure exact titles and no longer requires a separate word starting with `s` for possessives such as `Muse's` (#1073, #1074). A common word or title start is looked up among the 5,000 best ranked songs first, so it no longer scans the best ranked part of the projection, and a title start with low-ranked songs only (`sonata`, `symphony no`) is sorted from its title range instead of timing out.

@@ -3,7 +3,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("grow", "0251_retire_song_order_writers"),
+        ("grow", "0252_artist_song_playback_policy"),
     ]
 
     operations = [

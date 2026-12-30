@@ -134,6 +134,7 @@ grow_artist_song|title|text|NO
 grow_artist_song|album_year|smallint|YES
 grow_artist_song|artist_id|uuid|NO
 grow_artist_song|song_id|uuid|NO
+grow_artist_song|playback_policy|jsonb|YES
 grow_artist_song_state|id|bigint|NO
 grow_artist_song_state|ready|boolean|NO
 grow_artist_song_state|rebuilt_on|timestamp with time zone|YES

@@ -1,6 +1,7 @@
 import logging
 from uuid import UUID
 
+from django.forms import NullBooleanSelect
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.decorators import action
@@ -65,6 +66,17 @@ from grow.youtube_regions import viewer_country
 
 ARTIST_CURSOR_PARAMS = {"artist", "ordering", "cursor", "pagination", "page_size", "with_total", "from"}
 ARTIST_PAGE_PARAMS = {"page", "playable", "playable_first", "genre", "coverage", "subgenres"}
+# The numbered artist pages the `ArtistSong` projection serves; any other parameter takes the generic list.
+ARTIST_PROJECTED_PAGE_PARAMS = {
+    "artist",
+    "ordering",
+    "page",
+    "page_size",
+    "with_total",
+    "from",
+    "playable",
+    "playable_first",
+}
 
 
 logger = logging.getLogger(__name__)
@@ -248,12 +260,72 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         unsupported = set(self.request.query_params) - ((ARTIST_CURSOR_PARAMS - {CURSOR_PARAM}) | ARTIST_PAGE_PARAMS)
         if unsupported:
             raise ParseError(f"Unsupported artist song filters: {sorted(unsupported)}.")
-        response = self._get_paginated_list_response(queryset)
+        song_ids = self._projected_artist_song_ids()
+        if song_ids is None:
+            response = self._get_paginated_list_response(queryset)
+        else:
+            page = self.paginate_queryset(song_ids)
+            response = self.get_paginated_response(self._serialize_songs(queryset, page))
         if response.data[PaginatedResponseFields.PAGE] == 2:
             # DRF omits page=1 from the previous link, but here it selects numbered pagination.
             previous_key = PaginatedResponseFields.PREVIOUS
             response.data[previous_key] = replace_query_param(response.data[previous_key], "page", 1)
         return response
+
+    def _projected_artist_song_ids(self):
+        """The ordered song ids of a numbered artist page read from `ArtistSong`, or None when the generic list must
+        serve it: other parameters, malformed values (it reports them) or a projection not built for the request."""
+        params = self.request.query_params
+        ordering = params.get("ordering")
+        if ordering not in artist_song_page.ORDERINGS or not set(params) <= ARTIST_PROJECTED_PAGE_PARAMS:
+            return None
+        try:
+            artist_id = UUID(params["artist"])
+            from_id = UUID(params["from"]) if params.get("from") else None
+        except ValueError:
+            return None
+        playable = NullBooleanSelect().value_from_datadict(params, {}, "playable")
+        playable_first = wants_playable_first(self.request)
+        # The generic list rejects the pair, even with a blank `from`.
+        if "from" in params and playable_first:
+            return None
+        playback = playable is not None or playable_first
+        # The first statement on the table locks it, so no rebuild can swap it until the request ends.
+        start = None
+        if from_id:
+            if not artist_song_page.is_served(artist_id, playback=playback):
+                return None
+            start = artist_song_page.anchor(artist_id, ordering, from_id)
+            if start is None:
+                raise NotFound(f"Song {from_id} is not in this list.")
+        try:
+            rows = artist_song_page.numbered(
+                artist_id,
+                ordering,
+                country=viewer_country(self.request),
+                playable=playable,
+                playable_first=playable_first,
+                start=start,
+            )
+        except LookupError as error:
+            raise NotFound(f"Song {from_id} is not in this list.") from error
+        return artist_song_page.NumberedSongIds.read(
+            artist_id,
+            rows,
+            self.paginator.numbered_window(self.request),
+            with_total=wants_total(self.request) is not False,
+            playback=playback,
+        )
+
+    def _serialize_songs(self, queryset, song_ids):
+        """The listed songs of `queryset`, serialized in the order of `song_ids`."""
+        serializer_class = self._require_serializer(SerializerType.SIMPLE)
+        songs = {song.pk: song for song in self._eager_load(serializer_class, queryset.filter(pk__in=song_ids))}
+        return serializer_class(
+            [songs[song_id] for song_id in song_ids if song_id in songs],
+            many=True,
+            context=self.get_serializer_context(),
+        ).data
 
     def _list_artist_songs(self, queryset):
         """Read one indexed cursor page of an artist's songs."""
@@ -287,16 +359,7 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         found = artist_song_page.page(artist_id, ordering, start or cursor, size + 1, inclusive=start is not None)
         has_next = len(found) > size
         found = found[:size]
-        serializer_class = self._require_serializer(SerializerType.SIMPLE)
-        songs = {
-            song.pk: song
-            for song in self._eager_load(serializer_class, queryset.filter(pk__in=[song_id for song_id, _ in found]))
-        }
-        data = serializer_class(
-            [songs[song_id] for song_id, _ in found if song_id in songs],
-            many=True,
-            context=self.get_serializer_context(),
-        ).data
+        data = self._serialize_songs(queryset, [song_id for song_id, _ in found])
         next_link = next_cursor_link(self.request, found[-1][1].encode()) if has_next else None
         return Response(
             {
