@@ -92,7 +92,8 @@ def _to_stored_keys(entries: models.QuerySet, items: list[dict[str, Any]]) -> li
         keys = matching.get((item["list"], item["key"]), [])
         if item["key"] in stored.get(item["list"], ()) and item["key"] not in keys:
             keys = [*keys, item["key"]]
-        if len(keys) > 1 and item["column"] != "place_id":
+        # A remap has no `item_id`: it is matched on its `from` value when applied.
+        if len(keys) > 1 and "item_id" in item and item["column"] != "place_id":
             keys = [key for key in keys if rows[item["list"], key].get(item["column"]) == item["item_id"]]
         expanded += [{**item, "key": key} for key in keys or [item["key"]]]
     return expanded
