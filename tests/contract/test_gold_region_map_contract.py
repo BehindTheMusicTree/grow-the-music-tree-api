@@ -29,6 +29,7 @@ FULL_REGION = _region(
     cityIds=["Q90"],
     mainBbox=[0, 0, 1, 1],
     startYear=1800,
+    outline="ready",
     members=[_member("Q93", 1800, 1900), _member("Q142", 1900)],
     genres=[{"itemId": GENRE, "relation": "global"}, {"itemId": TRADITION, "relation": "tradition"}],
 )

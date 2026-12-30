@@ -38,8 +38,30 @@ def test_a_recipe_change_reaches_the_places_built_from_it():
     assert {member, "Q46"} <= outline
 
 
-def test_an_ended_place_changes_its_fingerprint():
-    assert "Q46" in changed("Q46", endYear=1900)
+def test_ending_a_place_drawn_from_natural_earth_changes_its_fingerprint():
+    ended = next(k for k, v in PLACES.items() if v["identifiers"]["naturalEarth"] and v["endYear"] is None)
+
+    assert ended in changed(ended, endYear=1900)
+
+
+def test_ending_a_place_without_natural_earth_keeps_the_fingerprints():
+    member = next(k for k, v in PLACES.items() if not v["identifiers"]["naturalEarth"] and v["endYear"] is None)
+
+    assert changed(member, endYear=1900) == set()
+
+
+def test_a_period_change_reaches_its_place_only():
+    member = PLACES["Q46"]["recipe"]["members"][0]
+    period = {"name": "A", "fromYear": 1, "toYear": 2, "definition": "Why.", "masks": []}
+
+    assert changed(member, periodOutlines=[period]) == {member}
+    assert changed("Q46", periodOutlines=[]) == {"Q46"}
+
+
+def test_a_retired_place_is_not_fingerprinted():
+    places = {**PLACES, "Q999999": {"label": "Retired stub"}}
+
+    assert "Q999999" not in drawing_fingerprints(places, retired={"Q999999"})
 
 
 def test_a_place_built_from_itself_is_refused():

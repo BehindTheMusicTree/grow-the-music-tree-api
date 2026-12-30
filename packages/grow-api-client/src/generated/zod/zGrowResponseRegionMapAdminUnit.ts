@@ -7,6 +7,7 @@ import { zGrowResponseRegionMapGenre } from './zGrowResponseRegionMapGenre.js';
 import { zGrowResponseRegionMapIds } from './zGrowResponseRegionMapIds.js';
 
 export const zGrowResponseRegionMapAdminUnit = z.intersection(z.unknown(), z.object({
+    outline: z.string().optional(),
     id: z.string().min(1),
     name: z.string().min(1),
     kind: z.literal('admin_unit'),

@@ -8,6 +8,7 @@ import { zGrowResponseRegionMapGraphLineageMember } from './zGrowResponseRegionM
 import { zGrowResponseRegionMapGraphParent } from './zGrowResponseRegionMapGraphParent.js';
 
 export const zGrowResponseRegionMapGraphRegion = z.object({
+    outline: z.string().optional(),
     id: z.string().min(1),
     name: z.string().min(1),
     kind: z.string(),
