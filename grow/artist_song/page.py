@@ -131,7 +131,8 @@ class NumberedSongIds:
             total = rows.order_by().values("artist_id").annotate(total=Count("*")).values("total")
             values["total"] = Coalesce(Subquery(total, output_field=IntegerField()), 0)
         found = states.values(**values).first()
-        return cls(rows, found.get("total"), window, found["song_ids"]) if found else None
+        # Django compiles an empty window to NULL.
+        return cls(rows, found.get("total"), window, found["song_ids"] or []) if found else None
 
     def count(self) -> int:
         return self._rows.count() if self._total is None else self._total

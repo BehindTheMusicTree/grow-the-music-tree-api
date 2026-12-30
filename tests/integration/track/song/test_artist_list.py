@@ -399,6 +399,17 @@ class TestCase(AppTestCase):
         for (country, params), expected in zip(cases, projected, strict=True):
             assert self._pages(params, country) == expected, (country, params)
 
+    def test_numbered_pages_of_a_filter_no_song_matches_are_empty(self):
+        artist, _ = self._artist_with_policies()
+        ArtistSong.objects.filter(artist_id=artist.pk).update(playback_policy=None)
+
+        for page in ({"page": 1}, {"page": "last"}, {"page": 1, "withTotal": "false"}):
+            params = {"artist": str(artist.uuid), "ordering": "title", "playable": "true", **page}
+            response = self.api_client.get(path=reverse(self.list_endpoint), data=params)
+
+            assert response.status_code == status.HTTP_200_OK, (page, response.content)
+            assert response.data["results"] == [], page
+
     def _sql_of_numbered_page(self, artist, extra):
         params = {"artist": str(artist.uuid), "ordering": "title", "page": 1, "pageSize": 2, **extra}
         with CaptureQueriesContext(connection) as queries:
