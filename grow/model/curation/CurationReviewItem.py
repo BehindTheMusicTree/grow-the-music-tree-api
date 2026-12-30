@@ -43,6 +43,7 @@ class CurationReviewItem(models.Model):
         REDUNDANT_PLACE_ANCHOR = "redundant_place_anchor"
         UNKNOWN_PLACE_ANCHOR = "unknown_place_anchor"
         UNKNOWN_ORIGIN_PLACE = "unknown_origin_place"
+        PLACE_REDIRECT_CONFLICT = "place_redirect_conflict"
 
     GENRE_ALIAS_REASONS = (
         Reason.ALIAS_TARGET_MISSING,
@@ -60,6 +61,8 @@ class CurationReviewItem(models.Model):
     """Recomputed by grow from the region map and the place anchorings (`curation/place_anchoring.py`)."""
     ORIGIN_PLACE_REASONS = (Reason.UNKNOWN_ORIGIN_PLACE,)
     """Recomputed by grow from the imported accepted places and the genre origins (`curation/origin_places.py`)."""
+    PLACE_CONFLICT_REASONS = (Reason.PLACE_REDIRECT_CONFLICT,)
+    """Recomputed by grow from the combined genre targets and the place resolution (`curation/place_alerts.py`)."""
     SYNTHETIC_OVERVIEW_REASONS = (
         Reason.SYNTHETIC_OVERVIEW_SUPERSEDED,
         Reason.SYNTHETIC_OVERVIEW_ORPHANED,

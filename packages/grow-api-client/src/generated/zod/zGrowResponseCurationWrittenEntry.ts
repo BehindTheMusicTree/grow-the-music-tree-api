@@ -5,6 +5,7 @@ import * as z from 'zod';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
 import { zGrowResponsePlaceAnchorResolution } from './zGrowResponsePlaceAnchorResolution.js';
 import { zGrowResponsePlaceCheckEnum } from './zGrowResponsePlaceCheckEnum.js';
+import { zGrowResponsePlaceResolution } from './zGrowResponsePlaceResolution.js';
 
 /**
  * A curation write's response: the placement preview is null for every list but `place_anchorings`, and the place
@@ -16,6 +17,7 @@ export const zGrowResponseCurationWrittenEntry = z.object({
     createdOn: z.iso.datetime({ offset: true }),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
     pendingGenreCreation: z.boolean(),
+    placeResolution: zGrowResponsePlaceResolution.nullable(),
     placeAnchorResolution: zGrowResponsePlaceAnchorResolution.nullable(),
     placeCheck: z.union([
         zGrowResponsePlaceCheckEnum,

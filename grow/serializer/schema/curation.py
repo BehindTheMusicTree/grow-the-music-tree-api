@@ -3,6 +3,7 @@
 from rest_framework import serializers
 
 from grow.curation.origin_places import PLACE_CHECKS
+from grow.curation.place_ids import PlaceStatus
 from grow.serializer.model.history.output.curation import CurationHistoryEntrySerializer
 from grow.serializer.schema.common import paginated_serializer
 
@@ -20,9 +21,20 @@ class CurationRuleSerializer(serializers.Serializer):
     updated_on = serializers.DateTimeField(allow_null=True, help_text="Null until the first edit.")
 
 
+class PlaceResolutionSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=[status.value for status in PlaceStatus])
+    place_id = serializers.CharField(allow_null=True, help_text="The current ID, null when retired or unknown.")
+    reason = serializers.CharField(allow_null=True, help_text="Why the place was retired.")
+
+
 class CurationEntrySerializer(CurationRuleSerializer):
     pending_genre_creation = serializers.BooleanField(
         help_text="True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused."
+    )
+    place_resolution = PlaceResolutionSerializer(
+        allow_null=True,
+        help_text="What the row's `place_id` resolves to, null for lists without curated places; `row` keeps the "
+        "stored ID.",
     )
 
 

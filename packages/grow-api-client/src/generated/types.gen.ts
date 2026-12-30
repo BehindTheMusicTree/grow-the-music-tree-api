@@ -718,6 +718,10 @@ export type CurationEntry = {
      * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
      */
     pendingGenreCreation: boolean;
+    /**
+     * What the row's `place_id` resolves to, null for lists without curated places; `row` keeps the stored ID.
+     */
+    placeResolution: PlaceResolution | null;
 };
 
 export type CurationHistoryEntry = {
@@ -844,6 +848,10 @@ export type CurationListRule = {
      * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
      */
     pendingGenreCreation: boolean;
+    /**
+     * What the row's `place_id` resolves to, null for lists without curated places; `row` keeps the stored ID.
+     */
+    placeResolution: PlaceResolution | null;
     listName: string;
 };
 
@@ -925,6 +933,10 @@ export type CurationWrittenEntry = {
      * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
      */
     pendingGenreCreation: boolean;
+    /**
+     * What the row's `place_id` resolves to, null for lists without curated places; `row` keeps the stored ID.
+     */
+    placeResolution: PlaceResolution | null;
     placeAnchorResolution: PlaceAnchorResolution | null;
     /**
      * How the origin place was verified: `known`, `pending_addition` (in `entity_additions`, waiting for the next pipeline run) or `unverified` (no accepted places imported).
@@ -1858,6 +1870,26 @@ export type PlaceAnchorTarget = {
  */
 export type PlaceCheckEnum = 'known' | 'pending_addition' | 'unverified';
 
+export type PlaceResolution = {
+    status: PlaceResolutionStatusEnum;
+    /**
+     * The current ID, null when retired or unknown.
+     */
+    placeId: string | null;
+    /**
+     * Why the place was retired.
+     */
+    reason: string | null;
+};
+
+/**
+ * * `current` - current
+ * * `redirected` - redirected
+ * * `retired` - retired
+ * * `unknown` - unknown
+ */
+export type PlaceResolutionStatusEnum = 'current' | 'redirected' | 'retired' | 'unknown';
+
 /**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
@@ -2538,9 +2570,10 @@ export type ReviewItem = {
  * * `unreached_genre` - Unreached Genre
  * * `redundant_place_anchor` - Redundant Place Anchor
  * * `unknown_place_anchor` - Unknown Place Anchor
+ * * `place_redirect_conflict` - Place Redirect Conflict
  * * `redirect_self_edge` - Redirect Self Edge
  */
-export type ReviewItemReasonEnum = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre' | 'redundant_place_anchor' | 'unknown_place_anchor' | 'redirect_self_edge';
+export type ReviewItemReasonEnum = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre' | 'redundant_place_anchor' | 'unknown_place_anchor' | 'place_redirect_conflict' | 'redirect_self_edge';
 
 export type WikidataItem = {
     id: string;
@@ -4178,7 +4211,31 @@ export type GrowResponseCurationEntry = {
      * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
      */
     pendingGenreCreation: boolean;
+    /**
+     * What the row's `place_id` resolves to, null for lists without curated places; `row` keeps the stored ID.
+     */
+    placeResolution: GrowResponsePlaceResolution | null;
 };
+
+export type GrowResponsePlaceResolution = {
+    status: GrowResponsePlaceResolutionStatusEnum;
+    /**
+     * The current ID, null when retired or unknown.
+     */
+    placeId: string | null;
+    /**
+     * Why the place was retired.
+     */
+    reason: string | null;
+};
+
+/**
+ * * `current` - current
+ * * `redirected` - redirected
+ * * `retired` - retired
+ * * `unknown` - unknown
+ */
+export type GrowResponsePlaceResolutionStatusEnum = string;
 
 /**
  * A curation write's response: the placement preview is null for every list but `place_anchorings`, and the place
@@ -4198,6 +4255,10 @@ export type GrowResponseCurationWrittenEntry = {
      * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
      */
     pendingGenreCreation: boolean;
+    /**
+     * What the row's `place_id` resolves to, null for lists without curated places; `row` keeps the stored ID.
+     */
+    placeResolution: GrowResponsePlaceResolution | null;
     placeAnchorResolution: GrowResponsePlaceAnchorResolution | null;
     /**
      * How the origin place was verified: `known`, `pending_addition` (in `entity_additions`, waiting for the next pipeline run) or `unverified` (no accepted places imported).
@@ -4747,6 +4808,10 @@ export type GrowResponseCurationListRule = {
      * True for a `genre_additions` genre no import has created yet. Cancelling it can still be refused.
      */
     pendingGenreCreation: boolean;
+    /**
+     * What the row's `place_id` resolves to, null for lists without curated places; `row` keeps the stored ID.
+     */
+    placeResolution: GrowResponsePlaceResolution | null;
     listName: string;
 };
 
@@ -7257,6 +7322,14 @@ export type PipelineRunStatusEnumWritable = 'queued' | 'running' | 'succeeded' |
 export type PlaceCheckEnumWritable = 'known' | 'pending_addition' | 'unverified';
 
 /**
+ * * `current` - current
+ * * `redirected` - redirected
+ * * `retired` - retired
+ * * `unknown` - unknown
+ */
+export type PlaceResolutionStatusEnumWritable = 'current' | 'redirected' | 'retired' | 'unknown';
+
+/**
  * Lets a serializer declare the joins, prefetches and annotations its own fields read, so
  * `AppModelViewSet` loads them up front instead of issuing queries per serialized row.
  *
@@ -7550,9 +7623,10 @@ export type YoutubeUnplayableReasonWritable = 'not_found' | 'not_embeddable' | '
  * * `unreached_genre` - Unreached Genre
  * * `redundant_place_anchor` - Redundant Place Anchor
  * * `unknown_place_anchor` - Unknown Place Anchor
+ * * `place_redirect_conflict` - Place Redirect Conflict
  * * `redirect_self_edge` - Redirect Self Edge
  */
-export type ReviewItemReasonEnumWritable = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre' | 'redundant_place_anchor' | 'unknown_place_anchor' | 'redirect_self_edge';
+export type ReviewItemReasonEnumWritable = 'redirect_conflict' | 'missing' | 'not_in_tree' | 'invalid_rule' | 'unreached_genre' | 'redundant_place_anchor' | 'unknown_place_anchor' | 'place_redirect_conflict' | 'redirect_self_edge';
 
 export type ArtistImportRowMbidWritable = string;
 
@@ -7800,6 +7874,14 @@ export type GrowResponseArtistSearchResultWritable = {
  * * `curator` - curator
  */
 export type GrowResponseRoleEnumWritable = string;
+
+/**
+ * * `current` - current
+ * * `redirected` - redirected
+ * * `retired` - retired
+ * * `unknown` - unknown
+ */
+export type GrowResponsePlaceResolutionStatusEnumWritable = string;
 
 /**
  * * `known` - known
@@ -11035,3 +11117,45 @@ export type RegionMapAttachableResponses = {
 };
 
 export type RegionMapAttachableResponse = RegionMapAttachableResponses[keyof RegionMapAttachableResponses];
+
+export type RegionMapResolveData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * A place ID, possibly redirected or retired since.
+         */
+        id: string;
+    };
+    url: '/v1/regions/map/resolve/';
+};
+
+export type RegionMapResolveErrors = {
+    /**
+     * `id` is missing or too long.
+     */
+    400: {
+        detail: string;
+    };
+    /**
+     * Unknown place.
+     */
+    404: {
+        detail: string;
+    };
+};
+
+export type RegionMapResolveError = RegionMapResolveErrors[keyof RegionMapResolveErrors];
+
+export type RegionMapResolveResponses = {
+    /**
+     * `placeId` is the current ID: `id` itself when `current`, null when `retired`.
+     */
+    200: {
+        id: string;
+        status: string;
+        placeId: string | null;
+    };
+};
+
+export type RegionMapResolveResponse = RegionMapResolveResponses[keyof RegionMapResolveResponses];

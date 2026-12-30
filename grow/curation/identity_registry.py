@@ -63,14 +63,17 @@ def find_identity_registry_write_error(
 
 
 def _place_error(period: dict[str, Any], place_id: str) -> str | None:
-    from grow.curation.place_anchoring import load_place_graph
+    from grow.curation.place_graph import load_place_graph
+    from grow.curation.place_ids import resolve_places, unresolved_error
 
     loaded = load_place_graph()
     if loaded is None:
         return "No region map imported yet"
-    if place_id not in loaded.graph:
-        return f"Unknown place {place_id}"
-    span = loaded.spans[place_id]
+    resolution = resolve_places([place_id])[place_id]
+    current = resolution.effective(place_id)
+    if current not in loaded.graph:
+        return unresolved_error(place_id, resolution)
+    span = loaded.spans[current]
     starts = [year for year in (span.start, int(period["start_year"]) if period["start_year"] else None) if year]
     ends = [year for year in (span.end, int(period["end_year"]) if period["end_year"] else None) if year]
     if starts and ends and max(starts) >= min(ends):

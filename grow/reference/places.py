@@ -10,9 +10,11 @@ from dataclasses import replace
 
 from the_music_tree_grow_contracts import PlaceProblem, place_problems
 
+from grow.curation.place_alerts import refresh_place_alerts
 from grow.curation.rows import lock_writes
 from grow.genre_graph.models import GenreLocation
 from grow.genre_graph.projection_rows import sync_projection
+from grow.model.curation.CurationEntry import CurationEntry
 from grow.reference.models import PlaceRedirect
 
 ACTIVE = "active"
@@ -136,6 +138,8 @@ def project_redirects(values: Mapping[str, Mapping]) -> None:
         old_id: (target, reason) for old_id, target, reason in rows.values_list("old_id", "place_id", "reason")
     }:
         return
+    # Curation writes validate against the redirects: they wait for this publication.
+    lock_writes(CurationEntry.objects.all())
     lock_writes(rows)
     sync_projection(
         PlaceRedirect.objects,
@@ -143,3 +147,4 @@ def project_redirects(values: Mapping[str, Mapping]) -> None:
         key=("old_id",),
         fields=("place_id", "reason"),
     )
+    refresh_place_alerts()

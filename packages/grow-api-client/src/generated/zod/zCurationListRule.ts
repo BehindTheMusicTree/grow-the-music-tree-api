@@ -2,6 +2,8 @@
 
 import * as z from 'zod';
 
+import { zPlaceResolution } from './zPlaceResolution.js';
+
 /**
  * A curation entry or an edge rule: `row` keeps the list's snake_case columns (the camelCase renderer skips it).
  */
@@ -11,5 +13,6 @@ export const zCurationListRule = z.object({
     createdOn: z.iso.datetime({ offset: true }),
     updatedOn: z.iso.datetime({ offset: true }).nullable(),
     pendingGenreCreation: z.boolean(),
+    placeResolution: zPlaceResolution.nullable(),
     listName: z.string()
 });

@@ -4516,6 +4516,71 @@ paths:
                 required:
                 - detail
                 additionalProperties: false
+  /v1/regions/map/resolve/:
+    get:
+      operationId: region_map_resolve
+      tags:
+      - regions
+      security: []
+      parameters:
+      - name: id
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description: A place ID, possibly redirected or retired since.
+      responses:
+        '200':
+          description: '`placeId` is the current ID: `id` itself when `current`, null
+            when `retired`.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                    - current
+                    - redirected
+                    - retired
+                  placeId:
+                    type:
+                    - string
+                    - 'null'
+                required:
+                - id
+                - status
+                - placeId
+                additionalProperties: false
+        '400':
+          description: '`id` is missing or too long.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+                required:
+                - detail
+                additionalProperties: false
+        '404':
+          description: Unknown place.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+                required:
+                - detail
+                additionalProperties: false
 components:
   schemas:
     AlbumDetailed:
@@ -6142,9 +6207,16 @@ components:
           type: boolean
           description: True for a `genre_additions` genre no import has created yet.
             Cancelling it can still be refused.
+        placeResolution:
+          oneOf:
+          - $ref: '#/components/schemas/PlaceResolution'
+          - type: 'null'
+          description: What the row's `place_id` resolves to, null for lists without
+            curated places; `row` keeps the stored ID.
       required:
       - createdOn
       - pendingGenreCreation
+      - placeResolution
       - row
       - updatedOn
       - uuid
@@ -6412,12 +6484,19 @@ components:
           type: boolean
           description: True for a `genre_additions` genre no import has created yet.
             Cancelling it can still be refused.
+        placeResolution:
+          oneOf:
+          - $ref: '#/components/schemas/PlaceResolution'
+          - type: 'null'
+          description: What the row's `place_id` resolves to, null for lists without
+            curated places; `row` keeps the stored ID.
         listName:
           type: string
       required:
       - createdOn
       - listName
       - pendingGenreCreation
+      - placeResolution
       - row
       - updatedOn
       - uuid
@@ -6559,6 +6638,12 @@ components:
           type: boolean
           description: True for a `genre_additions` genre no import has created yet.
             Cancelling it can still be refused.
+        placeResolution:
+          oneOf:
+          - $ref: '#/components/schemas/PlaceResolution'
+          - type: 'null'
+          description: What the row's `place_id` resolves to, null for lists without
+            curated places; `row` keeps the stored ID.
         placeAnchorResolution:
           oneOf:
           - $ref: '#/components/schemas/PlaceAnchorResolution'
@@ -6578,6 +6663,7 @@ components:
       - pendingGenreCreation
       - placeAnchorResolution
       - placeCheck
+      - placeResolution
       - row
       - updatedOn
       - uuid
@@ -8776,6 +8862,37 @@ components:
         * `known` - known
         * `pending_addition` - pending_addition
         * `unverified` - unverified
+    PlaceResolution:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/PlaceResolutionStatusEnum'
+        placeId:
+          type:
+          - string
+          - 'null'
+          description: The current ID, null when retired or unknown.
+        reason:
+          type:
+          - string
+          - 'null'
+          description: Why the place was retired.
+      required:
+      - placeId
+      - reason
+      - status
+    PlaceResolutionStatusEnum:
+      enum:
+      - current
+      - redirected
+      - retired
+      - unknown
+      type: string
+      description: |-
+        * `current` - current
+        * `redirected` - redirected
+        * `retired` - retired
+        * `unknown` - unknown
     PlayDetailed:
       type: object
       description: |-
@@ -10352,6 +10469,7 @@ components:
       - unreached_genre
       - redundant_place_anchor
       - unknown_place_anchor
+      - place_redirect_conflict
       - redirect_self_edge
       type: string
       description: |-
@@ -10362,6 +10480,7 @@ components:
         * `unreached_genre` - Unreached Genre
         * `redundant_place_anchor` - Redundant Place Anchor
         * `unknown_place_anchor` - Unknown Place Anchor
+        * `place_redirect_conflict` - Place Redirect Conflict
         * `redirect_self_edge` - Redirect Self Edge
     _WikidataItem:
       type: object

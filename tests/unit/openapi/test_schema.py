@@ -398,7 +398,9 @@ def test_document_is_openapi_31_and_all_references_resolve_offline(schema):
     check(schema)
 
 
-@pytest.mark.parametrize("name", ["region-map-index", "region-map-genres", "region-map-attachable"])
+@pytest.mark.parametrize(
+    "name", ["region-map-index", "region-map-genres", "region-map-attachable", "region-map-resolve"]
+)
 def test_django_region_map_routes_are_public_and_resolve(schema, name):
     path = reverse(name)
     assert resolve(path).url_name == name
@@ -410,6 +412,8 @@ def test_django_region_map_routes_are_public_and_resolve(schema, name):
     assert "application/json" in responses["404"]["content"]
     if name == "region-map-attachable":
         assert set(responses) == {"200", "404"}
+    elif name == "region-map-resolve":
+        assert set(responses) == {"200", "400", "404"}
     else:
         assert responses["200"]["headers"]["ETag"]["required"]
         assert "content" not in responses["304"]

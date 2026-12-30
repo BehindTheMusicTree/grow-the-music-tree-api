@@ -18,7 +18,7 @@ from the_music_tree_grow_contracts.curation_lists import (
 
 from grow.curation.edges import edge_rules
 from grow.curation.essential_songs import LIST_NAME as ESSENTIAL_SONGS_LIST
-from grow.curation.export_snapshot import curation_export_body
+from grow.curation.export_snapshot import curation_export_body, resolve_export_places
 from grow.curation.rows import KEY_SEPARATOR, InvalidRow
 from grow.model.curation.CurationEntry import CurationEntry
 from grow.model.curation.CurationExport import CurationExport
@@ -101,7 +101,8 @@ def check_overview_transfers(retirements: Mapping[str, dict[str, Any]], export: 
         )
     live, live_revisions = curation_export_body()
     identities = frozenset(transfers) | frozenset(transfers.values())
-    exported_rows = _touching(export.snapshot, identities)
+    # Resolved like the live rows: a redirect published since the export is not an edit.
+    exported_rows = _touching(resolve_export_places(export.snapshot), identities)
     live_rows = _touching(live, identities)
     diverging = [*(exported_rows - live_rows).keys(), *(live_rows - exported_rows).keys()]
     for section, key, row in exported_rows | live_rows:

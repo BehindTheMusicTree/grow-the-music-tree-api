@@ -2,6 +2,7 @@ from typing import Any
 
 from django.urls import reverse
 
+from grow.curation.place_ids import PLACE_ID_MAX_LENGTH, PlaceStatus
 from grow.openapi.documents import component_ref, object_schema
 from grow.region_map.bulk_import.merge import OPTIONAL_SCHEMA_NAMES, SCHEMA_NAMES_BY_VERSION
 
@@ -71,6 +72,16 @@ def region_map_paths() -> dict[str, Any]:
             ),
         ]
     }
+    resolution = object_schema(
+        {
+            "id": _STRING,
+            "status": {
+                "type": "string",
+                "enum": [status.value for status in PlaceStatus if status != PlaceStatus.UNKNOWN],
+            },
+            "placeId": {"type": ["string", "null"]},
+        }
+    )
     # The ordinary Django views do not appear in DRF's endpoint enumeration.
     return {
         reverse("region-map-index"): {
@@ -122,6 +133,30 @@ def region_map_paths() -> dict[str, Any]:
                         "Visible and hidden targets for tradition placement, version 1 or version 2 (dated nodes).",
                     ),
                     "404": missing,
+                },
+            }
+        },
+        reverse("region-map-resolve"): {
+            "get": {
+                "operationId": "region_map_resolve",
+                "tags": ["regions"],
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "query",
+                        "required": True,
+                        "schema": {**_STRING, "minLength": 1, "maxLength": PLACE_ID_MAX_LENGTH},
+                        "description": "A place ID, possibly redirected or retired since.",
+                    }
+                ],
+                "responses": {
+                    "200": _json_response(
+                        resolution,
+                        "`placeId` is the current ID: `id` itself when `current`, null when `retired`.",
+                    ),
+                    "400": _json_response(object_schema({"detail": _STRING}), "`id` is missing or too long."),
+                    "404": _json_response(object_schema({"detail": _STRING}), "Unknown place."),
                 },
             }
         },

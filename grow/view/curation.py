@@ -1,5 +1,6 @@
 import re
 import uuid
+from dataclasses import asdict
 from datetime import UTC
 from typing import Any
 
@@ -25,6 +26,7 @@ from the_music_tree_grow_contracts.curation_lists import (
     ADDITION_LISTS,
     CURATION_LISTS,
     GENRE_ALIAS_LIST,
+    IDENTITY_PLACES_LIST,
     ITEM_ID_COLUMNS,
     ITEM_ID_PATTERN,
     KEY_MAX_LENGTH,
@@ -52,11 +54,19 @@ from grow.curation.origin_places import (
     report_origin_places,
 )
 from grow.curation.origin_places import LIST_NAME as ORIGINS_LIST
+from grow.curation.place_alerts import COMBINED_GENRE_TARGETS_LIST, report_place_conflicts
 from grow.curation.place_anchoring import LIST_NAME as PLACE_ANCHORINGS_LIST
 from grow.curation.place_anchoring import (
     item_resolution_payload,
-    load_place_graph,
     report_place_anchors,
+)
+from grow.curation.place_graph import load_place_graph
+from grow.curation.place_ids import (
+    PLACE_LISTS,
+    find_duplicate_place,
+    place_of,
+    resolve_places,
+    unresolved_error,
 )
 from grow.curation.resolutions import apply_wikidata_resolutions
 from grow.curation.rows import (
@@ -123,11 +133,17 @@ def _serialize(entry: CurationEntry) -> dict[str, Any]:
 
 
 def _serialize_entries(entries: list[CurationEntry]) -> list[dict[str, Any]]:
-    """Entries with `pending_genre_creation`, resolved for all of them at once."""
+    """Entries with `pending_genre_creation` and `place_resolution`, resolved for all of them at once."""
     declared = {e.key for e in entries if e.list_name == "genre_additions" and not e.values.get("is_overview")}
     pending = declared - Genre.objects.imported_item_ids(declared)
+    places = {e.uuid: e.row["place_id"] for e in entries if e.list_name in PLACE_LISTS and e.row["place_id"]}
+    resolved = resolve_places(places.values())
     return [
-        {**_serialize(e), "pending_genre_creation": e.list_name == "genre_additions" and e.key in pending}
+        {
+            **_serialize(e),
+            "pending_genre_creation": e.list_name == "genre_additions" and e.key in pending,
+            "place_resolution": asdict(resolved[places[e.uuid]]) if e.uuid in places else None,
+        }
         for e in entries
     ]
 
@@ -139,6 +155,8 @@ def _written(list_name: str, entry: CurationEntry) -> dict[str, Any]:
     payload = {**serialized, "place_anchor_resolution": None, "place_check": None}
     if list_name in ORIGIN_ALERT_LISTS:
         report_origin_places()
+    if list_name == COMBINED_GENRE_TARGETS_LIST:
+        report_place_conflicts()
     if list_name == ORIGINS_LIST:
         return {**payload, "place_check": origin_place_check(entry.row["place_id"])}
     if list_name != PLACE_ANCHORINGS_LIST:
@@ -164,6 +182,7 @@ def _row(request: Request) -> dict[str, Any]:
 
 SYNTHETIC_RESOLUTIONS_LIST = "synthetic_overview_resolutions"
 ORIGIN_ALERT_LISTS = (ORIGINS_LIST, ADDITIONS_LIST)
+DUPLICATE_PLACE_LISTS = (PLACE_ANCHORINGS_LIST, COMBINED_GENRE_TARGETS_LIST, IDENTITY_PLACES_LIST)
 
 
 def _validate(list_name: str, row: dict[str, Any], exclude_pk: Any = None) -> ParsedRow:
@@ -181,7 +200,23 @@ def _validate(list_name: str, row: dict[str, Any], exclude_pk: Any = None) -> Pa
         raise ValidationError({"row": error})
     if errors := find_identity_reference_errors(_entries(), list_name, parsed, exclude_pk):
         raise ValidationError({"row": errors})
+    if errors := _find_duplicate_place_errors(list_name, parsed.key, exclude_pk):
+        raise ValidationError({"row": errors})
     return parsed
+
+
+def _find_duplicate_place_errors(list_name: str, key: str, exclude_pk: Any) -> dict[str, str]:
+    """Why a row is refused: another row of the same owner names the same place under another ID. A row whose key stays
+    the same keeps being editable. `genre_origins` has its own check."""
+    if list_name not in DUPLICATE_PLACE_LISTS:
+        return {}
+    if exclude_pk is not None and _entries().filter(pk=exclude_pk, key=key).exists():
+        return {}
+    owner, place_id = key.split(KEY_SEPARATOR)
+    others = _entries().filter(list_name=list_name, key__startswith=f"{owner}{KEY_SEPARATOR}").exclude(pk=exclude_pk)
+    if other := find_duplicate_place(others.values_list("key", flat=True), place_id):
+        return {"place_id": f"A row already names this place, as {place_of(other)}."}
+    return {}
 
 
 def _check_overview_write(list_name: str, parsed: ParsedRow, exclude_pk: Any) -> None:
@@ -397,6 +432,8 @@ class CurationEntryView(CurationView):
         CurationEntry.objects.delete_instance(entry, actor=request.user)
         if list_name == PLACE_ANCHORINGS_LIST:
             report_place_anchors(load_place_graph())
+        if list_name == COMBINED_GENRE_TARGETS_LIST:
+            report_place_conflicts()
         if list_name in ORIGIN_ALERT_LISTS:
             report_origin_places()
         _apply_essential_songs(list_name, item_id)
@@ -962,8 +999,10 @@ class PlaceAnchorResolutionView(CurationView):
         loaded = load_place_graph()
         if loaded is None:
             raise ValidationError({"place_id": "No region map imported yet"})
-        if place_id is not None and place_id not in loaded.graph:
-            raise ValidationError({"place_id": f"Unknown place {place_id}"})
+        if place_id is not None:
+            resolution = resolve_places([place_id])[place_id]
+            if resolution.effective(place_id) not in loaded.graph:
+                raise ValidationError({"place_id": unresolved_error(place_id, resolution)})
         return Response(item_resolution_payload(loaded, item_id, add=place_id))
 
 
