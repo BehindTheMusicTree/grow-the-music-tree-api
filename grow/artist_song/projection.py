@@ -4,13 +4,15 @@ sort keys of the artist's song list, so a page is an index range scan whatever t
 ORM refresh, the rebuild command and the drift check all go through it, so the projection has a single definition.
 """
 
-from grow.song_order.keys import ALBUM_YEAR_SQL
-
 TABLE = "grow_artist_song"
 STATE_TABLE = "grow_artist_song_state"
 COLUMNS = "artist_id, song_id, title, album_year"
 # SQL routines the projection calls: their definitions are part of its fingerprint.
 FUNCTIONS: tuple[str, ...] = ()
+
+# Mirrors `ORDERINGS["albumYear"]` in grow/filtering/set/song/SongFilterSet.py: the song's first-release year, else its
+# album's (a free-text column, so only four-digit years cast).
+ALBUM_YEAR_SQL = "coalesce(s.first_release_year, CASE WHEN al.year ~ '^[0-9]{4}$' THEN al.year::smallint END)"
 
 PROJECTION = f"""SELECT ta.artist_id, s.track_id AS song_id, t.title, {ALBUM_YEAR_SQL} AS album_year
 FROM grow_song s

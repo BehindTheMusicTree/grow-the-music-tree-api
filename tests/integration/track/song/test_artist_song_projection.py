@@ -4,6 +4,7 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.model.album.Album import Album
@@ -67,7 +68,9 @@ class TestArtistSongProjection(AppTestCase):
         kept = self.song("Kept", handel)
         rebuild_artist_song()
 
-        gone.delete()
+        with CaptureQueriesContext(connection) as queries:
+            gone.delete()
+        assert not any('"grow_song_order"' in query["sql"] for query in queries)
         assert set(ArtistSong.objects.values_list("song_id", flat=True)) == {kept.pk}
         handel.delete()
         assert not ArtistSong.objects.exists()
