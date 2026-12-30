@@ -3,6 +3,13 @@ from django.db.models import Case, IntegerField, Value, When
 
 # Below pg_trgm's 0.6 default so a one-letter typo in a long name still matches ("radiohed" -> "Radiohead").
 SEARCH_WORD_SIMILARITY_THRESHOLD = 0.4
+# pg_trgm's default: a match at or above it outranks every weaker one, so a search can read these alone first.
+SEARCH_STRONG_SIMILARITY_THRESHOLD = 0.6
+
+
+def set_word_similarity_threshold(cursor: CursorWrapper, threshold: float) -> None:
+    """Sets the transaction's trigram threshold. Needs an atomic block."""
+    cursor.execute("SELECT set_config('pg_trgm.word_similarity_threshold', %s, true)", [str(threshold)])
 
 
 def fold_query(cursor: CursorWrapper, query: str) -> str:

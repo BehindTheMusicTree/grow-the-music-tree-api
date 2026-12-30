@@ -448,7 +448,7 @@ class TestSongSearch(AppTestCase):
         rebuild_song_search()
 
         with (
-            patch("grow.model.song_search.SongSearchManager.time") as clock,
+            patch("grow.search.budget.time") as clock,
             CaptureQueriesContext(connection) as queries,
         ):
             clock.monotonic.side_effect = [0, 1, 2, 2.5, 2.75, 2.875]

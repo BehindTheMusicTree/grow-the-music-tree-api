@@ -1,11 +1,14 @@
 import uuid
+from unittest.mock import patch
 
 import pytest
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework import status
 
-from grow.model.artist.Artist import SPECIAL_PURPOSE_ARTIST_MBIDS
+from grow.model.artist.Artist import SPECIAL_PURPOSE_ARTIST_MBIDS, Artist
 from grow.model.artist_alias.ArtistAlias import ArtistAlias
 from grow.search.cache import invalidate_search_cache
 from tests.utils.AppTestCase import AppTestCase
@@ -92,6 +95,110 @@ class TestArtistSearch(AppTestCase):
         self.factory.create_artist("Nirvana", recording_count=1)
 
         assert self.names("nirvana")[0] == "Nirvana"
+
+    def test_whole_word_start_beats_partial_start_with_exact_alias(self):
+        self.factory.create_artist("Queen", recording_count=1)
+        self.factory.create_artist("Queen Key", recording_count=5)
+        partial = self.factory.create_artist("Queens of the Stone Age", recording_count=900)
+        partial.aliases.create(name="Queen")
+
+        results = self.search("queen").data
+
+        assert [(row["name"], row["matched_alias"]) for row in results] == [
+            ("Queen", None),
+            ("Queen Key", None),
+            ("Queens of the Stone Age", None),
+        ]
+
+    def test_common_prefix_reads_only_the_top_popularity_bucket(self):
+        Artist.objects.bulk_create(
+            [Artist(_name=f"The {i}", recording_count=1) for i in range(2_000)]
+            + [Artist(_name=f"The Head {i}", recording_count=5_000) for i in range(10)]
+        )
+        with connection.cursor() as cursor:
+            cursor.execute("ANALYZE grow_artist")
+        with CaptureQueriesContext(connection) as queries:
+            assert all(name.startswith("The Head ") for name in self.names("the", limit=8))
+
+        def nodes(node):
+            yield node
+            for child in node.get("Plans", []):
+                yield from nodes(child)
+
+        access_nodes = []
+        with connection.cursor() as cursor:
+            for query in queries:
+                sql = query["sql"]
+                if not sql.startswith("SELECT") or ('"grow_artist"' not in sql and "FROM grow_artist" not in sql):
+                    continue
+                cursor.execute("EXPLAIN (ANALYZE, FORMAT JSON) " + sql)
+                access_nodes.extend(
+                    node for node in nodes(cursor.fetchone()[0][0]["Plan"]) if "Scan" in node["Node Type"]
+                )
+        assert any(node.get("Index Name") == "grow_artist_search_name_idx" for node in access_nodes)
+        assert (
+            sum(
+                (
+                    node["Actual Rows"]
+                    + node.get("Rows Removed by Filter", 0)
+                    + node.get("Rows Removed by Index Recheck", 0)
+                )
+                * node["Actual Loops"]
+                for node in access_nodes
+            )
+            <= 50
+        )
+
+    def test_higher_popularity_bucket_first(self):
+        for name, count in (("The A", 5), ("The B", 50), ("The C", 500), ("The D", 5_000)):
+            self.factory.create_artist(name, recording_count=count)
+
+        assert self.names("the", limit=3) == ["The D", "The C", "The B"]
+
+    def test_weak_match_follows_strong_ones_when_short_of_limit(self):
+        self.factory.create_artist("Radiohead", recording_count=900)
+        self.factory.create_artist("Radiohed Tribute", recording_count=1)
+
+        assert self.names("radiohed") == ["Radiohed Tribute", "Radiohead"]
+
+    def test_weak_matches_not_read_once_limit_reached(self):
+        Artist.objects.bulk_create(
+            [Artist(_name=f"Radiohead {i}", recording_count=1) for i in range(2_000)]
+            + [Artist(_name=f"Old Radiohed {i}", recording_count=1) for i in range(3)]
+        )
+
+        with CaptureQueriesContext(connection) as queries:
+            assert len(self.names("radiohed", limit=3)) == 3
+
+        thresholds = [q["sql"] for q in queries.captured_queries if "word_similarity_threshold" in q["sql"]]
+        assert len(thresholds) == 1
+        assert "'0.6'" in thresholds[0]
+
+    def test_artist_held_by_name_not_repeated_through_alias(self):
+        artist = self.factory.create_artist("Björk Band")
+        artist.aliases.create(name="Björk")
+
+        assert self.names("bjork") == ["Björk Band"]
+
+    def test_like_wildcards_match_literally(self):
+        self.factory.create_artist("100% Pure", recording_count=1)
+        self.factory.create_artist("1000 Nights", recording_count=900)
+        self.factory.create_artist("A_B Crew", recording_count=1)
+        self.factory.create_artist("AxB Crew", recording_count=900)
+
+        assert self.names("100%")[0] == "100% Pure"
+        assert self.names("a_b")[0] == "A_B Crew"
+
+    def test_over_budget_then_503_query_timeout(self):
+        with (
+            patch("grow.search.budget.STATEMENT_TIMEOUT_MS", 200),
+            patch("grow.model.artist.ArtistManager.STATEMENT_TIMEOUT_MS", 200),
+            patch("grow.model.artist.ArtistManager._SIMILAR", "SELECT NULL::uuid, pg_sleep(1)::text"),
+        ):
+            response = self.search("nirvana")
+
+        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert response.json()["details"]["code"] == "query_timeout", response.json()
 
     def test_recording_count_breaks_ties(self):
         self.factory.create_artist("Genesis", disambiguation="obscure", recording_count=1)
