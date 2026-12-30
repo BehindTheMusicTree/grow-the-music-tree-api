@@ -67,7 +67,8 @@ class Artist(TrackMixin, CommonsImage):
     end_year = models.SmallIntegerField(null=True, blank=True)
     ended = models.BooleanField(default=False)
     disambiguation = models.TextField(null=True, blank=True)
-    # Songs crediting the artist, playable or not, kept by the songs import merge to rank search results.
+    # Songs crediting the artist, playable or not, kept by the songs import merge to rank search results. Search reads
+    # name starts by popularity through `grow_artist_search_name_idx` (migration 0250, raw SQL).
     recording_count = models.PositiveIntegerField(db_default=0)
     # Place of origin: MusicBrainz begin_area, else area (`origin_source`). Wikidata id, point and map region are
     # best-effort enrichments, null when Wikidata or the region map doesn't know the place.

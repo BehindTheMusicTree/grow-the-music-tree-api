@@ -244,15 +244,17 @@ def test_reparent_query_count_is_constant_and_within_budget():
 
 
 # Postgres-only (trigram operators); the cache is cleared so the lookup itself is counted.
-SEARCH_BUDGETS = {"genre-search": 3, "artist-search": 3}
+SEARCH_BUDGETS = {"genre-search": 3, "artist-search": 12}
 SEARCH_SEEDS = {"genre-search": _seed_genres, "artist-search": _seed_artists}
+# Artist search reads until `limit` is reached, so both seed sizes must stop at the same read.
+SEARCH_PARAMS = {"genre-search": {"q": "genre"}, "artist-search": {"q": "member", "limit": 2}}
 
 
 def _count_search_queries(route: str) -> int:
     cache.clear()
     client = AppApiClient()
     with CaptureQueriesContext(connection) as queries:
-        response = client.get(reverse(route), {"q": "member" if route == "artist-search" else "genre"})
+        response = client.get(reverse(route), SEARCH_PARAMS[route])
     assert response.status_code == status.HTTP_200_OK
     return QueryCounts.from_queries(queries.captured_queries).assert_protocol(
         snapshot=route == "genre-search", vendor=connection.vendor, transaction=route == "artist-search"

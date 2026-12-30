@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Improved
+
+- Artist search (`artists/search/`) no longer reads every fuzzy match on a cold cache (#1097): names starting with the query are read by popularity through a new index (migration `0250`), and similar names and aliases only when these are fewer than `limit`. A name starting with the query as a whole word now ranks before one starting with it as part of a word, whatever its aliases, and `matchedAlias` is null for names starting with the query. A query over the 3 s budget returns 503 `query_timeout`.
+
 ### Added
 
 - **Breaking**: every place of the region reference has a permanent `tmtId` (#1098), minted by `seed_region_reference`, kept across changes of name, date, source or outline, and handed over by a `rename` decision. A `--decisions` entry with a `replacedBy` requires `operation` (`rename` or `merge`), and a `place_reference` place requires `identifiers.wikidata`.
