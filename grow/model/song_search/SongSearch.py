@@ -24,5 +24,5 @@ class SongSearch(models.Model):
 
     class Meta:
         db_table = "grow_song_search"
-        # The GIN and `title_key COLLATE "C"` indexes, full and partial, are Postgres-only (migrations 0099, 0232, 0234).
+        # The GIN and `title_key COLLATE "C"` indexes, full and partial, are Postgres-only (migrations 0099, 0232, 0234, 0249).
         indexes = [models.Index(fields=["-rank_score", "track"], name="grow_song_search_rank_idx")]
