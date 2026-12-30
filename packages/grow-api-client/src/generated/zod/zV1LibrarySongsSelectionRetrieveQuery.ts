@@ -8,12 +8,7 @@ export const zV1LibrarySongsSelectionRetrieveQuery = z.object({
     cursor: z.string().min(1).optional(),
     from: z.uuid().optional(),
     genre: z.string().min(1),
-    ordering: z.enum([
-        'title',
-        '-title',
-        'albumYear',
-        '-albumYear'
-    ]).optional(),
+    ordering: z.enum(['title']).optional(),
     page_size: z.int().gte(1).optional(),
     playable: z.boolean().optional(),
     playable_first: z.boolean().optional(),

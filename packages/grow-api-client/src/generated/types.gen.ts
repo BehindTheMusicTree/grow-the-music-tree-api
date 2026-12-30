@@ -10124,12 +10124,11 @@ export type V1LibrarySongsSelectionRetrieveData = {
          */
         genre: string;
         /**
+         * Requires `artist`.
+         *
          * * `title` - title
-         * * `-title` - -title
-         * * `albumYear` - albumYear
-         * * `-albumYear` - -albumYear
          */
-        ordering?: 'title' | '-title' | 'albumYear' | '-albumYear';
+        ordering?: 'title';
         page_size?: number;
         playable?: boolean;
         playable_first?: boolean;
