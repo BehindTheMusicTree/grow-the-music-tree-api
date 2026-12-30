@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.db import models, router, transaction
+from django.db import models
 from django.db.models import QuerySet
 from the_music_tree_api_kit.field.AppCharField import AppCharField
 from the_music_tree_api_kit.field.foreign_key.PrivateOneToOneField import PrivateOneToOneField
@@ -7,12 +7,10 @@ from the_music_tree_genre_kit.track.Fields import Fields as TrackFields
 from the_music_tree_genre_kit.track.Track import Track as KitTrack
 from the_music_tree_genre_kit.track.YoutubeUnplayableReason import YoutubeUnplayableReason
 
-from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.artist.Artist import Artist
 from grow.model.song.playable import PLAYABLE, RESTRICTED_POLICY
 from grow.model.track.Fields import Fields
 from grow.model.track.TrackManager import TrackManager
-from grow.song_order.maintenance import refresh
 
 
 class Song(KitTrack):
@@ -57,17 +55,6 @@ class Song(KitTrack):
         ]
         verbose_name = "Song"
         verbose_name_plural = "Songs"
-
-    def save(self, *args, **kwargs) -> None:
-        fields = kwargs.get("update_fields")
-        if fields is not None and not {"title", "album", "album_id", "first_release_year"}.intersection(fields):
-            super().save(*args, **kwargs)
-            return
-        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
-        with transaction.atomic(using=using):
-            lock_catalogue_sources(using=using)
-            super().save(*args, **kwargs)
-            refresh([self.pk], using=using)
 
     @property
     def relative_url(self) -> str:

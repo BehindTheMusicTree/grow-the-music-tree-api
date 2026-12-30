@@ -1,17 +1,15 @@
 from typing import TYPE_CHECKING
 
 from django.conf import settings
-from django.db import models, router, transaction
+from django.db import models
 from django.db.models import Q
 from django.db.models.query import QuerySet
 from the_music_tree_api_kit.field.AppCharField import AppCharField
 from the_music_tree_api_kit.field.foreign_key.PrivateManyToManyField import PrivateManyToManyField
 from the_music_tree_genre_kit.track_mixin.TrackMixin import TrackMixin
 
-from grow.genre_music.source_gate import lock_catalogue_sources
 from grow.model.artist.Artist import Artist
 from grow.model.artist.Fields import Fields as ArtistFields
-from grow.song_order.maintenance import refresh_album
 
 from .AlbumManager import AlbumManager
 from .Fields import Fields
@@ -31,17 +29,6 @@ class Album(TrackMixin):
     album_artists: QuerySet[Artist] = PrivateManyToManyField(Artist, related_name=ArtistFields.ALBUMS)  # type: ignore
 
     objects: AlbumManager = AlbumManager()
-
-    def save(self, *args, **kwargs) -> None:
-        fields = kwargs.get("update_fields")
-        if self._state.adding or (fields is not None and "year" not in fields):
-            super().save(*args, **kwargs)
-            return
-        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
-        with transaction.atomic(using=using):
-            lock_catalogue_sources(using=using)
-            super().save(*args, **kwargs)
-            refresh_album(self.pk, using=using)
 
     @property
     def name(self) -> str:

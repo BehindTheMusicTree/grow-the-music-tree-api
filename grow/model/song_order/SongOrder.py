@@ -1,7 +1,7 @@
 from django.db import models
 from django.db.models.lookups import GreaterThan, LessThanOrEqual
 
-from grow.song_order.keys import TITLE_INDEX_MAX_BYTES
+TITLE_INDEX_MAX_BYTES = 2048
 
 
 def _title_bytes() -> models.Func:
@@ -9,11 +9,11 @@ def _title_bytes() -> models.Func:
 
 
 class SongOrder(models.Model):
-    """One exact sort key per song, independent of graph membership and artist credits."""
+    """Retained until the old catalogue writers have been replaced on staging."""
 
-    # The rebuild replaces the table; Django still collects rows on ORM song deletion.
+    # There is no database FK; skip the ORM delete query before dropping the table.
     song = models.OneToOneField(
-        "grow.Song", on_delete=models.CASCADE, primary_key=True, db_constraint=False, related_name="+"
+        "grow.Song", on_delete=models.DO_NOTHING, primary_key=True, db_constraint=False, related_name="+"
     )
     title = models.TextField()
     album_year = models.SmallIntegerField(null=True)
