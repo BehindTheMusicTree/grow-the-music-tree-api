@@ -67,7 +67,9 @@ class OrderedRouteTest(unittest.TestCase):
         rows = "json_build_array\n" + f'"[""{ANCHOR}"", ""a""]"\n' * tool.PAGE_LIMIT
 
         def run(vps, sql):
-            return _completed("Execution Time: 1.0 ms\n" if "EXPLAIN" in sql else rows)
+            if "EXPLAIN" in sql:
+                return _completed("Execution Time: 1.0 ms\n")
+            return _completed("size\n400000\n" if "AS size" in sql else rows)
 
         with (
             mock.patch.object(tool.Vps, "run", run),
@@ -75,7 +77,32 @@ class OrderedRouteTest(unittest.TestCase):
             contextlib.redirect_stderr(io.StringIO()),
         ):
             tool.main(["--route", "ordered", "--nodes", "1", "--orderings", "title", "--parts", "none", "--runs", "1"])
-        self.assertIn("| 1 | title | all | next | hydration | 1 |", out.getvalue())
+        self.assertIn("| 1 | >300,000 | walk | title | all | next | hydration | 1 |", out.getvalue())
+
+    def test_a_timed_out_read_does_not_stop_the_run(self):
+        def run(vps, sql):
+            if "AS size" in sql:
+                return _completed("size\n400000\n")
+            return _completed(stderr=tool.TIMEOUT_MARKER, returncode=1)
+
+        with (
+            mock.patch.object(tool.Vps, "run", run),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            tool.main(
+                ["--route", "ordered", "--nodes", "1", "--orderings", "title,-title", "--parts", "none", "--runs", "1"]
+            )
+        self.assertIn("| -title | all | first | rows | timeout |", out.getvalue())
+
+    def test_ordered_api_path(self):
+        tool.setup_django()
+        from grow.genre_graph.selection import SMALL_SELECTION_MAX_SONGS, SPARSE_PLAYABLE_ORDERED_MAX_SONGS
+
+        large = SMALL_SELECTION_MAX_SONGS + 1
+        self.assertEqual(tool.ordered_api_path(SMALL_SELECTION_MAX_SONGS, "none", None), "queryset")
+        self.assertEqual(tool.ordered_api_path(large, "true", SPARSE_PLAYABLE_ORDERED_MAX_SONGS), "queryset")
+        self.assertEqual(tool.ordered_api_path(large, "true", SPARSE_PLAYABLE_ORDERED_MAX_SONGS + 1), "walk")
 
 
 class RouteStatementTest(unittest.TestCase):

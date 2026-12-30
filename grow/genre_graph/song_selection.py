@@ -44,7 +44,15 @@ def _reject_genreless_selection(coverage, subgenres):
 
 
 def select_genre_songs(
-    songs, *, genre, coverage, subgenres, pk_page: bool = False, playable_only: bool = False, country: str | None = None
+    songs,
+    *,
+    genre,
+    coverage,
+    subgenres,
+    pk_page: bool = False,
+    playable_only: bool = False,
+    ordered_page: bool = False,
+    country: str | None = None,
 ):
     if genre is None:
         require_reference_graph()
@@ -59,6 +67,7 @@ def select_genre_songs(
         use_legacy_size=False,
         pk_page=pk_page,
         playable_only=playable_only,
+        ordered_page=ordered_page,
         country=country,
     )
 

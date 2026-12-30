@@ -45,6 +45,10 @@ SMALL_SELECTION_MAX_SONGS = 300_000
 # Every entry of the selection is read, so past a few thousand the plan above wins (staging calibration, README).
 SPARSE_PLAYABLE_MAX_SONGS = 5_000
 
+# The same limit for a page ordered by title or album year: walking the sort-key index costs far more than a pk-order
+# page until a genre has many playable songs (#996 staging measurements, README).
+SPARSE_PLAYABLE_ORDERED_MAX_SONGS = 20_000
+
 # Videos and regions change without a new graph revision: how long a worker keeps a playable count to choose a plan.
 PLAYABLE_COUNT_TTL_SECONDS = 600
 
@@ -205,7 +209,7 @@ def _playable_count(
 
 
 def _has_few_playable(
-    node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool], ...], dataset: GenreGraphDataset
+    node: GenreGraphNode, parts: tuple[tuple[GraphScope, bool], ...], dataset: GenreGraphDataset, *, limit: int
 ) -> bool:
     period = int(time.monotonic() // PLAYABLE_COUNT_TTL_SECONDS)
     try:
@@ -213,7 +217,7 @@ def _has_few_playable(
     except GenreSelectionCountsUnavailable:
         # Never zero: a dense genre would then scan all its playable entries.
         return False
-    return playable <= SPARSE_PLAYABLE_MAX_SONGS
+    return playable <= limit
 
 
 def require_reference_graph() -> GenreGraphDataset:
@@ -322,7 +326,7 @@ def large_selection_filter(
     selection = tuple(parts)
     if _fits_id_array(node, selection, dataset.revision, dataset.membership_revision):
         return None
-    if playable_only and _has_few_playable(node, selection, dataset):
+    if playable_only and _has_few_playable(node, selection, dataset, limit=SPARSE_PLAYABLE_ORDERED_MAX_SONGS):
         return None
     return partial(_probe, node=node, parts=selection)
 
@@ -336,11 +340,14 @@ def select_songs(
     use_legacy_size: bool = True,
     pk_page: bool = False,
     playable_only: bool = False,
+    ordered_page: bool = False,
     country: str | None = None,
 ) -> QuerySet:
     """``pk_page``: the caller reads a bounded number of rows in pk order (only without ``use_legacy_size``).
 
     A count must leave it unset: past the threshold it would walk every song of the catalogue.
+
+    ``ordered_page``: the caller reads a page ordered by title or album year.
 
     ``playable_only``: the caller keeps only the songs attemptable in ``country``, and still filters on it.
     """
@@ -354,7 +361,12 @@ def select_songs(
     genre, node, parts = resolved
     if not use_legacy_size:
         selection = tuple(parts)
-        if playable_only and _has_few_playable(node, selection, dataset):
+        sparse_limit = SPARSE_PLAYABLE_ORDERED_MAX_SONGS if ordered_page else SPARSE_PLAYABLE_MAX_SONGS
+        if (
+            playable_only
+            and (pk_page or ordered_page)
+            and _has_few_playable(node, selection, dataset, limit=sparse_limit)
+        ):
             playable = with_region_status(
                 Song.objects.filter(
                     _InIdArray(F("membership_genre_id"), ArraySubquery(_membership_genres(node, selection)))

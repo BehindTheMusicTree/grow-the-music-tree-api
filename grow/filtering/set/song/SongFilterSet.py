@@ -229,6 +229,7 @@ class SelectionSongFilterSet(SongFilterSet):
             # `/selection/` always pages by cursor: without an ordering (nor an artist, which implies one), by pk.
             pk_page=not self._counting and not cursor_ordering(self.data),
             playable_only=self._playable_part or self.form.cleaned_data.get("playable") is True,
+            ordered_page=not self._counting and bool(self.data.get("ordering")) and "artist" not in self.data,
             country=viewer_country(self.request),
         )
 

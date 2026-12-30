@@ -339,6 +339,15 @@ def scalar_size(output: subprocess.CompletedProcess[str], node_id: int) -> int:
     return int(lines[1])
 
 
+def ordered_api_path(size: int, part: str, playable: int | None) -> str:
+    """Whether ``/selection/`` walks the sort-key index (once ready) for an ordered page, or keeps its queryset."""
+    setup_django()
+    from grow.genre_graph.selection import SMALL_SELECTION_MAX_SONGS, SPARSE_PLAYABLE_ORDERED_MAX_SONGS
+
+    sparse = part == "true" and playable is not None and playable <= SPARSE_PLAYABLE_ORDERED_MAX_SONGS
+    return "queryset" if size <= SMALL_SELECTION_MAX_SONGS or sparse else "walk"
+
+
 def ordered_reads(node_id: int, ordering: str, part: str, after: tuple[object, UUID] | None, country: str) -> list[str]:
     """The reader's statements for one page of the ``extended`` selection, after the row ``after`` (key, song id).
 
@@ -393,19 +402,28 @@ def measure_ordered(args: argparse.Namespace, vps: Vps) -> None:
         return " / ".join(_format_ms(timing) for timing in timings)
 
     print(f"`ordered` route, `extended` scope, country {args.country or 'unknown'}; execution time in ms (JIT off).\n")
-    print("| node | ordering | part | page | statement | runs |")
-    print("| --- | --- | --- | --- | --- | --- |")
+    print("| node | songs | API path | ordering | part | page | statement | runs |")
+    print("| --- | ---: | --- | --- | --- | --- | --- | --- |")
     for node_id in args.nodes:
+        size = scalar_size(vps.run(attribution_size_statement(node_id)), node_id)
+        playable = scalar_size(vps.run(playable_size_statement(node_id)), node_id) if "true" in args.parts else None
         for ordering in args.orderings:
             for part in args.parts:
                 after = None
                 for label in ("first", "next"):
                     print(f"measuring node {node_id} {ordering} {part} {label}", file=sys.stderr)
-                    cells = f"| {node_id} | {ordering} | {PART_LABELS[part]} | {label}"
+                    api = ordered_api_path(size, part, playable)
+                    cells = f"| {node_id} | {size_label(size)} | {api} | {ordering} | {PART_LABELS[part]} | {label}"
                     rows: list[tuple[UUID, object]] = []
                     for index, sql in enumerate(ordered_reads(node_id, ordering, part, after, args.country), 1):
                         print(f"{cells} | read {index} | {explain(sql)} |", flush=True)
-                        rows += json_rows(vps.run(rows_statement(sql)))
+                        # The API reads with JIT off, and a timed out read gives no rows to continue from.
+                        output = vps.run(f"SET LOCAL jit = off; {rows_statement(sql)}")
+                        if output.returncode != 0 and TIMEOUT_MARKER in output.stderr:
+                            print(f"{cells} | rows | timeout |", flush=True)
+                            rows = []
+                            break
+                        rows += json_rows(output)
                         if len(rows) >= PAGE_LIMIT:
                             break
                     page = rows[: PAGE_LIMIT - 1]

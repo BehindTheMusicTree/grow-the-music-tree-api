@@ -1086,8 +1086,17 @@ def test_sparse_ordered_playable_page_uses_the_playable_plan(
     _, params, headers = _sparse_setup(songs, settings, "FR")
     monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", small_selection_max)
     selection._fits_id_array.cache_clear()
-    _, page, _ = _selection_read("song-selection", {**params, "playable": "true", "ordering": ordering}, headers)
-    assert _path(page) == "playable-array"
+    # Ordered pages have their own, higher limit: two songs are playable here.
+    monkeypatch.setattr(selection, "SPARSE_PLAYABLE_MAX_SONGS", -1)
+
+    def path():
+        _, page, _ = _selection_read("song-selection", {**params, "playable": "true", "ordering": ordering}, headers)
+        return _path(page)
+
+    monkeypatch.setattr(selection, "SPARSE_PLAYABLE_ORDERED_MAX_SONGS", 2)
+    assert path() == "playable-array"
+    monkeypatch.setattr(selection, "SPARSE_PLAYABLE_ORDERED_MAX_SONGS", 1)
+    assert path() == ("array" if small_selection_max else "semi")
 
 
 @pytest.mark.parametrize("extra", [{"playable": "false"}, {}], ids=["unplayable", "all"])
@@ -1205,7 +1214,7 @@ def _ordered_setup(songs, monkeypatch):
 def _large(monkeypatch, *, few_playable=False):
     monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
     if not few_playable:
-        monkeypatch.setattr(selection, "SPARSE_PLAYABLE_MAX_SONGS", -1)
+        monkeypatch.setattr(selection, "SPARSE_PLAYABLE_ORDERED_MAX_SONGS", -1)
     selection._fits_id_array.cache_clear()
 
 
