@@ -22,6 +22,7 @@ OUTLINE_REASONS = frozenset(
 TRACKED_OUTLINE_REASONS = frozenset({"children_not_found", "partition_unproven"})
 PARTITION_PROOFS = frozenset({"definition", "pending"})
 RECIPE_USAGES = frozenset({"containment", "display"})
+MASK_OPERATIONS = frozenset({"keep_parts", "drop_parts", "intersect", "subtract"})
 # `root` means reviewed as having no administrative parent, so these parents do not contradict it.
 ROOT_PARENT_KINDS = frozenset({"cultural_region", "macro_region"})
 
@@ -177,7 +178,9 @@ _RECIPE_COMMON: dict[str, Check] = {
     "issue": _nullable(_issue),
 }
 _RECIPE_FIELDS: dict[str, dict[str, Check]] = {
-    "ne_units": {"units": _list(_matches(_NE_UNIT)), "unions": _list(_place_id)},
+    # The outline is the union of the three: child places, Natural Earth admin units that are not places (by `ne_id`),
+    # and Natural Earth selectors for what no child covers.
+    "ne_units": {"members": _list(_place_id), "adminUnits": _list(_text), "units": _list(_matches(_NE_UNIT))},
     "osm": {"relations": _list(_matches(_OSM_RELATION), min_items=1)},
     "ohm": {"relation": _issue, "snapshot": _text},
     "cliopatria": {
@@ -200,6 +203,19 @@ def _recipe(value: Any, field: str) -> None:
     source = value.get("source")
     _require(isinstance(source, str) and source in _RECIPES, f"{field}.source")
     _RECIPES[source](value, field)
+
+
+_MASK = _object({"operation": _one_of(MASK_OPERATIONS), "name": _text, "fromYear": _year, "toYear": _year})
+# A dated historical outline: the Cliopatria polity of that name over years that are both included.
+_PERIOD_OUTLINE = _object(
+    {
+        "name": _text,
+        "fromYear": _year,
+        "toYear": _year,
+        "definition": _text,
+        "masks": _list(_MASK, lambda m: (m["operation"], m["name"], m["fromYear"], m["toYear"])),
+    }
+)
 
 
 _PLACE = _object(
@@ -242,6 +258,7 @@ _PLACE = _object(
             )
         ),
         "noGeometry": _nullable(_object({"reason": _text, "issue": _issue})),
+        "periodOutlines": _list(_PERIOD_OUTLINE, lambda period: period["fromYear"]),
     }
 )
 
@@ -260,12 +277,21 @@ def _shape_error(place_id: str, place: Any) -> str | None:
     if (place["kind"] == "city") != (place["labelEligible"] is not None):
         return "labelEligible"
     recipe = place["recipe"]
-    if recipe is not None and recipe["source"] == "ne_units" and not (recipe["units"] or recipe["unions"]):
+    if (
+        recipe is not None
+        and recipe["source"] == "ne_units"
+        and not any(recipe[field] for field in ("members", "adminUnits", "units"))
+    ):
         return "recipe.units"
     for field, dated in [("", place), *(("partOf.", part) for part in place["partOf"])]:
         start, end = dated["startYear"], dated["endYear"]
         if start is not None and end is not None and start >= end:
             return f"{field}endYear"
+    for period in place["periodOutlines"]:
+        if period["fromYear"] > period["toYear"]:
+            return "periodOutlines.toYear"
+        if any(mask["fromYear"] > mask["toYear"] for mask in period["masks"]):
+            return "periodOutlines.masks.toYear"
     return None
 
 
@@ -290,9 +316,8 @@ def _drawing_references(place: Mapping) -> Iterable[tuple[str, str]]:
     recipe = place["recipe"]
     if recipe is None:
         return
-    for field in ("unions", "members"):
-        for member in recipe.get(field, []):
-            yield f"recipe.{field}", member
+    for member in recipe.get("members", []):
+        yield "recipe.members", member
     if recipe["source"] == "same_territory":
         yield "recipe.placeId", recipe["placeId"]
 
@@ -454,6 +479,10 @@ def _outline_problems(place_id: str, place: Mapping) -> Iterable[PlaceProblem]:
             yield PlaceProblem("exempt_with_geometry", place_id, {"sources": sources})
     elif not sources and place["kind"] in DRAWN_KINDS:
         yield PlaceProblem("outline_missing", place_id, {})
+
+    for first, second in pairwise(place["periodOutlines"]):
+        if first["toYear"] >= second["fromYear"]:
+            yield PlaceProblem("period_outlines_overlap", place_id, {"fromYear": second["fromYear"]})
 
     for decision in place["rejectedParents"]:
         if decision["origin"] == "manual" and decision["reason"] is None:

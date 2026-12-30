@@ -20,6 +20,9 @@ from .reference_edition import reference_edition_errors as reference_edition_err
 from .region_map_graph import parent_coverage_gaps as parent_coverage_gaps
 from .region_map_graph import region_map_graph_errors as region_map_graph_errors
 from .region_map_index import region_map_index_errors as region_map_index_errors
+from .region_outlines import OUTLINE_STATES as OUTLINE_STATES
+from .region_outlines import drawing_fingerprints as drawing_fingerprints
+from .region_outlines import region_outlines_errors as region_outlines_errors
 from .source_differences import source_differences_errors as source_differences_errors
 
 SCHEMAS_DIR = Path(__file__).parent / "schemas"
@@ -37,6 +40,7 @@ SCHEMA_NAMES = (
     "changeset",
     "reference_edition",
     "place_reference",
+    "region_outlines",
 )
 
 

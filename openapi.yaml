@@ -12952,6 +12952,11 @@ components:
       - startYear
       - endYear
       properties:
+        outline:
+          enum:
+          - ready
+          - pending
+          - stale
         id:
           type: string
           minLength: 1
@@ -13052,6 +13057,11 @@ components:
       - songCount
       - genreCount
       properties:
+        outline:
+          enum:
+          - ready
+          - pending
+          - stale
         id:
           type: string
           minLength: 1
@@ -13238,6 +13248,11 @@ components:
       - songCount
       - genreCount
       properties:
+        outline:
+          enum:
+          - ready
+          - pending
+          - stale
         id:
           type: string
           minLength: 1
@@ -13518,6 +13533,11 @@ components:
       - songCount
       - startYear
       properties:
+        outline:
+          enum:
+          - ready
+          - pending
+          - stale
         id:
           type: string
           minLength: 1

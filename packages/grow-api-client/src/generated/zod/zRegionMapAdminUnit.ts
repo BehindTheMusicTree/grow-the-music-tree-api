@@ -7,6 +7,11 @@ import { zRegionMapGenre } from './zRegionMapGenre.js';
 import { zRegionMapIds } from './zRegionMapIds.js';
 
 export const zRegionMapAdminUnit = z.intersection(z.unknown(), z.object({
+    outline: z.enum([
+        'ready',
+        'pending',
+        'stale'
+    ]).optional(),
     id: z.string().min(1),
     name: z.string().min(1),
     kind: z.literal('admin_unit'),

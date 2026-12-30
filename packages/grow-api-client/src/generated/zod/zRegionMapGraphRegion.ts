@@ -8,6 +8,11 @@ import { zRegionMapGraphLineageMember } from './zRegionMapGraphLineageMember.js'
 import { zRegionMapGraphParent } from './zRegionMapGraphParent.js';
 
 export const zRegionMapGraphRegion = z.object({
+    outline: z.enum([
+        'ready',
+        'pending',
+        'stale'
+    ]).optional(),
     id: z.string().min(1),
     name: z.string().min(1),
     kind: z.enum([

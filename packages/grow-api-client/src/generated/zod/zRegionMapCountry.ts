@@ -8,6 +8,11 @@ import { zRegionMapIds } from './zRegionMapIds.js';
 import { zRegionMapLineageMember } from './zRegionMapLineageMember.js';
 
 export const zRegionMapCountry = z.intersection(z.unknown(), z.object({
+    outline: z.enum([
+        'ready',
+        'pending',
+        'stale'
+    ]).optional(),
     id: z.string().min(1),
     name: z.string().min(1),
     kind: z.literal('country'),

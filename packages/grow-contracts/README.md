@@ -19,6 +19,7 @@ from the_music_tree_grow_contracts.curation_lists import CURATION_LISTS, EDGE_CO
 | `place_reference` | Document of the places of the reference (`places` domain): dated parents, partitions, outline recipes and geometry exemptions; `place_reference_errors` checks its envelope and `place_problems` lists every rule a place breaks |
 | `curation_resolutions` | Curation resolutions the pipeline reports |
 | `curation_export` | `GET /v1/curation/export/` response |
+| `region_outlines` | Outlines delivered with a region map import: the region edition they were drawn from, the tileset, and the digest and area of each; `region_outlines_errors` checks it and `drawing_fingerprints` tells whether what draws a place (its recipe or its period outlines) changed since |
 | `source_differences` | Differences between the sources and the reference for one object type (`POST /v1/curation/source-differences/`); `source_differences_errors` checks what the schema cannot |
 | `changeset` | Export of a reference changeset with its revisions (`GET /v1/reference/changesets/<uuid>/export/`) |
 | `reference_edition` | Export of a region or genre edition (`GET /v1/reference/editions/<regions\|genres>/<n>/export/`); `reference_edition_errors` checks its `sha256` |

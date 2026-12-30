@@ -8,6 +8,7 @@ import { zGrowResponseRegionMapIds } from './zGrowResponseRegionMapIds.js';
 import { zGrowResponseRegionMapLineageMember } from './zGrowResponseRegionMapLineageMember.js';
 
 export const zGrowResponseRegionMapCountry = z.intersection(z.unknown(), z.object({
+    outline: z.string().optional(),
     id: z.string().min(1),
     name: z.string().min(1),
     kind: z.literal('country'),

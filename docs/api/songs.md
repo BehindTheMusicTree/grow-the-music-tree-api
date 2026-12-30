@@ -74,6 +74,9 @@ Error responses:
 - 503 with `details.code: "query_timeout"` when the query exceeds its 3 s statement timeout.
 
 Search reads `grow_song_search`, a projection of the songs (title and artist words, genre and playable flags, rank).
+The best ranked songs have their own small indexes, so a search reads their matches
+without fetching the others.
+
 Once built, the songs and artists merges keep it current in the same transaction, and so do the song and genre ORM writes.
 While it is unbuilt, the merges skip it and queue one bulk build (`song-search-build` task) after they commit.
 `manage.py rebuild_song_search` rebuilds it from scratch and swaps it in. Searches keep being served while it runs,

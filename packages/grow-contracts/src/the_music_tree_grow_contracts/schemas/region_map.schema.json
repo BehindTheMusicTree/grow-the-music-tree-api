@@ -168,6 +168,9 @@
         "endYear"
       ],
       "properties": {
+        "outline": {
+          "enum": ["ready", "pending", "stale"]
+        },
         "id": {
           "type": "string",
           "minLength": 1
@@ -320,6 +323,9 @@
         "genreCount"
       ],
       "properties": {
+        "outline": {
+          "enum": ["ready", "pending", "stale"]
+        },
         "id": {
           "type": "string",
           "minLength": 1
@@ -604,6 +610,9 @@
         "genreCount"
       ],
       "properties": {
+        "outline": {
+          "enum": ["ready", "pending", "stale"]
+        },
         "id": {
           "type": "string",
           "minLength": 1
