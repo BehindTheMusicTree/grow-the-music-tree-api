@@ -83,9 +83,10 @@ class ArtistManager(TrackMixinWithInternalNameManager["Artist"]):
             artists = self.in_bulk(found)
             result = []
             for artist_uuid, matched_alias in found.items():
-                artist = artists[artist_uuid]
-                artist.matched_alias = matched_alias
-                result.append(artist)
+                if artist_uuid in artists:  # an import can delete an artist between ranking and loading
+                    artist = artists[artist_uuid]
+                    artist.matched_alias = matched_alias
+                    result.append(artist)
             return result
 
     def _matches(

@@ -9,6 +9,7 @@ from django.urls import reverse
 from rest_framework import status
 
 from grow.model.artist.Artist import SPECIAL_PURPOSE_ARTIST_MBIDS, Artist
+from grow.model.artist.ArtistManager import ArtistManager
 from grow.model.artist_alias.ArtistAlias import ArtistAlias
 from grow.search.cache import invalidate_search_cache
 from tests.utils.AppTestCase import AppTestCase
@@ -214,6 +215,23 @@ class TestArtistSearch(AppTestCase):
         self.factory.create_artist("Various Artists Collective", musicbrainz_artist_id=uuid.uuid4())
 
         assert self.names("various artists") == ["Various Artists Collective"]
+
+    def test_artist_deleted_during_search_is_skipped(self):
+        first = self.factory.create_artist("Alpha One", recording_count=3)
+        deleted = self.factory.create_artist("Alpha Two", recording_count=2)
+        last = self.factory.create_artist("Alpha Three", recording_count=1)
+        matches = ArtistManager._matches
+
+        def matches_then_delete(manager, *args):
+            found = matches(manager, *args)
+            assert deleted.uuid in found
+            Artist.objects.filter(pk=deleted.pk).delete()
+            return found
+
+        with patch.object(ArtistManager, "_matches", matches_then_delete):
+            names = self.names("alpha")
+
+        assert names == [first.name, last.name]
 
     def test_limit_applied(self):
         for i in range(5):
