@@ -41,9 +41,11 @@ TIER_MATCHES = (
 TOP_RANK_MIN = 1500
 TOP_BAND = f"(playable OR rank_score >= {TOP_RANK_MIN})"
 BAND_MATCHES_MAX = 2000
-# A common word or title start has enough matches among the very first songs of the rank index, while Postgres may read
-# the band for such a word with a sequential scan that takes seconds. So both tiers look there first.
-TOP_ROWS = 5000
+# A common word or title start has enough matches among the very best ranked songs (about 13,000), while Postgres may
+# read the band for such a word with a sequential scan that takes seconds. So both tiers look there first, through
+# indexes of those songs only (`grow_song_search_head_*`, migration 0249: the predicates must match). Fetching the best
+# ranked rows and filtering them afterwards reads a page per row, which on a cold cache alone exceeds the timeout.
+HEAD_RANK_MIN = 2200
 # A title start with low-ranked songs only is sorted after reading its title range, because walking the rank index for it
 # reads most of the table. Above this many titles, the range itself is too slow to read and the rank index is walked.
 TITLE_MATCHES_MAX = 100_000
@@ -123,19 +125,31 @@ class SongSearchManager(models.Manager["SongSearch"]):
 
             found: dict[uuid.UUID, tuple[int, int, int, uuid.UUID]] = {}
             track_ids: list[uuid.UUID] = []
-            for match, bonus in zip(TIER_MATCHES, TIER_BONUSES, strict=True):
-                if len(track_ids) == limit and -found[track_ids[-1]][0] >= RANK_CAP + bonus:
-                    break
-                if match == TITLE_PREFIX_MATCH:
-                    rows = self._title_prefix_matches(run, filters, probe, params, playable)
-                elif match == WORD_MATCH:
-                    rows = self._word_matches(run, filters, probe, params, playable)
-                else:
-                    rows = run(self._sorted(f"SELECT {_COLUMNS} FROM {TABLE} WHERE {match}", filters, probe))
+
+            def holds_at_least(score: int) -> bool:
+                """Whether `limit` songs are held and none scores under `score`: no lower scoring one can enter."""
+                return len(track_ids) == limit and -found[track_ids[-1]][0] >= score
+
+            def merge(rows: list[tuple], bonus: int) -> None:
+                nonlocal track_ids
                 for track_id, rank in rows:
                     score = min(rank, RANK_CAP) + bonus
                     found.setdefault(track_id, (-score, -bonus, -rank, track_id))
                 track_ids = sorted(found, key=found.__getitem__)[:limit]
+
+            for match, bonus in zip(TIER_MATCHES, TIER_BONUSES, strict=True):
+                if holds_at_least(RANK_CAP + bonus):
+                    break
+                if match == TITLE_PREFIX_MATCH:
+                    merge(self._title_prefix_matches(run, filters, probe, params, playable), bonus)
+                elif match == WORD_MATCH:
+                    rows, complete = self._word_matches(run, filters, probe, params, playable)
+                    merge(rows, bonus)
+                    # What the band did not show ranks under TOP_RANK_MIN, and word matches get no bonus.
+                    if not complete and not holds_at_least(TOP_RANK_MIN + bonus):
+                        merge(self._all_word_matches(run, filters, probe, params), bonus)
+                else:
+                    merge(run(self._sorted(f"SELECT {_COLUMNS} FROM {TABLE} WHERE {match}", filters, probe)), bonus)
             if statements > 1:
                 # The song fetch is not part of the match budget: don't leave it what remained before the last read.
                 cursor.execute("SELECT set_config('statement_timeout', %s, true)", [str(STATEMENT_TIMEOUT_MS)])
@@ -149,14 +163,16 @@ class SongSearchManager(models.Manager["SongSearch"]):
         probe: str,
         params: dict,
         playable: bool | None,
-    ) -> list[tuple]:
+    ) -> tuple[list[tuple], bool]:
         """
-        The best `limit` songs holding every word. Postgres cannot estimate how many songs match a prefix, and walking
-        the rank index for a word with few of them, or with only low-ranked ones, reads the whole table.
+        The best `limit` songs holding every word, and whether these are complete. When not, they are the best ones
+        ranked at least TOP_RANK_MIN, and `_all_word_matches` reads the rest. Postgres cannot estimate how many songs
+        match a prefix, and walking the rank index for a word with few of them, or with only low-ranked ones, reads the
+        whole table.
         """
-        matches = self._top_matches(run, "document", WORD_MATCH, filters, probe, params)
+        matches = self._head_matches(run, WORD_MATCH, filters, probe, params)
         if len(matches) >= params["limit"]:
-            return matches
+            return matches, True
         # Playable songs only need the playable part of the band, and have then read all their matches.
         band = "playable" if playable else TOP_BAND
         params["band_bound"] = BAND_MATCHES_MAX + 1
@@ -172,10 +188,14 @@ class SongSearchManager(models.Manager["SongSearch"]):
         if band_size > BAND_MATCHES_MAX:
             # Postgres may walk the rank index or sort a GIN read (the partial one, with `playable`): either way the
             # probe stops at `limit`.
-            return run(self._sorted(f"SELECT {_COLUMNS} FROM {TABLE} WHERE {WORD_MATCH}", filters, probe))
+            return run(self._sorted(f"SELECT {_COLUMNS} FROM {TABLE} WHERE {WORD_MATCH}", filters, probe)), True
         matches = [row for row in rows if row[0] is not None]
-        if playable or len(matches) >= params["limit"]:
-            return matches
+        return matches, bool(playable) or len(matches) >= params["limit"]
+
+    def _all_word_matches(
+        self, run: Callable[[str], list[tuple]], filters: str, probe: str, params: dict
+    ) -> list[tuple]:
+        """The best `limit` songs holding every word, from all of its matches."""
         every = self._sorted("SELECT * FROM matches", filters, probe)
         return run(f"WITH matches AS MATERIALIZED (SELECT {_COLUMNS} FROM {TABLE} WHERE {WORD_MATCH}) {every}")
 
@@ -188,7 +208,7 @@ class SongSearchManager(models.Manager["SongSearch"]):
         playable: bool | None,
     ) -> list[tuple]:
         """The best `limit` songs whose title starts with the query."""
-        matches = self._top_matches(run, "title_key", TITLE_PREFIX_MATCH, filters, probe, params)
+        matches = self._head_matches(run, TITLE_PREFIX_MATCH, filters, probe, params)
         if len(matches) >= params["limit"]:
             return matches
         # Selects nothing more than the filters read, so the title indexes can answer alone.
@@ -207,22 +227,22 @@ class SongSearchManager(models.Manager["SongSearch"]):
             return run(self._sorted(f"SELECT {_COLUMNS} FROM {TABLE} WHERE {TITLE_PREFIX_MATCH}", filters, probe))
         return [row for row in rows if row[0] is not None]
 
-    def _top_matches(
+    def _head_matches(
         self,
         run: Callable[[str], list[tuple]],
-        column: str,
         match: str,
         filters: str,
         probe: str,
         params: dict,
     ) -> list[tuple]:
         """
-        The matches among the best ranked rows. `limit` of them are the best matches: every row further down ranks
-        lower.
+        The matches among the best ranked songs. `limit` of them are the best matches: every other song ranks lower.
         """
-        params["top_rows"] = TOP_ROWS
-        top = f"SELECT {_COLUMNS}, {column} FROM {TABLE} {_ORDER} LIMIT %(top_rows)s"
-        return run(self._sorted(f"SELECT * FROM ({top}) top WHERE {match}", filters, probe))
+        # A literal threshold, so the planner can prove the partial indexes' predicate. Materialized so that the sort
+        # cannot be traded for a walk of the rank index.
+        head = f"SELECT {_COLUMNS} FROM {TABLE} WHERE {match} AND rank_score >= {HEAD_RANK_MIN}"
+        best = self._sorted("SELECT * FROM head", filters, probe)
+        return run(f"WITH head AS MATERIALIZED ({head}) {best}")
 
     @staticmethod
     def _sorted(source: str, conditions: str, probe: str) -> str:

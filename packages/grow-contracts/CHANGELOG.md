@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Breaking: a `place_reference` place requires `periodOutlines`, its dated historical outlines (`name`, `fromYear`, `toYear` inclusive, `definition`, `masks`), and a `ne_units` recipe replaces `unions` with `members` (child places) and adds `adminUnits` (Natural Earth `ne_id` of parts that are not places). `place_problems` reports `period_outlines_overlap`.
+- Adds the `region_outlines` schema (the outlines delivered with a region map import) with `region_outlines_errors`, and `drawing_fingerprints`, which tells whether what draws a place (its recipe or its period outlines) changed between two editions. Region map regions accept an optional `outline` (`ready`, `pending`, `stale`).
 - Documents `retirementReason` on retired values in the `changeset` and `reference_edition` schemas. The schemas still accept older exports without this field.
 
 - Breaking for a strict consumer: `curation_export` requires `song_origins` (`musicbrainz_recording_id, place_id, decision_id, decision_source, reason`, `place_id` may be empty) and `combined_genre_targets` (`item_id, place_id, target_item_id, reason`, `target_item_id` may be empty). Adds `COMBINED_ID_PREFIX`, the reserved id prefix of the combined genres, which is not in `GENERATED_ID_PREFIXES` (overviews only).

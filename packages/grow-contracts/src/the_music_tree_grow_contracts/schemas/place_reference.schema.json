@@ -186,7 +186,8 @@
         "partition",
         "recipe",
         "ownOutline",
-        "noGeometry"
+        "noGeometry",
+        "periodOutlines"
       ],
       "properties": {
         "label": {
@@ -456,20 +457,28 @@
                     "complete",
                     "definition",
                     "issue",
-                    "units",
-                    "unions"
+                    "members",
+                    "adminUnits",
+                    "units"
                   ],
                   "anyOf": [
                     {
                       "properties": {
-                        "units": {
+                        "members": {
                           "minItems": 1
                         }
                       }
                     },
                     {
                       "properties": {
-                        "unions": {
+                        "adminUnits": {
+                          "minItems": 1
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "units": {
                           "minItems": 1
                         }
                       }
@@ -502,18 +511,26 @@
                         }
                       ]
                     },
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/placeId"
+                      },
+                      "uniqueItems": true
+                    },
+                    "adminUnits": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "uniqueItems": true
+                    },
                     "units": {
                       "type": "array",
                       "items": {
                         "type": "string",
                         "pattern": "^(?:unit|admin):[^:]+:.+(?![\\s\\S])"
-                      },
-                      "uniqueItems": true
-                    },
-                    "unions": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/$defs/placeId"
                       },
                       "uniqueItems": true
                     }
@@ -999,6 +1016,83 @@
               }
             }
           ]
+        },
+        "periodOutlines": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "fromYear",
+              "toYear",
+              "definition",
+              "masks"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "fromYear": {
+                "type": "integer",
+                "not": {
+                  "const": 0
+                }
+              },
+              "toYear": {
+                "type": "integer",
+                "not": {
+                  "const": 0
+                }
+              },
+              "definition": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "masks": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "operation",
+                    "name",
+                    "fromYear",
+                    "toYear"
+                  ],
+                  "properties": {
+                    "operation": {
+                      "enum": [
+                        "keep_parts",
+                        "drop_parts",
+                        "intersect",
+                        "subtract"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    "fromYear": {
+                      "type": "integer",
+                      "not": {
+                        "const": 0
+                      }
+                    },
+                    "toYear": {
+                      "type": "integer",
+                      "not": {
+                        "const": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }
