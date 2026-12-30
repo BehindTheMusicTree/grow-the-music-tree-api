@@ -117,6 +117,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Artist search (`artists/search/`) no longer returns a 500 when an import deletes a matched artist during the search (#1106); that artist is left out of the results.
 - Numbered artist song pages ordered by title or album year are read from the artist index, including `playable` and `playable_first`, so large artists no longer time out (#777). Migration `0252` adds a nullable column; run `manage.py rebuild_artist_song --if-stale` after deploying, outside the import window (imports and catalogue writes wait for it). Until then pages filtered by playability keep the previous query.
 - Song search no longer times out with 503 `query_timeout` on a cold cache for queries such as `Billy jean` (#1089). The best ranked matches are read from two small partial indexes (migration `0249`, built concurrently) instead of fetching the 5,000 best ranked songs, and the full word read is skipped when it cannot change the results. Results are unchanged.
 - Song search: the title prefix bonus is lower (200 instead of 350), so obscure titles starting with the query no longer push a very popular song matching by word, such as 'Knights of Cydonia' for 'cydonia', out of the default results (#1038).
