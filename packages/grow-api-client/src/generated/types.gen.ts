@@ -3226,6 +3226,7 @@ export type RegionMapLineageMember = {
 };
 
 export type RegionMapCountry = unknown & {
+    outline?: 'ready' | 'pending' | 'stale';
     id: string;
     name: string;
     kind: 'country';
@@ -3251,6 +3252,7 @@ export type RegionMapCountry = unknown & {
 };
 
 export type RegionMapAdminUnit = unknown & {
+    outline?: 'ready' | 'pending' | 'stale';
     id: string;
     name: string;
     kind: 'admin_unit';
@@ -3299,6 +3301,7 @@ export type RegionMapCity = unknown & {
 };
 
 export type RegionMapZone = unknown & {
+    outline?: 'ready' | 'pending' | 'stale';
     id: string;
     name: string;
     kind: 'zone';
@@ -3396,6 +3399,7 @@ export type RegionMapGraphParent = {
 };
 
 export type RegionMapGraphRegion = {
+    outline?: 'ready' | 'pending' | 'stale';
     id: string;
     name: string;
     /**
@@ -6412,6 +6416,7 @@ export type GrowResponseRegionMapGraphSources = {
 };
 
 export type GrowResponseRegionMapGraphRegion = {
+    outline?: string;
     id: string;
     name: string;
     /**
@@ -6521,6 +6526,7 @@ export type GrowResponseRegionMapSources = {
 export type GrowResponseRegionMapIds = Array<string>;
 
 export type GrowResponseRegionMapCountry = unknown & {
+    outline?: string;
     id: string;
     name: string;
     kind: 'country';
@@ -6565,6 +6571,7 @@ export type GrowResponseRegionMapLineageMember = {
 };
 
 export type GrowResponseRegionMapAdminUnit = unknown & {
+    outline?: string;
     id: string;
     name: string;
     kind: 'admin_unit';
@@ -6613,6 +6620,7 @@ export type GrowResponseRegionMapCity = unknown & {
 };
 
 export type GrowResponseRegionMapZone = unknown & {
+    outline?: string;
     id: string;
     name: string;
     kind: 'zone';

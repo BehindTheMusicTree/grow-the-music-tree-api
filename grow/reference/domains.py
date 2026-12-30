@@ -83,7 +83,7 @@ PLACES = Domain(
 
 DOMAINS: tuple[Domain, ...] = (PLACES,)
 # Bump a version whenever a shape rule changes: stored values of the same version are not shape-checked again.
-RULES_VERSIONS: dict[EditionKind, str] = {EditionKind.REGION: "places-2"}
+RULES_VERSIONS: dict[EditionKind, str] = {EditionKind.REGION: "places-3"}
 # The credits of the sources behind each kind, in the shape of `region_map`'s credits. Stored on every edition.
 # Credits of facts, not outlines: Wikidata, Natural Earth, OpenStreetMap and Glottolog.
 LICENSES: dict[EditionKind, list[dict]] = {EditionKind.REGION: list(PLACE_REFERENCE_CREDITS)}
