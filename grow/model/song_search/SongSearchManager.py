@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-import time
 import uuid
 from collections.abc import Callable, Iterable
 from enum import StrEnum
@@ -10,6 +9,7 @@ from typing import TYPE_CHECKING
 from django.db import connection, models, transaction
 from rest_framework.exceptions import APIException
 
+from grow.search.budget import STATEMENT_TIMEOUT_MS, SearchBudget
 from grow.search.cache import SearchCache, invalidate_search_cache
 from grow.song_search.projection import DRIFT, QUERY_TOKENS_MAX, TABLE, delete, upsert, words
 from grow.youtube_regions import attemptable_sql
@@ -17,10 +17,6 @@ from grow.youtube_regions import attemptable_sql
 if TYPE_CHECKING:
     from grow.model.song.Song import Song
     from grow.model.song_search.SongSearch import SongSearch
-
-# Budget of a search's matching, shared by its tiers.
-STATEMENT_TIMEOUT_MS = 3000
-
 
 # Cap the advantage of popularity across tiers, not within a tier. A strong exact title can then
 # beat even the best possible prefix without reading the prefix's (potentially huge) result set.
@@ -87,8 +83,7 @@ class SongSearchManager(models.Manager["SongSearch"]):
         from grow.model.song.Song import Song
 
         with transaction.atomic(), connection.cursor() as cursor:
-            # The timeout turns a pathological query into the 503 `query_timeout` instead of a stuck worker.
-            deadline = time.monotonic() + STATEMENT_TIMEOUT_MS / 1000
+            budget = SearchBudget(cursor)
             cursor.execute(
                 f"""SELECT set_config('statement_timeout', %s, true),
                     CASE WHEN current_setting('effective_io_concurrency') <> '0'
@@ -111,17 +106,9 @@ class SongSearchManager(models.Manager["SongSearch"]):
                 tsquery=" & ".join(f"'{token}':*" for token in tokens),
                 limit=limit,
             )
-            statements = 0
 
             def run(sql: str) -> list[tuple]:
-                nonlocal statements
-                if statements:
-                    # 0 would disable the timeout, so an exhausted budget leaves 1 ms.
-                    remaining_ms = max(1, int((deadline - time.monotonic()) * 1000))
-                    cursor.execute("SELECT set_config('statement_timeout', %s, true)", [str(remaining_ms)])
-                statements += 1
-                cursor.execute(sql, params)
-                return cursor.fetchall()
+                return budget.run(sql, params)
 
             found: dict[uuid.UUID, tuple[int, int, int, uuid.UUID]] = {}
             track_ids: list[uuid.UUID] = []
@@ -150,9 +137,7 @@ class SongSearchManager(models.Manager["SongSearch"]):
                         merge(self._all_word_matches(run, filters, probe, params), bonus)
                 else:
                     merge(run(self._sorted(f"SELECT {_COLUMNS} FROM {TABLE} WHERE {match}", filters, probe)), bonus)
-            if statements > 1:
-                # The song fetch is not part of the match budget: don't leave it what remained before the last read.
-                cursor.execute("SELECT set_config('statement_timeout', %s, true)", [str(STATEMENT_TIMEOUT_MS)])
+            budget.reset()
             songs = Song.objects.select_related("membership_genre").prefetch_related("artists").in_bulk(track_ids)
         return [songs[track_id] for track_id in track_ids if track_id in songs]
 
