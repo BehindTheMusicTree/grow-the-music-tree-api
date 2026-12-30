@@ -207,6 +207,7 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
             genre_id=genre,
             coverage=parse_coverage(request.query_params.get("coverage")),
             subgenres=request.query_params.get("subgenres"),
+            playable_only=cleaned["playable"] is True,
         )
         if restrict is None:
             return None

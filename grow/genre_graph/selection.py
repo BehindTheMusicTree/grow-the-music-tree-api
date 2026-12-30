@@ -304,11 +304,13 @@ def selected_genre_attributions(*, genre_id, coverage: CriteriaCoverage, subgenr
 
 
 def large_selection_filter(
-    *, genre_id, coverage: CriteriaCoverage, subgenres=None
+    *, genre_id, coverage: CriteriaCoverage, subgenres=None, playable_only: bool = False
 ) -> Callable[[QuerySet], QuerySet] | None:
     """For a reader walking its own index: keeps the rows of a genre selection, row by row.
 
-    ``None`` when the selection is small enough for ``select_songs`` to fetch its ids first. Rows are keyed by song id.
+    ``None`` when ``select_songs`` serves the page better: the selection is small enough to fetch its ids first, or
+    ``playable_only`` keeps so few of its songs that the walk would read most of the catalogue to fill a page. Rows are
+    keyed by song id.
     """
     dataset = require_reference_graph()
     resolved = _resolved_genre(
@@ -317,9 +319,12 @@ def large_selection_filter(
     if resolved is None:
         return None
     _, node, parts = resolved
-    if _fits_id_array(node, tuple(parts), dataset.revision, dataset.membership_revision):
+    selection = tuple(parts)
+    if _fits_id_array(node, selection, dataset.revision, dataset.membership_revision):
         return None
-    return partial(_probe, node=node, parts=tuple(parts))
+    if playable_only and _has_few_playable(node, selection, dataset):
+        return None
+    return partial(_probe, node=node, parts=selection)
 
 
 def select_songs(
@@ -349,7 +354,7 @@ def select_songs(
     genre, node, parts = resolved
     if not use_legacy_size:
         selection = tuple(parts)
-        if pk_page and playable_only and _has_few_playable(node, selection, dataset):
+        if playable_only and _has_few_playable(node, selection, dataset):
             playable = with_region_status(
                 Song.objects.filter(
                     _InIdArray(F("membership_genre_id"), ArraySubquery(_membership_genres(node, selection)))

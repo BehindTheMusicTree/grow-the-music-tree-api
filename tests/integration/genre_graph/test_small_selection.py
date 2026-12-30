@@ -1078,9 +1078,19 @@ def test_playable_page_keeps_the_current_plan_without_the_projection(songs, sett
     assert _path(page) == "array"
 
 
-@pytest.mark.parametrize(
-    "extra", [{"playable": "false"}, {"playable": "true", "ordering": "title"}, {}], ids=["unplayable", "title", "all"]
-)
+@pytest.mark.parametrize("small_selection_max", [300_000, 0])
+@pytest.mark.parametrize("ordering", ["title", "-albumYear"])
+def test_sparse_ordered_playable_page_uses_the_playable_plan(
+    songs, settings, monkeypatch, ordering, small_selection_max
+):
+    _, params, headers = _sparse_setup(songs, settings, "FR")
+    monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", small_selection_max)
+    selection._fits_id_array.cache_clear()
+    _, page, _ = _selection_read("song-selection", {**params, "playable": "true", "ordering": ordering}, headers)
+    assert _path(page) == "playable-array"
+
+
+@pytest.mark.parametrize("extra", [{"playable": "false"}, {}], ids=["unplayable", "all"])
 def test_other_pages_do_not_use_the_playable_plan(songs, settings, extra):
     _, params, headers = _sparse_setup(songs, settings, "FR")
     _, page, _ = _selection_read("song-selection", {**params, **extra}, headers)
@@ -1192,8 +1202,10 @@ def _ordered_setup(songs, monkeypatch):
     return [str(song.pk) for song in ordered]
 
 
-def _large(monkeypatch):
+def _large(monkeypatch, *, few_playable=False):
     monkeypatch.setattr(selection, "SMALL_SELECTION_MAX_SONGS", 0)
+    if not few_playable:
+        monkeypatch.setattr(selection, "SPARSE_PLAYABLE_MAX_SONGS", -1)
     selection._fits_id_array.cache_clear()
 
 
@@ -1244,6 +1256,18 @@ def test_ordered_large_selection_keeps_its_queryset_until_the_index_is_ready(son
         response = APIClient().get(reverse("song-selection"), params)
     assert len(response.json()["results"]) == 4
     assert not _order_statements(queries)
+
+
+@pytest.mark.parametrize("playable", ["true", "false"])
+def test_ordered_large_selection_does_not_walk_the_index_for_few_playable_songs(songs, monkeypatch, playable):
+    _ordered_setup(songs, monkeypatch)
+    rebuild_song_order()
+    _large(monkeypatch, few_playable=True)
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "ordering": "title", "playable": playable}
+    with CaptureQueriesContext(connection) as queries:
+        response = APIClient().get(reverse("song-selection"), params)
+    assert len(response.json()["results"]) == (3 if playable == "true" else 1)
+    assert bool(_order_statements(queries)) == (playable == "false")
 
 
 @pytest.mark.parametrize("ordering", ORDERED)
