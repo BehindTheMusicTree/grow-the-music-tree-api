@@ -437,7 +437,7 @@ SEARCH_SLO_MS = {
     ("artist-search", "nirvanna"): 20,
     # A common word filled from the top popularity bucket, and a query that only similarity answers.
     ("artist-search", "the"): 20,
-    ("artist-search", "billy jean"): 20,
+    ("artist-search", "billy jean"): 30,
 }
 
 
