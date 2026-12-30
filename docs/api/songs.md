@@ -204,7 +204,8 @@ A numbered page with `ordering` set to `title` or `-albumYear`, and no parameter
 `page`, `page_size`, `with_total`, `from`, `playable` and `playable_first`, is read from the artist index below. Any
 other parameter or ordering takes the general song list. With `playable` or `playable_first`, the index serves only once
 it is built for the deployed definition, so after a deployment that changes it these pages use the general list until
-`manage.py rebuild_artist_song --if-stale` has run.
+`manage.py rebuild_artist_song --if-stale` has run. After rolling the deployment back and forward again, run it without
+`--if-stale`: the older code writes rows without their playback availability, and the stored fingerprint stays current.
 
 `GET {base}?artist=<uuid>&ordering=title|-albumYear&cursor=<opaque>&page_size=<n>`
 

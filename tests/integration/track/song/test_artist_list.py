@@ -368,7 +368,10 @@ class TestCase(AppTestCase):
             {},
             {"playable": "true"},
             {"playable": "false"},
+            {"playable": "1"},
+            {"playable": "TRUE"},
             {"playableFirst": "true"},
+            {"from": "", "playableFirst": "true"},
             {"playable": "true", "from": str(songs[0].pk)},
             {"playable": "true", "from": str(songs[2].pk)},
             {"from": str(songs[4].pk)},
@@ -422,6 +425,17 @@ class TestCase(AppTestCase):
         assert self._reads_projection(self._sql_of_numbered_page(artist, {}))
         for extra in ({"playable": "true"}, {"playableFirst": "true"}):
             assert not self._reads_projection(self._sql_of_numbered_page(artist, extra)), extra
+
+    def test_artist_without_visible_projection_rows_takes_the_generic_list(self):
+        """What a request whose snapshot predates a table swap sees."""
+        artist, songs = self._artist_with_policies()
+        ArtistSong.objects.filter(artist_id=artist.pk).delete()
+        params = {"artist": str(artist.uuid), "ordering": "title", "page": 1, "from": str(songs[0].pk)}
+
+        response = self.api_client.get(path=reverse(self.list_endpoint), data=params)
+
+        assert response.status_code == status.HTTP_200_OK, response.content
+        assert str(songs[0].pk) in [str(row["uuid"]) for row in response.data["results"]]
 
     def test_unbuilt_projection_is_not_read_by_numbered_pages(self):
         artist, _ = self._artist_with_policies()

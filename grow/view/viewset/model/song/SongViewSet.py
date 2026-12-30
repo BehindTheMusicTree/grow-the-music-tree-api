@@ -1,7 +1,7 @@
 import logging
 from uuid import UUID
 
-from django_filters.widgets import BooleanWidget
+from django.forms import NullBooleanSelect
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.decorators import action
@@ -288,15 +288,20 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
             from_id = UUID(params["from"]) if params.get("from") else None
         except ValueError:
             return None
-        playable = BooleanWidget().value_from_datadict(params, {}, "playable")
+        playable = NullBooleanSelect().value_from_datadict(params, {}, "playable")
         playable_first = wants_playable_first(self.request)
-        if from_id and playable_first:
+        # The generic list rejects the pair, even with a blank `from`.
+        if "from" in params and playable_first:
             return None
         if playable is None and not playable_first:
             if not ArtistSong.objects.is_ready():
                 return None
         # An outdated table has no usable playback policy until it is rebuilt.
         elif not is_current():
+            return None
+        # A rebuild swaps the table, which is then empty to this request's older snapshot: the generic list serves it.
+        # Otherwise this first read locks the table, so no swap can happen until the request ends.
+        if not ArtistSong.objects.filter(artist_id=artist_id).exists():
             return None
         start = None
         if from_id:
