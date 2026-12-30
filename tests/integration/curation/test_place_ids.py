@@ -181,7 +181,7 @@ class TestCuratedPlaces(PlaceIdTestCase):
         (alert,) = self._alerts(CurationReviewItem.Reason.REDUNDANT_PLACE_ANCHOR)
         assert (alert.key, alert.evidence["placeId"]) == (f"{GENRE}\t{COUNTRY}", COUNTRY)
         rows = {row["place_id"]: row["decision_id"] for row in self._export("place_anchorings")}
-        assert rows == {COUNTRY: f"d-{COUNTRY}", SUBDIVISION: f"d-{SUBDIVISION}"}
+        assert rows == {COUNTRY: f"d-{GENRE}-{COUNTRY}", SUBDIVISION: f"d-{GENRE}-{SUBDIVISION}"}
         preview = self.api_client.get(path=PREVIEW, data={"item_id": GENRE, "place_id": OLD}).json()
         assert [target["placeId"] for target in preview["targets"]] == [SUBDIVISION]
 
