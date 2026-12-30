@@ -1,9 +1,13 @@
 from io import StringIO
+from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
+from django.urls import reverse
+from rest_framework import status
 
 from grow.artist_song.rebuild import rebuild_artist_song
 from grow.model.album.Album import Album
@@ -59,6 +63,35 @@ class TestArtistSongProjection(AppTestCase):
 
         assert ArtistSong.objects.filter(song_id=created.pk, artist_id=bach.pk).exists()
         assert ArtistSong.objects.get(song_id=song.pk, artist_id=handel.pk).title == "Messiah II"
+        assert ArtistSong.objects.drift() == NO_DRIFT
+
+    def test_playback_policy_classifies_and_follows_youtube_writes(self):
+        handel = self.factory.create_artist("Handel")
+        restriction = {"mode": "allowed", "countries": ["FR"]}
+        cases = {
+            "open": ({"musicbrainz_recording_id": uuid4()}, {}),
+            "no video": ({"youtube_video_id": None}, None),
+            "unplayable": ({"youtube_unplayable_reason": "private"}, None),
+            "nowhere": ({"youtube_region_restriction": {"mode": "allowed", "countries": []}}, None),
+            "unrestricted": ({"youtube_region_restriction": {"mode": "unrestricted", "countries": []}}, {}),
+            "blocked nowhere": ({"youtube_region_restriction": {"mode": "blocked", "countries": []}}, {}),
+            "restricted": ({"youtube_region_restriction": restriction}, restriction),
+        }
+        songs = {title: self.song(title, handel, **fields) for title, (fields, _) in cases.items()}
+        rebuild_artist_song()
+
+        def policy(title):
+            return ArtistSong.objects.get(song_id=songs[title].pk).playback_policy
+
+        for title, (_, expected) in cases.items():
+            assert policy(title) == expected, title
+
+        with patch("grow.model.song.SongCurationManager.fetch_video_metadata", return_value=(None, restriction)):
+            url = reverse("song-detail", kwargs={"pk": songs["open"].pk})
+            response = self.api_client.patch(url, {"youtubeVideoId": "abc123defgh"}, format="json")
+
+        assert response.status_code == status.HTTP_200_OK, response.content
+        assert policy("open") == restriction
         assert ArtistSong.objects.drift() == NO_DRIFT
 
     def test_song_and_artist_deletion_cascade(self):

@@ -6,10 +6,11 @@ the artist's size or the page's depth, because the sort keys live in the table a
 
 import uuid
 
-from django.db.models import F, QuerySet
+from django.db.models import BooleanField, ExpressionWrapper, F, Q, QuerySet
 
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.view.pagination.song_cursor import ARTIST_DEFAULT_ORDERING, SongCursor
+from grow.youtube_regions import RegionBlocked
 
 TITLE = "title"
 ALBUM_YEAR_DESC = "-albumYear"
@@ -54,6 +55,46 @@ def anchor(artist_id: uuid.UUID, ordering: str, song_id: uuid.UUID) -> SongCurso
     column = TITLE if ordering == TITLE else "album_year"
     keys = list(ArtistSong.objects.filter(artist_id=artist_id, song_id=song_id).values_list(column, flat=True)[:1])
     return SongCursor(ordering, keys[0], song_id) if keys else None
+
+
+def numbered(
+    artist_id: uuid.UUID,
+    ordering: str,
+    *,
+    country: str | None,
+    playable: bool | None,
+    playable_first: bool,
+    start: SongCursor | None,
+) -> QuerySet:
+    """
+    The artist's song ids in the order of the numbered song list, filtered as its `playable`, and from `start`
+    (included) on; `LookupError` if `start` is filtered out. A full sort of the artist's rows, which are contiguous.
+    """
+    rows = ArtistSong.objects.filter(artist_id=artist_id)
+    if playable is not None or playable_first:
+        rows = rows.alias(region_blocked=RegionBlocked(country, "playback_policy"))
+        attemptable = Q(playback_policy__isnull=False, region_blocked=False)
+        if playable is not None:
+            rows = rows.filter(attemptable if playable else ~attemptable)
+    order: list = [TITLE, "song_id"]
+    if ordering == ALBUM_YEAR_DESC:
+        order = [F("album_year").desc(nulls_last=True), "-song_id"]
+    if playable_first:
+        order.insert(0, ExpressionWrapper(attemptable, output_field=BooleanField()).desc())
+    if start is not None:
+        if not rows.filter(song_id=start.song_id).exists():
+            raise LookupError(start.song_id)
+        if ordering == TITLE:
+            rows = _title_rows(rows, start, True)
+        elif start.key is None:
+            rows = _undated_rows(rows, start, True)
+        else:
+            rows = rows.filter(
+                Q(album_year__lt=start.key)
+                | Q(album_year=start.key, song_id__lte=start.song_id)
+                | Q(album_year__isnull=True)
+            )
+    return rows.order_by(*order).values_list("song_id", flat=True)
 
 
 def count(artist_id: uuid.UUID, ordering: str, start: SongCursor | None) -> int:

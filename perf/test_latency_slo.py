@@ -5,12 +5,13 @@ from uuid import UUID
 
 import pytest
 from django.core.cache import cache
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models import Count
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework import status
 
+from grow.artist_song.rebuild import rebuild_artist_song
 from grow.curation.placement import Placements
 from grow.genre_graph.closure import clear_closure_cache
 from grow.genre_graph.models import GenreClassificationParent
@@ -57,6 +58,8 @@ HEADERS = {
     "songs genre panel (small genre)": VIEWER_HEADERS,
     "songs genre panel (playableFirst, first page)": VIEWER_HEADERS,
     "artist-songs?page=1&playableFirst (Canned Heat)": VIEWER_HEADERS,
+    "artist-songs?page=1&ordering=title (26k songs)": VIEWER_HEADERS,
+    "artist-songs?page=200&ordering=-albumYear&playableFirst (26k songs)": VIEWER_HEADERS,
     "genre selection playback (largest genre)": VIEWER_HEADERS,
     "genre selection playback (small genre)": VIEWER_HEADERS,
     "genre selection playback totals (largest genre, first page)": VIEWER_HEADERS,
@@ -205,6 +208,46 @@ def _artist_songs_playable_first() -> tuple[str, dict]:
     }
 
 
+LARGE_ARTIST_SONGS = 26_000
+
+
+def _large_artist() -> Artist:
+    """Canned Heat credited on copies of the fixture's songs: no fixture artist has enough to load a numbered page."""
+    artist = Artist.objects.get(_name="Canned Heat")
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute(
+            "CREATE TEMP TABLE perf_copy ON COMMIT DROP AS SELECT s.track_id AS source_id, gen_random_uuid() AS new_id"
+            " FROM grow_song s CROSS JOIN generate_series(1, 4) LIMIT %s",
+            [LARGE_ARTIST_SONGS],
+        )
+        if cursor.rowcount != LARGE_ARTIST_SONGS:
+            raise RuntimeError(f"the fixture only yields {cursor.rowcount} song copies")
+        cursor.execute(
+            "INSERT INTO the_music_tree_genre_kit_track"
+            " SELECT (jsonb_populate_record(t, jsonb_build_object('uuid', c.new_id))).*"
+            " FROM the_music_tree_genre_kit_track t JOIN perf_copy c ON c.source_id = t.uuid"
+        )
+        cursor.execute(
+            "INSERT INTO grow_song SELECT (jsonb_populate_record(s,"
+            " jsonb_build_object('track_id', c.new_id, 'musicbrainz_recording_id', NULL))).*"
+            " FROM grow_song s JOIN perf_copy c ON c.source_id = s.track_id"
+        )
+        cursor.execute(
+            "INSERT INTO the_music_tree_genre_kit_track_artists (track_id, artist_id) SELECT new_id, %s FROM perf_copy",
+            [artist.uuid],
+        )
+    rebuild_artist_song()
+    with connection.cursor() as cursor:
+        for table in ("the_music_tree_genre_kit_track", "grow_song", "the_music_tree_genre_kit_track_artists"):
+            cursor.execute(f"ANALYZE {table}")
+    return artist
+
+
+def _large_artist_page(ordering: str, page: int, **extra: str) -> tuple[str, dict]:
+    params = {"artist": str(_large_artist().uuid), "ordering": ordering, "page": page, "page_size": 50, **extra}
+    return reverse("song-list"), params
+
+
 def _songs_by_rare_artist_name() -> tuple[str, dict]:
     # The fixture has no artist MBIDs, and a single credit need not mean a rare substring.
     params = {"artists_name": "Evanescence", "with_total": "true", "page_size": SONGS_PAGE_SIZE}
@@ -226,6 +269,10 @@ PATHS = {
     # No SLO yet: reported as "pending calibration" until a Perf run on develop measures them.
     "songs genre panel (playableFirst, first page)": _songs_genre_panel_playable_first_first_page,
     "artist-songs?page=1&playableFirst (Canned Heat)": _artist_songs_playable_first,
+    "artist-songs?page=1&ordering=title (26k songs)": lambda: _large_artist_page("title", 1),
+    "artist-songs?page=200&ordering=-albumYear&playableFirst (26k songs)": lambda: _large_artist_page(
+        "-albumYear", 200, playable_first="true"
+    ),
     # New reads: report timings alongside the existing song baselines before calibrating an SLO.
     "genre selection playback (largest genre)": lambda: (
         reverse("song-selection"),

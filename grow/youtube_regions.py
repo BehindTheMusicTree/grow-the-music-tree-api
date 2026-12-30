@@ -67,8 +67,8 @@ def availability(song, country):
 class RegionBlocked(Func):
     output_field = BooleanField()
 
-    def __init__(self, country):
-        super().__init__(F("youtube_region_restriction"))
+    def __init__(self, country, column="youtube_region_restriction"):
+        super().__init__(F(column))
         self.country = country
 
     def as_sql(self, compiler, connection, **extra_context):

@@ -200,6 +200,12 @@ accepts `playable`, `playable_first`, `genre`, `from`, `coverage` and `subgenres
 song list. With `playable_first`, cursor pages leave the artist index for the general cursor query, as any other filter does. Its
 response includes page numbers and, by default, the total.
 
+A numbered page with `ordering` set to `title` or `-albumYear`, and no parameter other than `artist`, `ordering`,
+`page`, `page_size`, `with_total`, `from`, `playable` and `playable_first`, is read from the artist index below. Any
+other parameter or ordering takes the general song list. With `playable` or `playable_first`, the index serves only once
+it is built for the deployed definition, so after a deployment that changes it these pages use the general list until
+`manage.py rebuild_artist_song --if-stale` has run.
+
 `GET {base}?artist=<uuid>&ordering=title|-albumYear&cursor=<opaque>&page_size=<n>`
 
 Without `page`, pages are cursor pages as above, ordered by `title` unless `ordering` says otherwise. When the request
@@ -208,7 +214,8 @@ it is read from the artist index below, which suits large artist catalogues. Any
 general cursor query. Songs without an album year come last under `-albumYear`.
 
 The indexed page is read from `grow_artist_song` (one row per artist and credited song, with the title and album year sort
-keys), so the cost stays flat for an artist with 100 k+ songs. The songs and artists merges keep it current in their
+keys and the playback availability), so the cost of a cursor page stays flat for an artist with 100 k+ songs; a
+numbered page sorts that artist's rows only. The songs and artists merges keep it current in their
 transaction, and so do the song, album and credit ORM writes. While it is unbuilt the merges skip it, and the endpoint
 returns 503 (no fallback to the unindexed query). `manage.py rebuild_artist_song` builds it; `--check` prints the drift
 from the songs and fails if there is any.

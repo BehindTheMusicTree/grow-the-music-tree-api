@@ -2,9 +2,13 @@ import base64
 import json
 from uuid import uuid4
 
+from django.db import connection
+from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework import status
 
+from grow.artist_song.rebuild import rebuild_artist_song
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.artist_song.ArtistSongState import ArtistSongState
 from grow.model.song.Song import Song
@@ -305,3 +309,122 @@ class TestCase(AppTestCase):
             )
 
             assert response.status_code == status.HTTP_400_BAD_REQUEST, payload
+
+    def _artist_with_policies(self):
+        """Every playability class, with tied titles and years and songs without a year."""
+        genre = self.model_fixture_factory.create_genre("Rock")
+        artist = self.model_fixture_factory.create_artist("Handel")
+        allowed_fr = {"mode": "allowed", "countries": ["FR"]}
+        blocked_fr = {"mode": "blocked", "countries": ["FR"]}
+        rows = [
+            ("b", 2000, {}),
+            ("a", None, {"youtube_video_id": None}),
+            ("same", 2010, {"youtube_region_restriction": allowed_fr}),
+            ("same", 2010, {"youtube_region_restriction": blocked_fr}),
+            ("same", None, {"youtube_region_restriction": {"mode": "allowed", "countries": []}}),
+            ("c", 1990, {"youtube_region_restriction": {"mode": "blocked", "countries": []}}),
+            ("d", None, {"youtube_region_restriction": {"mode": "unrestricted", "countries": []}}),
+            ("e", 2000, {"youtube_unplayable_reason": "not_embeddable"}),
+            ("f", None, {}),
+        ]
+        songs = []
+        for title, year, fields in rows:
+            song = self.model_fixture_factory.create_song(title=title, genre=genre, first_release_year=year, **fields)
+            song.artists.add(artist)
+            songs.append(song)
+        install_song_graph({genre: songs})
+        rebuild_artist_song()
+        return artist, songs
+
+    def _get(self, path, params=None, country=None):
+        headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": country} if country else {}
+        return self.api_client.get(path, params, **headers)
+
+    def _pages(self, params, country):
+        """Every page from the requested one following `next`, then `previous` of the last one."""
+        response = self._get(reverse(self.list_endpoint), params, country)
+        seen = []
+        while True:
+            if response.status_code != status.HTTP_200_OK:
+                return [*seen, response.status_code]
+            data = response.data
+            seen.append(
+                (
+                    [str(r["uuid"]) for r in data["results"]],
+                    data["overallTotal"],
+                    data["page"],
+                    data["next"],
+                    data["previous"],
+                )
+            )
+            if data["next"] is None:
+                return seen
+            response = self._get(data["next"], country=country)
+
+    @override_settings(VIEWER_CONTEXT_TOKEN="trusted")
+    def test_numbered_projection_pages_match_the_generic_list(self):
+        artist, songs = self._artist_with_policies()
+        filters = (
+            {},
+            {"playable": "true"},
+            {"playable": "false"},
+            {"playableFirst": "true"},
+            {"playable": "true", "from": str(songs[0].pk)},
+            {"playable": "true", "from": str(songs[2].pk)},
+            {"from": str(songs[4].pk)},
+            {"from": str(songs[5].pk)},
+            {"from": str(uuid4())},
+        )
+        pages = (
+            {"page": 1},
+            {"page": "last"},
+            {"page": 99},
+            {"page": 1, "withTotal": "false"},
+            {"page": 2, "withTotal": "false"},
+        )
+        cases = [
+            (country, {"artist": str(artist.uuid), "ordering": ordering, "pageSize": 2, **extra, **page})
+            for country in (None, "FR", "DE")
+            for ordering in ("title", "-albumYear")
+            for extra in filters
+            for page in pages
+        ]
+
+        projected = [self._pages(params, country) for country, params in cases]
+        ArtistSongState.objects.update(ready=False, fingerprint=None)
+        for (country, params), expected in zip(cases, projected, strict=True):
+            assert self._pages(params, country) == expected, (country, params)
+
+    def _sql_of_numbered_page(self, artist, extra):
+        params = {"artist": str(artist.uuid), "ordering": "title", "page": 1, "pageSize": 2, **extra}
+        with CaptureQueriesContext(connection) as queries:
+            response = self.api_client.get(path=reverse(self.list_endpoint), data=params)
+        assert response.status_code == status.HTTP_200_OK, response.content
+        return [query["sql"] for query in queries.captured_queries]
+
+    @staticmethod
+    def _reads_projection(sql):
+        return any('FROM "grow_artist_song"' in query for query in sql)
+
+    def test_numbered_artist_page_reads_the_projection_without_sorting_songs(self):
+        artist, songs = self._artist_with_policies()
+        for extra in ({}, {"playable": "true"}, {"playableFirst": "true"}, {"from": str(songs[0].pk)}):
+            for ordering in ("title", "-albumYear"):
+                sql = self._sql_of_numbered_page(artist, {**extra, "ordering": ordering})
+
+                assert self._reads_projection(sql), extra
+                assert not [q for q in sql if 'FROM "grow_song"' in q and ("COUNT(" in q or "LIMIT" in q)], extra
+
+    def test_stale_projection_only_serves_pages_without_playability(self):
+        artist, _ = self._artist_with_policies()
+        ArtistSongState.objects.update(fingerprint="0" * 64)
+
+        assert self._reads_projection(self._sql_of_numbered_page(artist, {}))
+        for extra in ({"playable": "true"}, {"playableFirst": "true"}):
+            assert not self._reads_projection(self._sql_of_numbered_page(artist, extra)), extra
+
+    def test_unbuilt_projection_is_not_read_by_numbered_pages(self):
+        artist, _ = self._artist_with_policies()
+        ArtistSongState.objects.update(ready=False)
+
+        assert not self._reads_projection(self._sql_of_numbered_page(artist, {}))

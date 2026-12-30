@@ -617,6 +617,11 @@ class TestImportRunMerge(AppTestCase):
         assert ArtistSong.objects.count() == 1 and ArtistSong.objects.drift() == no_drift
         assert ArtistSong.objects.get().title == "Comfortably Numb (Live)"
 
+        restriction = {"mode": "blocked", "countries": ["FR"]}
+        live = {**SONG, "title": "Comfortably Numb (Live)", "artist": "Roger Waters"}
+        self._sync([{**live, "youtube_region_restriction": restriction}])
+        assert ArtistSong.objects.get().playback_policy == restriction and ArtistSong.objects.drift() == no_drift
+
     def test_unbuilt_artist_song_projection_is_built_after_the_merge(self):
         self.model_fixture_factory.create_genre("Rock")
 

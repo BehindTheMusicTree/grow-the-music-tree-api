@@ -82,9 +82,12 @@ def current_fingerprint(cursor) -> str:
 
 def is_current() -> bool:
     """Whether the projection is built and its stored fingerprint matches the deployed definition."""
-    state = ArtistSongState.load()
+    # No `load()`: song list requests call this, and a read must not create the row.
+    state = ArtistSongState.objects.filter(pk=1).first()
+    if state is None or not state.ready:
+        return False
     with connection.cursor() as cursor:
-        return state.ready and state.fingerprint == current_fingerprint(cursor)
+        return state.fingerprint == current_fingerprint(cursor)
 
 
 def stamp_current() -> str:

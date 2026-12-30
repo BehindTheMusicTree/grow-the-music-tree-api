@@ -1,18 +1,21 @@
 """
 The SQL deriving `grow_artist_song` rows from the source tables: one row per (artist, song) credit, carrying the two
-sort keys of the artist's song list, so a page is an index range scan whatever the artist's size. The bulk merges, the
+sort keys of the artist's song list, so a page is an index range scan whatever the artist's size, and the playback
+policy, so numbered pages filter and order on playability without joining the songs. The bulk merges, the
 ORM refresh, the rebuild command and the drift check all go through it, so the projection has a single definition.
 """
 
+from grow.artist_selection_counts.sql_v1 import CLASSIFY
 from grow.song_order.keys import ALBUM_YEAR_SQL
 
 TABLE = "grow_artist_song"
 STATE_TABLE = "grow_artist_song_state"
-COLUMNS = "artist_id, song_id, title, album_year"
+COLUMNS = "artist_id, song_id, title, album_year, playback_policy"
 # SQL routines the projection calls: their definitions are part of its fingerprint.
 FUNCTIONS: tuple[str, ...] = ()
 
-PROJECTION = f"""SELECT ta.artist_id, s.track_id AS song_id, t.title, {ALBUM_YEAR_SQL} AS album_year
+PROJECTION = f"""SELECT ta.artist_id, s.track_id AS song_id, t.title, {ALBUM_YEAR_SQL} AS album_year,
+    {CLASSIFY} AS playback_policy
 FROM grow_song s
 JOIN the_music_tree_genre_kit_track t ON t.uuid = s.track_id
 JOIN the_music_tree_genre_kit_track_artists ta ON ta.track_id = s.track_id
@@ -36,8 +39,9 @@ def upsert(song_ids_sql: str) -> str:
 {PROJECTION}
 WHERE s.track_id IN ({song_ids_sql})
 ORDER BY ta.artist_id, s.track_id
-ON CONFLICT (artist_id, song_id) DO UPDATE SET title = EXCLUDED.title, album_year = EXCLUDED.album_year
-WHERE ({TABLE}.title, {TABLE}.album_year) IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.album_year)"""
+ON CONFLICT (artist_id, song_id) DO UPDATE SET title = EXCLUDED.title, album_year = EXCLUDED.album_year, playback_policy = EXCLUDED.playback_policy
+WHERE ({TABLE}.title, {TABLE}.album_year, {TABLE}.playback_policy)
+    IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.album_year, EXCLUDED.playback_policy)"""
 
 
 def delete_removed_links(song_ids_sql: str) -> str:
@@ -64,4 +68,4 @@ SELECT
         SELECT 1 FROM the_music_tree_genre_kit_track_artists ta JOIN grow_song s ON s.track_id = ta.track_id
         WHERE ta.track_id = p.song_id AND ta.artist_id = p.artist_id)),
     (SELECT count(*) FROM expected e JOIN {TABLE} p USING (artist_id, song_id)
-        WHERE (p.title, p.album_year) IS DISTINCT FROM (e.title, e.album_year))"""
+        WHERE (p.title, p.album_year, p.playback_policy) IS DISTINCT FROM (e.title, e.album_year, e.playback_policy))"""
