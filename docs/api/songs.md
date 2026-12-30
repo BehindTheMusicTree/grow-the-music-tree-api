@@ -124,8 +124,9 @@ for the trusted viewer country. With no trusted country, an attempt is allowed u
 
 The selection action only supports forward cursor pagination and accepts `true` or `false` for boolean parameters.
 Follow `next` with the same filters and country;
-restart if the selection or graph revision changes. The ordering, `from`, `playable_first`, and `with_total` rules
-below apply.
+restart if the selection or graph revision changes. Its only `ordering` is `title`, which requires `artist`: any other
+value, `title` without `artist` and a blank `artist=` return 400. Without `ordering`, pages sort by `uuid`, or by
+`title` with `artist`. The `from`, `playable_first`, and `with_total` rules below apply.
 
 #### Operating the shadow selection counts
 

@@ -283,14 +283,13 @@ def test_selection_pages_and_counts_respect_viewer_country(songs, settings):
     headers = {"HTTP_X_VIEWER_CONTEXT_TOKEN": "trusted", "HTTP_X_VIEWER_COUNTRY": "FR"}
     rebuild_genre_selection_counts()
     with CaptureQueriesContext(connection) as queries:
-        result = client.get(
-            reverse("song-selection"), {**params, "playable": "true", "page_size": 1, "ordering": "title"}, **headers
-        )
+        result = client.get(reverse("song-selection"), {**params, "playable": "true", "page_size": 1}, **headers)
         page = result.json()
+        first_title, second_title = sorted(("dub", "french dub"), key=lambda name: songs[name].pk)
         assert page["overallTotal"] is None
-        assert [row["title"] for row in page["results"]] == ["dub"]
+        assert [row["title"] for row in page["results"]] == [first_title]
         second = client.get(page["next"], **headers).json()
-        assert [row["title"] for row in second["results"]] == ["french dub"]
+        assert [row["title"] for row in second["results"]] == [second_title]
         assert second["next"] is None
         counts = client.get(reverse("genre-selection-counts"), params, **headers)
         assert counts.json()["playableCount"] == 2
@@ -899,29 +898,74 @@ def test_genreless_total_is_counted_without_a_usable_projection(songs, settings,
     assert response.json()["overallTotal"] == len(_genreless_titles(None, playable))
 
 
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"ordering": "title"},
+        {"ordering": "title", "artist": ""},
+        {"artist": ""},
+        {"ordering": "-title"},
+        {"ordering": "albumYear"},
+        {"ordering": "-albumYear"},
+        {"ordering": "-title", "artist": str(UUID(int=1))},
+        {"ordering": "albumYear", "artist": str(UUID(int=1))},
+        {"ordering": "-albumYear", "artist": str(UUID(int=1))},
+    ],
+)
+def test_selection_refuses_orderings_without_a_bounded_read(songs, extra):
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", **extra}
+    response = APIClient().get(reverse("song-selection"), params)
+    assert response.status_code == 400, response.content
+    assert "ordering" in response.content.decode().lower()
+
+
+def test_selection_title_ordering_of_an_artist_is_its_default(songs):
+    artist = ModelFixtureFactory(None).create_artist("Title ordering artist")
+    for name in ASSIGNMENTS:
+        songs[name].artists.add(artist)
+    client = APIClient()
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "artist": artist.pk}
+    default = client.get(reverse("song-selection"), params)
+    ordered = client.get(reverse("song-selection"), {**params, "ordering": "title"})
+    assert ordered.status_code == 200, ordered.content
+    assert ordered.json()["results"] == default.json()["results"]
+    assert [row["title"] for row in ordered.json()["results"]] == sorted(ASSIGNMENTS)
+
+
+@pytest.mark.parametrize("extra", [{}, {"playable_first": "true"}], ids=["plain", "playable-first"])
+def test_selection_title_ordering_of_an_artist_follows_next(songs, extra):
+    artist = ModelFixtureFactory(None).create_artist("Paged artist")
+    for name in ASSIGNMENTS:
+        songs[name].artists.add(artist)
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "artist": artist.pk, "ordering": "title"}
+    pages = _walk(APIClient(), {**params, **extra, "page_size": 1}, {})
+    assert [ids for ids, _ in pages] == [[str(songs[name].pk)] for name in sorted(ASSIGNMENTS)]
+
+
 @pytest.mark.parametrize("extra", [{"coverage": "direct"}, {"subgenres": "extended"}])
 def test_genreless_total_refuses_genre_options(songs, extra):
     params = {"genre": "genreless", "with_total": "true", **extra}
     assert APIClient().get(reverse("song-selection"), params).status_code == 400
 
 
-@pytest.mark.parametrize("extra", [{"playable_first": "true"}, {"ordering": "title"}, {"ordering": "-albumYear"}])
-def test_selection_total_is_the_whole_selection_on_every_page(songs, extra):
+def test_selection_total_is_the_whole_selection_on_every_page(songs):
     rebuild_genre_selection_counts()
     client = APIClient()
     params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "with_total": "true", "page_size": 1}
     with CaptureQueriesContext(connection) as queries:
-        first = client.get(reverse("song-selection"), {**params, **extra})
+        first = client.get(reverse("song-selection"), {**params, "playable_first": "true"})
         second = client.get(first.json()["next"])
     assert first.json()["overallTotal"] == second.json()["overallTotal"] == 3
     assert not [sql for sql in _count_statements(queries) if '"grow_song"' in sql]
 
 
-@pytest.mark.parametrize("ordering", ["title", "-albumYear"])
-def test_selection_total_from_an_anchor_in_another_ordering_is_the_remainder(songs, ordering):
+def test_selection_total_from_an_anchor_in_title_ordering_is_the_remainder(songs):
+    artist = ModelFixtureFactory(None).create_artist("Anchor artist")
+    for name in ASSIGNMENTS:
+        songs[name].artists.add(artist)
     rebuild_genre_selection_counts()
     client = APIClient()
-    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "ordering": ordering}
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "artist": artist.pk, "ordering": "title"}
     ids = [row["uuid"] for row in client.get(reverse("song-selection"), params).json()["results"]]
     for index, anchor in enumerate(ids):
         response = client.get(reverse("song-selection"), {**params, "with_total": "true", "from": anchor})
@@ -1075,9 +1119,7 @@ def test_playable_page_keeps_the_current_plan_without_the_projection(songs, sett
     assert _path(page) == "array"
 
 
-@pytest.mark.parametrize(
-    "extra", [{"playable": "false"}, {"playable": "true", "ordering": "title"}, {}], ids=["unplayable", "title", "all"]
-)
+@pytest.mark.parametrize("extra", [{"playable": "false"}, {}], ids=["unplayable", "all"])
 def test_other_pages_do_not_use_the_playable_plan(songs, settings, extra):
     _, params, headers = _sparse_setup(songs, settings, "FR")
     _, page, _ = _selection_read("song-selection", {**params, **extra}, headers)

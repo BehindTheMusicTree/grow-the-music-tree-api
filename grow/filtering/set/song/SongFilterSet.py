@@ -1,7 +1,7 @@
 from django.db.models import BooleanField, Case, ExpressionWrapper, F, IntegerField, QuerySet, When
 from django.db.models.functions import Cast, Coalesce
 from django_filters import BooleanFilter, CharFilter, ChoiceFilter, UUIDFilter
-from rest_framework.exceptions import NotFound, ParseError
+from rest_framework.exceptions import NotFound, ParseError, ValidationError
 from the_music_tree_api_kit.filtering.filter.char.EmptiableCharFilter import EmptiableCharFilter
 from the_music_tree_api_kit.filtering.filter.char.RelatedObjectCharFilter import RelatedObjectCharFilter
 from the_music_tree_api_kit.filtering.set.private_unique_resource.PrivateUniqueResourceFilterSet import (
@@ -161,8 +161,6 @@ class SongFilterSet(PrivateUniqueResourceFilterSet):
     def filter_queryset(self, queryset: QuerySet[Song]) -> QuerySet[Song]:
         parse_coverage(self.data.get("coverage"), criteria_selected=bool(self.data.get("genre")))
         if self.data.get("subgenres") is not None and not self.data.get("genre"):
-            from rest_framework.exceptions import ValidationError
-
             raise ValidationError({"subgenres": "Subgenre scope requires a genre selection."})
         queryset = super().filter_queryset(queryset)
         ordering = self.form.cleaned_data.get("ordering")
@@ -203,12 +201,20 @@ SongFilterSet.base_filters[Fields.FROM] = UUIDFilter(method="filter_from")
 
 class SelectionSongFilterSet(SongFilterSet):
     genre = CharFilter(method="filter_genre", required=True)
+    # Ordering a whole genre exceeds the statement timeout on large ones; an artist bounds the rows to sort.
+    ordering = ChoiceFilter(choices=[("title", "title")], method="filter_ordering")
 
     def __init__(self, *args, counting: bool = False, playable_part: bool = False, **kwargs):
         """``playable_part``: the queryset serves the playable part of a `playable_first` page."""
         super().__init__(*args, **kwargs)
         self._counting = counting
         self._playable_part = playable_part
+
+    def filter_queryset(self, queryset: QuerySet[Song]) -> QuerySet[Song]:
+        # A blank `artist` filters nothing but still implies the artist list's title ordering.
+        if cursor_ordering(self.data) and self.form.cleaned_data.get("artist") is None:
+            raise ValidationError({"ordering": "Ordering requires an artist."})
+        return super().filter_queryset(queryset)
 
     def filter_genre(self, queryset: QuerySet[Song], name: str, value: str) -> QuerySet[Song]:
         genre = parse_genre(value)
