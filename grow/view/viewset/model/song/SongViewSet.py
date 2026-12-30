@@ -201,7 +201,9 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         params = request.query_params
         # The filterset cleans the parameters exactly as the listing does (blank `from` is no anchor).
         cleaned = filters.form.cleaned_data
-        if self._selection_total_applies(params, cleaned):
+        # The genre projection has no artist. Without one the page is in pk order (`ordering` requires an artist),
+        # the only order the songs before an anchor are indexed in.
+        if "artist" not in params:
             return selection_total(
                 self.get_queryset(),
                 genre=parse_genre(cleaned["genre"]),
@@ -214,12 +216,6 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
         return SelectionSongFilterSet(
             data=params, queryset=self.get_queryset(), request=request, counting=True
         ).qs.count()
-
-    @staticmethod
-    def _selection_total_applies(params, cleaned) -> bool:
-        # The genre projection has no artist. Without one the page is in pk order (`ordering` requires an artist),
-        # the only order the songs before an anchor are indexed in.
-        return "artist" not in params
 
     def _list_graph_songs(self):
         # Songs without semantic attributions remain available for later curation.

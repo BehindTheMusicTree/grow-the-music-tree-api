@@ -932,6 +932,16 @@ def test_selection_title_ordering_of_an_artist_is_its_default(songs):
     assert [row["title"] for row in ordered.json()["results"]] == sorted(ASSIGNMENTS)
 
 
+@pytest.mark.parametrize("extra", [{}, {"playable_first": "true"}], ids=["plain", "playable-first"])
+def test_selection_title_ordering_of_an_artist_follows_next(songs, extra):
+    artist = ModelFixtureFactory(None).create_artist("Paged artist")
+    for name in ASSIGNMENTS:
+        songs[name].artists.add(artist)
+    params = {"genre": _genre("LOCAL:reggae").pk, "subgenres": "extended", "artist": artist.pk, "ordering": "title"}
+    pages = _walk(APIClient(), {**params, **extra, "page_size": 1}, {})
+    assert [ids for ids, _ in pages] == [[str(songs[name].pk)] for name in sorted(ASSIGNMENTS)]
+
+
 @pytest.mark.parametrize("extra", [{"coverage": "direct"}, {"subgenres": "extended"}])
 def test_genreless_total_refuses_genre_options(songs, extra):
     params = {"genre": "genreless", "with_total": "true", **extra}
