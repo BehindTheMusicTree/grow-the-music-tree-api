@@ -165,7 +165,7 @@ def test_a_seed_waits_for_the_state_lock_before_reading_the_current_places(refer
 
 def test_unchanged_redirects_do_not_wait_for_the_curation_lock(importer):
     value = document()
-    decisions = {"Q1": {"replacedBy": "Q142", "reason": "merged"}}
+    decisions = {"Q1": {"replacedBy": "Q142", "reason": "merged", "operation": "merge"}}
     seed.seed_places(value, dry_run=False, decisions=decisions)
     value["places"]["Q142"]["label"] = "France (renamed)"
 
