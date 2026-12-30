@@ -29,6 +29,20 @@ def assign(current: Mapping[str, Mapping], changes: dict[str, dict], renames: Ma
             value["tmtId"] = fresh(TMT_ID_PREFIX, _NAMESPACE, place_id, taken)
 
 
+def moved(revisions: Mapping[str, tuple[Mapping | None, Mapping]]) -> dict[str, str]:
+    """The places that took over an ID in these `(before, after)` revisions, each with the place that had it."""
+    given = {
+        before["tmtId"]: place_id
+        for place_id, (before, after) in revisions.items()
+        if before and "tmtId" in before and "tmtId" not in after
+    }
+    return {
+        place_id: given[after["tmtId"]]
+        for place_id, (before, after) in revisions.items()
+        if after.get("tmtId") in given and "tmtId" not in (before or {})
+    }
+
+
 def problems(values: Mapping[str, Mapping]) -> list[PlaceProblem]:
     """An active place needs a well-formed ID, and no two places share one. A retired place may have none."""
     found = []

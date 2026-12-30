@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from django.db import connection, transaction
 
 from grow.genre_music.source_gate import lock_catalogue_sources
-from grow.reference import content, domains, places
+from grow.reference import content, domains, place_tmt_ids, places
 from grow.reference.content import load_content, load_selected
 from grow.reference.domains import Domain, EditionKind, Problem, Reference, Touched
 from grow.reference.errors import (
@@ -419,8 +419,12 @@ def revert(changeset: Changeset, *, actor) -> Changeset:
             raise ReferenceRefused(ReferenceCode.CHANGESET_NOT_PUBLISHED)
         if changeset.origin == Changeset.Origin.IMPORT:
             raise ReferenceRefused(ReferenceCode.IMPORT_NOT_REVERTIBLE)
+        published = list(changeset.revisions.order_by("object_type", "object_id"))
+        renamed = place_tmt_ids.moved(
+            {r.object_id: (r.before, r.after) for r in published if r.object_type == domains.PLACE}
+        )
         revisions = []
-        for revision in changeset.revisions.order_by("object_type", "object_id"):
+        for revision in published:
             after = revision.before
             if after is None:
                 after = {
@@ -436,6 +440,11 @@ def revert(changeset: Changeset, *, actor) -> Changeset:
             ):
                 # Restoring the redirect must not discard facts published since the stub was created.
                 after = {**revision.after, **after}
+            if revision.object_type == domains.PLACE and (source := renamed.get(revision.object_id)):
+                # The ID goes back to the place it came from, which this one now redirects to.
+                after = {key: value for key, value in after.items() if key != "tmtId"}
+                if after.get("replacedBy") != source:
+                    after |= places.retirement(source, f"Revert of changeset {changeset.uuid}")
             if _same(revision.after, after):
                 continue
             revisions.append(

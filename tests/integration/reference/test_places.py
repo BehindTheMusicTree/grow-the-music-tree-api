@@ -254,3 +254,30 @@ def test_a_change_without_the_tmt_id_is_refused(importer):
     del value["tmtId"]
 
     assert ("tmt_id_changed", PLACE, "Q142") in refuse(batch({"Q142": value}))
+
+
+def test_reverting_a_rename_gives_the_id_back(importer, actor):
+    publish_import(batch(fixture_batch()))
+    ReferenceOwnership.objects.filter(domain="places").update(owner=ReferenceOwnership.Owner.GROW)
+    original = stored(UNCITED)
+    source = {**original, **place_rules.retirement("Q999999", "renamed")}
+    del source["tmtId"]
+    rename = service.create_changeset(
+        author=actor, reason="rename", changes=batch({UNCITED: source, "Q999999": original})
+    )
+    service.publish(rename, actor=actor)
+
+    inverse = service.revert(rename, actor=actor)
+    reverted = service.publish(inverse, actor=actor)
+
+    values = service.load_content(RegionEdition.objects.get(pk=reverted.region))[PLACE]
+    assert values[UNCITED] == original
+    assert "tmtId" not in values["Q999999"]
+    assert (values["Q999999"]["status"], values["Q999999"]["replacedBy"]) == ("retired", UNCITED)
+    assert PlaceRedirect.objects.get(old_id="Q999999").place_id == UNCITED
+
+    redone = service.publish(service.revert(inverse, actor=actor), actor=actor)
+
+    values = service.load_content(RegionEdition.objects.get(pk=redone.region))[PLACE]
+    assert (values["Q999999"]["status"], values["Q999999"]["tmtId"]) == ("active", original["tmtId"])
+    assert (values[UNCITED]["replacedBy"], values[UNCITED].get("tmtId")) == ("Q999999", None)

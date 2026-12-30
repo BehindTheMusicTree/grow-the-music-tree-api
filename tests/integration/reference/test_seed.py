@@ -8,11 +8,11 @@ from the_music_tree_grow_contracts.vectors import load_place_reference_fixture
 
 from grow.genre_graph.models import GenreLocation
 from grow.model.region_map.RegionMapPlace import RegionMapPlace
-from grow.reference import domains, place_tmt_ids, service
+from grow.reference import domains, place_tmt_ids, places, seed, service
 from grow.reference.errors import ReferenceInvalid, ReferenceRefused
 from grow.reference.models import Changeset, PlaceRedirect, ReferenceOwnership, ReferenceState, RegionEdition, Revision
 from grow.reference.seed import SeedRefused, SeedReport, seed_places
-from tests.integration.reference.test_places import UNCITED
+from tests.integration.reference.test_places import UNCITED, batch, publish_import
 from tests.utils.ModelFixtureFactory import ModelFixtureFactory
 
 pytestmark = pytest.mark.django_db
@@ -425,3 +425,46 @@ def test_places_published_without_an_id_get_one(importer, monkeypatch):
     assert seed_places(document(), dry_run=False).updated == len(document()["places"])
     assert tmt_ids()["Q142"] == "tmtp_yscftt799m"
     assert seed_places(document(), dry_run=False).edition is None
+
+
+def publish_before_wikidata(monkeypatch, *, retired: tuple[str, ...] = ()) -> None:
+    """Publish the fixture as stored before `identifiers.wikidata` and `tmtId`."""
+    values = {}
+    for place_id, facts in document()["places"].items():
+        del facts["identifiers"]["wikidata"]
+        state = places.retirement(None, "Withdrawn") if place_id in retired else {"status": "active"}
+        values[place_id] = {**facts, **state}
+    with monkeypatch.context() as earlier:
+        earlier.setattr(places, "place_problems", lambda *args, **kwargs: [])
+        earlier.setattr(place_tmt_ids, "problems", lambda values: [])
+        earlier.setitem(domains.RULES_VERSIONS, domains.EditionKind.REGION, "places-3")
+        publish_import(batch(values))
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_place_retired_before_wikidata_does_not_block_the_seed(importer, monkeypatch, dry_run):
+    publish_before_wikidata(monkeypatch, retired=(UNCITED,))
+    total = len(document()["places"])
+
+    result = seed_places(document(rename_and_drop), dry_run=dry_run)
+
+    assert result == SeedReport(0, total, 0, 0, None if dry_run else 2)
+    if not dry_run:
+        assert current_places()[UNCITED]["identifiers"]["wikidata"] == [UNCITED]
+        assert seed_places(document(rename_and_drop), dry_run=False).edition is None
+
+
+def test_a_place_published_before_wikidata_can_be_retired(importer, monkeypatch):
+    publish_before_wikidata(monkeypatch)
+    total = len(document()["places"])
+
+    result = seed_places(document(rename_and_drop), dry_run=False, retire_missing="Withdrawn from the source")
+
+    assert result == SeedReport(0, total - 1, 1, 0, 2)
+    assert current_places()[UNCITED]["status"] == "retired"
+    assert current_places()[UNCITED]["identifiers"]["wikidata"] == [UNCITED]
+
+
+@pytest.mark.parametrize("place_id,wikidata", [("Q1", ["Q1"]), ("Q1@1900", []), ("ne:old-id", [])])
+def test_wikidata_of_an_old_place_comes_from_a_bare_item_key(place_id, wikidata):
+    assert seed._with_wikidata(place_id, {"identifiers": {}}) == {"identifiers": {"wikidata": wikidata}}

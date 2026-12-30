@@ -6,6 +6,7 @@ stale, which the conflict check does not see. It cannot deadlock, since the chan
 and the `places` domain does not take the catalogue gate.
 """
 
+import re
 from collections import Counter, defaultdict
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
@@ -63,14 +64,21 @@ def seed_places(
         state = ReferenceState.objects.select_for_update().get(pk=1)
         current = service.load_content(state.current_region).get(PLACE, {}) if state.current_region else {}
         aliases = dict(RegionMapPlace.objects.exclude(identifier=F("place_id")).values_list("identifier", "place_id"))
+        upgraded = {place_id: _with_wikidata(place_id, value) for place_id, value in current.items()}
         changes, counts, notices = _differences(
-            current,
+            upgraded,
             document["places"],
             aliases=aliases,
             explicit=explicit,
             restore=restore,
             retire_missing=retire_missing,
         )
+        # The places the document no longer holds, retired ones included, must still follow the current shape.
+        for place_id, value in upgraded.items():
+            if value is not current[place_id] and (PLACE, place_id) not in changes:
+                changes[PLACE, place_id] = value
+                counts["updated"] += 1
+                counts["unchanged"] -= 1
         edition = None
         if changes:
             changeset = service.create_changeset(
@@ -90,6 +98,15 @@ def seed_places(
             # The projection can lag the current edition: just migrated, or after a rollback and roll-forward.
             places.project_redirects(current)
     return SeedReport(**counts, edition=edition, notices=tuple(sorted(notices)))
+
+
+def _with_wikidata(place_id: str, value: dict) -> dict:
+    """`value`, itself unless its facts predate `identifiers.wikidata`: a bare QID key then names the item."""
+    identifiers = value.get("identifiers")
+    if identifiers is None or "wikidata" in identifiers:
+        return value
+    wikidata = [place_id] if re.fullmatch(r"Q[1-9][0-9]*", place_id) else []
+    return {**value, "identifiers": {**identifiers, "wikidata": wikidata}}
 
 
 OPERATIONS = ("rename", "merge")
