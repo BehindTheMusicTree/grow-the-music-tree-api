@@ -39,7 +39,7 @@ def _anchoring(place_id: str, item_id: str = GENRE) -> dict:
     return {
         "item_id": item_id,
         "place_id": place_id,
-        "decision_id": f"d-{place_id}",
+        "decision_id": f"d-{item_id}-{place_id}",
         "decision_source": "gold",
         "reason": "testing",
     }
@@ -141,7 +141,8 @@ class TestCuratedPlaces(PlaceIdTestCase):
     def test_old_ids_are_accepted_exported_current_and_raise_no_alert(self):
         for old_id, place_id in REDIRECTS:
             with self.subTest(old_id=old_id):
-                CurationEntry.objects.filter().delete()
+                # Only the lists written here: the rest of the seeded rule set must stay, or the export is refused.
+                CurationEntry.objects.filter(list_name__in=("place_anchorings", "genre_origins")).delete()
                 PlaceRedirect.objects.all().delete()
                 self._sync(COUNTRY, SPLIT, table={COUNTRY: COUNTRY, SPLIT: SPLIT})
                 _redirect(old_id, place_id)
