@@ -2653,16 +2653,12 @@ paths:
         schema:
           enum:
           - title
-          - -title
-          - albumYear
-          - -albumYear
           type: string
           minLength: 1
         description: |-
+          Requires `artist`.
+
           * `title` - title
-          * `-title` - -title
-          * `albumYear` - albumYear
-          * `-albumYear` - -albumYear
       - in: query
         name: page_size
         schema:

@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- `GET /v1/library/songs/selection/` accepts only `ordering=title`, and only with `artist`: `-title`, `albumYear`, `-albumYear`, `title` without an artist and a blank `artist=` answer 400, because ordering a whole large genre exceeds the statement timeout (#1095, #996). The endpoint is not in a stable release yet; users of the `next` client see the narrower `ordering` type. `GET /v1/library/songs/` keeps its four orderings.
 - Region reference publications track place redirects and retirements with a reason. `seed_region_reference` no longer silently retires places missing from a document: it requires an unambiguous region-map alias or an explicit decision, and never chooses a period for a split QID. A retired value sent to `/v1/reference/changesets/` now requires `retirementReason` (#970).
 - A global genre's song list, grouped selection counts, `tracksCount`, link suggestions and artist `songsCount` default to `subgenres=all` (the extended selection) instead of `global`, so they include the songs of its expressions. Explicit `subgenres` values keep their meaning (#1082).
 - The request body limit rises from 20 MB to 64 MB, for the reference graph import carrying the combined genres (#1082).

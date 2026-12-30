@@ -217,8 +217,9 @@ class SongViewSet(HistoryActionMixin, GrowModelViewSet[Song]):
 
     @staticmethod
     def _selection_total_applies(params, cleaned) -> bool:
-        # The genre projection has no artist, and the songs before an anchor are only indexed in pk order.
-        return "artist" not in params and not (cleaned[Fields.FROM] is not None and cleaned["ordering"])
+        # The genre projection has no artist. Without one the page is in pk order (`ordering` requires an artist),
+        # the only order the songs before an anchor are indexed in.
+        return "artist" not in params
 
     def _list_graph_songs(self):
         # Songs without semantic attributions remain available for later curation.
