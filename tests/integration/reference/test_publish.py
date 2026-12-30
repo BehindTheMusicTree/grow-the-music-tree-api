@@ -295,5 +295,5 @@ def test_production_registry_holds_the_places(db, actor):
         draft(actor, {("fake_place", "Q1"): Q1})
     assert error.value.code == "unknown_object_type"
     assert domains.DOMAINS == (domains.PLACES,)
-    assert domains.RULES_VERSIONS == {domains.EditionKind.REGION: "places-3"}
+    assert domains.RULES_VERSIONS == {domains.EditionKind.REGION: "places-4"}
     assert set(domains.LICENSES) == {domains.EditionKind.REGION}

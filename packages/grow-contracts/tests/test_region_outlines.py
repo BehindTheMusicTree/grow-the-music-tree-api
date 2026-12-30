@@ -31,9 +31,13 @@ def test_a_change_that_draws_nothing_keeps_the_fingerprints():
     assert changed("Q46", label="Renamed", startYear=1, definition="Reworded.", complete=False) == set()
 
 
+def test_the_wikidata_references_keep_the_fingerprints():
+    assert changed("Q46", identifiers={**PLACES["Q46"]["identifiers"], "wikidata": ["Q1"]}) == set()
+
+
 def test_a_recipe_change_reaches_the_places_built_from_it():
     member = PLACES["Q46"]["recipe"]["members"][0]
-    outline = changed(member, identifiers={"naturalEarth": ["1159320000"], "iso": []})
+    outline = changed(member, identifiers={"naturalEarth": ["1159320000"], "iso": [], "wikidata": []})
 
     assert {member, "Q46"} <= outline
 
