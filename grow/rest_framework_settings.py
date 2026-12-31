@@ -51,6 +51,8 @@ SPECTACULAR_SETTINGS = {
         "CriteriaSide": "the_music_tree_genre_kit.criteria.CriteriaSide.CriteriaSide",
         "CriteriaScene": "the_music_tree_genre_kit.criteria.children.genre.CriteriaScene.CriteriaScene",
         "ArtistOriginSourceEnum": "grow.model.artist.Artist.Artist.OriginSource",
+        "ArtistPlaceSourceEnum": "grow.model.artist_place.Source.Source",
+        "ArtistPlaceRelationshipEnum": "grow.model.artist_place.Relationship.Relationship",
         "YoutubeUnplayableReason": "the_music_tree_genre_kit.track.YoutubeUnplayableReason.YoutubeUnplayableReason",
         "PipelineRunStageEnum": "grow.model.pipeline_run.PipelineRunRequest.PipelineRunRequest.Stage",
     },

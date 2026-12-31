@@ -14,6 +14,7 @@ from grow.model.artist.Artist import Artist
 from grow.model.artist_alias.ArtistAlias import ArtistAlias
 from grow.model.artist_link.ArtistLink import ArtistLink
 from grow.model.artist_membership.ArtistMembership import ArtistMembership
+from grow.model.artist_place.ArtistPlace import ArtistPlace
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.artist_song.ArtistSongState import ArtistSongState
 from grow.model.criteria.children.genre.Genre import Genre
@@ -67,6 +68,7 @@ __all__ = [
     "ArtistImportStaging",
     "ArtistLink",
     "ArtistMembership",
+    "ArtistPlace",
     "ArtistSelectionCount",
     "ArtistSelectionPolicy",
     "ArtistSelectionState",

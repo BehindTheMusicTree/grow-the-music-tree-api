@@ -54,8 +54,8 @@ def insert(table, **values):
 
 class CataloguePolicyTest(unittest.TestCase):
     def test_inventory_and_dispositions_are_exhaustive(self):
-        self.assertEqual(len(TABLES), 90)
-        self.assertEqual(sum(map(len, TABLES.values())), 540)
+        self.assertEqual(len(TABLES), 91)
+        self.assertEqual(sum(map(len, TABLES.values())), 551)
         self.assertEqual(TABLES.keys(), catalogue.RETAIN | catalogue.DERIVED | catalogue.EMPTY | catalogue.REBUILD)
 
     def test_verifications_aggregate_instead_of_probing_for_a_first_row(self):
@@ -234,7 +234,7 @@ class CataloguePostgresFixture(unittest.TestCase):
                 statements.append(insert(table, id=number, **{left: uid(1), right: uid(number)}))
         for number in (1, 99):
             statements.append(insert("grow_genre_view_weight", genre_id=uid(number)))
-        for table in ("grow_artist_alias", "grow_artist_link"):
+        for table in ("grow_artist_alias", "grow_artist_link", "grow_artist_place"):
             for number in (1, 3):
                 statements.append(insert(table, id=number, artist_id=uid(number)))
         self.sql("\n".join(statements))
@@ -253,6 +253,7 @@ class CataloguePostgresTest(CataloguePostgresFixture):
             "grow_genre": 4,
             "grow_artist_alias": 2,
             "grow_artist_link": 2,
+            "grow_artist_place": 2,
             "grow_album_album_artists": 2,
             f"{TRACK}_artists": 2,
             "grow_artist_membership": 2,

@@ -17,6 +17,8 @@ from the_music_tree_grow_contracts import load_schema
 from grow.artist.bulk_import.part_loader import _row
 from grow.model.artist.Artist import Artist
 from grow.model.artist_link.ArtistLink import ArtistLink
+from grow.model.artist_place.Relationship import RELATIONSHIPS_BY_SOURCE, Relationship
+from grow.model.artist_place.Source import Source
 from tests.utils.json_schema import keys_used, property_names
 from tests.utils.openapi import committed_schema, wire_validator
 
@@ -214,6 +216,21 @@ def test_enums_match_the_models():
     assert set(properties["type"]["enum"]) - {None} == set(Artist.Type.values)
     assert link_kinds == set(ArtistLink.Kind.values)
     assert origin_sources == set(Artist.OriginSource.values)
+    place_variants = {
+        variant["properties"]["source"]["const"]: set(variant["properties"]["relationship"]["enum"])
+        for variant in properties["places"]["items"]["oneOf"]
+    }
+    assert place_variants == {source: set(values) for source, values in RELATIONSHIPS_BY_SOURCE.items()}
+    assert set(place_variants) == set(Source.values)
+    assert set().union(*place_variants.values()) == set(Relationship.values)
+
+
+def test_a_repeated_place_is_refused_by_the_import_only():
+    # JSON Schema cannot express identity by source, relationship and place id.
+    artist = {**SAMPLE, "places": [SAMPLE["places"][0], {**SAMPLE["places"][0], "name": "Other"}]}
+
+    assert _valid_for_schema(artist)
+    assert not _accepted_by_row(artist)
 
 
 def test_length_limits_match_settings():

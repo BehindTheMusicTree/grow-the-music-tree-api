@@ -17,6 +17,7 @@ from grow.model.artist.Artist import Artist
 from grow.model.artist_alias.ArtistAlias import ArtistAlias
 from grow.model.artist_link.ArtistLink import ArtistLink
 from grow.model.artist_membership.ArtistMembership import ArtistMembership
+from grow.model.artist_place.ArtistPlace import ArtistPlace
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.song_search.SongSearch import SongSearch
@@ -25,9 +26,9 @@ from grow.song_search import projection
 from grow.song_search.rebuild import queue_song_search_build
 
 TEMP_TABLES = (
-    "artist_import, run_artist, membership_import, link_import, alias_import, release_group_row, "
+    "artist_import, run_artist, membership_import, link_import, alias_import, place_import, release_group_row, "
     "release_group_import, credit_import, run_album, desired_membership, desired_link, desired_alias, "
-    "desired_album_artist, stale_artist, renamed_artist, changed_album"
+    "desired_place, desired_album_artist, stale_artist, renamed_artist, changed_album"
 )
 
 YEAR = "(({0})::int)"
@@ -81,6 +82,18 @@ EXPANDED_STEPS = [
     CROSS JOIN jsonb_array_elements_text(COALESCE(s.data->'aliases', '[]'::jsonb)) e""",
     ),
     ("analyze_alias_import", "ANALYZE alias_import"),
+    # Parts exported before places existed have no `places` key.
+    (
+        "place_import",
+        """CREATE TEMP TABLE place_import AS
+    SELECT i.mbid AS artist_mbid, e->>'source' AS source, e->>'relationship' AS relationship, e->>'name' AS name,
+        e->>'kind' AS kind, (e->>'musicbrainz_area_id')::uuid AS musicbrainz_area_id,
+        e->>'wikidata_id' AS wikidata_id, (e->>'longitude')::double precision AS longitude,
+        (e->>'latitude')::double precision AS latitude, e->>'region_id' AS region_id
+    FROM artist_import i JOIN grow_artist_import_staging s ON s.run_id = %(run)s AND s.id = i.staging_id
+    CROSS JOIN jsonb_array_elements(COALESCE(s.data->'places', '[]'::jsonb)) e""",
+    ),
+    ("analyze_place_import", "ANALYZE place_import"),
     (
         "release_group_row",
         """CREATE TEMP TABLE release_group_row AS
@@ -197,6 +210,20 @@ RESOLVE_STEPS = [
     ("analyze_run_album", "ANALYZE run_album"),
 ]
 
+_PLACE_COLUMNS = (
+    "source",
+    "relationship",
+    "name",
+    "kind",
+    "musicbrainz_area_id",
+    "wikidata_id",
+    "longitude",
+    "latitude",
+    "region_id",
+)
+# `p` is a stored place, `d` a desired one.
+_SAME_PLACE = " AND ".join(f"p.{column} IS NOT DISTINCT FROM d.{column}" for column in _PLACE_COLUMNS)
+
 # Child rows are diffed against the desired set, not rewritten: an unchanged re-run deletes and inserts nothing.
 DIFF_STEPS = [
     (
@@ -273,6 +300,32 @@ DIFF_STEPS = [
     ORDER BY d.artist_id, d.name""",
     ),
     (
+        "desired_place",
+        """CREATE TEMP TABLE desired_place AS
+    SELECT r.uuid AS artist_id, p.source, p.relationship, p.name, p.kind, p.musicbrainz_area_id, p.wikidata_id,
+        p.longitude, p.latitude, p.region_id
+    FROM place_import p JOIN run_artist r ON r.mbid = p.artist_mbid""",
+    ),
+    ("analyze_desired_place", "ANALYZE desired_place"),
+    # Deleted before inserted: a changed place keeps its identity, which the unique constraints hold.
+    (
+        "delete_places",
+        f"""DELETE FROM grow_artist_place p USING run_artist r
+    WHERE p.artist_id = r.uuid AND NOT EXISTS (
+        SELECT 1 FROM desired_place d WHERE d.artist_id = p.artist_id AND {_SAME_PLACE}
+    )""",
+    ),
+    (
+        "insert_places",
+        f"""INSERT INTO grow_artist_place
+        (artist_id, source, relationship, name, kind, musicbrainz_area_id, wikidata_id, longitude, latitude, region_id)
+    SELECT d.artist_id, d.source, d.relationship, d.name, d.kind, d.musicbrainz_area_id, d.wikidata_id,
+        d.longitude, d.latitude, d.region_id
+    FROM desired_place d
+    WHERE NOT EXISTS (SELECT 1 FROM grow_artist_place p WHERE p.artist_id = d.artist_id AND {_SAME_PLACE})
+    ORDER BY d.artist_id, d.source, d.relationship""",
+    ),
+    (
         "desired_album_artist",
         """CREATE TEMP TABLE desired_album_artist AS
     SELECT al.uuid AS album_id, r.uuid AS artist_id FROM credit_import c
@@ -330,6 +383,7 @@ def _stale_steps(delta: bool) -> list[tuple[str, str]]:
         ),
         ("delete_stale_links", "DELETE FROM grow_artist_link l USING stale_artist s WHERE l.artist_id = s.uuid"),
         ("delete_stale_aliases", "DELETE FROM grow_artist_alias l USING stale_artist s WHERE l.artist_id = s.uuid"),
+        ("delete_stale_places", "DELETE FROM grow_artist_place p USING stale_artist s WHERE p.artist_id = s.uuid"),
         (
             "delete_stale_album_artists",
             "DELETE FROM grow_album_album_artists aa USING stale_artist s WHERE aa.artist_id = s.uuid",
@@ -350,6 +404,7 @@ WRITTEN_MODELS = (
     ArtistAlias,
     ArtistLink,
     ArtistMembership,
+    ArtistPlace,
     Album,
     Album.album_artists.through,
     SongSearch,

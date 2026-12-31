@@ -118,6 +118,17 @@ grow_artist_membership|ended|boolean|NO
 grow_artist_membership|roles|jsonb|NO
 grow_artist_membership|group_id|uuid|NO
 grow_artist_membership|member_id|uuid|NO
+grow_artist_place|id|bigint|NO
+grow_artist_place|source|text|NO
+grow_artist_place|relationship|text|NO
+grow_artist_place|name|text|YES
+grow_artist_place|kind|text|YES
+grow_artist_place|musicbrainz_area_id|uuid|YES
+grow_artist_place|wikidata_id|text|YES
+grow_artist_place|longitude|double precision|YES
+grow_artist_place|latitude|double precision|YES
+grow_artist_place|region_id|character varying|YES
+grow_artist_place|artist_id|uuid|NO
 grow_artist_selection_count|id|bigint|NO
 grow_artist_selection_count|artist_id|uuid|NO
 grow_artist_selection_count|node_id|bigint|YES

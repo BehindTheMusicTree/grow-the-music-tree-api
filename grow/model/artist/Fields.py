@@ -16,6 +16,7 @@ class Fields(TrackMixinFields):
     MEMBER_OF = "member_of"
     LINKS = "links"
     ALIASES = "aliases"
+    PLACES = "places"
     IS_SPECIAL_PURPOSE = "is_special_purpose"
     ORIGIN_NAME = "origin_name"
     ORIGIN_KIND = "origin_kind"

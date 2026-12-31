@@ -138,6 +138,7 @@ DEPENDENTS = {
     ),
     "grow_artist_alias": (missing_reference("artist_id", "grow_artist"),),
     "grow_artist_link": (missing_reference("artist_id", "grow_artist"),),
+    "grow_artist_place": (missing_reference("artist_id", "grow_artist"),),
     "grow_artist_membership": (
         missing_reference("group_id", "grow_artist"),
         missing_reference("member_id", "grow_artist"),

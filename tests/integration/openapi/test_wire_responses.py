@@ -29,6 +29,14 @@ class TestStrictWireResponses(AppTestCase):
         self.member = factory.create_artist("Member")
         factory.create_artist_membership(self.artist, self.member)
         factory.create_artist_link(self.artist, "official", "https://example.com")
+        factory.create_artist_place(
+            self.artist,
+            "musicbrainz",
+            "birth",
+            name="Paris",
+            musicbrainz_area_id="7a1b1b43-2d8e-4e0a-8b8a-5b3a3e0f6c11",
+        )
+        factory.create_artist_place(self.artist, "wikidata", "work", wikidata_id="Q84")
 
     def get(self, url, **params):
         response = self.api_client.get(url, params or None)

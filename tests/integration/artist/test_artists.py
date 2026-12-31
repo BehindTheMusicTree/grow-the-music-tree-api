@@ -131,6 +131,78 @@ class TestCase(AppTestCase):
 
         assert self.api_client.get(path=url).data["origin"]["region_id"] == "Q23"
 
+    def _set_places(self) -> str:
+        factory = self.model_fixture_factory
+        liverpool = {"name": "Liverpool", "kind": "city", "wikidata_id": "Q24826", "region_id": "Q23"}
+        point = {"longitude": -2.99, "latitude": 53.41}
+        factory.create_artist_place(
+            self.band,
+            "musicbrainz",
+            "birth",
+            musicbrainz_area_id="7a1b1b43-2d8e-4e0a-8b8a-5b3a3e0f6c11",
+            **liverpool,
+            **point,
+        )
+        factory.create_artist_place(self.band, "wikidata", "work", wikidata_id="Q84")
+        factory.create_artist_place(self.band, "wikidata", "birth", **liverpool, **point)
+        factory.create_artist_place(
+            self.band,
+            "musicbrainz",
+            "base",
+            musicbrainz_area_id="9d5dd675-3cf4-4296-9e39-67865ebee758",
+            name="England",
+            kind="country",
+            wikidata_id="Q21",
+            region_id="Q21",
+        )
+        return reverse("artist-detail", kwargs={"pk": self.band.uuid})
+
+    def test_detail_then_places_of_both_sources_in_order_with_drawn_regions(self):
+        _snapshot("Q23")
+        url = self._set_places()
+        liverpool = {
+            "name": "Liverpool",
+            "kind": "city",
+            "wikidata_id": "Q24826",
+            "longitude": -2.99,
+            "latitude": 53.41,
+            "region_id": "Q23",
+        }
+        unplaced = {"longitude": None, "latitude": None, "region_id": None}
+
+        assert self.api_client.get(path=url).data["places"] == [
+            {
+                "relationship": "base",
+                "source": "musicbrainz",
+                "name": "England",
+                "kind": "country",
+                "wikidata_id": "Q21",
+                **unplaced,
+            },
+            {"relationship": "birth", "source": "musicbrainz", **liverpool},
+            {"relationship": "birth", "source": "wikidata", **liverpool},
+            {
+                "relationship": "work",
+                "source": "wikidata",
+                "name": None,
+                "kind": None,
+                "wikidata_id": "Q84",
+                **unplaced,
+            },
+        ]
+
+    def test_detail_then_no_places_is_an_empty_list(self):
+        url = reverse("artist-detail", kwargs={"pk": self.band.uuid})
+
+        assert self.api_client.get(path=url).data["places"] == []
+
+    def test_detail_then_place_regions_null_without_snapshot(self):
+        url = self._set_places()
+
+        places = self.api_client.get(path=url).data["places"]
+
+        assert [place["region_id"] for place in places] == [None] * 4
+
     def test_detail_then_playable_tracks_count_excludes_unplayable_songs(self):
         factory = self.model_fixture_factory
         prog = factory.create_genre("Prog")

@@ -11,14 +11,10 @@ from grow.artist.bulk_import.ArtistImportStaging import ArtistImportStaging
 from grow.bulk_import.copy_part import copy_part
 from grow.model.artist.Artist import Artist
 from grow.model.artist_link.ArtistLink import ArtistLink
+from grow.model.artist_place.Relationship import RELATIONSHIPS_BY_SOURCE
 
 TYPES = set(Artist.Type.values)
 ORIGIN_SOURCES = set(Artist.OriginSource.values)
-# Places are not stored yet (only validated), so their values have no model enum to mirror.
-PLACE_RELATIONSHIPS = {
-    "musicbrainz": {"birth", "formation", "begin", "base"},
-    "wikidata": {"birth", "formation", "work"},
-}
 WIKIDATA_ID = re.compile(r"Q[1-9][0-9]*")
 COUNTRY = re.compile(r"[A-Z]{2}")
 LINK_KINDS = set(ArtistLink.Kind.values)
@@ -90,10 +86,10 @@ def _validate_origin(line_number: int, origin: Any) -> None:
 def _validate_place(line_number: int, place: Any) -> None:
     _require(isinstance(place, dict), line_number, "place must be an object")
     source = place.get("source")
-    _require(isinstance(source, str) and source in PLACE_RELATIONSHIPS, line_number, "unknown place source")
+    _require(isinstance(source, str) and source in RELATIONSHIPS_BY_SOURCE, line_number, "unknown place source")
     relationship = place.get("relationship")
     _require(
-        isinstance(relationship, str) and relationship in PLACE_RELATIONSHIPS[source],
+        isinstance(relationship, str) and relationship in RELATIONSHIPS_BY_SOURCE[source],
         line_number,
         "unknown place relationship",
     )
@@ -153,8 +149,18 @@ def _row(line_number: int, line: bytes) -> tuple:
     # Parts exported before places existed have no `places` key.
     places = artist.get("places", [])
     _require(isinstance(places, list), line_number, "places must be a list")
+    identities = set()
     for place in places:
         _validate_place(line_number, place)
+        # The identity the unique constraints of `grow_artist_place` hold; two spellings of one UUID are one area.
+        area_id = place["musicbrainz_area_id"]
+        identity = (
+            place["source"],
+            place["relationship"],
+            uuid.UUID(area_id) if area_id is not None else place["wikidata_id"],
+        )
+        _require(identity not in identities, line_number, "repeated place")
+        identities.add(identity)
     for key in ("members", "links", "release_groups"):
         _require(
             isinstance(artist.get(key), list) and all(isinstance(item, dict) for item in artist[key]),

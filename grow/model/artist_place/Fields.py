@@ -1,0 +1,11 @@
+class Fields:
+    ARTIST = "artist"
+    SOURCE = "source"
+    RELATIONSHIP = "relationship"
+    NAME = "name"
+    KIND = "kind"
+    MUSICBRAINZ_AREA_ID = "musicbrainz_area_id"
+    WIKIDATA_ID = "wikidata_id"
+    LONGITUDE = "longitude"
+    LATITUDE = "latitude"
+    REGION_ID = "region_id"
