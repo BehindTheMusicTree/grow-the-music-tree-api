@@ -182,6 +182,14 @@ def test_a_line_without_places_is_accepted_by_the_import():
     assert _accepted_by_row({key: value for key, value in SAMPLE.items() if key != "places"})
 
 
+def test_a_wikidata_place_without_area_key_is_accepted_and_a_musicbrainz_one_refused():
+    wikidata_place = SAMPLE["places"][1]
+    without_key = {key: value for key, value in wikidata_place.items() if key != "musicbrainz_area_id"}
+    assert _accepted_by_row({**SAMPLE, "places": [SAMPLE["places"][0], without_key]})
+    musicbrainz_without_key = {key: value for key, value in SAMPLE["places"][0].items() if key != "musicbrainz_area_id"}
+    assert not _accepted_by_row({**SAMPLE, "places": [musicbrainz_without_key]})
+
+
 def test_sample_covers_every_schema_property():
     declared, used = property_names(load_schema("artist")), keys_used(SAMPLE)
 

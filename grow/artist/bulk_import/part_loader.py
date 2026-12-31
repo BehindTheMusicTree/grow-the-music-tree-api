@@ -153,7 +153,7 @@ def _row(line_number: int, line: bytes) -> tuple:
     for place in places:
         _validate_place(line_number, place)
         # The identity the unique constraints of `grow_artist_place` hold; two spellings of one UUID are one area.
-        area_id = place["musicbrainz_area_id"]
+        area_id = place.get("musicbrainz_area_id")
         identity = (
             place["source"],
             place["relationship"],
