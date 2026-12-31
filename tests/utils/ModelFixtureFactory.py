@@ -7,6 +7,7 @@ from grow.model.album.Album import Album
 from grow.model.artist.Artist import Artist
 from grow.model.artist_link.ArtistLink import ArtistLink
 from grow.model.artist_membership.ArtistMembership import ArtistMembership
+from grow.model.artist_place.ArtistPlace import ArtistPlace
 from grow.model.criteria.children.genre.Genre import Genre
 from grow.model.criteria.children.tag.Tag import Tag
 from grow.model.criteria.Criteria import Criteria
@@ -51,6 +52,9 @@ class ModelFixtureFactory:
 
     def create_artist_link(self, artist: Artist, kind: str, url: str) -> ArtistLink:
         return ArtistLink.objects.create(artist=artist, kind=kind, url=url)
+
+    def create_artist_place(self, artist: Artist, source: str, relationship: str, **kwargs) -> ArtistPlace:
+        return ArtistPlace.objects.create(artist=artist, source=source, relationship=relationship, **kwargs)
 
     def create_album(self, name: str, **kwargs) -> Album:
         return Album.objects.create(name=name, **kwargs)

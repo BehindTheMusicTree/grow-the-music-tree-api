@@ -3,6 +3,7 @@ import io
 import json
 import resource
 import sys
+import uuid
 from datetime import timedelta
 from unittest import mock
 from unittest.mock import ANY
@@ -28,6 +29,7 @@ from grow.model.artist.Artist import Artist
 from grow.model.artist_alias.ArtistAlias import ArtistAlias
 from grow.model.artist_link.ArtistLink import ArtistLink
 from grow.model.artist_membership.ArtistMembership import ArtistMembership
+from grow.model.artist_place.ArtistPlace import ArtistPlace
 from grow.model.artist_song.ArtistSong import ArtistSong
 from grow.model.import_run.ImportRun import ImportRun
 from grow.model.song_search.SongSearch import SongSearch
@@ -88,6 +90,29 @@ ORIGIN = {
     "latitude": 53.41,
     "region_id": "Q23",
 }
+BORN_IN = {
+    "relationship": "birth",
+    "source": "musicbrainz",
+    "name": "Liverpool",
+    "musicbrainz_area_id": "7a1b1b43-2d8e-4e0a-8b8a-5b3a3e0f6c11",
+    "kind": "city",
+    "wikidata_id": "Q24826",
+    "longitude": -2.99,
+    "latitude": 53.41,
+    "region_id": "Q23",
+}
+WORKED_IN = {
+    "relationship": "work",
+    "source": "wikidata",
+    "name": None,
+    "musicbrainz_area_id": None,
+    "kind": None,
+    "wikidata_id": "Q84",
+    "longitude": None,
+    "latitude": None,
+    "region_id": None,
+}
+FORMED_IN = {**BORN_IN, "relationship": "formation"}
 ORIGIN_COLUMNS = (
     "origin_name",
     "origin_kind",
@@ -392,6 +417,58 @@ class TestImportRunMerge(AppTestCase):
         assert Artist.objects.get(musicbrainz_artist_id=BAND).origin_kind is None
         assert Artist.objects.get(musicbrainz_artist_id=BAND).origin_name == "Liverpool"
 
+    def test_places_of_a_group_and_a_person_are_stored_from_both_sources(self):
+        self._sync([{**ARTIST, "places": [FORMED_IN]}, {**PERSON, "places": [BORN_IN, WORKED_IN]}])
+
+        places = ArtistPlace.objects.order_by("artist__musicbrainz_artist_id", "source")
+        assert list(places.values_list("artist__musicbrainz_artist_id", "source", "relationship", "wikidata_id")) == [
+            (uuid.UUID(BAND), "musicbrainz", "formation", "Q24826"),
+            (uuid.UUID(MEMBER), "musicbrainz", "birth", "Q24826"),
+            (uuid.UUID(MEMBER), "wikidata", "work", "Q84"),
+        ]
+        born = places.get(artist__musicbrainz_artist_id=MEMBER, source="musicbrainz")
+        assert (born.name, born.kind, born.longitude, born.latitude, born.region_id, str(born.musicbrainz_area_id)) == (
+            "Liverpool",
+            "city",
+            -2.99,
+            53.41,
+            "Q23",
+            BORN_IN["musicbrainz_area_id"],
+        )
+
+    def test_places_updated_and_cleared(self):
+        def places() -> list:
+            return list(ArtistPlace.objects.order_by("source").values_list("source", "name"))
+
+        self._sync([{**ARTIST, "places": [FORMED_IN, WORKED_IN]}])
+
+        self._sync([{**ARTIST, "places": [{**FORMED_IN, "name": "Cambridge"}, WORKED_IN]}])
+
+        assert places() == [("musicbrainz", "Cambridge"), ("wikidata", None)]
+
+        self._sync([{**ARTIST, "places": []}])
+
+        assert places() == []
+
+        self._sync([{**ARTIST, "places": [FORMED_IN]}])
+        self._sync([ARTIST])
+
+        assert places() == []
+
+    def test_deleted_artist_takes_its_places(self):
+        self._sync([{**ARTIST, "places": [FORMED_IN]}, PERSON])
+        assert ArtistPlace.objects.exists()
+
+        self._sync([PERSON])
+
+        assert not ArtistPlace.objects.exists()
+
+        self._sync([{**ARTIST, "places": [FORMED_IN]}])
+        assert ArtistPlace.objects.exists()
+        self._sync([], mode="delta", deleted=(BAND,))
+
+        assert not ArtistPlace.objects.exists()
+
     def test_deleted_artist_takes_its_aliases(self):
         self._sync([{**ARTIST, "aliases": ["Floyd"]}, PERSON])
 
@@ -400,18 +477,14 @@ class TestImportRunMerge(AppTestCase):
         assert not ArtistAlias.objects.exists()
 
     def test_unchanged_reimport_keeps_child_rows(self):
-        self._sync([ARTIST, PERSON])
-        before = [
-            sorted(model.objects.values_list("pk", flat=True))
-            for model in (ArtistMembership, ArtistLink, Album.album_artists.through)
-        ]
+        lines = [{**ARTIST, "places": [FORMED_IN, WORKED_IN]}, PERSON]
+        models = (ArtistMembership, ArtistLink, ArtistPlace, Album.album_artists.through)
+        self._sync(lines)
+        before = [sorted(model.objects.values_list("pk", flat=True)) for model in models]
 
-        self._sync([ARTIST, PERSON])
+        self._sync(lines)
 
-        after = [
-            sorted(model.objects.values_list("pk", flat=True))
-            for model in (ArtistMembership, ArtistLink, Album.album_artists.through)
-        ]
+        after = [sorted(model.objects.values_list("pk", flat=True)) for model in models]
         assert after == before
         assert all(before)
 
@@ -527,6 +600,16 @@ class TestImportRunMerge(AppTestCase):
             _gzip_ndjson([{**ARTIST, "origin": {**ORIGIN, "wikidata_id": "24826"}}]),
             _gzip_ndjson([{**ARTIST, "origin": {**ORIGIN, "latitude": None}}]),
             _gzip_ndjson([{**ARTIST, "origin": {**ORIGIN, "longitude": 181}}]),
+            _gzip_ndjson([{**ARTIST, "places": [BORN_IN, {**BORN_IN, "name": "Other"}]}]),
+            _gzip_ndjson(
+                [
+                    {
+                        **ARTIST,
+                        "places": [BORN_IN, {**BORN_IN, "musicbrainz_area_id": BORN_IN["musicbrainz_area_id"].upper()}],
+                    }
+                ]
+            ),
+            _gzip_ndjson([{**ARTIST, "places": [WORKED_IN, WORKED_IN]}]),
         ]
 
         codes = [self._upload(run_id, 0, body).status_code for body in invalid]

@@ -1,3 +1,5 @@
+from unittest import mock
+
 from grow.model.artist.Artist import Artist
 from grow.serializer.model.artist.detailed import ArtistDetailedSerializer
 from tests.utils.AppTestCase import AppTestCase
@@ -75,3 +77,26 @@ class TestCase(AppTestCase):
         Artist.objects.filter(pk=artist.pk).update(**{f"image_{key}": value for key, value in image.items()})
 
         assert serialize() == image
+
+    def test_drawn_regions_are_read_once_for_the_origin_and_places(self):
+        factory = self.model_fixture_factory
+        artist = factory.create_artist("Artist", origin_name="Liverpool", origin_source="area", origin_region_id="Q23")
+        factory.create_artist_place(artist, "wikidata", "birth", wikidata_id="Q1", region_id="Q23")
+        factory.create_artist_place(artist, "wikidata", "work", wikidata_id="Q2", region_id="Q21")
+        unregioned = factory.create_artist("Unregioned")
+        factory.create_artist_place(unregioned, "wikidata", "birth", wikidata_id="Q1")
+
+        with mock.patch(
+            "grow.serializer.model.artist.detailed.drawn_region_ids", return_value=frozenset({"Q23"})
+        ) as drawn:
+            data = ArtistDetailedSerializer(
+                ArtistDetailedSerializer.setup_queryset(Artist.objects.filter(pk=artist.pk)).get()
+            ).data
+            assert drawn.call_count == 1
+            ArtistDetailedSerializer(
+                ArtistDetailedSerializer.setup_queryset(Artist.objects.filter(pk=unregioned.pk)).get()
+            ).data
+
+        assert drawn.call_count == 1
+        assert data["origin"]["region_id"] == "Q23"
+        assert [place["region_id"] for place in data["places"]] == ["Q23", None]

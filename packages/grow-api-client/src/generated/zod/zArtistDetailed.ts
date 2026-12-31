@@ -6,6 +6,7 @@ import { zArtistAlbum } from './zArtistAlbum.js';
 import { zArtistLink } from './zArtistLink.js';
 import { zArtistMembership } from './zArtistMembership.js';
 import { zArtistOrigin } from './zArtistOrigin.js';
+import { zArtistPlace } from './zArtistPlace.js';
 import { zBlankEnum } from './zBlankEnum.js';
 import { zCommonsImageRepresentation } from './zCommonsImageRepresentation.js';
 import { zNullEnum } from './zNullEnum.js';
@@ -41,6 +42,7 @@ export const zArtistDetailed = z.object({
     ended: z.boolean(),
     image: zCommonsImageRepresentation.nullable(),
     origin: zArtistOrigin.nullable(),
+    places: z.array(zArtistPlace).readonly(),
     links: z.array(zArtistLink),
     members: z.array(zArtistMembership),
     memberOf: z.array(zArtistMembership),

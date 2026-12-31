@@ -36,7 +36,7 @@ BUDGETS = {
     "tag-list": 2,
     "plays-list": 3,
     "artist-list": 4,
-    "artist-detail": 6,
+    "artist-detail": 7,
     "artist-genre-counts": 2,
 }
 
@@ -81,6 +81,7 @@ def _seed_artists(start: int, stop: int) -> None:
         factory.create_artist_membership(member, band)
         factory.create_artist_link(member, "official", f"https://member{index}.example")
         factory.create_artist_link(band, "official", f"https://band{index}.example")
+        factory.create_artist_place(band, "wikidata", "work", wikidata_id=f"Q{index + 1}")
         album = factory.create_album(f"Album {index}")
         album.album_artists.set([band, member])
         factory.create_song(title=f"Track {index}", genre=genre, artists=[band, member])

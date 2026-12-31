@@ -4870,6 +4870,12 @@ components:
           - $ref: '#/components/schemas/ArtistOrigin'
           - type: 'null'
           readOnly: true
+          deprecated: true
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtistPlace'
+          readOnly: true
         links:
           type: array
           items:
@@ -4913,6 +4919,7 @@ components:
       - musicbrainzArtistId
       - name
       - origin
+      - places
       - playableTracksCount
       - tracksCount
       - type
@@ -5092,6 +5099,70 @@ components:
       description: |-
         * `begin_area` - Begin Area
         * `area` - Area
+    ArtistPlace:
+      type: object
+      properties:
+        relationship:
+          $ref: '#/components/schemas/ArtistPlaceRelationshipEnum'
+        source:
+          $ref: '#/components/schemas/ArtistPlaceSourceEnum'
+        name:
+          type:
+          - string
+          - 'null'
+        kind:
+          type:
+          - string
+          - 'null'
+        wikidataId:
+          type:
+          - string
+          - 'null'
+        longitude:
+          type:
+          - number
+          - 'null'
+          format: double
+        latitude:
+          type:
+          - number
+          - 'null'
+          format: double
+        regionId:
+          type:
+          - string
+          - 'null'
+      required:
+      - kind
+      - latitude
+      - longitude
+      - name
+      - regionId
+      - relationship
+      - source
+      - wikidataId
+    ArtistPlaceRelationshipEnum:
+      enum:
+      - birth
+      - formation
+      - begin
+      - base
+      - work
+      type: string
+      description: |-
+        * `birth` - Birth
+        * `formation` - Formation
+        * `begin` - Begin
+        * `base` - Base
+        * `work` - Work
+    ArtistPlaceSourceEnum:
+      enum:
+      - musicbrainz
+      - wikidata
+      type: string
+      description: |-
+        * `musicbrainz` - Musicbrainz
+        * `wikidata` - Wikidata
     ArtistSearchResult:
       type: object
       properties:

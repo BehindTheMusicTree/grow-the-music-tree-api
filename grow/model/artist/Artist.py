@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from grow.model.artist_alias.ArtistAlias import ArtistAlias
     from grow.model.artist_link.ArtistLink import ArtistLink
     from grow.model.artist_membership.ArtistMembership import ArtistMembership
+    from grow.model.artist_place.ArtistPlace import ArtistPlace
 
 # MusicBrainz's special-purpose artists (https://musicbrainz.org/doc/Style/Unknown_and_untitled/Special_purpose_artist),
 # placeholders without a page of their own. Mirrors SPECIAL_PURPOSE_ARTIST_IDS in the-music-tree-pipelines'
@@ -94,6 +95,7 @@ class Artist(TrackMixin, CommonsImage):
         member_of: models.QuerySet[ArtistMembership]
         links: models.QuerySet[ArtistLink]
         aliases: models.QuerySet[ArtistAlias]
+        places: models.QuerySet[ArtistPlace]
 
     objects: ArtistManager = ArtistManager()
 

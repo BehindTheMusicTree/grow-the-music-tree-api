@@ -26,3 +26,4 @@ class Fields:
     MEMBER_OF = ArtistFields.MEMBER_OF
     IMAGE = "image"
     ORIGIN = "origin"
+    PLACES = ArtistFields.PLACES

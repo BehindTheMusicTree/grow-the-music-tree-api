@@ -6,6 +6,7 @@ import { zGrowResponseArtistAlbum } from './zGrowResponseArtistAlbum.js';
 import { zGrowResponseArtistLink } from './zGrowResponseArtistLink.js';
 import { zGrowResponseArtistMembership } from './zGrowResponseArtistMembership.js';
 import { zGrowResponseArtistOrigin } from './zGrowResponseArtistOrigin.js';
+import { zGrowResponseArtistPlace } from './zGrowResponseArtistPlace.js';
 import { zGrowResponseBlankEnum } from './zGrowResponseBlankEnum.js';
 import { zGrowResponseCommonsImageRepresentation } from './zGrowResponseCommonsImageRepresentation.js';
 import { zGrowResponseNullEnum } from './zGrowResponseNullEnum.js';
@@ -41,6 +42,7 @@ export const zGrowResponseArtistDetailed = z.object({
     ended: z.boolean(),
     image: zGrowResponseCommonsImageRepresentation.nullable(),
     origin: zGrowResponseArtistOrigin.nullable(),
+    places: z.array(zGrowResponseArtistPlace).readonly(),
     links: z.array(zGrowResponseArtistLink),
     members: z.array(zGrowResponseArtistMembership),
     memberOf: z.array(zGrowResponseArtistMembership),

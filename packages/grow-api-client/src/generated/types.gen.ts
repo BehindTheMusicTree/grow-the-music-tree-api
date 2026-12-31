@@ -117,7 +117,11 @@ export type ArtistDetailed = {
     endYear: number | null;
     ended: boolean;
     readonly image: CommonsImageRepresentation | null;
+    /**
+     * @deprecated
+     */
     readonly origin: ArtistOrigin | null;
+    readonly places: Array<ArtistPlace>;
     links: Array<ArtistLink>;
     members: Array<ArtistMembership>;
     memberOf: Array<ArtistMembership>;
@@ -220,6 +224,32 @@ export type ArtistOrigin = {
  * * `area` - Area
  */
 export type ArtistOriginSourceEnum = 'begin_area' | 'area';
+
+export type ArtistPlace = {
+    relationship: ArtistPlaceRelationshipEnum;
+    source: ArtistPlaceSourceEnum;
+    name: string | null;
+    kind: string | null;
+    wikidataId: string | null;
+    longitude: number | null;
+    latitude: number | null;
+    regionId: string | null;
+};
+
+/**
+ * * `birth` - Birth
+ * * `formation` - Formation
+ * * `begin` - Begin
+ * * `base` - Base
+ * * `work` - Work
+ */
+export type ArtistPlaceRelationshipEnum = 'birth' | 'formation' | 'begin' | 'base' | 'work';
+
+/**
+ * * `musicbrainz` - Musicbrainz
+ * * `wikidata` - Wikidata
+ */
+export type ArtistPlaceSourceEnum = 'musicbrainz' | 'wikidata';
 
 export type ArtistSearchResult = {
     readonly uuid: string;
@@ -3941,7 +3971,11 @@ export type GrowResponseArtistDetailed = {
     endYear: number | null;
     ended: boolean;
     readonly image: GrowResponseCommonsImageRepresentation | null;
+    /**
+     * @deprecated
+     */
     readonly origin: GrowResponseArtistOrigin | null;
+    readonly places: Array<GrowResponseArtistPlace>;
     links: Array<GrowResponseArtistLink>;
     members: Array<GrowResponseArtistMembership>;
     memberOf: Array<GrowResponseArtistMembership>;
@@ -3992,6 +4026,32 @@ export type GrowResponseArtistOrigin = {
  * * `area` - Area
  */
 export type GrowResponseArtistOriginSourceEnum = string;
+
+export type GrowResponseArtistPlace = {
+    relationship: GrowResponseArtistPlaceRelationshipEnum;
+    source: GrowResponseArtistPlaceSourceEnum;
+    name: string | null;
+    kind: string | null;
+    wikidataId: string | null;
+    longitude: number | null;
+    latitude: number | null;
+    regionId: string | null;
+};
+
+/**
+ * * `birth` - Birth
+ * * `formation` - Formation
+ * * `begin` - Begin
+ * * `base` - Base
+ * * `work` - Work
+ */
+export type GrowResponseArtistPlaceRelationshipEnum = string;
+
+/**
+ * * `musicbrainz` - Musicbrainz
+ * * `wikidata` - Wikidata
+ */
+export type GrowResponseArtistPlaceSourceEnum = string;
 
 export type GrowResponseArtistLink = {
     kind: GrowResponseArtistLinkKindEnum;
@@ -6768,6 +6828,21 @@ export type ArtistMembershipWritable = {
  */
 export type ArtistOriginSourceEnumWritable = 'begin_area' | 'area';
 
+/**
+ * * `birth` - Birth
+ * * `formation` - Formation
+ * * `begin` - Begin
+ * * `base` - Base
+ * * `work` - Work
+ */
+export type ArtistPlaceRelationshipEnumWritable = 'birth' | 'formation' | 'begin' | 'base' | 'work';
+
+/**
+ * * `musicbrainz` - Musicbrainz
+ * * `wikidata` - Wikidata
+ */
+export type ArtistPlaceSourceEnumWritable = 'musicbrainz' | 'wikidata';
+
 export type ArtistSearchResultWritable = {
     name: string;
     disambiguation: string | null;
@@ -7803,6 +7878,21 @@ export type GrowResponseNullEnumWritable = null;
  * * `area` - Area
  */
 export type GrowResponseArtistOriginSourceEnumWritable = string;
+
+/**
+ * * `birth` - Birth
+ * * `formation` - Formation
+ * * `begin` - Begin
+ * * `base` - Base
+ * * `work` - Work
+ */
+export type GrowResponseArtistPlaceRelationshipEnumWritable = string;
+
+/**
+ * * `musicbrainz` - Musicbrainz
+ * * `wikidata` - Wikidata
+ */
+export type GrowResponseArtistPlaceSourceEnumWritable = string;
 
 /**
  * * `official` - Official
